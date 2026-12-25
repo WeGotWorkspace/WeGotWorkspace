@@ -482,29 +482,26 @@
     "additionalProperties": false
   },
   "FileVersionRebaseError": {
-    "type": "object",
     "description": "409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once.",
-    "required": [
-      "error",
-      "code",
-      "headVersionId"
-    ],
-    "properties": {
-      "error": {
-        "type": "string"
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/Error"
       },
-      "code": {
-        "type": "string",
-        "enum": [
-          "base_missing",
-          "base_changed"
-        ]
-      },
-      "headVersionId": {
-        "type": "string",
-        "description": "The current sealed head of the document."
+      {
+        "type": "object",
+        "required": ["code", "headVersionId"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["base_missing", "base_changed"]
+          },
+          "headVersionId": {
+            "type": "string",
+            "description": "The current sealed head of the document."
+          }
+        }
       }
-    }
+    ]
   },
   "FileVersionCollabSaveResponse": {
     "type": "object",

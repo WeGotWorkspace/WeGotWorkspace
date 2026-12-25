@@ -84,5 +84,30 @@
         }
       }
     }
+  },
+  "ProblemDetails": {
+    "type": "object",
+    "description": "RFC 9457 problem details, sent as application/problem+json. The JMAP request-level errors use it (RFC 8620 §3.6.1); the REST routes move to it in phase 1 of #3085.",
+    "required": ["type", "status"],
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "A URI that names the problem type."
+      },
+      "title": {
+        "type": "string"
+      },
+      "status": {
+        "type": "integer",
+        "description": "The HTTP status code."
+      },
+      "detail": {
+        "type": "string",
+        "description": "A sentence about this occurrence, for a person."
+      },
+      "instance": {
+        "type": "string"
+      }
+    }
   }
 }

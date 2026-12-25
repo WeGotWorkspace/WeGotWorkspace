@@ -85,12 +85,33 @@
             }
           }
         }
+      },
+      "Unauthorized": {
+        "description": "No valid session or token.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The caller may not do this.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   },
   "paths": {
     "/projects": {
       "get": {
+        "operationId": "listProjects",
         "tags": [
           "Projects"
         ],
@@ -127,10 +148,14 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
       "post": {
+        "operationId": "createProject",
         "tags": [
           "Projects"
         ],
@@ -166,6 +191,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -177,6 +205,7 @@
     },
     "/projects/{project}": {
       "get": {
+        "operationId": "getProject",
         "tags": [
           "Projects"
         ],
@@ -210,12 +239,16 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           }
         }
       },
       "patch": {
+        "operationId": "updateProject",
         "tags": [
           "Projects"
         ],
@@ -262,6 +295,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -274,6 +310,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteProject",
         "tags": [
           "Projects"
         ],
@@ -315,20 +352,45 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Project not found"
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Not archived, or the default Project"
+            "description": "Not archived, or the default Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/projects/{project}/archive": {
       "post": {
+        "operationId": "archiveProject",
         "tags": [
           "Projects"
         ],
@@ -362,6 +424,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -376,6 +441,7 @@
     },
     "/projects/{project}/unarchive": {
       "post": {
+        "operationId": "unarchiveProject",
         "tags": [
           "Projects"
         ],
@@ -409,6 +475,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -423,6 +492,7 @@
     },
     "/projects/{project}/people": {
       "get": {
+        "operationId": "listProjectPeople",
         "tags": [
           "Projects"
         ],
@@ -456,6 +526,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           }
@@ -464,6 +537,7 @@
     },
     "/projects/{project}/collaborators": {
       "get": {
+        "operationId": "listProjectCollaborators",
         "tags": [
           "Projects"
         ],
@@ -497,12 +571,16 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           }
         }
       },
       "post": {
+        "operationId": "addProjectCollaborator",
         "tags": [
           "Projects"
         ],
@@ -549,6 +627,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -573,6 +654,7 @@
     },
     "/projects/{project}/collaborators/{username}": {
       "delete": {
+        "operationId": "removeProjectCollaborator",
         "tags": [
           "Projects"
         ],
@@ -614,6 +696,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -625,6 +710,7 @@
     },
     "/threads/{subjectType}/{subjectId}/entries": {
       "get": {
+        "operationId": "listThreadEntries",
         "tags": [
           "Threads"
         ],
@@ -678,6 +764,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -687,6 +776,7 @@
         }
       },
       "post": {
+        "operationId": "createThreadEntry",
         "tags": [
           "Threads"
         ],
@@ -742,6 +832,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -779,6 +872,7 @@
     },
     "/threads/{subjectType}/{subjectId}/entries/{entryId}": {
       "patch": {
+        "operationId": "updateThreadEntry",
         "tags": [
           "Threads"
         ],
@@ -833,6 +927,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -858,6 +955,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteThreadEntry",
         "tags": [
           "Threads"
         ],
@@ -912,6 +1010,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -926,6 +1027,7 @@
     },
     "/threads/{subjectType}/{subjectId}/entries/{entryId}/reactions": {
       "post": {
+        "operationId": "createThreadEntryReaction",
         "tags": [
           "Threads"
         ],
@@ -980,6 +1082,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -990,7 +1095,14 @@
             "$ref": "#/components/responses/JmapConflict"
           },
           "422": {
-            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)"
+            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1007,6 +1119,7 @@
     },
     "/threads/{subjectType}/{subjectId}/changes": {
       "get": {
+        "operationId": "listThreadChanges",
         "tags": [
           "Threads"
         ],
@@ -1060,6 +1173,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -1071,6 +1187,7 @@
     },
     "/.well-known/jwks.json": {
       "get": {
+        "operationId": "getJwks",
         "tags": [
           "Auth"
         ],
@@ -1086,6 +1203,7 @@
     },
     "/admin/backups/{name}": {
       "get": {
+        "operationId": "getAdminBackup",
         "tags": [
           "Admin"
         ],
@@ -1108,11 +1226,18 @@
         "responses": {
           "200": {
             "description": "Backup ZIP stream"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "delete": {
+        "operationId": "deleteAdminBackup",
         "tags": [
           "Admin"
         ],
@@ -1135,6 +1260,12 @@
         "responses": {
           "200": {
             "description": "Updated backup state"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -1142,6 +1273,7 @@
     },
     "/admin/groups": {
       "post": {
+        "operationId": "createAdminGroup",
         "tags": [
           "Admin"
         ],
@@ -1156,10 +1288,27 @@
             "description": "Group created"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -1167,6 +1316,7 @@
     },
     "/admin/groups/{group}": {
       "patch": {
+        "operationId": "updateAdminGroup",
         "tags": [
           "Admin"
         ],
@@ -1191,18 +1341,43 @@
             "description": "Group updated"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Group not found"
+            "description": "Group not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
       },
       "delete": {
+        "operationId": "deleteAdminGroup",
         "tags": [
           "Admin"
         ],
@@ -1238,11 +1413,28 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Group not found"
+            "description": "Group not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -1250,6 +1442,7 @@
     },
     "/admin/federation/partners": {
       "get": {
+        "operationId": "listAdminFederationPartners",
         "tags": [
           "Admin"
         ],
@@ -1303,6 +1496,7 @@
         "x-wgw-access": "admin"
       },
       "post": {
+        "operationId": "createAdminFederationPartner",
         "tags": [
           "Admin"
         ],
@@ -1400,6 +1594,7 @@
     },
     "/admin/federation/partners/{partner}/approve": {
       "post": {
+        "operationId": "approveAdminFederationPartner",
         "tags": [
           "Admin"
         ],
@@ -1505,6 +1700,7 @@
     },
     "/admin/federation/partners/{partner}/suspend": {
       "post": {
+        "operationId": "suspendAdminFederationPartner",
         "tags": [
           "Admin"
         ],
@@ -1582,6 +1778,7 @@
     },
     "/admin/federation/partners/{partner}": {
       "delete": {
+        "operationId": "deleteAdminFederationPartner",
         "tags": [
           "Admin"
         ],
@@ -1654,6 +1851,7 @@
     },
     "/admin/federation/partners/{partner}/people": {
       "get": {
+        "operationId": "listAdminFederationPartnerPeople",
         "tags": [
           "Admin"
         ],
@@ -1729,6 +1927,7 @@
     },
     "/admin/federation/partners/{partner}/invitations": {
       "post": {
+        "operationId": "createAdminFederationPartnerInvitation",
         "tags": [
           "Admin"
         ],
@@ -1826,6 +2025,7 @@
     },
     "/admin/federation/invitations/{invitation}/teams": {
       "put": {
+        "operationId": "updateAdminFederationInvitationTeams",
         "tags": [
           "Admin"
         ],
@@ -1934,6 +2134,7 @@
     },
     "/admin/federation/invitations/{invitation}/reissue": {
       "post": {
+        "operationId": "reissueAdminFederationInvitation",
         "tags": [
           "Admin"
         ],
@@ -2011,6 +2212,7 @@
     },
     "/admin/federation/invitations/{invitation}": {
       "delete": {
+        "operationId": "deleteAdminFederationInvitation",
         "tags": [
           "Admin"
         ],
@@ -2093,6 +2295,7 @@
     },
     "/admin/federation/identities/{identity}/block": {
       "post": {
+        "operationId": "blockAdminFederationIdentity",
         "tags": [
           "Admin"
         ],
@@ -2160,6 +2363,7 @@
     },
     "/admin/federation/identities/{identity}/unblock": {
       "post": {
+        "operationId": "unblockAdminFederationIdentity",
         "tags": [
           "Admin"
         ],
@@ -2227,6 +2431,7 @@
     },
     "/admin/groups/{group}/members/{username}": {
       "put": {
+        "operationId": "addAdminGroupMember",
         "tags": [
           "Admin"
         ],
@@ -2257,11 +2462,18 @@
         "responses": {
           "200": {
             "description": "Membership added"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "delete": {
+        "operationId": "removeAdminGroupMember",
         "tags": [
           "Admin"
         ],
@@ -2292,6 +2504,12 @@
         "responses": {
           "200": {
             "description": "Membership removed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2299,6 +2517,7 @@
     },
     "/admin/search/jobs": {
       "post": {
+        "operationId": "createAdminSearchJob",
         "tags": [
           "Admin"
         ],
@@ -2311,6 +2530,12 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2318,6 +2543,7 @@
     },
     "/admin/search/jobs/{jobId}": {
       "delete": {
+        "operationId": "deleteAdminSearchJob",
         "tags": [
           "Admin"
         ],
@@ -2340,6 +2566,12 @@
         "responses": {
           "200": {
             "description": "Cancelled"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2347,6 +2579,7 @@
     },
     "/admin/search/jobs/current": {
       "get": {
+        "operationId": "getCurrentAdminSearchJob",
         "tags": [
           "Admin"
         ],
@@ -2359,6 +2592,12 @@
         "responses": {
           "200": {
             "description": "State"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2366,6 +2605,7 @@
     },
     "/admin/storage": {
       "get": {
+        "operationId": "getAdminStorage",
         "tags": [
           "Admin"
         ],
@@ -2378,6 +2618,12 @@
         "responses": {
           "200": {
             "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2385,6 +2631,7 @@
     },
     "/admin/mail-delivery/test": {
       "post": {
+        "operationId": "testAdminMailDelivery",
         "tags": [
           "Admin"
         ],
@@ -2409,10 +2656,30 @@
             "description": "Delivery result (accepted_by_transport is not inbox placement)"
           },
           "400": {
-            "description": "Invalid message"
+            "description": "Invalid message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
-            "description": "Rate limited"
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -2420,6 +2687,7 @@
     },
     "/admin/federation/provider": {
       "get": {
+        "operationId": "getAdminFederationProvider",
         "tags": [
           "Admin"
         ],
@@ -2440,11 +2708,18 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "put": {
+        "operationId": "updateAdminFederationProvider",
         "tags": [
           "Admin"
         ],
@@ -2485,6 +2760,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2492,6 +2773,7 @@
     },
     "/admin/federation/clients": {
       "get": {
+        "operationId": "listAdminFederationClients",
         "tags": [
           "Admin"
         ],
@@ -2523,11 +2805,18 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "post": {
+        "operationId": "createAdminFederationClient",
         "tags": [
           "Admin"
         ],
@@ -2568,6 +2857,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2575,6 +2870,7 @@
     },
     "/admin/federation/clients/{clientId}": {
       "delete": {
+        "operationId": "deleteAdminFederationClient",
         "tags": [
           "Admin"
         ],
@@ -2600,6 +2896,12 @@
           "200": {
             "description": "Deleted"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "description": "No such client",
             "content": {
@@ -2616,6 +2918,7 @@
     },
     "/admin/settings/app-url": {
       "put": {
+        "operationId": "updateAdminSettingsAppUrl",
         "tags": [
           "Admin"
         ],
@@ -2646,11 +2949,31 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
-            "description": "packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand."
+            "description": "packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Address is not http or https, or includes user info, a query, or a path other than the install base"
+            "description": "Address is not http or https, or includes user info, a query, or a path other than the install base",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -2658,6 +2981,7 @@
     },
     "/admin/settings": {
       "put": {
+        "operationId": "updateAdminSettings",
         "tags": [
           "Admin"
         ],
@@ -2682,7 +3006,20 @@
             "description": "Settings saved"
           },
           "400": {
-            "description": "Invalid settings (e.g. new password + clearSmtpPassword)"
+            "description": "Invalid settings (e.g. new password + clearSmtpPassword)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2690,6 +3027,7 @@
     },
     "/admin/security-policy": {
       "get": {
+        "operationId": "getAdminSecurityPolicy",
         "tags": [
           "Admin"
         ],
@@ -2710,11 +3048,18 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "put": {
+        "operationId": "updateAdminSecurityPolicy",
         "tags": [
           "Admin"
         ],
@@ -2746,6 +3091,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
             "content": {
@@ -2772,6 +3123,7 @@
     },
     "/admin/security-policy/impact": {
       "get": {
+        "operationId": "getAdminSecurityPolicyImpact",
         "tags": [
           "Admin"
         ],
@@ -2823,6 +3175,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "422": {
             "description": "Unknown value (`invalid_request`)",
             "content": {
@@ -2839,6 +3197,7 @@
     },
     "/admin/state": {
       "get": {
+        "operationId": "getAdminState",
         "tags": [
           "Admin"
         ],
@@ -2851,6 +3210,12 @@
         "responses": {
           "200": {
             "description": "Admin state"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2858,6 +3223,7 @@
     },
     "/admin/update-jobs": {
       "post": {
+        "operationId": "createAdminUpdateJob",
         "tags": [
           "Admin"
         ],
@@ -2870,6 +3236,12 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2877,6 +3249,7 @@
     },
     "/admin/update-jobs/{jobId}": {
       "delete": {
+        "operationId": "deleteAdminUpdateJob",
         "tags": [
           "Admin"
         ],
@@ -2899,6 +3272,12 @@
         "responses": {
           "200": {
             "description": "Cancelled"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2906,6 +3285,7 @@
     },
     "/admin/updates/channel": {
       "put": {
+        "operationId": "updateAdminUpdatesChannel",
         "tags": [
           "Admin"
         ],
@@ -2936,11 +3316,31 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
-            "description": "Docker install, or an update is running"
+            "description": "Docker install, or an update is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Channel is not stable, beta, or edge"
+            "description": "Channel is not stable, beta, or edge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -2948,6 +3348,7 @@
     },
     "/admin/updates/log": {
       "get": {
+        "operationId": "getAdminUpdatesLog",
         "tags": [
           "Admin"
         ],
@@ -2960,11 +3361,18 @@
         "responses": {
           "200": {
             "description": "Update log lines"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
       },
       "delete": {
+        "operationId": "deleteAdminUpdatesLog",
         "tags": [
           "Admin"
         ],
@@ -2977,6 +3385,12 @@
         "responses": {
           "200": {
             "description": "Log cleared"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -2984,6 +3398,7 @@
     },
     "/admin/updates/state": {
       "get": {
+        "operationId": "getAdminUpdatesState",
         "tags": [
           "Admin"
         ],
@@ -2996,6 +3411,12 @@
         "responses": {
           "200": {
             "description": "Update state"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -3003,6 +3424,7 @@
     },
     "/admin/updates/progress": {
       "get": {
+        "operationId": "getAdminUpdatesProgress",
         "tags": [
           "Admin"
         ],
@@ -3015,6 +3437,12 @@
         "responses": {
           "200": {
             "description": "Update progress"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "admin"
@@ -3022,6 +3450,7 @@
     },
     "/admin/users": {
       "post": {
+        "operationId": "createAdminUser",
         "tags": [
           "Admin"
         ],
@@ -3036,10 +3465,27 @@
             "description": "User created"
           },
           "400": {
-            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -3047,6 +3493,7 @@
     },
     "/admin/users/{username}/mfa-resets": {
       "post": {
+        "operationId": "resetAdminUserMfa",
         "tags": [
           "Admin"
         ],
@@ -3078,6 +3525,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3104,6 +3554,7 @@
     },
     "/admin/users/{username}": {
       "patch": {
+        "operationId": "updateAdminUser",
         "tags": [
           "Admin"
         ],
@@ -3128,18 +3579,43 @@
             "description": "User updated"
           },
           "400": {
-            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "User not found"
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
       },
       "delete": {
+        "operationId": "deleteAdminUser",
         "tags": [
           "Admin"
         ],
@@ -3163,11 +3639,28 @@
           "200": {
             "description": "User deleted"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "User not found"
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "admin"
@@ -3175,6 +3668,7 @@
     },
     "/auth/mfa-challenges/{challenge}/verification": {
       "post": {
+        "operationId": "verifyAuthMfaChallenge",
         "tags": [
           "Auth"
         ],
@@ -3277,6 +3771,7 @@
     },
     "/auth/mfa-challenges/{challenge}/replacement": {
       "post": {
+        "operationId": "replaceAuthMfaChallenge",
         "tags": [
           "Auth"
         ],
@@ -3369,6 +3864,7 @@
     },
     "/auth/mfa-challenges/{challenge}/setup": {
       "post": {
+        "operationId": "setUpAuthMfaChallenge",
         "tags": [
           "Auth"
         ],
@@ -3471,6 +3967,7 @@
     },
     "/auth/mfa-challenges/{challenge}/skip": {
       "post": {
+        "operationId": "skipAuthMfaChallenge",
         "tags": [
           "Auth"
         ],
@@ -3553,6 +4050,7 @@
     },
     "/auth/guest-sign-in-links": {
       "post": {
+        "operationId": "createAuthGuestSignInLink",
         "tags": [
           "Auth"
         ],
@@ -3600,7 +4098,14 @@
             }
           },
           "429": {
-            "description": "Too many sign-in link requests"
+            "description": "Too many sign-in link requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -3609,6 +4114,7 @@
     },
     "/auth/guest-invitations/accept": {
       "post": {
+        "operationId": "acceptAuthGuestInvitation",
         "tags": [
           "Auth"
         ],
@@ -3700,6 +4206,7 @@
     },
     "/auth/guest-sessions": {
       "post": {
+        "operationId": "createAuthGuestSession",
         "tags": [
           "Auth"
         ],
@@ -3755,10 +4262,24 @@
             }
           },
           "429": {
-            "description": "Too many requests"
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "JWT not configured"
+            "description": "JWT not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -3767,6 +4288,7 @@
     },
     "/auth/password-resets": {
       "post": {
+        "operationId": "createAuthPasswordReset",
         "tags": [
           "Auth"
         ],
@@ -3813,7 +4335,14 @@
             }
           },
           "429": {
-            "description": "Too many password reset requests"
+            "description": "Too many password reset requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -3822,6 +4351,7 @@
     },
     "/auth/password-resets/{token}": {
       "post": {
+        "operationId": "completeAuthPasswordReset",
         "tags": [
           "Auth"
         ],
@@ -3883,6 +4413,7 @@
     },
     "/auth/fork": {
       "post": {
+        "operationId": "forkAuthSession",
         "tags": [
           "Auth"
         ],
@@ -3916,10 +4447,24 @@
                   "type": "string"
                 }
               }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "429": {
-            "description": "Too many forks from this client (10 per minute)."
+            "description": "Too many forks from this client (10 per minute).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -3928,6 +4473,7 @@
     },
     "/auth/refresh": {
       "post": {
+        "operationId": "refreshAuthSession",
         "tags": [
           "Auth"
         ],
@@ -3952,7 +4498,14 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized. The response expires wgw_refresh so a dead token is not presented again.",
@@ -3961,6 +4514,13 @@
                 "description": "Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict).",
                 "schema": {
                   "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -3972,6 +4532,7 @@
     },
     "/auth/revoke": {
       "post": {
+        "operationId": "revokeAuthSession",
         "tags": [
           "Auth"
         ],
@@ -3985,6 +4546,9 @@
         "responses": {
           "200": {
             "description": "Revocation result"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "guest",
@@ -3993,6 +4557,7 @@
     },
     "/auth/token": {
       "post": {
+        "operationId": "createAuthToken",
         "tags": [
           "Auth"
         ],
@@ -4041,16 +4606,44 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Too many login attempts"
+            "description": "Too many login attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "JWT not configured"
+            "description": "JWT not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -4059,6 +4652,7 @@
     },
     "/capabilities": {
       "get": {
+        "operationId": "getCapabilities",
         "tags": [
           "System"
         ],
@@ -4080,6 +4674,7 @@
     },
     "/native/discovery": {
       "get": {
+        "operationId": "getNativeDiscovery",
         "tags": [
           "System"
         ],
@@ -4096,7 +4691,14 @@
             }
           },
           "429": {
-            "description": "Too many requests"
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -4105,6 +4707,7 @@
     },
     "/native/tokens": {
       "post": {
+        "operationId": "createNativeToken",
         "tags": [
           "Auth"
         ],
@@ -4168,6 +4771,7 @@
     },
     "/native/tokens/revocations": {
       "post": {
+        "operationId": "revokeNativeTokens",
         "tags": [
           "Auth"
         ],
@@ -4228,6 +4832,7 @@
     },
     "/csp-reports": {
       "post": {
+        "operationId": "createCspReport",
         "tags": [
           "System"
         ],
@@ -4264,7 +4869,14 @@
             }
           },
           "429": {
-            "description": "Too many reports from this address"
+            "description": "Too many reports from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -4273,6 +4885,7 @@
     },
     "/dav/capabilities": {
       "get": {
+        "operationId": "getDavCapabilities",
         "tags": [
           "Dav"
         ],
@@ -4285,6 +4898,9 @@
         "responses": {
           "200": {
             "description": "DAV capabilities"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -4292,6 +4908,7 @@
     },
     "/files": {
       "get": {
+        "operationId": "listFiles",
         "tags": [
           "Files"
         ],
@@ -4335,6 +4952,9 @@
         "responses": {
           "200": {
             "description": "Results"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -4342,6 +4962,7 @@
     },
     "/files/children": {
       "get": {
+        "operationId": "listFilesChildren",
         "tags": [
           "Files"
         ],
@@ -4365,6 +4986,9 @@
           "200": {
             "description": "Listing"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown directory, or a path the caller may not list. A `..` segment is not found too. The answer is the same for all of these.",
             "content": {
@@ -4382,6 +5006,7 @@
     },
     "/files/collaboration": {
       "get": {
+        "operationId": "getFilesCollaboration",
         "tags": [
           "Files"
         ],
@@ -4489,6 +5114,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "A share-link guest: live collaboration is for signed-in users",
             "content": {
@@ -4514,6 +5142,7 @@
         "x-wgw-cli": false
       },
       "put": {
+        "operationId": "updateFilesCollaboration",
         "tags": [
           "Files"
         ],
@@ -4629,6 +5258,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller can read the document but may not edit it, or is a share-link guest",
             "content": {
@@ -4706,6 +5338,7 @@
     },
     "/files/versions": {
       "get": {
+        "operationId": "listFilesVersions",
         "tags": [
           "Files"
         ],
@@ -4768,6 +5401,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
@@ -4782,6 +5418,7 @@
         "x-wgw-access": "guest"
       },
       "post": {
+        "operationId": "createFilesVersion",
         "tags": [
           "Files"
         ],
@@ -4823,6 +5460,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
@@ -4849,6 +5489,7 @@
     },
     "/files/versions/checkpoints": {
       "post": {
+        "operationId": "createFilesVersionCheckpoint",
         "tags": [
           "Files"
         ],
@@ -4889,6 +5530,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
@@ -4947,6 +5591,7 @@
     },
     "/files/versions/{versionId}": {
       "patch": {
+        "operationId": "updateFilesVersion",
         "tags": [
           "Files"
         ],
@@ -4999,6 +5644,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
@@ -5025,6 +5673,7 @@
     },
     "/files/versions/{versionId}/content": {
       "get": {
+        "operationId": "getFilesVersionContent",
         "tags": [
           "Files"
         ],
@@ -5077,6 +5726,9 @@
           "304": {
             "description": "Not modified: `If-None-Match` matches the content."
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
@@ -5103,6 +5755,7 @@
     },
     "/files/versions/{versionId}/restore": {
       "post": {
+        "operationId": "restoreFilesVersion",
         "tags": [
           "Files"
         ],
@@ -5145,6 +5798,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
@@ -5181,6 +5837,7 @@
     },
     "/files/threads/changes": {
       "get": {
+        "operationId": "listFilesThreadsChanges",
         "tags": [
           "Files"
         ],
@@ -5222,6 +5879,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5233,6 +5893,7 @@
     },
     "/files/threads": {
       "get": {
+        "operationId": "listFilesThreads",
         "tags": [
           "Files"
         ],
@@ -5267,6 +5928,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5276,6 +5940,7 @@
         }
       },
       "post": {
+        "operationId": "createFilesThread",
         "tags": [
           "Files"
         ],
@@ -5324,6 +5989,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5341,6 +6009,7 @@
     },
     "/files/threads/{threadId}/replies": {
       "post": {
+        "operationId": "createFilesThreadReply",
         "tags": [
           "Files"
         ],
@@ -5396,6 +6065,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5407,6 +6079,7 @@
     },
     "/files/threads/{threadId}/reactions": {
       "post": {
+        "operationId": "createFilesThreadReaction",
         "tags": [
           "Files"
         ],
@@ -5459,6 +6132,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5466,13 +6142,21 @@
             "$ref": "#/components/responses/JmapNotFound"
           },
           "422": {
-            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)"
+            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/files/threads/{threadId}": {
       "patch": {
+        "operationId": "updateFilesThread",
         "tags": [
           "Files"
         ],
@@ -5525,6 +6209,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -5536,6 +6223,7 @@
     },
     "/files/content": {
       "get": {
+        "operationId": "getFilesContent",
         "tags": [
           "Files"
         ],
@@ -5685,6 +6373,19 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Unknown file or FileNode id, or one the caller may not read. A `..` segment is not found too. The answer is the same for all of these.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "416": {
             "description": "Unsatisfiable range; `Content-Range: bytes */size`.",
             "headers": {
@@ -5693,10 +6394,7 @@
                   "type": "string"
                 }
               }
-            }
-          },
-          "404": {
-            "description": "Unknown file or FileNode id, or one the caller may not read. A `..` segment is not found too. The answer is the same for all of these.",
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5712,6 +6410,7 @@
     },
     "/files/download-tickets": {
       "post": {
+        "operationId": "createFilesDownloadTicket",
         "tags": [
           "Files"
         ],
@@ -5778,7 +6477,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5788,7 +6487,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5798,7 +6497,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5808,7 +6507,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5818,6 +6517,7 @@
     },
     "/files/context": {
       "get": {
+        "operationId": "getFilesContext",
         "tags": [
           "Files"
         ],
@@ -5830,6 +6530,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -5837,6 +6540,7 @@
     },
     "/files/node": {
       "get": {
+        "operationId": "getFilesNode",
         "tags": [
           "Files"
         ],
@@ -5878,13 +6582,37 @@
             }
           },
           "400": {
-            "description": "Missing or malformed id or path"
+            "description": "Missing or malformed id or path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "A share-link guest"
+            "description": "A share-link guest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them."
+            "description": "No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "user"
@@ -5892,6 +6620,7 @@
     },
     "/files/rooms": {
       "post": {
+        "operationId": "createFilesRoom",
         "tags": [
           "Files"
         ],
@@ -5926,6 +6655,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown path, or a path the caller may not read",
             "content": {
@@ -5943,6 +6675,7 @@
     },
     "/files/share-sessions": {
       "post": {
+        "operationId": "createFilesShareSession",
         "tags": [
           "Files"
         ],
@@ -6025,6 +6758,7 @@
     },
     "/files/shared-with-me": {
       "get": {
+        "operationId": "listFilesSharedWithMe",
         "tags": [
           "Files"
         ],
@@ -6045,6 +6779,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6052,6 +6789,7 @@
     },
     "/files/shares": {
       "get": {
+        "operationId": "listFilesShares",
         "tags": [
           "Files"
         ],
@@ -6081,11 +6819,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createFilesShare",
         "tags": [
           "Files"
         ],
@@ -6119,6 +6861,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6126,6 +6871,7 @@
     },
     "/files/shares/at-path": {
       "get": {
+        "operationId": "listFilesSharesAtPath",
         "tags": [
           "Files"
         ],
@@ -6156,6 +6902,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6163,6 +6912,7 @@
     },
     "/files/shares/principals": {
       "get": {
+        "operationId": "listFilesSharesPrincipals",
         "tags": [
           "Files"
         ],
@@ -6193,6 +6943,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6200,6 +6953,7 @@
     },
     "/files/shares/public/revoke-all": {
       "post": {
+        "operationId": "revokeAllPublicFilesShares",
         "tags": [
           "Files"
         ],
@@ -6230,6 +6984,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6237,6 +6994,7 @@
     },
     "/files/shares/by-principal": {
       "get": {
+        "operationId": "listFilesSharesByPrincipal",
         "tags": [
           "Files"
         ],
@@ -6275,6 +7033,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6282,6 +7043,7 @@
     },
     "/files/shares/{shareId}": {
       "get": {
+        "operationId": "getFilesShare",
         "tags": [
           "Files"
         ],
@@ -6313,6 +7075,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
@@ -6337,6 +7102,7 @@
         "x-wgw-access": "user"
       },
       "patch": {
+        "operationId": "updateFilesShare",
         "tags": [
           "Files"
         ],
@@ -6382,6 +7148,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
@@ -6416,6 +7185,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteFilesShare",
         "tags": [
           "Files"
         ],
@@ -6447,6 +7217,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
@@ -6473,6 +7246,7 @@
     },
     "/files/shares/{shareId}/invites": {
       "get": {
+        "operationId": "listFilesShareInvites",
         "tags": [
           "Files"
         ],
@@ -6505,6 +7279,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
@@ -6529,6 +7306,7 @@
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createFilesShareInvite",
         "tags": [
           "Files"
         ],
@@ -6584,6 +7362,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of.",
             "content": {
@@ -6620,6 +7401,7 @@
     },
     "/files/shares/{shareId}/invites/{inviteId}": {
       "delete": {
+        "operationId": "deleteFilesShareInvite",
         "tags": [
           "Files"
         ],
@@ -6660,6 +7442,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
@@ -6686,6 +7471,7 @@
     },
     "/files/shares/{shareId}/invites/{inviteId}/resend": {
       "post": {
+        "operationId": "resendFilesShareInvite",
         "tags": [
           "Files"
         ],
@@ -6727,6 +7513,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item.",
             "content": {
@@ -6753,6 +7542,7 @@
     },
     "/files/star": {
       "post": {
+        "operationId": "createFilesStar",
         "tags": [
           "Files"
         ],
@@ -6777,6 +7567,9 @@
           "200": {
             "description": "Starred"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
             "content": {
@@ -6792,6 +7585,7 @@
         "x-wgw-cli": { "name": "files star" }
       },
       "delete": {
+        "operationId": "deleteFilesStar",
         "tags": [
           "Files"
         ],
@@ -6816,6 +7610,9 @@
           "200": {
             "description": "Unstarred"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
             "content": {
@@ -6833,6 +7630,7 @@
     },
     "/files/starred": {
       "get": {
+        "operationId": "listFilesStarred",
         "tags": [
           "Files"
         ],
@@ -6846,6 +7644,9 @@
         "responses": {
           "200": {
             "description": "Paths"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6853,6 +7654,7 @@
     },
     "/health": {
       "get": {
+        "operationId": "getHealth",
         "tags": [
           "System"
         ],
@@ -6868,6 +7670,7 @@
     },
     "/installer/action": {
       "post": {
+        "operationId": "runInstallerAction",
         "tags": [
           "Installer"
         ],
@@ -6883,6 +7686,7 @@
     },
     "/installer/bootstrap": {
       "get": {
+        "operationId": "getInstallerBootstrap",
         "tags": [
           "Installer"
         ],
@@ -6898,6 +7702,7 @@
     },
     "/me": {
       "get": {
+        "operationId": "getMe",
         "tags": [
           "Auth"
         ],
@@ -6917,6 +7722,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -6924,6 +7732,7 @@
     },
     "/meetings/rooms": {
       "post": {
+        "operationId": "createMeetingsRoom",
         "tags": [
           "Meetings"
         ],
@@ -6956,13 +7765,34 @@
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal."
+            "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "expiresAt is not in the future"
+            "description": "expiresAt is not in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "user"
@@ -6970,6 +7800,7 @@
     },
     "/meetings/rooms/{roomId}": {
       "get": {
+        "operationId": "getMeetingsRoom",
         "tags": [
           "Meetings"
         ],
@@ -7017,6 +7848,7 @@
         "x-wgw-access": "guest"
       },
       "patch": {
+        "operationId": "updateMeetingsRoom",
         "tags": [
           "Meetings"
         ],
@@ -7059,13 +7891,34 @@
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own."
+            "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Not reserved"
+            "description": "Not reserved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "user"
@@ -7073,6 +7926,7 @@
     },
     "/rooms/{roomId}/configuration": {
       "get": {
+        "operationId": "getRoomConfiguration",
         "tags": [
           "Rooms"
         ],
@@ -7155,6 +8009,7 @@
     },
     "/rooms/{roomId}/events": {
       "get": {
+        "operationId": "listRoomEvents",
         "tags": [
           "Rooms"
         ],
@@ -7261,6 +8116,7 @@
         "x-wgw-cli": false
       },
       "post": {
+        "operationId": "createRoomEvent",
         "tags": [
           "Rooms"
         ],
@@ -7363,6 +8219,7 @@
     },
     "/rooms/{roomId}/messages": {
       "post": {
+        "operationId": "createRoomMessage",
         "tags": [
           "Rooms"
         ],
@@ -7455,6 +8312,7 @@
     },
     "/rooms/{roomId}/participants": {
       "post": {
+        "operationId": "createRoomParticipant",
         "tags": [
           "Rooms"
         ],
@@ -7561,6 +8419,7 @@
     },
     "/rooms/{roomId}/participants/{participantId}": {
       "delete": {
+        "operationId": "deleteRoomParticipant",
         "tags": [
           "Rooms"
         ],
@@ -7631,6 +8490,7 @@
     },
     "/rooms/{roomId}/relay": {
       "post": {
+        "operationId": "createRoomRelay",
         "tags": [
           "Rooms"
         ],
@@ -7734,6 +8594,7 @@
     },
     "/search/results": {
       "get": {
+        "operationId": "listSearchResults",
         "tags": [
           "Search"
         ],
@@ -7746,6 +8607,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -7753,6 +8617,7 @@
     },
     "/search/results/{resultId}/content": {
       "get": {
+        "operationId": "getSearchResultContent",
         "tags": [
           "Search"
         ],
@@ -7775,6 +8640,9 @@
         "responses": {
           "200": {
             "description": "Content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -7782,6 +8650,7 @@
     },
     "/settings/app-passwords": {
       "get": {
+        "operationId": "listSettingsAppPasswords",
         "tags": [
           "Settings"
         ],
@@ -7801,11 +8670,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createSettingsAppPassword",
         "tags": [
           "Settings"
         ],
@@ -7846,6 +8719,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`)",
@@ -7892,6 +8768,7 @@
     },
     "/settings/app-passwords/revocations": {
       "post": {
+        "operationId": "revokeSettingsAppPasswords",
         "tags": [
           "Settings"
         ],
@@ -7911,6 +8788,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -7918,6 +8798,7 @@
     },
     "/settings/app-passwords/{appPasswordId}": {
       "delete": {
+        "operationId": "deleteSettingsAppPassword",
         "tags": [
           "Settings"
         ],
@@ -7948,6 +8829,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "No active app password with this id for the caller",
             "content": {
@@ -7964,6 +8848,7 @@
     },
     "/settings/totp": {
       "post": {
+        "operationId": "createSettingsTotp",
         "tags": [
           "Settings"
         ],
@@ -8005,6 +8890,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`)",
             "content": {
@@ -8040,6 +8928,7 @@
         "x-wgw-cli": { "name": "settings totp start" }
       },
       "delete": {
+        "operationId": "deleteSettingsTotp",
         "tags": [
           "Settings"
         ],
@@ -8081,6 +8970,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Wrong or already used code (`mfa_code_invalid`)",
             "content": {
@@ -8118,6 +9010,7 @@
     },
     "/settings/totp/confirmation": {
       "post": {
+        "operationId": "confirmSettingsTotp",
         "tags": [
           "Settings"
         ],
@@ -8159,6 +9052,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`) or wrong code (`mfa_code_invalid`)",
             "content": {
@@ -8195,6 +9091,7 @@
     },
     "/settings/totp/recovery-codes": {
       "post": {
+        "operationId": "regenerateSettingsTotpRecoveryCodes",
         "tags": [
           "Settings"
         ],
@@ -8235,6 +9132,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Wrong or already used code (`mfa_code_invalid`)",
             "content": {
@@ -8271,6 +9171,7 @@
     },
     "/settings/devices": {
       "get": {
+        "operationId": "listSettingsDevices",
         "tags": [
           "Settings"
         ],
@@ -8290,6 +9191,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -8297,6 +9201,7 @@
     },
     "/settings/devices/{deviceId}": {
       "delete": {
+        "operationId": "deleteSettingsDevice",
         "tags": [
           "Settings"
         ],
@@ -8328,6 +9233,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "No such device of the caller",
             "content": {
@@ -8344,6 +9252,7 @@
     },
     "/settings/mcp-grants": {
       "get": {
+        "operationId": "listSettingsMcpGrants",
         "tags": [
           "Settings"
         ],
@@ -8363,6 +9272,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -8370,6 +9282,7 @@
     },
     "/settings/mcp-grants/{clientId}": {
       "delete": {
+        "operationId": "deleteSettingsMcpGrant",
         "tags": [
           "Settings"
         ],
@@ -8400,6 +9313,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Grant not found",
             "content": {
@@ -8416,6 +9332,7 @@
     },
     "/settings/profile": {
       "put": {
+        "operationId": "updateSettingsProfile",
         "tags": [
           "Settings"
         ],
@@ -8447,7 +9364,17 @@
             }
           },
           "400": {
-            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -8455,6 +9382,7 @@
     },
     "/teams/{team}/members": {
       "get": {
+        "operationId": "listTeamMembers",
         "tags": [
           "Teams"
         ],
@@ -8488,6 +9416,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           }
@@ -8496,6 +9427,7 @@
     },
     "/teams/{team}/member-candidates": {
       "get": {
+        "operationId": "listTeamMemberCandidates",
         "tags": [
           "Teams"
         ],
@@ -8538,20 +9470,38 @@
               }
             }
           },
+          "400": {
+            "description": "`q` is shorter than two characters (`invalidProperties`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           },
-          "400": {
-            "description": "`q` is shorter than two characters (`invalidProperties`)."
-          },
           "429": {
-            "description": "More than 60 searches a minute by this caller; carries `Retry-After`."
+            "description": "More than 60 searches a minute by this caller; carries `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/teams/{team}/members/{username}": {
       "put": {
+        "operationId": "addTeamMember",
         "tags": [
           "Teams"
         ],
@@ -8594,12 +9544,16 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           }
         }
       },
       "delete": {
+        "operationId": "removeTeamMember",
         "tags": [
           "Teams"
         ],
@@ -8642,17 +9596,28 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "The last team admin of the Team cannot be removed (`last_team_admin`)."
+            "description": "The last team admin of the Team cannot be removed (`last_team_admin`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/teams/{team}/admins/{username}": {
       "put": {
+        "operationId": "addTeamAdmin",
         "tags": [
           "Teams"
         ],
@@ -8695,15 +9660,26 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "The user is not a member of this Team (`not_a_member`)."
+            "description": "The user is not a member of this Team (`not_a_member`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
       "delete": {
+        "operationId": "removeTeamAdmin",
         "tags": [
           "Teams"
         ],
@@ -8746,17 +9722,28 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
           },
           "409": {
-            "description": "The last team admin of the Team cannot be dismissed (`last_team_admin`)."
+            "description": "The last team admin of the Team cannot be dismissed (`last_team_admin`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/settings/state": {
       "get": {
+        "operationId": "getSettingsState",
         "tags": [
           "Settings"
         ],
@@ -8776,6 +9763,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -8783,6 +9773,7 @@
     },
     "/workspace/state": {
       "get": {
+        "operationId": "getWorkspaceState",
         "tags": [
           "Workspace"
         ],
@@ -8795,6 +9786,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         },
         "x-wgw-access": "user"
@@ -8802,6 +9796,7 @@
     },
     "/tasks/capabilities": {
       "get": {
+        "operationId": "getTasksCapabilities",
         "tags": [
           "Tasks"
         ],
@@ -8822,6 +9817,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -8831,6 +9829,7 @@
     },
     "/tasks/tasklists/changes": {
       "get": {
+        "operationId": "listTasksTasklistsChanges",
         "tags": [
           "Tasks"
         ],
@@ -8864,6 +9863,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -8873,6 +9875,7 @@
     },
     "/tasks/tasklists": {
       "get": {
+        "operationId": "listTasksTasklists",
         "tags": [
           "Tasks"
         ],
@@ -8893,6 +9896,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -8900,6 +9906,7 @@
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createTasksTasklist",
         "tags": [
           "Tasks"
         ],
@@ -8933,6 +9940,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -8945,6 +9955,7 @@
     },
     "/tasks/tasklists/{taskListId}": {
       "get": {
+        "operationId": "getTasksTasklist",
         "tags": [
           "Tasks"
         ],
@@ -8975,6 +9986,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -8985,6 +9999,7 @@
         "x-wgw-access": "user"
       },
       "patch": {
+        "operationId": "updateTasksTasklist",
         "tags": [
           "Tasks"
         ],
@@ -9031,6 +10046,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9041,6 +10059,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteTasksTasklist",
         "tags": [
           "Tasks"
         ],
@@ -9092,6 +10111,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9107,6 +10129,7 @@
     },
     "/tasks/items": {
       "get": {
+        "operationId": "listTasksItems",
         "tags": [
           "Tasks"
         ],
@@ -9161,6 +10184,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9173,6 +10199,7 @@
         "description": "Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry."
       },
       "post": {
+        "operationId": "createTasksItem",
         "tags": [
           "Tasks"
         ],
@@ -9216,6 +10243,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9242,6 +10272,7 @@
     },
     "/tasks/items/import": {
       "post": {
+        "operationId": "importTasksItems",
         "tags": [
           "Tasks"
         ],
@@ -9285,6 +10316,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9301,6 +10335,7 @@
     },
     "/tasks/tasklists/{taskListId}/members": {
       "get": {
+        "operationId": "listTasksTasklistMembers",
         "tags": [
           "Tasks"
         ],
@@ -9332,6 +10367,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9344,6 +10382,7 @@
     },
     "/tasks/items/query": {
       "post": {
+        "operationId": "queryTasksItems",
         "tags": [
           "Tasks"
         ],
@@ -9377,6 +10416,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9389,6 +10431,7 @@
     },
     "/tasks/items/{taskId}": {
       "get": {
+        "operationId": "getTasksItem",
         "tags": [
           "Tasks"
         ],
@@ -9420,6 +10463,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9433,6 +10479,7 @@
         "x-wgw-access": "user"
       },
       "put": {
+        "operationId": "replaceTasksItem",
         "tags": [
           "Tasks"
         ],
@@ -9480,6 +10527,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9509,6 +10559,7 @@
         "x-wgw-access": "user"
       },
       "patch": {
+        "operationId": "updateTasksItem",
         "tags": [
           "Tasks"
         ],
@@ -9556,6 +10607,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9582,6 +10636,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteTasksItem",
         "tags": [
           "Tasks"
         ],
@@ -9615,6 +10670,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9630,6 +10688,7 @@
     },
     "/tasks/items/{taskId}/text": {
       "get": {
+        "operationId": "getTasksItemText",
         "tags": [
           "Tasks"
         ],
@@ -9738,6 +10797,9 @@
           "304": {
             "description": "format=yjs and the state tag in If-None-Match still matches."
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9747,6 +10809,7 @@
         }
       },
       "put": {
+        "operationId": "updateTasksItemText",
         "tags": [
           "Tasks"
         ],
@@ -9835,6 +10898,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -9889,6 +10955,7 @@
     },
     "/notes/notebooks/changes": {
       "get": {
+        "operationId": "listNotesNotebooksChanges",
         "tags": [
           "Notes"
         ],
@@ -9922,6 +10989,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -9930,6 +11000,7 @@
     },
     "/notes/notebooks": {
       "get": {
+        "operationId": "listNotesNotebooks",
         "tags": [
           "Notes"
         ],
@@ -9951,12 +11022,16 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
         }
       },
       "post": {
+        "operationId": "createNotesNotebook",
         "tags": [
           "Notes"
         ],
@@ -9991,6 +11066,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10002,6 +11080,7 @@
     },
     "/notes/notebooks/{notebookId}": {
       "get": {
+        "operationId": "getNotesNotebook",
         "tags": [
           "Notes"
         ],
@@ -10033,6 +11112,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10042,6 +11124,7 @@
         }
       },
       "patch": {
+        "operationId": "updateNotesNotebook",
         "tags": [
           "Notes"
         ],
@@ -10089,6 +11172,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10098,6 +11184,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteNotesNotebook",
         "tags": [
           "Notes"
         ],
@@ -10160,6 +11247,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10174,6 +11264,7 @@
     },
     "/notes/items/changes": {
       "get": {
+        "operationId": "listNotesItemsChanges",
         "tags": [
           "Notes"
         ],
@@ -10215,6 +11306,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10226,6 +11320,7 @@
     },
     "/notes/items": {
       "get": {
+        "operationId": "listNotesItems",
         "tags": [
           "Notes"
         ],
@@ -10273,6 +11368,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10282,6 +11380,7 @@
         }
       },
       "post": {
+        "operationId": "createNotesItem",
         "tags": [
           "Notes"
         ],
@@ -10327,6 +11426,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10341,6 +11443,7 @@
     },
     "/notes/items/{noteId}": {
       "get": {
+        "operationId": "getNotesItem",
         "tags": [
           "Notes"
         ],
@@ -10425,6 +11528,9 @@
           "304": {
             "description": "format=yjs and If-None-Match matches the state ETag (sha1 of the bytes)."
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10434,6 +11540,7 @@
         }
       },
       "put": {
+        "operationId": "replaceNotesItem",
         "tags": [
           "Notes"
         ],
@@ -10521,6 +11628,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10556,6 +11666,7 @@
         }
       },
       "patch": {
+        "operationId": "updateNotesItem",
         "tags": [
           "Notes"
         ],
@@ -10600,6 +11711,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10625,6 +11739,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteNotesItem",
         "tags": [
           "Notes"
         ],
@@ -10656,6 +11771,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10670,6 +11788,7 @@
     },
     "/notes/items/{noteId}/star": {
       "post": {
+        "operationId": "createNotesItemStar",
         "tags": [
           "Notes"
         ],
@@ -10702,6 +11821,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10711,6 +11833,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteNotesItemStar",
         "tags": [
           "Notes"
         ],
@@ -10743,6 +11866,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10754,6 +11880,7 @@
     },
     "/chat/channels/changes": {
       "get": {
+        "operationId": "listChatChannelsChanges",
         "tags": [
           "Chat"
         ],
@@ -10788,6 +11915,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -10796,6 +11926,7 @@
     },
     "/chat/channels": {
       "get": {
+        "operationId": "listChatChannels",
         "tags": [
           "Chat"
         ],
@@ -10817,12 +11948,16 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
         }
       },
       "post": {
+        "operationId": "createChatChannel",
         "tags": [
           "Chat"
         ],
@@ -10857,6 +11992,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10868,6 +12006,7 @@
     },
     "/chat/dms": {
       "post": {
+        "operationId": "openChatDm",
         "tags": [
           "Chat"
         ],
@@ -10903,6 +12042,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -10911,6 +12053,7 @@
     },
     "/chat/dm-people": {
       "get": {
+        "operationId": "listChatDmPeople",
         "tags": [
           "Chat"
         ],
@@ -10941,12 +12084,16 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
     },
     "/chat/channels/{channelId}": {
       "get": {
+        "operationId": "getChatChannel",
         "tags": [
           "Chat"
         ],
@@ -10978,6 +12125,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -10987,6 +12137,7 @@
         }
       },
       "patch": {
+        "operationId": "updateChatChannel",
         "tags": [
           "Chat"
         ],
@@ -11031,6 +12182,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11043,6 +12197,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteChatChannel",
         "tags": [
           "Chat"
         ],
@@ -11077,6 +12232,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11091,6 +12249,7 @@
     },
     "/chat/channels/{channelId}/messages": {
       "get": {
+        "operationId": "listChatChannelMessages",
         "tags": [
           "Chat"
         ],
@@ -11150,6 +12309,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11159,6 +12321,7 @@
         }
       },
       "post": {
+        "operationId": "createChatChannelMessage",
         "tags": [
           "Chat"
         ],
@@ -11206,6 +12369,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11223,6 +12389,7 @@
     },
     "/chat/channels/{channelId}/images": {
       "post": {
+        "operationId": "createChatChannelImage",
         "tags": [
           "Chat"
         ],
@@ -11268,6 +12435,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11289,6 +12459,7 @@
     },
     "/chat/channels/{channelId}/file-access": {
       "post": {
+        "operationId": "createChatChannelFileAccess",
         "tags": [
           "Chat"
         ],
@@ -11334,6 +12505,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11345,6 +12519,7 @@
     },
     "/chat/channels/{channelId}/read-marker": {
       "put": {
+        "operationId": "updateChatChannelReadMarker",
         "tags": [
           "Chat"
         ],
@@ -11389,6 +12564,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11400,6 +12578,7 @@
     },
     "/chat/messages/changes": {
       "get": {
+        "operationId": "listChatMessagesChanges",
         "tags": [
           "Chat"
         ],
@@ -11442,6 +12621,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11453,6 +12635,7 @@
     },
     "/chat/messages/{messageId}": {
       "patch": {
+        "operationId": "updateChatMessage",
         "tags": [
           "Chat"
         ],
@@ -11498,6 +12681,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11510,6 +12696,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteChatMessage",
         "tags": [
           "Chat"
         ],
@@ -11545,6 +12732,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11556,6 +12746,7 @@
     },
     "/chat/messages/{messageId}/reactions": {
       "post": {
+        "operationId": "createChatMessageReaction",
         "tags": [
           "Chat"
         ],
@@ -11601,6 +12792,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11608,13 +12802,21 @@
             "$ref": "#/components/responses/JmapNotFound"
           },
           "422": {
-            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)"
+            "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/link-previews": {
       "post": {
+        "operationId": "createLinkPreview",
         "tags": [
           "Link previews"
         ],
@@ -11657,6 +12859,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "description": "The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview.",
@@ -11702,6 +12907,7 @@
     },
     "/link-previews/images/{imageId}": {
       "get": {
+        "operationId": "getLinkPreviewImage",
         "tags": [
           "Link previews"
         ],
@@ -11787,6 +12993,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "No stored image with this id: never stored, or pruned. Show the card without it.",
             "content": {
@@ -11802,6 +13011,7 @@
     },
     "/contacts/cards/import": {
       "post": {
+        "operationId": "importContactsCards",
         "tags": [
           "Contacts"
         ],
@@ -11846,6 +13056,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -11856,13 +13069,14 @@
         "x-wgw-access": "user"
       }
     },
-      "/contacts/imports/apple-archive": {
-        "post": {
-          "tags": ["Contacts"],
-          "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
-          "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
-          "security": [{ "bearerAuth": [] }],
-          "requestBody": {
+    "/contacts/imports/apple-archive": {
+      "post": {
+        "operationId": "createContactsImportsAppleArchive",
+        "tags": ["Contacts"],
+        "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
+        "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
             "required": true,
             "content": {
               "application/json": {
@@ -11870,8 +13084,8 @@
               }
             }
           },
-          "responses": {
-            "201": {
+        "responses": {
+          "201": {
               "description": "Archive unpacked",
               "content": {
                 "application/json": {
@@ -11879,26 +13093,30 @@
                 }
               }
             },
-            "400": { "$ref": "#/components/responses/JmapBadRequest" },
-            "403": { "$ref": "#/components/responses/JmapForbidden" },
-            "422": {
+          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": { "$ref": "#/components/responses/JmapForbidden" },
+          "422": {
               "description": "The archive cannot be imported; `code` says why.",
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
             }
-          },
-          "x-wgw-access": "user"
-        }
-      },
-      "/contacts/imports/apple-archive/{archiveId}/steps": {
-        "post": {
-          "tags": ["Contacts"],
-          "summary": "Convert and import the next part of one archive source",
-          "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
-          "security": [{ "bearerAuth": [] }],
-          "parameters": [
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/contacts/imports/apple-archive/{archiveId}/steps": {
+      "post": {
+        "operationId": "runContactsAppleArchiveImportStep",
+        "tags": ["Contacts"],
+        "summary": "Convert and import the next part of one archive source",
+        "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
             { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
           ],
-          "requestBody": {
+        "requestBody": {
             "required": true,
             "content": {
               "application/json": {
@@ -11906,8 +13124,8 @@
               }
             }
           },
-          "responses": {
-            "200": {
+        "responses": {
+          "200": {
               "description": "Step done",
               "content": {
                 "application/json": {
@@ -11915,34 +13133,42 @@
                 }
               }
             },
-            "400": { "$ref": "#/components/responses/JmapBadRequest" },
-            "403": { "$ref": "#/components/responses/JmapForbidden" },
-            "404": { "$ref": "#/components/responses/JmapNotFound" },
-            "409": { "$ref": "#/components/responses/JmapConflict" }
+          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "x-wgw-access": "user"
-        }
-      },
-      "/contacts/imports/apple-archive/{archiveId}": {
-        "delete": {
-          "tags": ["Contacts"],
-          "summary": "Discard an unpacked archive",
-          "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
-          "security": [{ "bearerAuth": [] }],
-          "parameters": [
+          "403": { "$ref": "#/components/responses/JmapForbidden" },
+          "404": { "$ref": "#/components/responses/JmapNotFound" },
+          "409": { "$ref": "#/components/responses/JmapConflict" }
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/contacts/imports/apple-archive/{archiveId}": {
+      "delete": {
+        "operationId": "deleteContactsImportsAppleArchive",
+        "tags": ["Contacts"],
+        "summary": "Discard an unpacked archive",
+        "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
             { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
           ],
-          "responses": {
-            "204": { "description": "Discarded" },
-            "400": { "$ref": "#/components/responses/JmapBadRequest" },
-            "403": { "$ref": "#/components/responses/JmapForbidden" },
-            "404": { "$ref": "#/components/responses/JmapNotFound" }
+        "responses": {
+          "204": { "description": "Discarded" },
+          "400": { "$ref": "#/components/responses/JmapBadRequest" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "x-wgw-access": "user"
-        }
-      },
+          "403": { "$ref": "#/components/responses/JmapForbidden" },
+          "404": { "$ref": "#/components/responses/JmapNotFound" }
+        },
+        "x-wgw-access": "user"
+      }
+    },
     "/jmap/session": {
       "get": {
+        "operationId": "getJmapSession",
         "tags": [
           "JMAP"
         ],
@@ -11966,6 +13192,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -11974,6 +13203,7 @@
     },
     "/jmap/download/{accountId}/{blobId}/{name}": {
       "get": {
+        "operationId": "getJmapDownload",
         "tags": [
           "JMAP"
         ],
@@ -12135,6 +13365,22 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "description": "Unknown blob, or accountId does not match the authenticated principal (problem+json).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JmapProblemDetails"
+                }
+              }
+            }
+          },
           "416": {
             "description": "Unsatisfiable range; `Content-Range: bytes */size`.",
             "headers": {
@@ -12143,26 +13389,21 @@
                   "type": "string"
                 }
               }
-            }
-          },
-          "404": {
-            "description": "Unknown blob, or accountId does not match the authenticated principal (problem+json).",
+            },
             "content": {
-              "application/problem+json": {
+              "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
           }
         }
       }
     },
     "/jmap/download-tickets/{accountId}": {
       "post": {
+        "operationId": "createJmapDownloadTicket",
         "tags": [
           "JMAP"
         ],
@@ -12250,12 +13491,15 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "`session_required`: the access token carries no session binding; or the caller lacks the role.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -12265,7 +13509,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -12275,6 +13519,7 @@
     },
     "/jmap/download-ticket/{secret}/{name}": {
       "get": {
+        "operationId": "downloadJmapTicket",
         "tags": [
           "JMAP"
         ],
@@ -12418,6 +13663,13 @@
                   "type": "string"
                 }
               }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
@@ -12425,19 +13677,27 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/JmapProblemDetails"
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limited"
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/jmap/folder-download-tickets/{accountId}": {
       "post": {
+        "operationId": "createJmapFolderDownloadTicket",
         "tags": [
           "JMAP"
         ],
@@ -12544,12 +13804,15 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "`session_required`: the access token carries no session binding; or the caller lacks the role.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -12559,7 +13822,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -12569,6 +13832,7 @@
     },
     "/jmap/folder-download-ticket/{secret}/{name}": {
       "get": {
+        "operationId": "downloadJmapFolderTicket",
         "tags": [
           "JMAP"
         ],
@@ -12632,7 +13896,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/JmapProblemDetails"
                 }
               }
             }
@@ -12642,6 +13906,7 @@
     },
     "/jmap/upload/{accountId}": {
       "post": {
+        "operationId": "uploadJmapBlob",
         "tags": [
           "JMAP"
         ],
@@ -12709,43 +13974,23 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "integer"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "limit": {
-                      "type": "string"
-                    },
-                    "mismatch": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "length",
-                          "sha256"
-                        ]
-                      }
-                    },
-                    "expectedLength": {
-                      "type": "integer"
-                    },
-                    "receivedLength": {
-                      "type": "integer"
-                    },
-                    "expectedSha256": {
-                      "type": "string"
-                    },
-                    "receivedSha256": {
-                      "type": "string"
-                    }
-                  }
+                  "$ref": "#/components/schemas/JmapProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "description": "accountId does not match the authenticated principal (problem+json).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JmapProblemDetails"
                 }
               }
             }
@@ -12755,22 +14000,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "error",
-                    "code"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "post_too_large"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -12784,19 +14014,6 @@
                 }
               }
             }
-          },
-          "404": {
-            "description": "accountId does not match the authenticated principal (problem+json).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
           }
         },
         "requestBody": {
@@ -12814,6 +14031,7 @@
     },
     "/jmap/events/{types}/{closeafter}/{ping}": {
       "get": {
+        "operationId": "getJmapEventSource",
         "tags": [
           "JMAP"
         ],
@@ -12961,6 +14179,7 @@
     },
     "/calendar/rsvp/{token}": {
       "get": {
+        "operationId": "getCalendarRsvp",
         "tags": [
           "Calendars"
         ],
@@ -12994,6 +14213,7 @@
         "x-wgw-cli": false
       },
       "post": {
+        "operationId": "createCalendarRsvp",
         "tags": [
           "Calendars"
         ],
@@ -13042,6 +14262,7 @@
     },
     "/calendars/events/import": {
       "post": {
+        "operationId": "importCalendarsEvents",
         "tags": [
           "Calendars"
         ],
@@ -13085,6 +14306,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13101,6 +14325,7 @@
     },
     "/calendars/scheduling/invitees": {
       "get": {
+        "operationId": "listCalendarsSchedulingInvitees",
         "tags": [
           "Calendars"
         ],
@@ -13122,6 +14347,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13131,6 +14359,7 @@
     },
     "/calendars/scheduling/notifications": {
       "get": {
+        "operationId": "listCalendarsSchedulingNotifications",
         "tags": [
           "Calendars"
         ],
@@ -13151,6 +14380,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13160,6 +14392,7 @@
     },
     "/calendars/scheduling/notifications/{notificationId}": {
       "delete": {
+        "operationId": "deleteCalendarsSchedulingNotification",
         "tags": [
           "Calendars"
         ],
@@ -13186,6 +14419,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13198,6 +14434,7 @@
     },
     "/calendars/scheduling/notifications/{notificationId}/respond": {
       "post": {
+        "operationId": "respondCalendarsSchedulingNotification",
         "tags": [
           "Calendars"
         ],
@@ -13244,6 +14481,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13256,6 +14496,7 @@
     },
     "/calendars/subscriptions": {
       "get": {
+        "operationId": "listCalendarsSubscriptions",
         "tags": [
           "Calendars"
         ],
@@ -13276,6 +14517,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13283,6 +14527,7 @@
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createCalendarsSubscription",
         "tags": [
           "Calendars"
         ],
@@ -13317,6 +14562,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13339,6 +14587,7 @@
     },
     "/calendars/subscriptions/{id}": {
       "get": {
+        "operationId": "getCalendarsSubscription",
         "tags": [
           "Calendars"
         ],
@@ -13369,6 +14618,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13379,6 +14631,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteCalendarsSubscription",
         "tags": [
           "Calendars"
         ],
@@ -13405,6 +14658,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13417,6 +14673,7 @@
     },
     "/calendars/subscriptions/{id}/refresh": {
       "post": {
+        "operationId": "refreshCalendarsSubscription",
         "tags": [
           "Calendars"
         ],
@@ -13451,6 +14708,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13463,6 +14723,7 @@
     },
     "/calendars/availability": {
       "get": {
+        "operationId": "getCalendarsAvailability",
         "tags": [
           "Calendars"
         ],
@@ -13484,6 +14745,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13491,6 +14755,7 @@
         "x-wgw-access": "user"
       },
       "put": {
+        "operationId": "updateCalendarsAvailability",
         "tags": [
           "Calendars"
         ],
@@ -13525,6 +14790,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13544,6 +14812,7 @@
     },
     "/calendars/working-hours": {
       "get": {
+        "operationId": "getCalendarsWorkingHours",
         "tags": [
           "Calendars"
         ],
@@ -13565,6 +14834,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13572,6 +14844,7 @@
         "x-wgw-access": "user"
       },
       "put": {
+        "operationId": "updateCalendarsWorkingHours",
         "tags": [
           "Calendars"
         ],
@@ -13606,6 +14879,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13625,6 +14901,7 @@
     },
     "/calendars/reply-mailbox": {
       "get": {
+        "operationId": "getCalendarsReplyMailbox",
         "tags": [
           "Calendars"
         ],
@@ -13646,6 +14923,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13653,6 +14933,7 @@
         "x-wgw-access": "user"
       },
       "put": {
+        "operationId": "updateCalendarsReplyMailbox",
         "tags": [
           "Calendars"
         ],
@@ -13687,6 +14968,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13714,6 +14998,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteCalendarsReplyMailbox",
         "tags": [
           "Calendars"
         ],
@@ -13731,6 +15016,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13740,6 +15028,7 @@
     },
     "/calendars/reply-mailbox/test": {
       "post": {
+        "operationId": "testCalendarsReplyMailbox",
         "tags": [
           "Calendars"
         ],
@@ -13763,6 +15052,9 @@
           },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
@@ -13803,6 +15095,7 @@
     },
     "/calendars/availability/public-link": {
       "get": {
+        "operationId": "getCalendarsAvailabilityPublicLink",
         "tags": [
           "Calendars"
         ],
@@ -13827,6 +15120,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -13834,6 +15130,7 @@
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createCalendarsAvailabilityPublicLink",
         "tags": [
           "Calendars"
         ],
@@ -13868,6 +15165,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13878,6 +15178,7 @@
         "x-wgw-access": "user"
       },
       "put": {
+        "operationId": "replaceCalendarsAvailabilityPublicLink",
         "tags": [
           "Calendars"
         ],
@@ -13902,6 +15203,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13912,6 +15216,7 @@
         "x-wgw-access": "user"
       },
       "patch": {
+        "operationId": "updateCalendarsAvailabilityPublicLink",
         "tags": [
           "Calendars"
         ],
@@ -13955,6 +15260,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -13975,6 +15283,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteCalendarsAvailabilityPublicLink",
         "tags": [
           "Calendars"
         ],
@@ -13992,6 +15301,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14001,6 +15313,7 @@
     },
     "/calendars/{calendarId}/feed": {
       "get": {
+        "operationId": "getCalendarFeed",
         "tags": [
           "Calendars"
         ],
@@ -14032,6 +15345,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14042,6 +15358,7 @@
         "x-wgw-access": "user"
       },
       "post": {
+        "operationId": "createCalendarFeed",
         "tags": [
           "Calendars"
         ],
@@ -14096,6 +15413,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14106,6 +15426,7 @@
         "x-wgw-access": "user"
       },
       "delete": {
+        "operationId": "deleteCalendarFeed",
         "tags": [
           "Calendars"
         ],
@@ -14133,6 +15454,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14145,6 +15469,7 @@
     },
     "/calendars/feeds/{token}": {
       "get": {
+        "operationId": "getPublicCalendarFeed",
         "tags": [
           "Calendars"
         ],
@@ -14194,6 +15519,7 @@
     },
     "/calendars/availability/feeds/{token}": {
       "get": {
+        "operationId": "getPublicAvailabilityFeed",
         "tags": [
           "Calendars"
         ],
@@ -14256,6 +15582,7 @@
     },
     "/notifications": {
       "get": {
+        "operationId": "listNotifications",
         "tags": [
           "Notifications"
         ],
@@ -14289,6 +15616,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14298,6 +15628,7 @@
     },
     "/notifications/ack": {
       "post": {
+        "operationId": "ackNotifications",
         "tags": [
           "Notifications"
         ],
@@ -14331,6 +15662,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14341,6 +15675,7 @@
     },
     "/notifications/local-ack": {
       "post": {
+        "operationId": "ackNotificationsLocally",
         "tags": [
           "Notifications"
         ],
@@ -14374,6 +15709,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14384,6 +15722,7 @@
     },
     "/notifications/{id}/ack": {
       "post": {
+        "operationId": "ackNotification",
         "tags": [
           "Notifications"
         ],
@@ -14417,6 +15756,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14429,6 +15771,7 @@
     },
     "/notifications/{id}/local-ack": {
       "post": {
+        "operationId": "ackNotificationLocally",
         "tags": [
           "Notifications"
         ],
@@ -14462,6 +15805,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14474,6 +15820,7 @@
     },
     "/notifications/push/vapid-public-key": {
       "get": {
+        "operationId": "getNotificationsPushVapidPublicKey",
         "tags": [
           "Notifications"
         ],
@@ -14494,6 +15841,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14503,6 +15853,7 @@
     },
     "/notifications/push/subscriptions": {
       "post": {
+        "operationId": "createNotificationsPushSubscription",
         "tags": [
           "Notifications"
         ],
@@ -14536,6 +15887,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14544,6 +15898,7 @@
         "x-wgw-cli": { "name": "notifications push subscriptions create" }
       },
       "delete": {
+        "operationId": "deleteNotificationsPushSubscriptions",
         "tags": [
           "Notifications"
         ],
@@ -14570,6 +15925,9 @@
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           }
@@ -14579,6 +15937,7 @@
     },
     "/jmap/guest": {
       "post": {
+        "operationId": "callJmapGuest",
         "tags": [
           "JMAP"
         ],
@@ -14622,18 +15981,11 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
-          },
-          "507": {
-            "description": "A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JmapProblemDetails"
-                }
-              }
-            }
           },
           "429": {
             "description": "The share link's request budget is spent (all guests of one link share it). Retry-After says when to try again.",
@@ -14644,12 +15996,23 @@
                 }
               }
             }
+          },
+          "507": {
+            "description": "A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JmapProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/jmap/guest/upload/{accountId}": {
       "post": {
+        "operationId": "uploadJmapGuestBlob",
         "tags": [
           "JMAP"
         ],
@@ -14718,74 +16081,19 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "integer"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "limit": {
-                      "type": "string"
-                    },
-                    "mismatch": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "length",
-                          "sha256"
-                        ]
-                      }
-                    },
-                    "expectedLength": {
-                      "type": "integer"
-                    },
-                    "receivedLength": {
-                      "type": "integer"
-                    },
-                    "expectedSha256": {
-                      "type": "string"
-                    },
-                    "receivedSha256": {
-                      "type": "string"
-                    }
-                  }
+                  "$ref": "#/components/schemas/JmapProblemDetails"
                 }
               }
             }
           },
-          "413": {
-            "description": "Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error",
-                    "code"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "post_too_large"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "507": {
-            "description": "The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored.",
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "description": "accountId does not match the authenticated principal (problem+json).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14793,19 +16101,6 @@
                 }
               }
             }
-          },
-          "404": {
-            "description": "accountId does not match the authenticated principal (problem+json).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
           },
           "411": {
             "description": "Guest parts need a Content-Length (problem+json).",
@@ -14817,12 +16112,32 @@
               }
             }
           },
+          "413": {
+            "description": "Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "The share link's request budget or byte budget is spent (code guest_upload_budget for bytes). Retry-After says when to try again.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JmapProblemDetails"
                 }
               }
             }
@@ -14843,6 +16158,7 @@
     },
     "/jmap": {
       "post": {
+        "operationId": "callJmap",
         "tags": [
           "JMAP"
         ],
@@ -14889,6 +16205,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
           },
@@ -14907,6 +16226,7 @@
     },
     "/oidc/callback": {
       "get": {
+        "operationId": "getOidcCallback",
         "tags": ["Auth"],
         "summary": "Redirect URI of the OIDC relying-party layer",
         "description": "Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.",
