@@ -442,7 +442,7 @@ async function waitForServerFile(ctx, persona, path, bytes, timeoutMs = 180000) 
   let last = "not listed";
   while (Date.now() < until) {
     const res = await ctx.client(persona).request("GET", `/api/v1/files/children?path=${encodeURIComponent(dir)}`);
-    const f = res.ok ? (res.json?.data?.files ?? []).find((x) => x.name === name) : null;
+    const f = res.ok ? (res.json?.list ?? []).find((x) => x.name === name) : null;
     if (f && f.size === bytes) return;
     last = f ? `listed with ${f.size} of ${bytes} bytes` : res.ok ? "not listed" : `HTTP ${res.status}`;
     await new Promise((r) => setTimeout(r, 3000));
