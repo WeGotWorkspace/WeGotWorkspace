@@ -29,7 +29,8 @@
  * - **Meet first in a call:** while a Meet call is on, the presence and collab
  *   rooms leave the lane's last tokens to the Meet room, and a Meet room poll
  *   the lane cannot serve takes the next background token ahead of the queued
- *   reads (same budget, no debt) instead of waiting behind them. People
+ *   reads (same budget, no debt) until the queue head has waited
+ *   `QUEUE_PATIENCE_MS`, instead of waiting behind them. People
  *   already in a call dial every newcomer in both the Meet and the presence
  *   room; sharing the lane emptied it, and the next Meet poll waited ~2–4 s.
  * - **Everything else** (foreground reads, writes) is never delayed and never
