@@ -7,6 +7,8 @@ namespace Tests\Feature\Notify;
 use App\Models\GroupMember;
 use App\Models\Notification;
 use App\Models\Principal;
+use App\Services\Notify\NotificationView;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\TaskAssignedNotify;
 use App\Services\Notify\TaskAssignedRateLimiter;
@@ -60,7 +62,7 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $row = $rows->first();
         $this->assertNotNull($row);
         $this->assertSame('alice', $row->principal);
-        $this->assertSame('Bob assigned you Buy milk', $row->title);
+        $this->assertSame('Bob assigned you Buy milk', $this->shown($row)->title);
         $this->assertSame('/tasks/state/all?task='.rawurlencode($taskId), $row->navigate);
         $this->assertSame($taskId, $row->data['taskId'] ?? null);
 
@@ -80,7 +82,7 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('action', TaskAssignedNotify::ACTION)->first();
         $this->assertNotNull($row);
         $this->assertSame('alice', $row->principal);
-        $this->assertSame('Bob assigned you Pay rent', $row->title);
+        $this->assertSame('Bob assigned you Pay rent', $this->shown($row)->title);
     }
 
     public function test_self_assign_and_external_address_notify_nobody(): void
@@ -255,5 +257,14 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     private function asUser(string $username): static
     {
         return $this->withBearer($username === 'bob' ? $this->userBearerToken() : $this->issueBearerTokenFor($username));
+    }
+
+    /** What the bell shows for this row: rows keep references, the text is resolved (#3034). */
+    private function shown(Notification $row): NotificationView
+    {
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+
+        return $views->of($row);
     }
 }

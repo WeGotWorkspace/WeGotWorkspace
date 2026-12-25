@@ -143,6 +143,74 @@ final class TaskLocator
     }
 
     /**
+     * {@see find()} for many REST ids at once, for notification rows (#3034):
+     * one query for the reachable objects, one for the reader's task lists,
+     * one for the objects. A task the caller cannot reach (or a dismissed or
+     * hidden share) is left out, as find() returns null for it.
+     *
+     * @param  list<string>  $taskIds
+     * @return array<string, array{object: CalendarObject, vtodoUid: string|null}> by task id
+     */
+    public function findMany(string $username, array $taskIds): array
+    {
+        $byUri = [];
+        foreach (array_unique($taskIds) as $taskId) {
+            $parsed = IcsJmapTaskConverter::parseTaskId($taskId);
+            $byUri[$parsed['objectUri']][$taskId] = $parsed['vtodoUid'];
+        }
+        if ($byUri === []) {
+            return [];
+        }
+        $rows = CalendarObject::query()
+            ->from('calendarobjects as o')
+            ->join('calendars as c', 'c.id', '=', 'o.calendarid')
+            ->join('calendarinstances as i', 'i.calendarid', '=', 'c.id')
+            ->whereIn('o.uri', array_map('strval', array_keys($byUri)))
+            ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $this->accessiblePrincipalUris($username), 'i.principaluri', 'i.calendarid'))
+            ->where('c.components', 'like', '%VTODO%')
+            ->orderBy('o.id')
+            ->select(['o.id', 'o.uri', 'o.calendarid', 'i.id as instance_id'])
+            ->get();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $listed = [];
+        foreach ($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList) as $instance) {
+            $listed[(int) $instance->calendarid] = true;
+        }
+        /** @var array<string, int> $objectIdByUri the first reachable object per uri, as find() takes */
+        $objectIdByUri = [];
+        foreach ($rows->groupBy('uri') as $uri => $matches) {
+            $first = $matches->first();
+            if ($first === null) {
+                continue;
+            }
+            $objectId = (int) $first->id;
+            $calendarId = (int) $first->calendarid;
+            $reached = isset($listed[$calendarId])
+                || $this->instanceFor($username, $calendarId, $matches->where('id', $objectId)->pluck('instance_id')->all()) !== null;
+            if ($reached) {
+                $objectIdByUri[(string) $uri] = $objectId;
+            }
+        }
+        $objects = CalendarObject::query()->whereIn('id', array_values($objectIdByUri))->get()->keyBy('id');
+
+        $out = [];
+        foreach ($objectIdByUri as $uri => $objectId) {
+            $object = $objects->get($objectId);
+            if (! $object instanceof CalendarObject) {
+                continue;
+            }
+            foreach ($byUri[$uri] ?? [] as $taskId => $vtodoUid) {
+                $out[(string) $taskId] = ['object' => $object, 'vtodoUid' => $vtodoUid];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The instance a task in this calendar is reached through: the one the
      * task list overview shows, else the strongest of the given instances of
      * this list. A dismissed or hidden share is skipped either way.

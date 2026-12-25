@@ -20,6 +20,7 @@ final class TaskStatusChangedNotify
      * @return array{
      *     recipients: list<string>,
      *     actor: string,
+     *     actorUsername: string|null,
      *     summary: string,
      *     taskId: string,
      *     fromStatus: string|null,
@@ -39,10 +40,12 @@ final class TaskStatusChangedNotify
         string $toStatus,
         string $taskListId,
         array $recipients,
+        ?string $actorUsername = null,
     ): array {
         return [
             'recipients' => $recipients,
             'actor' => $actorLabel,
+            'actorUsername' => $actorUsername,
             'summary' => trim($summary),
             'taskId' => $taskId,
             'fromStatus' => $fromStatus,
