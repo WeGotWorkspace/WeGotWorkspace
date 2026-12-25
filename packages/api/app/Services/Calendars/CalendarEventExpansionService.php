@@ -131,6 +131,47 @@ final class CalendarEventExpansionService
     }
 
     /**
+     * One occurrence of a recurring event by its recurrence id, as
+     * expandInWindow() builds it, or null when the series has none there
+     * (never generated, or excluded). A moved occurrence is found at its
+     * new start too.
+     *
+     * @param  array<string, mixed>  $masterEvent
+     * @return array<string, mixed>|null
+     */
+    public function occurrence(array $masterEvent, string $ics, string $calendarUri, string $recurrenceId): ?array
+    {
+        if (! $this->isRecurring($masterEvent)) {
+            return null;
+        }
+
+        $timeZone = $this->resolveTimeZone($masterEvent);
+        $overrides = is_array($masterEvent['recurrenceOverrides'] ?? null) ? $masterEvent['recurrenceOverrides'] : [];
+        $movedTo = $overrides[$recurrenceId]['start'] ?? null;
+        foreach (array_unique(array_filter([$recurrenceId, is_string($movedTo) ? $movedTo : null])) as $start) {
+            try {
+                $at = new DateTimeImmutable($start, $timeZone);
+            } catch (\Exception) {
+                continue;
+            }
+            $window = $this->expandInWindow(
+                $masterEvent,
+                $ics,
+                $calendarUri,
+                $at->modify('-1 day')->format(DATE_ATOM),
+                $at->modify('+1 day')->format(DATE_ATOM),
+            );
+            foreach ($window as $instance) {
+                if (($instance['recurrenceId'] ?? null) === $recurrenceId) {
+                    return $instance;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed>  $event
      */
     public function isRecurring(array $event): bool
