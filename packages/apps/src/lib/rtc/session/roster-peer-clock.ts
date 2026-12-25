@@ -63,6 +63,23 @@ export class RosterPeerClock {
     this.failedDials.delete(peerId);
   }
 
+  /** This clock as `IceRecovery`'s dial port, also telling a caller with its own clock. */
+  withListener(listener: {
+    onDialFailed?: (peerId: string, count: number) => void;
+    onDialOk?: (peerId: string) => void;
+  }): Pick<RosterPeerClock, "noteFailedDial" | "noteDialOk"> {
+    return {
+      noteFailedDial: (peerId, count) => {
+        this.noteFailedDial(peerId, count);
+        listener.onDialFailed?.(peerId, count);
+      },
+      noteDialOk: (peerId) => {
+        this.noteDialOk(peerId);
+        listener.onDialOk?.(peerId);
+      },
+    };
+  }
+
   private givenUp(peerId: string): boolean {
     return (this.failedDials.get(peerId) ?? 0) >= GIVE_UP_AFTER_FAILED_DIALS;
   }

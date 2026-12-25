@@ -414,7 +414,7 @@ export class RtcPeerMesh {
 
   private handleConnectionFailed(remoteId: string, entry: MeshPeerEntry): void {
     if (this.options.channel === "principal") {
-      this.removePeer(remoteId, "roster");
+      this.removePeer(remoteId, "local");
       this.log("peer-skipped", { remoteId, reason: "connect-failed" });
       this.scheduleTimeout(() => this.retryPeerConnection(remoteId), PRINCIPAL_FAILED_RETRY_MS);
     }
@@ -690,16 +690,7 @@ export class RtcPeerMesh {
       relayWaitMs: (id) => this.linkSignal?.relayWaitMs(id),
       removePeer: (id) => this.removePeer(id),
       connectTo: (id, name) => this.dialer.connectTo(id, name),
-      dialClock: {
-        noteFailedDial: (id, count) => {
-          this.rosterClock.noteFailedDial(id, count);
-          this.options.onDialFailed?.(id, count);
-        },
-        noteDialOk: (id) => {
-          this.rosterClock.noteDialOk(id);
-          this.options.onDialOk?.(id);
-        },
-      },
+      dialClock: this.rosterClock.withListener(this.options),
       kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,

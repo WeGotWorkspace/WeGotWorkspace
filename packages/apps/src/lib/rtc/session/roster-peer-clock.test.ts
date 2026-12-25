@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LANE_DIAL_MS, RosterPeerClock, UNLINKED_PEER_FAST_WINDOW_MS } from "./roster-peer-clock";
 
 describe("RosterPeerClock", () => {
@@ -46,6 +46,20 @@ describe("RosterPeerClock", () => {
     clock.noteRoster([]);
     clock.noteRoster(["bea"]);
     expect(clock.isDialing("bea", false)).toBe(true);
+  });
+
+  it("tells a listener about failed and successful dials as it records them (#2985)", () => {
+    const clock = new RosterPeerClock(() => 0);
+    const onDialFailed = vi.fn();
+    const onDialOk = vi.fn();
+    const port = clock.withListener({ onDialFailed, onDialOk });
+    clock.noteRoster(["gone"]);
+    port.noteFailedDial("gone", 2);
+    expect(onDialFailed).toHaveBeenCalledWith("gone", 2);
+    expect(clock.isDialing("gone", false)).toBe(false);
+    port.noteDialOk("gone");
+    expect(onDialOk).toHaveBeenCalledWith("gone");
+    expect(clock.isDialing("gone", false)).toBe(true);
   });
 
   describe("isFreshDial (#2460)", () => {
