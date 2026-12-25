@@ -112,6 +112,23 @@ final class SpecConventionsRulesTest extends TestCase
      * @param  array<string, mixed>  $paths
      * @return array<string, list<string>>
      */
+    public function test_a_deprecated_old_key_next_to_list_counts_only_list(): void
+    {
+        $array = ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Task']];
+        $violations = $this->check([
+            '/tasks/items' => ['get' => ['operationId' => 'listTasks', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'list' => $array,
+                'tasks' => $array + ['deprecated' => true],
+            ]])]]],
+            '/tasks/lists' => ['get' => ['operationId' => 'listTaskLists', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'lists' => $array,
+                'list' => $array + ['deprecated' => true],
+            ]])]]],
+        ]);
+
+        $this->assertSame(['GET /tasks/lists'], $violations['list-key']);
+    }
+
     public function test_problem_details_count_as_the_error_body_only_as_problem_json(): void
     {
         $problem = fn (array $schema): array => ['description' => 'Problem', 'content' => ['application/problem+json' => ['schema' => $schema]]];
