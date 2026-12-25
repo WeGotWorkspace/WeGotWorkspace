@@ -231,6 +231,9 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
             return $count;
         };
 
+        // The Team-membership lookup is memoised per request: warm it so both calls measure the same work.
+        $queries([$uids[0]]);
+
         $this->assertSame($queries([$uids[0]]), $queries($uids));
     }
 
