@@ -106,6 +106,26 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
         $this->assertNull($item['data']);
     }
 
+    public function test_each_occurrence_of_a_series_shows_its_own_title(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:Standup\r\n"
+            ."DTSTART:20260912T121500Z\r\nDTEND:20260912T131500Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID:20260913T121500Z\r\nSUMMARY:Standup (special)\r\n"
+            ."DTSTART:20260913T121500Z\r\nDTEND:20260913T131500Z\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'series.ics', $ics);
+        $scheduler = app(AlertDueScheduler::class);
+        $scheduler->scan(new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC')));
+        $scheduler->scan(new DateTimeImmutable('2026-09-13T12:00:00Z', new DateTimeZone('UTC')));
+
+        $titles = collect($this->inbox())->mapWithKeys(
+            static fn (array $item): array => [substr((string) ($item['data']['start'] ?? ''), 0, 10) => $item['title']],
+        );
+        $this->assertSame('Standup', $titles['2026-09-12'] ?? null);
+        $this->assertSame('Standup (special)', $titles['2026-09-13'] ?? null);
+    }
+
     public function test_a_row_written_before_references_still_shows_its_stored_text(): void
     {
         $this->remindEvent('Standup');

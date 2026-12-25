@@ -8,6 +8,7 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Notify\AlertDueNotify;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotificationSource;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\VObject\Component\VCalendar;
@@ -22,8 +23,8 @@ use Sabre\VObject\Reader;
  */
 final class AlertDueNotificationSource implements NotificationSource
 {
-    /** What a reminder row keeps: the uid, the dates, the alarm, the scope. */
-    private const REFERENCES = ['end', 'groupSlug', 'projectId', 'start', 'trigger', 'uid'];
+    /** What a reminder row keeps: the uid and the occurrence's dates. */
+    private const REFERENCES = ['end', 'start', 'uid'];
 
     /** Copied text that rows written before chunk B3 carry. */
     private const TEXT_KEYS = ['summary'];
@@ -51,7 +52,7 @@ final class AlertDueNotificationSource implements NotificationSource
 
     public function resolve(string $reader, array $rows): array
     {
-        $summaries = $this->summaries($reader, array_values(array_unique(array_map(
+        $calendars = $this->calendars($reader, array_values(array_unique(array_map(
             static fn ($row): string => (string) ((is_array($row->data) ? $row->data : [])['uid'] ?? ''),
             $rows,
         ))));
@@ -59,21 +60,32 @@ final class AlertDueNotificationSource implements NotificationSource
         $out = [];
         foreach ($rows as $row) {
             $data = is_array($row->data) ? $row->data : [];
-            $summary = $summaries[(string) $data['uid']] ?? null;
-            $out[(string) $row->id] = $summary === null ? null : [...$data, 'summary' => $summary];
+            $calendar = $calendars[(string) ($data['uid'] ?? '')] ?? null;
+            if ($calendar === null) {
+                $out[(string) $row->id] = null;
+
+                continue;
+            }
+            $startFact = $data['start'] ?? null;
+            $summary = AlertDueNotify::summaryForOccurrence(
+                $calendar,
+                NotificationCopyFormatter::parseDate($startFact),
+                NotificationCopyFormatter::isDateOnly($startFact),
+            );
+            $out[(string) $row->id] = [...$data, 'summary' => $summary];
         }
 
         return $out;
     }
 
     /**
-     * The title of each uid among the reader's own calendars and task lists:
-     * one query for the collections, one for the objects.
+     * The calendar of each uid among the reader's own calendars and task
+     * lists: one query for the collections, one for the objects.
      *
      * @param  list<string>  $uids
-     * @return array<string, string>
+     * @return array<string, VCalendar>
      */
-    private function summaries(string $reader, array $uids): array
+    private function calendars(string $reader, array $uids): array
     {
         $uids = array_values(array_filter($uids, static fn (string $uid): bool => $uid !== ''));
         if ($uids === []) {
@@ -92,8 +104,12 @@ final class AlertDueNotificationSource implements NotificationSource
             ->whereIn('calendarid', $collections)
             ->whereIn('uid', $uids)
             ->whereIn('componenttype', ['VEVENT', 'VTODO'])
+            ->orderBy('id')
             ->get(['uid', 'calendardata']);
         foreach ($objects as $object) {
+            if (isset($out[(string) $object->uid])) {
+                continue;
+            }
             $raw = is_string($object->calendardata) ? $object->calendardata : '';
             try {
                 $calendar = $raw === '' ? null : Reader::read($raw);
@@ -101,7 +117,7 @@ final class AlertDueNotificationSource implements NotificationSource
                 $calendar = null;
             }
             if ($calendar instanceof VCalendar) {
-                $out[(string) $object->uid] ??= AlertDueNotify::summaryOf($calendar);
+                $out[(string) $object->uid] = $calendar;
             }
         }
 

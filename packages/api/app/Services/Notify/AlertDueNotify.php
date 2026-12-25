@@ -6,6 +6,7 @@ namespace App\Services\Notify;
 
 use DateTimeImmutable;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\Property\ICalendar\DateTime as DateTimeProperty;
 
 /**
  * Structured facts + copy for calendar/tasks alert_due: event title + when.
@@ -78,6 +79,57 @@ final class AlertDueNotify
         }
 
         return '';
+    }
+
+    /**
+     * The title of the occurrence that starts at `$start`: the component
+     * overriding it (by RECURRENCE-ID, or moved there by its DTSTART) when it
+     * has a SUMMARY, else the series' own, else the first one.
+     */
+    public static function summaryForOccurrence(VCalendar $calendar, ?DateTimeImmutable $start, bool $dateOnly): string
+    {
+        $master = null;
+        foreach (['VEVENT', 'VTODO'] as $name) {
+            foreach ($calendar->select($name) as $component) {
+                if ($component->select('RECURRENCE-ID') === []) {
+                    $master ??= $component;
+
+                    continue;
+                }
+                if (! isset($component->SUMMARY) || ! $start instanceof DateTimeImmutable) {
+                    continue;
+                }
+                foreach (['RECURRENCE-ID', 'DTSTART'] as $property) {
+                    foreach ($component->select($property) as $candidate) {
+                        if (self::sameStart($candidate, $start, $dateOnly)) {
+                            return trim((string) $component->SUMMARY->getValue());
+                        }
+                    }
+                }
+            }
+        }
+        if ($master !== null && isset($master->SUMMARY)) {
+            return trim((string) $master->SUMMARY->getValue());
+        }
+
+        return self::summaryOf($calendar);
+    }
+
+    private static function sameStart(mixed $property, DateTimeImmutable $start, bool $dateOnly): bool
+    {
+        if (! $property instanceof DateTimeProperty) {
+            return false;
+        }
+        try {
+            $at = DateTimeImmutable::createFromInterface($property->getDateTime());
+        } catch (\Throwable) {
+            return false;
+        }
+        if (! $property->hasTime()) {
+            return $dateOnly && $at->format('Y-m-d') === $start->format('Y-m-d');
+        }
+
+        return ! $dateOnly && $at->getTimestamp() === $start->getTimestamp();
     }
 
     public static function whenLabel(string $domain, DateTimeImmutable $start, ?DateTimeImmutable $end): string
