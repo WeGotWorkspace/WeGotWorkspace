@@ -36,7 +36,14 @@ final class SpecConventions
     private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
 
     /** GETs that return one resource with an array field, not a list. */
-    private const NOT_LISTS = ['GET /admin/security-policy', 'GET /calendars/working-hours', 'GET /capabilities', 'GET /settings/state'];
+    private const NOT_LISTS = [
+        'GET /.well-known/jwks.json', // RFC 7517: a JWK Set is { "keys": [...] }.
+        'GET /admin/security-policy',
+        'GET /admin/storage', // one resource with a per-kind breakdown
+        'GET /calendars/working-hours',
+        'GET /capabilities',
+        'GET /settings/state',
+    ];
 
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 

@@ -275,5 +275,89 @@
       "checksum_sha256",
       "checksum_signature"
     ]
+  },
+  "UpdateProgress": {
+    "type": "object",
+    "description": "Progress of the running update job, polled while one runs.",
+    "required": [
+      "inProgress",
+      "phase",
+      "current",
+      "download",
+      "phaseProgress",
+      "cancelRequested",
+      "cancelAllowed"
+    ],
+    "properties": {
+      "inProgress": {
+        "type": "boolean"
+      },
+      "phase": {
+        "type": ["string", "null"],
+        "description": "The step the job is in, null when idle."
+      },
+      "current": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateCurrentInfo"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "download": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateDownloadProgress"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "phaseProgress": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdatePhaseProgress"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cancelRequested": {
+        "type": "boolean"
+      },
+      "cancelAllowed": {
+        "type": "boolean"
+      }
+    }
+  },
+  "UpdateProgressStateResponse": {
+    "type": "object",
+    "required": ["state"],
+    "properties": {
+      "state": {
+        "$ref": "#/components/schemas/UpdateProgress"
+      }
+    }
+  },
+  "UpdateLog": {
+    "type": "object",
+    "required": ["lines"],
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "description": "Present after clearing the log."
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Log lines, oldest first."
+      }
+    }
   }
 }

@@ -1194,7 +1194,14 @@
         "summary": "Public JWKS for JWT verification",
         "responses": {
           "200": {
-            "description": "JWK set"
+            "description": "JWK set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jwks"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -1225,7 +1232,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Backup ZIP stream"
+            "description": "Backup ZIP stream",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1259,7 +1274,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Updated backup state"
+            "description": "Updated backup state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1285,7 +1307,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Group created"
+            "description": "Group created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request",
@@ -1338,7 +1367,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Group updated"
+            "description": "Group updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request",
@@ -2479,7 +2515,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Membership added"
+            "description": "Membership added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2521,7 +2564,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Membership removed"
+            "description": "Membership removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2547,7 +2597,14 @@
         ],
         "responses": {
           "202": {
-            "description": "Accepted"
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSearchReindexResult"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2583,7 +2640,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Cancelled"
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSearchReindexStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2609,7 +2673,14 @@
         ],
         "responses": {
           "200": {
-            "description": "State"
+            "description": "State",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSearchReindexState"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2635,7 +2706,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)"
+            "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStorage"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2671,7 +2749,14 @@
         },
         "responses": {
           "200": {
-            "description": "Delivery result (accepted_by_transport is not inbox placement)"
+            "description": "Delivery result (accepted_by_transport is not inbox placement)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMailDeliveryTestResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid message",
@@ -2918,7 +3003,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Deleted"
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3027,7 +3119,14 @@
         },
         "responses": {
           "200": {
-            "description": "Settings saved"
+            "description": "Settings saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsSaveResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid settings (e.g. new password + clearSmtpPassword)",
@@ -3233,7 +3332,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Admin state"
+            "description": "Admin state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3259,7 +3365,21 @@
         ],
         "responses": {
           "202": {
-            "description": "Accepted"
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UpdateStateResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UpdateApplyResult"
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3295,7 +3415,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Cancelled"
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateProgressStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3384,7 +3511,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Update log lines"
+            "description": "Update log lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateLog"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3408,7 +3542,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Log cleared"
+            "description": "Log cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateLog"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3434,7 +3575,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Update state"
+            "description": "Update state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3460,7 +3608,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Update progress"
+            "description": "Update progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateProgress"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3486,7 +3641,14 @@
         ],
         "responses": {
           "200": {
-            "description": "User created"
+            "description": "User created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
@@ -3600,7 +3762,14 @@
         ],
         "responses": {
           "200": {
-            "description": "User updated"
+            "description": "User updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
@@ -3661,7 +3830,14 @@
         ],
         "responses": {
           "200": {
-            "description": "User deleted"
+            "description": "User deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4569,7 +4745,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Revocation result"
+            "description": "Revocation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4921,7 +5104,14 @@
         ],
         "responses": {
           "200": {
-            "description": "DAV capabilities"
+            "description": "DAV capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavCapabilities"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4975,7 +5165,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Results"
+            "description": "Results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveListingResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -5008,7 +5205,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Listing"
+            "description": "Listing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveListingResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -5114,6 +5318,20 @@
                 "description": "Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`.",
                 "schema": {
                   "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -6553,7 +6771,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveContextDataResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -6667,7 +6892,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Room"
+            "description": "Room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveRoom"
+                }
+              }
+            }
           },
           "400": {
             "description": "Missing path",
@@ -7589,7 +7821,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Starred"
+            "description": "Starred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveUpdatedResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7632,7 +7871,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Unstarred"
+            "description": "Unstarred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveUpdatedResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7667,7 +7913,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Paths"
+            "description": "Paths",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveStarredDataResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7685,7 +7938,14 @@
         "summary": "Health check",
         "responses": {
           "200": {
-            "description": "Service health"
+            "description": "Service health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -7701,7 +7961,14 @@
         "summary": "Perform installer step action",
         "responses": {
           "200": {
-            "description": "Installer action result"
+            "description": "Installer action result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallerActionResponse"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -7717,7 +7984,14 @@
         "summary": "Installer bootstrap payload (full state)",
         "responses": {
           "200": {
-            "description": "Installer bootstrap payload"
+            "description": "Installer bootstrap payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallerBootstrapResponse"
+                }
+              }
+            }
           }
         },
         "x-wgw-access": "guest",
@@ -8630,7 +8904,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnifiedSearchResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -8663,7 +8944,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Content"
+            "description": "Content",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -9809,7 +10098,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceStateResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"

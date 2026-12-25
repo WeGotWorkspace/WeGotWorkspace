@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Search;
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\UnifiedSearchRequest;
+use App\Http\Support\ListResponse;
 use App\Services\Search\UnifiedSearchService;
 use Illuminate\Http\JsonResponse;
 
@@ -31,22 +32,24 @@ final class UnifiedSearchController
                 ? array_values(array_filter($validated['extensions'], 'is_string'))
                 : [];
 
-            return response()->json([
-                'data' => $this->search->search(
-                    (string) $principal['username'],
-                    isset($validated['q']) ? (string) $validated['q'] : '',
-                    isset($validated['limit']) ? (int) $validated['limit'] : 25,
-                    $sources,
-                    [
-                        'categories' => $categories,
-                        'extensions' => $extensions,
-                        'modified_from' => isset($validated['modified_from']) ? (string) $validated['modified_from'] : null,
-                        'modified_to' => isset($validated['modified_to']) ? (string) $validated['modified_to'] : null,
-                        'path_prefix' => isset($validated['path_prefix']) ? (string) $validated['path_prefix'] : null,
-                    ],
-                    isset($validated['offset']) ? (int) $validated['offset'] : 0
-                ),
-            ]);
+            $found = $this->search->search(
+                (string) $principal['username'],
+                isset($validated['q']) ? (string) $validated['q'] : '',
+                isset($validated['limit']) ? (int) $validated['limit'] : 25,
+                $sources,
+                [
+                    'categories' => $categories,
+                    'extensions' => $extensions,
+                    'modified_from' => isset($validated['modified_from']) ? (string) $validated['modified_from'] : null,
+                    'modified_to' => isset($validated['modified_to']) ? (string) $validated['modified_to'] : null,
+                    'path_prefix' => isset($validated['path_prefix']) ? (string) $validated['path_prefix'] : null,
+                ],
+                isset($validated['offset']) ? (int) $validated['offset'] : 0
+            );
+            $fields = $found;
+            unset($fields['results']);
+
+            return ListResponse::json($found['results'], extra: $fields, legacy: ['data' => $found]);
         } catch (\InvalidArgumentException $e) {
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }

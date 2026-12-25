@@ -5017,9 +5017,11 @@ export interface components {
             ok?: boolean;
         };
         HealthResponse: {
-            status?: string;
-            apiVersion?: string;
-            timestamp?: string;
+            /** @enum {string} */
+            status: "ok";
+            apiVersion: string;
+            /** Format: date-time */
+            timestamp: string;
         };
         CapabilitiesResponse: {
             apiVersion: string;
@@ -5424,7 +5426,8 @@ export interface components {
         AdminSavedSettingKeyList: string[];
         AdminSettingsSaveResponse: {
             ok: boolean;
-            saved: components["schemas"]["AdminSavedSettingKeyList"];
+            /** @description The setting keys that were saved. */
+            saved: string[];
         };
         SettingsUserProfile: {
             username: string;
@@ -5572,7 +5575,13 @@ export interface components {
             data: components["schemas"]["DriveUserData"];
         };
         DriveListingResponse: {
-            data: components["schemas"]["DriveDirectoryData"];
+            list: components["schemas"]["DriveDirectoryEntry"][];
+            location: string;
+            /**
+             * @deprecated
+             * @description Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields.
+             */
+            data?: components["schemas"]["DriveListing"];
         };
         DriveCwdResponse: {
             data: components["schemas"]["DriveCwdData"];
@@ -7682,7 +7691,18 @@ export interface components {
         };
         /** @description REST response for GET /search/results, including offset/hasMore pagination. */
         UnifiedSearchResponse: {
-            data: {
+            list: components["schemas"]["UnifiedSearchResult"][];
+            query: string;
+            limit: number;
+            offset: number;
+            hasMore: boolean;
+            sources: string[];
+            filters: components["schemas"]["UnifiedSearchFilters"];
+            /**
+             * @deprecated
+             * @description Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields.
+             */
+            data?: {
                 query: string;
                 limit: number;
                 offset: number;
@@ -10318,6 +10338,108 @@ export interface components {
             detail?: string;
             instance?: string;
         };
+        /** @description Outcome of the last search reindex. */
+        AdminSearchReindexResult: {
+            ok: boolean;
+            message: string;
+            finishedAt: string | null;
+        };
+        AdminSearchReindexState: {
+            inProgress: boolean;
+            phase: string | null;
+            phaseProgress: components["schemas"]["UpdatePhaseProgress"] | null;
+            cancelRequested: boolean;
+            lastResult: components["schemas"]["AdminSearchReindexResult"] | null;
+            logLines: string[];
+        };
+        AdminSearchReindexStateResponse: {
+            state: components["schemas"]["AdminSearchReindexState"];
+        };
+        /** @description Drive storage use, per kind of file. */
+        AdminStorage: {
+            usedBytes: number;
+            fileCount: number;
+            /** @description Free space on the data disk, null when unknown. */
+            diskFreeBytes: number | null;
+            kinds: {
+                /** @enum {string} */
+                kind: "images" | "video" | "documents" | "spreadsheets" | "other";
+                fileCount: number;
+                bytes: number;
+            }[];
+        };
+        /** @description Progress of the running update job, polled while one runs. */
+        UpdateProgress: {
+            inProgress: boolean;
+            /** @description The step the job is in, null when idle. */
+            phase: string | null;
+            current: components["schemas"]["UpdateCurrentInfo"] | null;
+            download: components["schemas"]["UpdateDownloadProgress"] | null;
+            phaseProgress: components["schemas"]["UpdatePhaseProgress"] | null;
+            cancelRequested: boolean;
+            cancelAllowed: boolean;
+        };
+        UpdateProgressStateResponse: {
+            state: components["schemas"]["UpdateProgress"];
+        };
+        UpdateLog: {
+            /** @description Present after clearing the log. */
+            ok?: boolean;
+            /** @description Log lines, oldest first. */
+            lines: string[];
+        };
+        /** @description JSON Web Key Set (RFC 7517) with the public keys that sign this server's tokens. */
+        Jwks: {
+            keys: {
+                kty: string;
+                use?: string;
+                alg?: string;
+                kid: string;
+                n?: string;
+                e?: string;
+            }[];
+        };
+        DavCapabilities: {
+            baseUri: string;
+            filesEnabled: boolean;
+            calendarEnabled: boolean;
+            contactsEnabled: boolean;
+        };
+        DriveListing: {
+            location: string;
+            files: components["schemas"]["DriveDirectoryEntry"][];
+        };
+        DriveContextDataResponse: {
+            data: {
+                username: string;
+                name: string;
+                /** @enum {string} */
+                role: "user" | "guest" | "admin";
+                roots: string[];
+            };
+        };
+        DriveStarredDataResponse: {
+            data: {
+                paths: string[];
+            };
+        };
+        DriveUpdatedResponse: {
+            /** @constant */
+            data: "Updated";
+        };
+        /** @description The collaboration room of a file. */
+        DriveRoom: {
+            roomId: string;
+            path: string;
+        };
+        WorkspaceStateResponse: {
+            username: string;
+            isAdmin: boolean;
+            /** @description Which apps are on for this workspace. */
+            availability: {
+                [key: string]: boolean;
+            };
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -10417,7 +10539,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
             };
         };
     };
@@ -10455,7 +10579,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Jwks"];
+                };
             };
         };
     };
@@ -10581,7 +10707,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -10621,7 +10749,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10641,7 +10771,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateLog"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10661,7 +10793,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateLog"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10684,7 +10818,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10707,7 +10843,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10898,7 +11036,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InstallerBootstrapResponse"];
+                };
             };
         };
     };
@@ -10916,7 +11056,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InstallerActionResponse"];
+                };
             };
         };
     };
@@ -10934,7 +11076,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DavCapabilities"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -10957,7 +11101,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsSaveResponse"];
+                };
             };
             /** @description Invalid settings (e.g. new password + clearSmtpPassword) */
             400: {
@@ -10986,7 +11132,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11008,7 +11156,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/zip": string;
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11030,7 +11180,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11050,7 +11202,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             /** @description Invalid request */
             400: {
@@ -11133,7 +11287,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             /** @description Invalid request */
             400: {
@@ -11179,7 +11335,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminSearchReindexResult"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11201,7 +11359,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminSearchReindexStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11221,7 +11381,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminSearchReindexState"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11241,7 +11403,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateStateResponse"] | components["schemas"]["UpdateApplyResult"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11263,7 +11427,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateProgressStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11283,7 +11449,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -11322,7 +11490,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
@@ -11361,7 +11531,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -11412,7 +11584,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveListingResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -11433,7 +11607,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveListingResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             /** @description Unknown directory, or a path the caller may not list. A `..` segment is not found too. The answer is the same for all of these. */
@@ -11479,7 +11655,10 @@ export interface operations {
                     "X-Wgw-Content-Sha256"?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/markdown": string;
+                    "application/octet-stream": string;
+                };
             };
             /** @description `?format=yjs` without `fallback=markdown`: there is no Yjs sidecar. No body and no entity tag. */
             204: {
@@ -11729,7 +11908,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveContextDataResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -11750,7 +11931,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveRoom"];
+                };
             };
             /** @description Missing path */
             400: {
@@ -11789,7 +11972,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
@@ -11819,7 +12004,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
@@ -11847,7 +12034,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DriveStarredDataResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -12420,7 +12609,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UnifiedSearchResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -12441,7 +12632,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/octet-stream": string;
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -12460,7 +12653,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WorkspaceStateResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -13769,7 +13964,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminMailDeliveryTestResponse"];
+                };
             };
             /** @description Invalid message */
             400: {
@@ -16683,7 +16880,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateProgress"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18616,7 +18815,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminStorage"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18789,7 +18990,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

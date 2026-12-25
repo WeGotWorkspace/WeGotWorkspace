@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 use App\Exceptions\ApiHttpException;
 use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ListResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
 use App\Services\Collab\CollabRoomPolicy;
@@ -47,7 +48,7 @@ final class FilesController
         $path = $this->requireDrivePath($request);
         $principal = $this->principal($request);
 
-        return $this->jsonData(fn () => $this->drive->listDirectory($principal, $path));
+        return $this->jsonListing(fn () => $this->drive->listDirectory($principal, $path));
     }
 
     public function index(Request $request): JsonResponse
@@ -57,7 +58,7 @@ final class FilesController
             throw new ApiHttpException(400, 'Missing search query parameter.', 'bad_request');
         }
 
-        return $this->jsonData(fn () => $this->drive->search(
+        return $this->jsonListing(fn () => $this->drive->search(
             $principal['username'],
             (string) $request->query('search', ''),
             max(1, min(100, (int) $request->query('limit', 50))),
@@ -327,6 +328,21 @@ final class FilesController
     /**
      * @param  callable(): mixed  $callback
      */
+    /**
+     * A directory listing or search: `list` of entries plus `location`, and the
+     * old `data` wrapper for one release (#3120).
+     *
+     * @param  callable(): array{location: string, files: list<array<string, mixed>>}  $callback
+     */
+    private function jsonListing(callable $callback): JsonResponse
+    {
+        return $this->driveCall(function () use ($callback): JsonResponse {
+            $listing = $callback();
+
+            return ListResponse::json($listing['files'], extra: ['location' => $listing['location']], legacy: ['data' => $listing]);
+        });
+    }
+
     private function jsonData(callable $callback): JsonResponse
     {
         return $this->driveCall(fn (): JsonResponse => response()->json(['data' => $callback()]));
