@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Notify;
+
+use App\Models\CalendarObject;
+use App\Models\Notification;
+use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\VapidPushService;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\TasksTestFixtures;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Reminders keep references, not text (#3034, chunk B3): a row stores the
+ * event's or task's uid and the occurrence's dates; the bell and Web Push
+ * word it from the event or task as it is now.
+ */
+final class AlertDueReferencesTest extends WgwDatabaseTestCase
+{
+    use CalendarsTestFixtures;
+    use TasksTestFixtures;
+
+    private const SENTINEL = 'Sentinel-c81f';
+
+    /** A uid with colons, as new events and tasks get. */
+    private const EVENT_UID = 'urn:uuid:5b0e2d6c-0a8e-4c55-9a0c-3f1d2e4b6a71';
+
+    private const TASK_UID = 'urn:uuid:9d4c1b2a-6e3f-4a7b-8c9d-0e1f2a3b4c5d';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpCalendarsFixtures();
+        $this->seedInboxTaskListFor('bob');
+    }
+
+    public function test_a_reminder_row_holds_no_title_from_the_event_or_task(): void
+    {
+        $this->remindEvent('Standup '.self::SENTINEL);
+        $this->remindTask('Pay rent '.self::SENTINEL);
+
+        $rows = Notification::query()->where('principal', 'bob')->where('action', 'alert_due')->get();
+        $this->assertCount(2, $rows);
+        foreach ($rows as $row) {
+            $this->assertStringNotContainsString(
+                strtolower(self::SENTINEL),
+                strtolower(json_encode(DB::table('notifications')->where('id', $row->id)->first(), JSON_THROW_ON_ERROR)),
+                $row->domain.' reminder',
+            );
+            $this->assertIsArray($row->data);
+            $this->assertArrayNotHasKey('summary', $row->data);
+            $this->assertNull($row->body);
+        }
+        $event = $rows->firstWhere('domain', 'calendar');
+        $task = $rows->firstWhere('domain', 'tasks');
+        $this->assertSame(self::EVENT_UID, $event?->data['uid'] ?? null);
+        $this->assertSame('Calendar reminder', $event?->title);
+        $this->assertSame(self::TASK_UID, $task?->data['uid'] ?? null);
+        $this->assertSame('Task reminder', $task?->title);
+    }
+
+    public function test_the_bell_and_push_show_the_same_text_as_before(): void
+    {
+        $this->remindEvent('Standup');
+        $this->remindTask('Pay rent');
+
+        $items = collect($this->inbox());
+        $event = $items->firstWhere('domain', 'calendar');
+        $this->assertSame('Standup', $event['title']);
+        $this->assertSame('Sat 12 Sep · 12:15 – 13:15', $event['body']);
+        $this->assertSame('Standup', $event['data']['summary']);
+        $task = $items->firstWhere('domain', 'tasks');
+        $this->assertSame('Pay rent', $task['title']);
+        $this->assertSame('Due Sat 12 Sep · 12:10', $task['body']);
+
+        $this->app->forgetScopedInstances();
+        $row = Notification::query()->where('principal', 'bob')->where('domain', 'calendar')->firstOrFail();
+        $push = app(VapidPushService::class)->pushPayload($row);
+        $this->assertSame('Standup', $push['title']);
+        $this->assertSame('Sat 12 Sep · 12:15 – 13:15', $push['body']);
+    }
+
+    public function test_a_renamed_event_shows_its_current_title(): void
+    {
+        $this->remindEvent('Standup');
+        $object = CalendarObject::query()->where('uid', self::EVENT_UID)->firstOrFail();
+        $object->calendardata = str_replace('SUMMARY:Standup', 'SUMMARY:Retro', (string) $object->calendardata);
+        $object->save();
+
+        $this->assertSame('Retro', collect($this->inbox())->firstWhere('domain', 'calendar')['title']);
+    }
+
+    public function test_a_deleted_event_shows_the_neutral_line(): void
+    {
+        $this->remindEvent('Standup');
+        CalendarObject::query()->where('uid', self::EVENT_UID)->delete();
+
+        $item = $this->inbox()[0];
+        $this->assertSame('Calendar reminder', $item['title']);
+        $this->assertNull($item['body']);
+        $this->assertNull($item['data']);
+    }
+
+    public function test_a_row_written_before_references_still_shows_its_stored_text(): void
+    {
+        $this->remindEvent('Standup');
+        Notification::query()->where('principal', 'bob')->update(['data' => json_encode([
+            'summary' => 'Title back then', 'start' => '2026-09-12T12:15:00+00:00', 'end' => null,
+        ], JSON_THROW_ON_ERROR)]);
+
+        $this->assertSame('Title back then', $this->inbox()[0]['title']);
+    }
+
+    private function remindEvent(string $summary): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:{$summary}\r\n"
+            ."DTSTART:20260912T121500Z\r\nDTEND:20260912T131500Z\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\n"
+            ."TRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'reminded-event.ics', $ics);
+        app(AlertDueScheduler::class)->scan($now);
+    }
+
+    private function remindTask(string $summary): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:".self::TASK_UID."\r\nSUMMARY:{$summary}\r\n"
+            ."DUE:20260912T121000Z\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\n"
+            ."DESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'reminded-task.ics', $ics);
+        app(AlertDueScheduler::class)->scan($now);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function inbox(): array
+    {
+        $this->app->forgetScopedInstances();
+
+        return $this->withBearer($this->userBearerToken())->getJson('/api/v1/notifications')->assertOk()->json('list');
+    }
+}
