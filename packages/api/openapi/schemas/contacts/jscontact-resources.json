@@ -1,7 +1,7 @@
 {
   "JsContactResource": {
     "type": "object",
-    "required": ["@type", "uri"],
+    "required": ["@type"],
     "properties": {
       "@type": {
         "type": "string",
@@ -43,7 +43,7 @@
       { "$ref": "#/components/schemas/JsContactResource" },
       {
         "type": "object",
-        "required": ["@type", "kind"],
+        "required": ["@type", "kind", "uri"],
         "properties": {
           "@type": {
             "type": "string",
@@ -63,7 +63,7 @@
       { "$ref": "#/components/schemas/JsContactResource" },
       {
         "type": "object",
-        "required": ["@type"],
+        "required": ["@type", "uri"],
         "properties": {
           "@type": {
             "type": "string",
@@ -79,7 +79,7 @@
       { "$ref": "#/components/schemas/JsContactResource" },
       {
         "type": "object",
-        "required": ["@type", "kind"],
+        "required": ["@type", "kind", "uri"],
         "properties": {
           "@type": {
             "type": "string",
@@ -102,7 +102,7 @@
       { "$ref": "#/components/schemas/JsContactResource" },
       {
         "type": "object",
-        "required": ["@type"],
+        "required": ["@type", "uri"],
         "properties": {
           "@type": {
             "type": "string",
@@ -136,10 +136,18 @@
             "$ref": "#/components/schemas/JsContactId",
             "description": "JMAP blob id (RFC 9610); replaces data: URI on read."
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": ["uri"]
+          },
+          {
+            "required": ["blobId"]
+          }
+        ]
       }
     ],
-    "description": "RFC 9553 Media with JMAP blobId extension."
+    "description": "RFC 9553 Media with the JMAP blobId extension: a read answers with blobId instead of a data: uri (RFC 9610), so one of uri or blobId is present."
   },
   "JsContactIdCalendarMap": {
     "type": "object",

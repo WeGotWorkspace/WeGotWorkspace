@@ -108,7 +108,10 @@
       "@type": { "type": "string", "enum": ["Task"] },
       "id": { "type": "string" },
       "taskListId": { "type": "string" },
-      "uid": { "type": "string" },
+      "uid": {
+        "type": ["string", "null"],
+        "description": "Null when the stored VTODO has no UID (some CalDAV clients write one); such a task still takes ordinary writes."
+      },
       "title": { "type": ["string", "null"] },
       "description": { "type": ["string", "null"] },
       "start": { "type": ["string", "null"] },

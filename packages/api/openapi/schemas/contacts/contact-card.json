@@ -51,7 +51,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group."
       },
       "prodId": {
@@ -201,7 +201,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group."
       },
       "prodId": {
@@ -345,7 +345,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group. Map entry null removes member."
       },
       "prodId": {

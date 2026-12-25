@@ -6022,7 +6022,7 @@ export interface components {
             /** @description Primary language tag (RFC 5646). */
             language?: string;
             /** @description Group member uids when kind is group. */
-            members?: components["schemas"]["JsContactIdBooleanMap"];
+            members?: components["schemas"]["JsContactUidBooleanMap"];
             prodId?: string;
             relatedTo?: components["schemas"]["JsContactStringRelationMap"];
             name?: components["schemas"]["JsContactName"];
@@ -6580,7 +6580,7 @@ export interface components {
              */
             kind?: "contact" | "calendar" | "freeBusy" | "directory" | "entry" | "photo" | "logo" | "sound";
             /** Format: uri */
-            uri: string;
+            uri?: string;
             mediaType?: string;
             contexts?: components["schemas"]["JsContactStringBooleanMap"];
             pref?: components["schemas"]["JsContactUnsignedInt"];
@@ -6617,15 +6617,15 @@ export interface components {
             /** @enum {string} */
             kind?: "contact";
         };
-        /** @description RFC 9553 Media with JMAP blobId extension. */
-        JsContactMedia: components["schemas"]["JsContactResource"] & {
+        /** @description RFC 9553 Media with the JMAP blobId extension: a read answers with blobId instead of a data: uri (RFC 9610), so one of uri or blobId is present. */
+        JsContactMedia: components["schemas"]["JsContactResource"] & ({
             /** @constant */
             "@type": "Media";
             /** @enum {string} */
             kind: "photo" | "sound" | "logo";
             /** @description JMAP blob id (RFC 9610); replaces data: URI on read. */
             blobId?: components["schemas"]["JsContactId"];
-        };
+        } | unknown | unknown);
         /**
          * @description RFC 9553 calendars map — nested `@type` on values is optional (RFC 9553 §1.3.4).
          * @example {
@@ -6800,7 +6800,7 @@ export interface components {
             /** @description Primary language tag (RFC 5646). */
             language?: string;
             /** @description Group member uids when kind is group. */
-            members?: components["schemas"]["JsContactIdBooleanMap"];
+            members?: components["schemas"]["JsContactUidBooleanMap"];
             prodId?: string;
             relatedTo?: components["schemas"]["JsContactStringRelationMap"];
             name?: components["schemas"]["JsContactName"];
@@ -6852,7 +6852,7 @@ export interface components {
             /** @description Primary language tag (RFC 5646). */
             language?: string;
             /** @description Group member uids when kind is group. Map entry null removes member. */
-            members?: components["schemas"]["JsContactIdBooleanMap"];
+            members?: components["schemas"]["JsContactUidBooleanMap"];
             prodId?: string;
             relatedTo?: components["schemas"]["JsContactStringRelationMap"];
             name?: components["schemas"]["JsContactName"];
@@ -7399,7 +7399,8 @@ export interface components {
             "@type": "Task";
             id: string;
             taskListId: string;
-            uid: string;
+            /** @description Null when the stored VTODO has no UID (some CalDAV clients write one); such a task still takes ordinary writes. */
+            uid: string | null;
             title?: string | null;
             description?: string | null;
             start?: string | null;
@@ -10497,6 +10498,15 @@ export interface components {
                 /** @description VEVENT UID groups in the file, not imported. */
                 events: number;
             };
+        };
+        /**
+         * @description RFC 9553 §2.1.6 members: a set keyed by the member card's uid (often urn:uuid:…), not by its id.
+         * @example {
+         *       "urn:uuid:c4cf6038-5da0-41be-9c2d-d8cb9b4af90f": true
+         *     }
+         */
+        JsContactUidBooleanMap: {
+            [key: string]: true;
         };
     };
     responses: {

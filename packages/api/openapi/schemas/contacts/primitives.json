@@ -97,5 +97,20 @@
       { "description": "jCard property value" }
     ],
     "description": "RFC 9555 JCardProp — jCard property tuple [name, params, valueType, value]."
+  },
+  "JsContactUidBooleanMap": {
+    "type": "object",
+    "propertyNames": {
+      "type": "string",
+      "minLength": 1
+    },
+    "additionalProperties": {
+      "type": "boolean",
+      "const": true
+    },
+    "description": "RFC 9553 §2.1.6 members: a set keyed by the member card's uid (often urn:uuid:…), not by its id.",
+    "example": {
+      "urn:uuid:c4cf6038-5da0-41be-9c2d-d8cb9b4af90f": true
+    }
   }
 }

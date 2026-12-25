@@ -85,6 +85,7 @@ export type JsContactStringRelationMap = components["schemas"]["JsContactStringR
 export type JsContactStringStringMap = components["schemas"]["JsContactStringStringMap"];
 export type JsContactTimestamp = components["schemas"]["JsContactTimestamp"];
 export type JsContactTitle = components["schemas"]["JsContactTitle"];
+export type JsContactUidBooleanMap = components["schemas"]["JsContactUidBooleanMap"];
 export type JsContactUnsignedInt = components["schemas"]["JsContactUnsignedInt"];
 export type JsContactUTCDateTime = components["schemas"]["JsContactUTCDateTime"];
 export type JsContactVCardParams = components["schemas"]["JsContactVCardParams"];
