@@ -1,8 +1,10 @@
-# Changes to the file-size, hook-size, duplicate-code and bundle-size baselines need review from a code owner.
+# Changes to the file-size, hook-size, duplicate-code, bundle-size and spec-conventions baselines need review from a code owner.
 # CI check-growth only warns when a file-size count rises or a row is added.
 # The hook-size check fails when a hook outgrows its row; raising a row needs this review.
+# The spec-conventions baseline only shrinks through --write-baseline; a hand edit that adds a break needs this review.
 /.github/CODEOWNERS @woutervroege
 tools/file-size-baseline.tsv @woutervroege
 tools/hook-size-baseline.tsv @woutervroege
 tools/duplicate-code-baseline.json @woutervroege
 tools/bundle-size-baseline.json @woutervroege
+packages/api/tests/Support/Contract/spec-conventions-baseline.json @woutervroege
