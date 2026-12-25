@@ -128,6 +128,7 @@ final class MeetNotificationReferencesTest extends WgwDatabaseTestCase
 
     public function test_attendees_of_two_events_that_link_the_room_both_read_as_before(): void
     {
+        $this->seedDefaultCalendarFor('alice');
         $standup = $this->calendarMeeting('Standup', 'carol');
         $retro = $this->calendarMeeting('Retro', 'alice');
         $this->assertNotSame($standup, $retro);
