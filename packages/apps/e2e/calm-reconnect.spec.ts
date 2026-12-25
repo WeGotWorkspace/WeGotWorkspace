@@ -64,7 +64,7 @@ import { HEAL_WAIT_MS } from "../src/lib/rtc/session/offer-gate";
  * against, recorded in the same session with the same people, stall and watch: the
  * 8-person counting ceilings are then that build's numbers plus a noise margin, instead
  * of fixed (#2980). Since #2985 is on main, a current-main baseline guards against a
- * regression; the header table's main column is the build before it (v0.1.137).
+ * regression; the header table's main column is the build before it (97d4cbd82, v0.1.137).
  */
 
 const PEOPLE = Number(process.env.WGW_CALM_PEOPLE ?? 4);
@@ -91,20 +91,23 @@ function mainResult(): { recover: CountedPhase; vanished: CountedPhase } | null 
     recover?: CountedPhase;
     vanished?: CountedPhase;
   };
-  if (
-    main.people !== PEOPLE ||
-    main.stallS !== STALL_MS / 1000 ||
-    main.watchS !== WATCH_MS / 1000
-  ) {
+  // Older builds of this spec (main before this change) do not record `watchS`:
+  // it is compared only when present.
+  const watchDiffers = main.watchS !== undefined && main.watchS !== WATCH_MS / 1000;
+  if (main.people !== PEOPLE || main.stallS !== STALL_MS / 1000 || watchDiffers) {
     throw new Error(
       `WGW_CALM_MAIN was recorded with ${main.people} people, a ${main.stallS} s stall and ` +
-        `${main.watchS} s watch; this run has ${PEOPLE}, ${STALL_MS / 1000} s and ${WATCH_MS / 1000} s`,
+        `${main.watchS ?? "?"} s watch; this run has ${PEOPLE}, ${STALL_MS / 1000} s and ${WATCH_MS / 1000} s`,
     );
   }
-  if (!main.recover || !main.vanished) {
-    throw new Error("WGW_CALM_MAIN has no recover or vanished phase: that run stopped early");
+  const counted = (phase: CountedPhase | undefined) =>
+    phase !== undefined && Number.isFinite(phase.offers) && Number.isFinite(phase.liveSync);
+  if (!counted(main.recover) || !counted(main.vanished)) {
+    throw new Error(
+      "WGW_CALM_MAIN has no counted recover or vanished phase: that run stopped early",
+    );
   }
-  return { recover: main.recover, vanished: main.vanished };
+  return { recover: main.recover!, vanished: main.vanished! };
 }
 
 /** Run-to-run noise on one build: live sync 406–443 and offers 56–60 (#2985 follow-up). */
