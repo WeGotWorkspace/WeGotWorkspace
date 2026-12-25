@@ -5,9 +5,8 @@
     "description": "Configured transport. auto selects SMTP only when smtp-eligible."
   },
   "AdminMailDeliverySelectedTransport": {
-    "type": "string",
-    "enum": ["smtp", "php", "sendmail"],
-    "nullable": true,
+    "type": ["string", "null"],
+    "enum": ["smtp", "php", "sendmail", null],
     "description": "Transport that would be used for the next send(), or null when none can be selected."
   },
   "AdminMailDeliveryStatus": {
@@ -85,15 +84,16 @@
     "required": ["canSubmit", "selectedTransport", "probes"]
   },
   "AdminMailDeliveryLastTestSend": {
-    "type": "object",
+    "type": ["object", "null"],
     "additionalProperties": false,
-    "nullable": true,
     "properties": {
       "accepted": { "type": "boolean" },
       "status": { "$ref": "#/components/schemas/AdminMailDeliveryStatus" },
       "transport": { "type": "string" },
       "at": { "type": "string" },
-      "message": { "type": "string", "nullable": true }
+      "message": {
+        "type": ["string", "null"]
+      }
     },
     "required": ["accepted", "status", "transport", "at", "message"]
   },

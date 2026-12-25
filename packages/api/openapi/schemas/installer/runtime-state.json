@@ -146,5 +146,14 @@
   "InstallerDbDriver": {
     "type": "string",
     "enum": ["sqlite", "mysql"]
+  },
+  "InstallerBootstrapResponse": {
+    "type": "object",
+    "required": ["state"],
+    "properties": {
+      "state": {
+        "$ref": "#/components/schemas/InstallerRuntimeState"
+      }
+    }
   }
 }

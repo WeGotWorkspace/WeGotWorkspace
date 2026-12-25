@@ -293,7 +293,7 @@ final class CalendarSchedulingObjects
 
     private function isOwned(CalendarInstance $instance): bool
     {
-        // The raw column: the model casts access to int, which would hide a NULL row.
+        // The raw column: the model's docblock types access as int, but a row may hold NULL.
         $access = $instance->getRawOriginal('access');
 
         return $access === null || (int) $access === SharingPlugin::ACCESS_SHAREDOWNER;

@@ -86,11 +86,19 @@
   },
   "DriveShareListDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["list"],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShare"
+        }
+      },
       "data": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveShare" }
+        "items": { "$ref": "#/components/schemas/DriveShare" },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -170,9 +178,20 @@
   },
   "DriveSharePendingInviteListResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["list"],
     "properties": {
-      "data": { "type": "array", "items": { "$ref": "#/components/schemas/DriveSharePendingInvite" } }
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveSharePendingInvite"
+        }
+      },
+      "data": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DriveSharePendingInvite" },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
+      }
     },
     "additionalProperties": false
   },
@@ -257,11 +276,19 @@
   },
   "DriveSharedWithMeDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["list"],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveSharedWithMeEntry"
+        }
+      },
       "data": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveSharedWithMeEntry" }
+        "items": { "$ref": "#/components/schemas/DriveSharedWithMeEntry" },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -408,11 +435,19 @@
   },
   "DriveSharePrincipalsResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["list"],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveSharePrincipalEntry"
+        }
+      },
       "data": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/DriveSharePrincipalEntry" }
+        "items": { "$ref": "#/components/schemas/DriveSharePrincipalEntry" },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     },
     "additionalProperties": false
@@ -605,9 +640,27 @@
   },
   "DriveShareByPrincipalDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["list", "principal", "queriedPrincipalType"],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareByPrincipal" }
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareByPrincipalEntry"
+        }
+      },
+      "principal": {
+        "type": "string",
+        "description": "Queried username, groups/{slug}, or email address (normalized from the principal query parameter)."
+      },
+      "queriedPrincipalType": {
+        "$ref": "#/components/schemas/DriveShareEffectiveGrantPrincipalType",
+        "description": "Type inferred from the principal query parameter (user, group, or email)."
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveShareByPrincipal",
+        "deprecated": true,
+        "description": "Deprecated: principal, queriedPrincipalType and the list as entries, sent for one release (#3120). Read the top-level fields."
+      }
     },
     "additionalProperties": false
   }

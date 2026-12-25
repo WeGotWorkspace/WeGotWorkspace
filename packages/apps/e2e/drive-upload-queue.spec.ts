@@ -100,10 +100,8 @@ async function serverFiles(page: Page): Promise<{ name: string; size?: number }[
       },
     );
     if (!response.ok) throw new Error(`Listing failed (${response.status})`);
-    const payload = (await response.json()) as {
-      data: { files: { name: string; size?: number }[] };
-    };
-    return payload.data.files;
+    const payload = (await response.json()) as { list: { name: string; size?: number }[] };
+    return payload.list;
   }, E2E_USERNAME);
 }
 

@@ -1,0 +1,41 @@
+{
+  "Jwks": {
+    "type": "object",
+    "description": "JSON Web Key Set (RFC 7517) with the public keys that sign this server's tokens.",
+    "required": [
+      "keys"
+    ],
+    "properties": {
+      "keys": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "kty",
+            "kid"
+          ],
+          "properties": {
+            "kty": {
+              "type": "string"
+            },
+            "use": {
+              "type": "string"
+            },
+            "alg": {
+              "type": "string"
+            },
+            "kid": {
+              "type": "string"
+            },
+            "n": {
+              "type": "string"
+            },
+            "e": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

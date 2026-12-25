@@ -29,6 +29,7 @@ export type CalendarEventAbsoluteAlertTrigger = components["schemas"]["CalendarE
 export type CalendarEventAlert = components["schemas"]["CalendarEventAlert"];
 export type CalendarEventCreate = components["schemas"]["CalendarEventCreate"];
 export type CalendarEventImportError = components["schemas"]["CalendarEventImportError"];
+export type CalendarEventImportFailed = components["schemas"]["CalendarEventImportFailed"];
 export type CalendarEventImportResponse = components["schemas"]["CalendarEventImportResponse"];
 export type CalendarEventLink = components["schemas"]["CalendarEventLink"];
 export type CalendarEventListResponse = components["schemas"]["CalendarEventListResponse"];
