@@ -1,7 +1,7 @@
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import { DOCS_HOME_EXTENSIONS } from "@/lib/files/docs-home-listing";
 import { queryFileTreeView } from "@/lib/files/tree-view/tree-view-query";
-import { backgroundSyncPacer } from "@/lib/offline/core/background-sync-pacer";
+import { backgroundSyncPacer, isRateLimitedError } from "@/lib/offline/core/background-sync-pacer";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import {
   isEligibleForAutoContentSync,
@@ -9,13 +9,17 @@ import {
 } from "@/lib/offline/core/offline-device-settings";
 import {
   emptyProgressiveSyncProgress,
-  readProgressiveSyncProgress,
   runProgressiveSync,
   type ProgressiveSyncProgress,
 } from "@/lib/offline/core/progressive-sync-runner";
 import { selectForSync, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
 import { readBodySyncKeptIds } from "@/lib/offline/shared/body-sync-kept";
 import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
+import {
+  beginDocsBodyRun,
+  endDocsBodyRun,
+  finishDocsBodyRunItem,
+} from "@/lib/offline/docs/docs-body-run-state";
 import { makeDocsOfflineAvailable } from "@/lib/offline/docs/docs-offline-pin-core";
 import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
 import { docsCollabRoomKey, resolveDocsCollabDatabase } from "@/lib/collab/docs-collab-persistence";
@@ -46,10 +50,6 @@ function fileLocationFromSourceKey(key: string, username: string): string {
 /** Listing mtime (seconds) in ms; `undefined` when the index has none. */
 export function listingModifiedAtMs(modifiedAt: number | null | undefined): number | undefined {
   return typeof modifiedAt === "number" && modifiedAt > 0 ? modifiedAt * 1000 : undefined;
-}
-
-export async function readDocsBodySyncProgress(username: string): Promise<DocsBodySyncProgress> {
-  return readProgressiveSyncProgress(username, DOCS_BODY_SYNC_META_KEY, "docs");
 }
 
 /**
@@ -94,29 +94,45 @@ export async function syncDocsBodiesFromTree(
   );
 
   const pacer = backgroundSyncPacer();
-  return runProgressiveSync({
+  // Rows show "syncing offline" only for the Docs in this queue, until each one is done.
+  const run = beginDocsBodyRun(
     username,
-    metaKey: DOCS_BODY_SYNC_META_KEY,
-    domain: "docs",
-    items: queue,
-    concurrency: DOCS_BODY_SYNC_CONCURRENCY,
-    signal,
-    pacer,
-    syncOne: async (entry) => {
-      const key = sourceKey(entry.path);
-      const apiPath = `/${key}`;
-      const database = await resolveDocsCollabDatabase(docsCollabRoomKey(apiPath));
-      // An open editor holds this lock for its room, in any tab; it owns the body.
-      await withCrossTabLockIfFree(collabUploadLockName(database.name), () =>
-        makeDocsOfflineAvailable(username, apiPath, fileLocationFromSourceKey(key, username), {
-          beforeRequest: () => pacer.acquire(signal),
-          // Drive sync usually got here first; an unchanged document costs no request.
-          // An unknown mtime means "fetch": it never proves the local copy is current.
-          modifiedAtMs: listingModifiedAtMs(entry.time),
-        }),
-      );
-    },
-  });
+    queue.map((entry) => entry.path),
+  );
+  try {
+    return await runProgressiveSync({
+      username,
+      metaKey: DOCS_BODY_SYNC_META_KEY,
+      domain: "docs",
+      items: queue,
+      concurrency: DOCS_BODY_SYNC_CONCURRENCY,
+      signal,
+      pacer,
+      syncOne: async (entry) => {
+        const key = sourceKey(entry.path);
+        const apiPath = `/${key}`;
+        try {
+          const database = await resolveDocsCollabDatabase(docsCollabRoomKey(apiPath));
+          // An open editor holds this lock for its room, in any tab; it owns the body.
+          await withCrossTabLockIfFree(collabUploadLockName(database.name), () =>
+            makeDocsOfflineAvailable(username, apiPath, fileLocationFromSourceKey(key, username), {
+              beforeRequest: () => pacer.acquire(signal),
+              // Drive sync usually got here first; an unchanged document costs no request.
+              // An unknown mtime means "fetch": it never proves the local copy is current.
+              modifiedAtMs: listingModifiedAtMs(entry.time),
+            }),
+          );
+        } catch (error) {
+          // The runner retries a 429: the Doc stays on its way until the run ends.
+          if (!isRateLimitedError(error)) finishDocsBodyRunItem(run, entry.path);
+          throw error;
+        }
+        finishDocsBodyRunItem(run, entry.path);
+      },
+    });
+  } finally {
+    endDocsBodyRun(run);
+  }
 }
 
 const bodySyncRuns = new Map<string, AbortController>();

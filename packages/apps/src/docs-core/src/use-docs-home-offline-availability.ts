@@ -16,7 +16,14 @@ import {
   getDocsCollabSyncState,
   subscribeDocsCollabSyncState,
 } from "@/text-editor-core/docs-collab/docs-collab-sync-registry";
+import {
+  snapshotDocsBodyQueue,
+  subscribeDocsBodyRunState,
+} from "@/lib/offline/docs/docs-body-run-state";
 import type { DriveFile } from "@/lib/files/drive-models";
+
+/** Row refreshes while a body sync runs: at most one per this many ms. */
+const BODY_RUN_REFRESH_MS = 1500;
 
 function fileApiPath(file: DriveFile): string | null {
   const path = file.apiPath?.trim();
@@ -33,6 +40,10 @@ export function useDocsHomeOfflineAvailability(
   offlinePinnedIds: ReadonlySet<string>;
   offlinePendingSyncIds: ReadonlySet<string>;
   isResolving: boolean;
+  /** False until the first pass for this user settled: the sets are empty then, not "nothing on device". */
+  hasResolved: boolean;
+  /** Paths this tab's body sync still has queued (keyed by `contentRunKey`), refreshed while it runs. */
+  bodyRunQueued: ReadonlySet<string>;
   refresh: () => void;
 } {
   const [offlineAvailableIds, setOfflineAvailableIds] = useState<ReadonlySet<string>>(
@@ -43,7 +54,9 @@ export function useDocsHomeOfflineAvailability(
     () => new Set(),
   );
   const [isResolving, setIsResolving] = useState(false);
+  const [resolvedFor, setResolvedFor] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [bodyRunQueued, setBodyRunQueued] = useState<ReadonlySet<string>>(() => new Set());
 
   const fileKeys = useMemo(
     () => files.map((file) => `${file.id}:${file.apiPath ?? ""}`).join("|"),
@@ -60,12 +73,36 @@ export function useDocsHomeOfflineAvailability(
     });
   }, []);
 
+  // Each Doc the body sync stores drops its row's "syncing offline" badge now,
+  // not when the whole run ends; at most one pass per interval while it runs.
+  useEffect(() => {
+    if (!username) {
+      setBodyRunQueued(new Set());
+      return undefined;
+    }
+    setBodyRunQueued(snapshotDocsBodyQueue(username));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeDocsBodyRunState(() => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        setBodyRunQueued(snapshotDocsBodyQueue(username));
+        setRefreshToken((value) => value + 1);
+      }, BODY_RUN_REFRESH_MS);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [username]);
+
   useEffect(() => {
     if (!enabled || !username || files.length === 0) {
       setOfflineAvailableIds(new Set());
       setOfflinePinnedIds(new Set());
       setOfflinePendingSyncIds(new Set());
       setIsResolving(false);
+      setResolvedFor(null);
       return;
     }
 
@@ -116,6 +153,7 @@ export function useDocsHomeOfflineAvailability(
         setOfflinePinnedIds(pinnedIds);
         setOfflinePendingSyncIds(pendingIds);
         setIsResolving(false);
+        setResolvedFor(username);
       }
     })();
 
@@ -129,6 +167,8 @@ export function useDocsHomeOfflineAvailability(
     offlinePinnedIds,
     offlinePendingSyncIds,
     isResolving,
+    hasResolved: Boolean(username) && resolvedFor === username,
+    bodyRunQueued,
     refresh,
   };
 }
