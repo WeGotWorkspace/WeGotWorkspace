@@ -12,6 +12,7 @@ import { isPushMessage, JmapPushHub, type PushMessage } from "@/lib/jmap-client/
 import {
   subscribeMeshCheckNow,
   meshLinked,
+  meshSlowClassReady,
   subscribeMeshLinked,
 } from "@/lib/jmap-client/push/mesh-check-now";
 import { meetCallAwake } from "@/lib/jmap-client/push/meet-call-awake";
@@ -28,6 +29,7 @@ import {
   pushHeartbeatHeaderValue,
   RTC_PUSH_PEERS_HEADER,
 } from "@/lib/rtc/session/push-heartbeat-peers";
+import { LIVE_WAKE_COVERAGE } from "@/lib/live/sources";
 import { readTierHealth, type TierHealth } from "@/lib/live/tier-health";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 
@@ -146,8 +148,10 @@ function createHub(): JmapPushHub {
             subscribeBrowserOnline(() => listener(getConnectivitySnapshot())),
         },
         refreshAuth: wgwAwaitSessionRefreshForReconnect,
-        // A linked presence mesh carries colleagues' check-now; wait 5 s, not 3 s (#1943).
-        mesh: { linked: meshLinked, subscribe: subscribeMeshLinked },
+        // A presence mesh linked to every colleague in its rooms carries their wakes; the bell
+        // then waits 5 s (#1943), or the server's slow class, 15 s on `shared` (#2984).
+        mesh: { linked: meshSlowClassReady, subscribe: subscribeMeshLinked },
+        timing: { slowClass: LIVE_WAKE_COVERAGE === "all-ui-writes" },
         headers: (): Record<string, string> => {
           const headers: Record<string, string> = {};
           const browserId = readRtcBrowserId();
