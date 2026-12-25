@@ -52,11 +52,12 @@ final class ChatMessagePostedNotifyTest extends WgwDatabaseTestCase
         $this->assertSame(2, Notification::query()->where('action', 'message_posted')->count());
         $bob = Notification::query()->where('principal', 'bob')->first();
         $this->assertNotNull($bob);
-        $this->assertSame('Alice sent a message in #general', $bob->title);
-        $this->assertSame('hello team', $bob->body);
+        // The row keeps references; the text is built when it is read (#3034).
+        $this->assertSame('New chat message', $bob->title);
+        $this->assertNull($bob->body);
         $this->assertIsArray($bob->data);
-        $this->assertSame('Alice', $bob->data['actor'] ?? null);
-        $this->assertSame('hello team', $bob->data['snippet'] ?? null);
+        $this->assertSame('alice', $bob->data['actorUsername'] ?? null);
+        $this->assertArrayNotHasKey('snippet', $bob->data);
         $this->assertSame(
             ChatMessagePostedNotify::navigate($channelId, 'channel', 'alice'),
             $bob->navigate,
@@ -73,6 +74,7 @@ final class ChatMessagePostedNotifyTest extends WgwDatabaseTestCase
         $this->assertSame('hello team', $inbox['list'][0]['body']);
         $this->assertIsArray($inbox['list'][0]['data'] ?? null);
         $this->assertSame('Alice', $inbox['list'][0]['data']['actor'] ?? null);
+        $this->assertSame('hello team', $inbox['list'][0]['data']['snippet'] ?? null);
     }
 
     public function test_dm_notifies_peer_only(): void
@@ -91,13 +93,14 @@ final class ChatMessagePostedNotifyTest extends WgwDatabaseTestCase
         $this->assertSame(0, Notification::query()->where('principal', 'alice')->where('action', 'message_posted')->count());
         $bob = Notification::query()->where('principal', 'bob')->first();
         $this->assertNotNull($bob);
-        $this->assertSame('Alice sent you a direct message', $bob->title);
-        $this->assertSame('ping', $bob->body);
+        $this->assertSame('New chat message', $bob->title);
+        $this->assertNull($bob->body);
         $this->assertSame('/meet/dms/alice', $bob->navigate);
 
         $inbox = $this->asUser('bob')->getJson('/api/v1/notifications')->assertOk()->json();
         $this->assertSame(1, $inbox['unreadCount']);
         $this->assertSame('Alice sent you a direct message', $inbox['list'][0]['title']);
+        $this->assertSame('ping', $inbox['list'][0]['body']);
         $this->assertSame('/meet/dms/alice', $inbox['list'][0]['navigate']);
     }
 

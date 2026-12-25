@@ -34,6 +34,17 @@ interface NotificationSource
     public function handles(array $data): bool;
 
     /**
+     * What a row of these kinds stores from the event's facts: references and
+     * facts that are not user-written (ids, usernames, enums, counts, dates),
+     * never the source's words. The listener stores only these, with the
+     * kind's neutral line as the title and no body.
+     *
+     * @param  array<string, mixed>  $facts
+     * @return array<string, mixed>
+     */
+    public function references(array $facts): array;
+
+    /**
      * The facts of each row for `$reader`, keyed by row id: null, or no
      * entry, when the source is gone or the reader may not see it. One call
      * per batch; it must not query per row.
