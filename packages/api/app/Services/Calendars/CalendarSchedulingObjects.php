@@ -7,7 +7,7 @@ namespace App\Services\Calendars;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\GroupMember;
-use App\Models\ProjectResource;
+use App\Models\ProjectCollaborator;
 use App\Services\Admin\AdminConstants;
 use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectKind;
@@ -130,10 +130,10 @@ final class CalendarSchedulingObjects
     /**
      * {@see attendeeCopy} for many uids at once: a fixed number of queries
      * however many uids. A copy on a group calendar is skipped when it is the
-     * organizer's own event, which happens for a copy moved there and for the
-     * organizer's event on a Team calendar the reader belongs to. All of those
-     * are checked together, whatever their organizers; only one on a Project
-     * calendar is looked up on its own.
+     * organizer's own event, which happens for a copy moved there, for the
+     * organizer's event on a Team calendar the reader belongs to and for a
+     * collaborator's event on a Project calendar. All of those are checked
+     * together, whatever their organizers.
      *
      * @param  list<string>  $uids
      * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
@@ -385,7 +385,7 @@ final class CalendarSchedulingObjects
      * candidate's own organizer and uid, with a fixed number of queries
      * however many organizers there are. The tiers are the same, each organizer
      * against their own calendars. The Project tier is only looked at for a
-     * candidate on a Project calendar, the one place it can return the candidate.
+     * candidate no earlier tier placed, in one query.
      *
      * @param  array<int, array{object: CalendarObject, organizer: string}>  $candidates  by object id
      * @param  array<string, ?string>  $memo
@@ -396,9 +396,8 @@ final class CalendarSchedulingObjects
         if ($candidates === []) {
             return [];
         }
-        $found = [];
         $wanted = [];
-        foreach ($candidates as $id => $candidate) {
+        foreach ($candidates as $candidate) {
             $organizer = TeamMembershipReader::normalise($candidate['organizer']);
             if ($organizer === '' || str_contains($organizer, '/')) {
                 continue;
@@ -482,20 +481,35 @@ final class CalendarSchedulingObjects
             }
         }
 
-        $projectCalendars = ProjectResource::query()
-            ->whereIn('locator', array_values(array_unique(array_map(static fn (array $c): string => (string) (int) $c['object']->calendarid, $candidates))))
-            ->whereIn('kind', array_map(static fn (ProjectKind $kind): string => $kind->value, ProjectKind::collections()))
-            ->pluck('locator')
-            ->map(static fn (mixed $locator): int => (int) $locator)
-            ->flip();
+        $found = [];
+        // A collaborator has no Team: the one tier that can still match is their Project grant.
+        $projectCandidates = [];
         foreach ($candidates as $id => $candidate) {
             $organizer = TeamMembershipReader::normalise($candidate['organizer']);
             $uid = (string) $candidate['object']->uid;
-            if (isset($best[$organizer][$uid]) && $best[$organizer][$uid]['id'] === $id) {
-                $found[$id] = true;
-            } elseif ($projectCalendars->has((int) $candidate['object']->calendarid)) {
-                $own = $this->organizerEvent($candidate['organizer'], $uid);
-                if ($own !== null && $own['object']->is($candidate['object'])) {
+            if (isset($best[$organizer][$uid])) {
+                if ($best[$organizer][$uid]['id'] === $id) {
+                    $found[$id] = true;
+                }
+            } elseif ($organizer !== '' && ! str_contains($organizer, '/')) {
+                $projectCandidates[$id] = [$organizer, (string) (int) $candidate['object']->calendarid];
+            }
+        }
+        if ($projectCandidates !== []) {
+            $own = [];
+            $pairs = ProjectCollaborator::query()
+                ->join('projects', 'projects.id', '=', 'project_collaborators.project_id')
+                ->join('project_resources', 'project_resources.project_id', '=', 'projects.id')
+                ->whereNull('projects.archived_at')
+                ->whereIn('project_collaborators.username', array_values(array_unique(array_column($projectCandidates, 0))))
+                ->whereIn('project_resources.locator', array_values(array_unique(array_column($projectCandidates, 1))))
+                ->whereIn('project_resources.kind', array_map(static fn (ProjectKind $kind): string => $kind->value, ProjectKind::collections()))
+                ->get(['project_collaborators.username as username', 'project_resources.locator as locator']);
+            foreach ($pairs as $pair) {
+                $own[TeamMembershipReader::normalise((string) $pair->getAttribute('username')).'|'.(string) $pair->getAttribute('locator')] = true;
+            }
+            foreach ($projectCandidates as $id => [$organizer, $calendarId]) {
+                if (isset($own[$organizer.'|'.$calendarId])) {
                     $found[$id] = true;
                 }
             }

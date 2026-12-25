@@ -203,6 +203,37 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->assertCount(0, Mail::sent(OutboundMessageMail::class, static fn (OutboundMessageMail $mail): bool => $mail->outbound->calendarMethod === 'REPLY'));
     }
 
+    public function test_the_collaborators_project_events_are_skipped_as_invite_copies_in_a_fixed_number_of_queries(): void
+    {
+        Mail::fake();
+        $this->seedDefaultCalendars();
+        $projectCalendar = $this->resources()['calendarId'];
+        $titles = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+        foreach ($titles as $title) {
+            $this->invite($this->guest, 'dave', $projectCalendar, $title);
+        }
+        $locator = (int) ProjectResource::query()->where('project_id', $this->project['id'])->where('kind', ProjectKind::Calendar->value)->value('locator');
+        // Dave keeps no personal copy: only the collaborator's own events on the Project calendar remain.
+        $daves = CalendarInstance::query()->where('principaluri', 'principals/dave')->pluck('calendarid')->all();
+        $uids = CalendarObject::query()->where('calendarid', $locator)->pluck('uid')->map(static fn (mixed $uid): string => (string) $uid)->all();
+        $this->assertCount(4, $uids);
+        CalendarObject::query()->whereIn('calendarid', $daves)->whereIn('uid', $uids)->delete();
+
+        $scheduling = $this->app->make(CalendarSchedulingObjects::class);
+        $queries = function (array $forUids) use ($scheduling): int {
+            DB::connection('wgw')->flushQueryLog();
+            DB::connection('wgw')->enableQueryLog();
+            $copies = $scheduling->attendeeCopies('dave', $forUids);
+            $count = count(DB::connection('wgw')->getQueryLog());
+            DB::connection('wgw')->disableQueryLog();
+            $this->assertSame([], $copies, 'the collaborator\'s own event is not a copy for dave');
+
+            return $count;
+        };
+
+        $this->assertSame($queries([$uids[0]]), $queries($uids));
+    }
+
     public function test_a_dav_put_with_the_collaborator_as_attendee_is_mailed_on_every_path(): void
     {
         // A guest has no principal row, so DAV never resolves them to a local recipient: the Team's
