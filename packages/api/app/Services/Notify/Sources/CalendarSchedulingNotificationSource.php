@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Notify\Sources;
 
-use App\Models\CalendarInstance;
-use App\Models\CalendarObject;
-use App\Services\Calendars\CalendarPrincipalAddresses;
 use App\Services\Calendars\CalendarSchedulingObjects;
 use App\Services\Notify\CalendarInviteNotify;
 use App\Services\Notify\CalendarRsvpNotify;
+use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotificationSource;
 use App\Services\Threads\ThreadAuthorNames;
-use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
-use Sabre\VObject\Reader;
 
 /**
  * calendar.invite and calendar.rsvp from the event (#3034, chunk B3). A row
@@ -25,9 +21,9 @@ use Sabre\VObject\Reader;
  *
  * An invite reads the recipient's own copy of the event. A reply reads the
  * organizer's event as reply delivery finds it
- * ({@see CalendarSchedulingObjects::organizerEvent}): the reader's own
- * calendars first, in one query for all rows, then Team, write-shared and
- * Project calendars per event. No event: nothing.
+ * ({@see CalendarSchedulingObjects::organizerEvents}): the reader's own
+ * calendars first, then Team, write-shared and Project calendars, all in a
+ * fixed number of queries. No event: nothing.
  */
 final class CalendarSchedulingNotificationSource implements NotificationSource
 {
@@ -42,7 +38,6 @@ final class CalendarSchedulingNotificationSource implements NotificationSource
 
     public function __construct(
         private readonly CalendarSchedulingObjects $scheduling,
-        private readonly CalendarPrincipalAddresses $addresses,
     ) {}
 
     public function kinds(): array
@@ -73,34 +68,38 @@ final class CalendarSchedulingNotificationSource implements NotificationSource
 
     public function resolve(string $reader, array $rows): array
     {
-        $uids = [];
-        foreach ($rows as $row) {
-            $uids[] = (string) ((is_array($row->data) ? $row->data : [])['uid'] ?? '');
-        }
-        $owned = $this->ownedEvents($reader, array_values(array_unique(array_filter($uids))));
-
+        $inviteUids = [];
+        $rsvpUids = [];
         $usernames = [];
         foreach ($rows as $row) {
             $data = is_array($row->data) ? $row->data : [];
+            if ((string) $row->action === CalendarRsvpNotify::ACTION) {
+                $rsvpUids[] = (string) ($data['uid'] ?? '');
+            } else {
+                $inviteUids[] = (string) ($data['uid'] ?? '');
+            }
             $person = (string) ($data['organizerUsername'] ?? ($data['attendee'] ?? ''));
             if ($person !== '' && ! str_contains($person, '@')) {
                 $usernames[] = $person;
             }
         }
+        $copies = $this->scheduling->attendeeCopies($reader, $inviteUids);
+        $organized = $this->scheduling->organizerEvents($reader, $rsvpUids);
         $names = ThreadAuthorNames::lookup(array_values(array_unique($usernames)));
 
-        $organized = [];
         $out = [];
         foreach ($rows as $row) {
             $data = is_array($row->data) ? $row->data : [];
             $uid = (string) $data['uid'];
             if ((string) $row->action === CalendarRsvpNotify::ACTION) {
-                $event = $organized[$uid] ??= $this->organizerEvent($reader, $uid, $owned[$uid] ?? null);
+                $calendar = isset($organized[$uid]) ? $this->scheduling->parse($organized[$uid]['object']) : null;
+                $event = $calendar === null ? null : $this->occurrence($calendar, $data['start'] ?? null);
                 $out[(string) $row->id] = $event === null ? null : $this->rsvpFacts($data, $event, $names);
 
                 continue;
             }
-            $event = $owned[$uid] ?? null;
+            $calendar = isset($copies[$uid]) ? $this->scheduling->parse($copies[$uid]['object']) : null;
+            $event = $calendar === null ? null : $this->occurrence($calendar, null);
             $out[(string) $row->id] = $event === null ? null : $this->inviteFacts($data, $event, $names);
         }
 
@@ -108,91 +107,46 @@ final class CalendarSchedulingNotificationSource implements NotificationSource
     }
 
     /**
-     * The master VEVENT of each uid in a calendar the reader owns: one query
-     * for the calendars, one for the events.
-     *
-     * @param  list<string>  $uids
-     * @return array<string, VEvent>
+     * The master VEVENT, or the first override when the object has no master.
+     * With a stored `start`, the override that starts then (or whose
+     * RECURRENCE-ID is that start) wins.
      */
-    private function ownedEvents(string $reader, array $uids): array
+    private function occurrence(VCalendar $calendar, mixed $start): ?VEvent
     {
-        if ($uids === []) {
-            return [];
-        }
-        $calendars = CalendarInstance::query()
-            ->where('principaluri', 'principals/'.$reader)
-            ->whereIn('access', [SharingPlugin::ACCESS_NOTSHARED, SharingPlugin::ACCESS_SHAREDOWNER])
-            ->pluck('calendarid')
-            ->all();
-        if ($calendars === []) {
-            return [];
-        }
-        $out = [];
-        $objects = CalendarObject::query()
-            ->whereIn('calendarid', $calendars)
-            ->whereIn('uid', $uids)
-            ->where('componenttype', 'VEVENT')
-            ->get(['uid', 'calendardata']);
-        foreach ($objects as $object) {
-            $event = $this->master($object);
-            if ($event !== null) {
-                $out[(string) $object->uid] ??= $event;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * The reader's event as its organizer: the owned copy when its ORGANIZER
-     * is the reader, else the lookup reply delivery uses.
-     */
-    private function organizerEvent(string $reader, string $uid, ?VEvent $owned): ?VEvent
-    {
-        if ($owned !== null && $this->isOrganizer($reader, $owned)) {
-            return $owned;
-        }
-        $found = $this->scheduling->organizerEvent($reader, $uid);
-
-        return $found === null ? null : $this->master($found['object']);
-    }
-
-    private function isOrganizer(string $reader, VEvent $event): bool
-    {
-        if (! isset($event->ORGANIZER)) {
-            return false;
-        }
-        $principal = $this->addresses->principalForMailto((string) $event->ORGANIZER);
-
-        return $principal !== null && (string) $principal->uri === 'principals/'.$reader;
-    }
-
-    private function master(CalendarObject $object): ?VEvent
-    {
-        $raw = is_string($object->calendardata) ? $object->calendardata : '';
-        if ($raw === '') {
-            return null;
-        }
-        try {
-            $calendar = Reader::read($raw);
-        } catch (\Throwable) {
-            return null;
-        }
-        if (! $calendar instanceof VCalendar) {
-            return null;
-        }
+        $master = null;
         $first = null;
         foreach ($calendar->select('VEVENT') as $event) {
             if (! $event instanceof VEvent) {
                 continue;
             }
             if (! isset($event->{'RECURRENCE-ID'})) {
-                return $event;
+                $master ??= $event;
+
+                continue;
             }
             $first ??= $event;
+            if (is_string($start) && $start !== '' && $this->startsAt($event, $start)) {
+                return $event;
+            }
         }
 
-        return $first;
+        return $master ?? $first;
+    }
+
+    private function startsAt(VEvent $event, string $start): bool
+    {
+        foreach (['DTSTART', 'RECURRENCE-ID'] as $name) {
+            $property = $event->{$name} ?? null;
+            if ($property === null || ! method_exists($property, 'getDateTime')) {
+                continue;
+            }
+            $allDay = ! $property->hasTime();
+            if (NotificationCopyFormatter::dateFact($property->getDateTime(), $allDay) === $start) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

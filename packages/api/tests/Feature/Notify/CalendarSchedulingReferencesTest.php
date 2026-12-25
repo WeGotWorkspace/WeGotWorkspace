@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Sabre\VObject\Reader;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -34,6 +35,8 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
     private const START = '2030-01-15T10:00:00Z';
 
     private const END = '2030-01-15T10:30:00Z';
+
+    private const START_FACT = '2030-01-15T10:00:00+00:00';
 
     protected function setUp(): void
     {
@@ -160,6 +163,51 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
         $this->assertSame('Alice tentatively accepted Shared planning', $this->inbox('bob')[0]['title']);
     }
 
+    public function test_an_invite_the_invitee_moved_to_a_team_calendar_still_reads_as_before(): void
+    {
+        $team = $this->seedWgwGroup('principals/groups/team', 'Team');
+        $carol = Principal::forUsername('carol');
+        $this->assertNotNull($carol);
+        $this->addPrincipalToGroup($team, $carol);
+        $calendarId = CalendarCollectionUris::groupCalendarApiId('team');
+        $this->jmapAs('carol', [['Calendar/get', ['accountId' => 'carol', 'ids' => [$calendarId]], 'c0']])->assertOk();
+        $uid = $this->uidOf('bob', $this->invite('bob', 'default', 'Standup', ['carol']));
+
+        $teamCalendar = (int) CalendarInstance::query()->where('principaluri', 'principals/groups/team')
+            ->where('uri', 'team')->value('calendarid');
+        $carolCalendars = CalendarInstance::query()->where('principaluri', 'principals/carol')->pluck('calendarid');
+        CalendarObject::query()->where('uid', $uid)->whereIn('calendarid', $carolCalendars)
+            ->update(['calendarid' => $teamCalendar]);
+
+        $this->assertSame('Bob invited you to Standup', $this->inbox('carol')[0]['title']);
+    }
+
+    public function test_a_reply_to_a_renamed_occurrence_shows_the_occurrence_title(): void
+    {
+        $eventId = $this->invite('bob', 'default', 'Series', ['carol']);
+        $uid = $this->uidOf('bob', $eventId);
+        $object = CalendarObject::query()->where('uid', $uid)->whereIn(
+            'calendarid',
+            CalendarInstance::query()->where('principaluri', 'principals/bob')->pluck('calendarid'),
+        )->firstOrFail();
+        $calendar = Reader::read((string) $object->calendardata);
+        $master = $calendar->VEVENT;
+        $override = clone $master;
+        $override->{'RECURRENCE-ID'} = '20300116T100000Z';
+        $override->DTSTART = '20300116T100000Z';
+        $override->DTEND = '20300116T103000Z';
+        $override->SUMMARY = 'Renamed occurrence';
+        unset($override->RRULE);
+        $calendar->add($override);
+        $object->update(['calendardata' => $calendar->serialize()]);
+        $this->externalRsvpRow($uid, 'carol', '2030-01-16T10:00:00+00:00');
+        $this->externalRsvpRow($uid, 'dave', self::START_FACT);
+
+        $titles = array_column($this->inbox('bob'), 'title');
+        $this->assertContains('Carol accepted Renamed occurrence', $titles);
+        $this->assertContains('dave accepted Series', $titles);
+    }
+
     public function test_an_external_guest_is_named_by_the_events_cn_else_the_email(): void
     {
         $uid = $this->uidOf('bob', $this->invite('bob', 'default', 'Guest sync', [
@@ -238,7 +286,7 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
         ]], 'c0']])->assertOk();
     }
 
-    private function externalRsvpRow(string $uid, string $email): void
+    private function externalRsvpRow(string $uid, string $email, string $start = self::START): void
     {
         Notification::query()->create([
             'id' => (string) Str::ulid(),
@@ -248,7 +296,7 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
             'action' => 'rsvp',
             'data' => [
                 'attendee' => $email, 'uid' => $uid, 'participationStatus' => 'accepted',
-                'start' => self::START, 'end' => self::END,
+                'start' => $start, 'end' => self::END,
             ],
             'title' => 'Calendar RSVP update',
             'body' => null,

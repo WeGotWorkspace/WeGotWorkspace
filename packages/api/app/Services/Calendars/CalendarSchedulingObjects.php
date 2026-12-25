@@ -28,6 +28,7 @@ final class CalendarSchedulingObjects
         private readonly CalendarRepository $calendars,
         private readonly CalendarSchedulingDeliveryPolicy $policy,
         private readonly ProjectCollaboratorGrants $collaborators,
+        private readonly CalendarPrincipalAddresses $addresses,
     ) {}
 
     /**
@@ -121,6 +122,126 @@ final class CalendarSchedulingObjects
         return null;
     }
 
+    /**
+     * {@see attendeeCopy} for many uids at once: a fixed number of queries
+     * however many uids. A copy on a group calendar is checked against the
+     * organizer's event one by one, which only happens for a copy moved there.
+     *
+     * @param  list<string>  $uids
+     * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
+     */
+    public function attendeeCopies(string $username, array $uids): array
+    {
+        $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
+        if ($uids === [] || $username === '' || str_contains($username, '/')) {
+            return [];
+        }
+        $principalUris = $this->calendars->accessiblePrincipalUris($username);
+        $personal = (string) array_shift($principalUris);
+        $userPrincipal = 'principals/'.$username;
+
+        $instances = $this->ownedInstances([$personal, ...$principalUris]);
+        $objects = $this->objectsOf($instances, $uids);
+        $memo = [];
+        $out = [];
+        foreach ([[$personal], $principalUris] as $tier => $tierPrincipals) {
+            foreach ($objects as $object) {
+                $uid = (string) $object->uid;
+                $instance = $instances->get((int) $object->calendarid);
+                if (isset($out[$uid]) || ! $instance instanceof CalendarInstance
+                    || ! in_array((string) $instance->principaluri, $tierPrincipals, true)) {
+                    continue;
+                }
+                $calendar = $this->parse($object);
+                $organizer = $this->organizerPrincipal($calendar, $memo);
+                if ($calendar === null || $this->policy->organizers($calendar) === [] || $organizer === $userPrincipal) {
+                    continue;
+                }
+                if ($tier === 1 && $organizer !== null) {
+                    $organizerEvent = $this->organizerEvent(substr($organizer, strlen('principals/')), $uid);
+                    if ($organizerEvent !== null && $organizerEvent['object']->is($object)) {
+                        continue;
+                    }
+                }
+                $out[$uid] = ['object' => $object, 'instance' => $instance];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * {@see organizerEvent} for many uids at once: the candidate calendars are
+     * read once, their objects in one query, and each ORGANIZER address is
+     * resolved once. The tiers and their order are the same.
+     *
+     * @param  list<string>  $uids
+     * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
+     */
+    public function organizerEvents(string $username, array $uids): array
+    {
+        $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
+        if ($uids === [] || $username === '' || str_contains($username, '/')) {
+            return [];
+        }
+        $principalUris = $this->calendars->accessiblePrincipalUris($username);
+        $personal = (string) array_shift($principalUris);
+        $all = [$personal, ...$principalUris];
+        $projectOwners = $this->collaborators->ownerPrincipalUrisOf($username);
+        $userPrincipal = 'principals/'.$username;
+
+        $instances = CalendarInstance::query()
+            ->whereIn('principaluri', array_values(array_unique([...$all, ...$projectOwners])))
+            ->get();
+        // Per calendar the lowest tier any of its instances falls in.
+        $tiers = [];
+        foreach ($instances as $instance) {
+            $owned = $this->isOwned($instance);
+            $principal = (string) $instance->principaluri;
+            $tier = match (true) {
+                $owned && $principal === $personal => 0,
+                $owned && in_array($principal, $principalUris, true) => 1,
+                (int) $instance->access === SharingPlugin::ACCESS_READWRITE && in_array($principal, $all, true) => 2,
+                $owned && in_array($principal, $projectOwners, true)
+                    && $this->collaborators->opensCalendar($username, (int) $instance->calendarid) => 3,
+                default => null,
+            };
+            if ($tier !== null) {
+                $calendarId = (int) $instance->calendarid;
+                if (! isset($tiers[$calendarId]) || $tier < $tiers[$calendarId]['tier']) {
+                    $tiers[$calendarId] = ['tier' => $tier, 'instance' => $instance];
+                }
+            }
+        }
+        if ($tiers === []) {
+            return [];
+        }
+        $objects = CalendarObject::query()
+            ->whereIn('uid', $uids)
+            ->whereIn('calendarid', array_keys($tiers))
+            ->orderBy('id')
+            ->get();
+
+        $memo = [];
+        $best = [];
+        foreach ($objects as $object) {
+            $uid = (string) $object->uid;
+            $placed = $tiers[(int) $object->calendarid];
+            if (isset($best[$uid]) && $best[$uid]['tier'] <= $placed['tier']) {
+                continue;
+            }
+            if ($this->organizerPrincipal($this->parse($object), $memo) !== $userPrincipal) {
+                continue;
+            }
+            $best[$uid] = ['tier' => $placed['tier'], 'object' => $object, 'instance' => $placed['instance']];
+        }
+
+        return array_map(
+            static fn (array $row): array => ['object' => $row['object'], 'instance' => $row['instance']],
+            $best,
+        );
+    }
+
     public function parse(CalendarObject $object): ?VCalendar
     {
         $raw = is_string($object->calendardata) ? $object->calendardata : '';
@@ -134,6 +255,73 @@ final class CalendarSchedulingObjects
         }
 
         return $parsed instanceof VCalendar ? $parsed : null;
+    }
+
+    private function isOwned(CalendarInstance $instance): bool
+    {
+        return $instance->access === null || (int) $instance->access === SharingPlugin::ACCESS_SHAREDOWNER;
+    }
+
+    /**
+     * The instances in $principalUris the principal owns, by calendar id.
+     *
+     * @param  list<string>  $principalUris
+     * @return Collection<int, CalendarInstance>
+     */
+    private function ownedInstances(array $principalUris): Collection
+    {
+        return CalendarInstance::query()
+            ->whereIn('principaluri', $principalUris)
+            ->where(function ($query): void {
+                $query->where('access', SharingPlugin::ACCESS_SHAREDOWNER)->orWhereNull('access');
+            })
+            ->get()
+            ->keyBy(static fn (CalendarInstance $instance): int => (int) $instance->calendarid);
+    }
+
+    /**
+     * @param  Collection<int, CalendarInstance>  $instances
+     * @param  list<string>  $uids
+     * @return Collection<int, CalendarObject>
+     */
+    private function objectsOf(Collection $instances, array $uids): Collection
+    {
+        if ($instances->isEmpty()) {
+            return collect();
+        }
+
+        return CalendarObject::query()
+            ->whereIn('uid', $uids)
+            ->whereIn('calendarid', $instances->keys()->all())
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * {@see CalendarSchedulingDeliveryPolicy::organizerPrincipalUri}, with each
+     * ORGANIZER address resolved once per $memo.
+     *
+     * @param  array<string, ?string>  $memo
+     */
+    private function organizerPrincipal(?VCalendar $calendar, array &$memo): ?string
+    {
+        if ($calendar === null) {
+            return null;
+        }
+        $principalUri = null;
+        foreach ($this->policy->organizers($calendar) as $organizer) {
+            if (! array_key_exists($organizer, $memo)) {
+                $principal = $this->addresses->principalForMailto($organizer);
+                $memo[$organizer] = $principal === null ? null : (string) $principal->uri;
+            }
+            $resolved = $memo[$organizer];
+            if ($resolved === null || ($principalUri !== null && $principalUri !== $resolved)) {
+                return null;
+            }
+            $principalUri = $resolved;
+        }
+
+        return $principalUri;
     }
 
     private function isInviteCopyFor(CalendarObject $object, string $userPrincipal): bool

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Notify;
 
 use App\Models\Notification;
+use App\Models\Principal;
+use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Notify\NotificationInboxService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -17,6 +20,8 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
 {
+    use CalendarsTestFixtures;
+
     private const KINDS = [
         ['chat', 'message_posted'], ['chat', 'mentioned'], ['meet', 'started'],
         ['docs', 'shared'], ['docs', 'thread_activity'], ['docs', 'mentioned'], ['sheets', 'mentioned'],
@@ -24,6 +29,18 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         ['calendar', 'alert_due'], ['calendar', 'invite'], ['calendar', 'rsvp'],
         ['calendar', 'shared'], ['notes', 'shared'], ['tasks', 'list_shared'],
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpCalendarsFixtures();
+        $this->seedDefaultCalendarFor('alice');
+        $team = $this->seedWgwGroup('principals/groups/team', 'Team');
+        $alice = Principal::forUsername('alice');
+        $this->assertNotNull($alice);
+        $this->addPrincipalToGroup($team, $alice);
+        app(UserCalendarCollectionsProvisioner::class)->ensureForGroupPrincipal('principals/groups/team', 'Team');
+    }
 
     public function test_a_mixed_inbox_of_100_rows_stays_within_20_queries(): void
     {
@@ -35,7 +52,7 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
                 'event_id' => (string) Str::ulid(),
                 'domain' => $domain,
                 'action' => $action,
-                'data' => ['actor' => 'Bob', 'summary' => "Item {$n}"],
+                'data' => $this->data($domain, $action, $n),
                 'title' => 'Notification',
                 'body' => null,
                 'navigate' => '/'.$domain,
@@ -49,9 +66,48 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         DB::connection('wgw')->enableQueryLog();
         DB::enableQueryLog();
         $list = $inbox->list('alice')['list'];
-        $queries = count(DB::connection('wgw')->getQueryLog()) + count(DB::getQueryLog());
+        // Both names can be one connection (tests): count its queries once.
+        $queries = count(DB::connection('wgw')->getQueryLog());
+        if (DB::connection('wgw') !== DB::connection()) {
+            $queries += count(DB::getQueryLog());
+        }
 
         $this->assertCount(100, $list);
         $this->assertLessThanOrEqual(20, $queries);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function data(string $domain, string $action, int $n): array
+    {
+        if ($domain !== 'calendar' || ! in_array($action, ['invite', 'rsvp'], true)) {
+            return ['actor' => 'Bob', 'summary' => "Item {$n}"];
+        }
+        // A reference row about its own event: one on alice's calendar, one on the
+        // Team calendar and one whose event no longer exists.
+        $uid = "budget-{$action}-{$n}";
+        $dates = ['start' => '2030-01-15T10:00:00+00:00', 'end' => '2030-01-15T10:30:00+00:00'];
+        if ($action === 'invite') {
+            if ($n % 3 !== 2) {
+                $this->seedEventViaPdo('alice', "{$uid}.ics", $this->ics($uid, 'bob'));
+            }
+
+            return ['uid' => $uid, 'organizerUsername' => 'bob', ...$dates];
+        }
+        if ($n % 3 === 0) {
+            $this->seedEventViaPdo('alice', "{$uid}.ics", $this->ics($uid, 'alice'));
+        } elseif ($n % 3 === 1) {
+            $this->seedEventViaPdo('groups/team', "{$uid}.ics", $this->ics($uid, 'alice'), 'team');
+        }
+
+        return ['uid' => $uid, 'attendee' => 'bob', 'participationStatus' => 'accepted', ...$dates];
+    }
+
+    private function ics(string $uid, string $organizer): string
+    {
+        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{$uid}\r\nSUMMARY:Event {$uid}\r\n"
+            ."DTSTART:20300115T100000Z\r\nDTEND:20300115T103000Z\r\nORGANIZER:mailto:{$organizer}\r\n"
+            ."ATTENDEE:mailto:bob\r\nATTENDEE:mailto:alice\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     }
 }
