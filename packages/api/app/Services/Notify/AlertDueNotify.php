@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 use DateTimeImmutable;
+use Sabre\VObject\Component\VCalendar;
 
 /**
  * Structured facts + copy for calendar/tasks alert_due: event title + when.
@@ -14,6 +15,7 @@ final class AlertDueNotify
     /**
      * @return array{
      *     summary: string,
+     *     uid: string,
      *     start: string,
      *     end: string|null,
      *     navigate: string,
@@ -28,9 +30,11 @@ final class AlertDueNotify
         string $navigate,
         string $tag,
         bool $allDay = false,
+        string $uid = '',
     ): array {
         return [
             'summary' => trim($summary),
+            'uid' => trim($uid),
             'start' => NotificationCopyFormatter::dateFact($start, $allDay) ?? $start->format(DATE_ATOM),
             'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'navigate' => $navigate,
@@ -60,6 +64,20 @@ final class AlertDueNotify
             'title' => $title,
             'body' => $body,
         ];
+    }
+
+    /** The title a reminder shows: the first SUMMARY of an event, else of a task. */
+    public static function summaryOf(VCalendar $calendar): string
+    {
+        foreach (['VEVENT', 'VTODO'] as $name) {
+            foreach ($calendar->select($name) as $component) {
+                if (isset($component->SUMMARY)) {
+                    return trim((string) $component->SUMMARY->getValue());
+                }
+            }
+        }
+
+        return '';
     }
 
     public static function whenLabel(string $domain, DateTimeImmutable $start, ?DateTimeImmutable $end): string

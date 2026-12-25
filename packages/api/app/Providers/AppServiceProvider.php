@@ -26,6 +26,7 @@ use App\Services\Notify\MinishlinkWebPushSender;
 use App\Services\Notify\NotificationSource;
 use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
+use App\Services\Notify\Sources\AlertDueNotificationSource;
 use App\Services\Notify\Sources\ChatNotificationSource;
 use App\Services\Notify\WebPushSender;
 use App\Services\Principal\PrincipalSignalingService;
@@ -59,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
         // Each kind that stores references names its source here (#3034).
-        $this->app->tag([ChatNotificationSource::class], NotificationSource::TAG);
+        $this->app->tag([AlertDueNotificationSource::class, ChatNotificationSource::class], NotificationSource::TAG);
         // Resolved sources are kept for one request or job (#3034).
         $this->app->scoped(NotificationViews::class, static fn ($app): NotificationViews => new NotificationViews(
             $app->tagged(NotificationSource::TAG),
