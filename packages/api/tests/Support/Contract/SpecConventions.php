@@ -283,6 +283,10 @@ final class SpecConventions
         $lists = [];
         foreach ($schema['properties'] ?? [] as $name => $property) {
             $name = (string) $name;
+            // A deprecated key is an old name kept for one release (#3120); only the live keys count.
+            if (is_array($property) && ($property['deprecated'] ?? false) === true) {
+                continue;
+            }
             $property = $this->resolve($property);
             if (! in_array($name, self::PAGING_FIELDS, true)
                 && $this->typeOf($property) === 'array'
