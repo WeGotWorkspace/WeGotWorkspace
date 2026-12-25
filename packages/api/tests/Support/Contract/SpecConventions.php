@@ -32,7 +32,7 @@ final class SpecConventions
      * Path parameters that are not an id or a slug of one thing (#3134).
      * The last three are the JMAP event source URL template (RFC 8620 section 7.3).
      */
-    private const NAMED_PATH_PARAMETERS = ['username', 'name', 'token', 'secret', 'subjectType', 'types', 'closeafter', 'ping'];
+    private const NAMED_PATH_PARAMETERS = ['username', 'name', 'token', 'secret', 'subjectType', 'challenge', 'types', 'closeafter', 'ping'];
 
     /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
     private const ERROR_SCHEMA = '#/components/schemas/Error';

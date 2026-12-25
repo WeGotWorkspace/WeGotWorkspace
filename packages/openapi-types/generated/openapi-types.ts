@@ -3677,7 +3677,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/mfa-challenges/{challengeId}/verification": {
+    "/auth/mfa-challenges/{challenge}/verification": {
         parameters: {
             query?: never;
             header?: never;
@@ -3697,7 +3697,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/mfa-challenges/{challengeId}/replacement": {
+    "/auth/mfa-challenges/{challenge}/replacement": {
         parameters: {
             query?: never;
             header?: never;
@@ -3717,7 +3717,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/mfa-challenges/{challengeId}/setup": {
+    "/auth/mfa-challenges/{challenge}/setup": {
         parameters: {
             query?: never;
             header?: never;
@@ -3737,7 +3737,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/mfa-challenges/{challengeId}/skip": {
+    "/auth/mfa-challenges/{challenge}/skip": {
         parameters: {
             query?: never;
             header?: never;
@@ -19284,7 +19284,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                challengeId: string;
+                challenge: string;
             };
             cookie?: never;
         };
@@ -19357,7 +19357,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                challengeId: string;
+                challenge: string;
             };
             cookie?: never;
         };
@@ -19422,7 +19422,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                challengeId: string;
+                challenge: string;
             };
             cookie?: never;
         };
@@ -19495,7 +19495,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                challengeId: string;
+                challenge: string;
             };
             cookie?: never;
         };

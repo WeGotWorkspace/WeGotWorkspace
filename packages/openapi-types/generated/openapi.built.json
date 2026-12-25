@@ -33524,7 +33524,7 @@
                 "x-wgw-access": "admin"
             }
         },
-        "/auth/mfa-challenges/{challengeId}/verification": {
+        "/auth/mfa-challenges/{challenge}/verification": {
             "post": {
                 "operationId": "verifyAuthMfaChallenge",
                 "tags": [
@@ -33534,7 +33534,7 @@
                 "description": "Pre-auth. Accepts only a `spa` challenge. A code answers `status: ok` with tokens and the refresh cookie and consumes the challenge. A recovery code is spent, consumes the challenge and answers `mfa_replace_required` with a new `replace` challenge and secret; no tokens.",
                 "parameters": [
                     {
-                        "name": "challengeId",
+                        "name": "challenge",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -33627,7 +33627,7 @@
                 "x-wgw-cli": false
             }
         },
-        "/auth/mfa-challenges/{challengeId}/replacement": {
+        "/auth/mfa-challenges/{challenge}/replacement": {
             "post": {
                 "operationId": "replaceAuthMfaChallenge",
                 "tags": [
@@ -33637,7 +33637,7 @@
                 "description": "Pre-auth. Accepts only a `spa` challenge of kind `replace`. In one transaction: stores the new secret, replaces the recovery codes, ends every session of the user, then issues a new token pair.",
                 "parameters": [
                     {
-                        "name": "challengeId",
+                        "name": "challenge",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -33723,7 +33723,7 @@
                 "x-wgw-cli": false
             }
         },
-        "/auth/mfa-challenges/{challengeId}/setup": {
+        "/auth/mfa-challenges/{challenge}/setup": {
             "post": {
                 "operationId": "setUpAuthMfaChallenge",
                 "tags": [
@@ -33733,7 +33733,7 @@
                 "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.",
                 "parameters": [
                     {
-                        "name": "challengeId",
+                        "name": "challenge",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -33826,7 +33826,7 @@
                 "x-wgw-cli": false
             }
         },
-        "/auth/mfa-challenges/{challengeId}/skip": {
+        "/auth/mfa-challenges/{challenge}/skip": {
             "post": {
                 "operationId": "skipAuthMfaChallenge",
                 "tags": [
@@ -33836,7 +33836,7 @@
                 "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.",
                 "parameters": [
                     {
-                        "name": "challengeId",
+                        "name": "challenge",
                         "in": "path",
                         "required": true,
                         "schema": {

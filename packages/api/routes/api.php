@@ -138,14 +138,14 @@ Route::get('jmap/folder-download-ticket/{secret}/{name}', [JmapFolderDownloadTic
     ->where('secret', DownloadTicketService::SECRET_PATTERN)
     ->where('name', '[^/]+')
     ->middleware('throttle:240,1');
-Route::post('auth/mfa-challenges/{challengeId}/verification', [MfaChallengeController::class, 'verify'])
-    ->where('challengeId', '[A-Za-z0-9]{1,128}');
-Route::post('auth/mfa-challenges/{challengeId}/replacement', [MfaChallengeController::class, 'replace'])
-    ->where('challengeId', '[A-Za-z0-9]{1,128}');
-Route::post('auth/mfa-challenges/{challengeId}/setup', [MfaChallengeController::class, 'setUp'])
-    ->where('challengeId', '[A-Za-z0-9]{1,128}');
-Route::post('auth/mfa-challenges/{challengeId}/skip', [MfaChallengeController::class, 'skip'])
-    ->where('challengeId', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/verification', [MfaChallengeController::class, 'verify'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/replacement', [MfaChallengeController::class, 'replace'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/setup', [MfaChallengeController::class, 'setUp'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/skip', [MfaChallengeController::class, 'skip'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
 Route::post('auth/password-resets/{token}', ConsumePasswordResetController::class)
     ->where('token', '[A-Fa-f0-9]+');
 
