@@ -46,6 +46,11 @@ final class UnifiedSearchController
                 ],
                 isset($validated['offset']) ? (int) $validated['offset'] : 0
             );
+            // metadata is a map: an empty one goes out as {} (#3120).
+            $found['results'] = array_map(
+                static fn (array $result): array => ($result['metadata'] ?? null) === [] ? ['metadata' => new \stdClass] + $result : $result,
+                $found['results'],
+            );
             $fields = $found;
             unset($fields['results']);
 
