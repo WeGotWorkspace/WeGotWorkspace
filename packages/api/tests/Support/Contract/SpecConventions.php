@@ -24,6 +24,7 @@ final class SpecConventions
         'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
         'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
+        'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
     ];
 
     /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
@@ -114,13 +115,20 @@ final class SpecConventions
                 foreach ($this->resolve($response)['content'] ?? [] as $media) {
                     if (is_array($media['schema'] ?? null) && ! isset($media['schema']['$ref'])) {
                         $this->enumBreaks($media['schema'], "{$key} {$status}", $found['enum']);
+                        $this->nullableBreaks($media['schema'], "{$key} {$status}", $found['nullable']);
                     }
+                }
+            }
+            foreach ($this->resolve($op['requestBody'] ?? null)['content'] ?? [] as $media) {
+                if (is_array($media['schema'] ?? null)) {
+                    $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
                 }
             }
         }
         foreach ($this->doc['components']['schemas'] ?? [] as $name => $schema) {
             if (is_array($schema)) {
                 $this->enumBreaks($schema, (string) $name, $found['enum']);
+                $this->nullableBreaks($schema, (string) $name, $found['nullable']);
             }
         }
 
@@ -329,6 +337,33 @@ final class SpecConventions
                 if (is_array($part)) {
                     $this->enumBreaks($part, "{$at}.{$combinator}[{$index}]", $found);
                 }
+            }
+        }
+    }
+
+    /**
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function nullableBreaks(array $schema, string $at, array &$found): void
+    {
+        if (array_key_exists('nullable', $schema)) {
+            $found[] = $at;
+        }
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || $key === 'enum' || $key === 'example' || $key === 'examples' || $key === 'default') {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (is_array($property)) {
+                        $this->nullableBreaks($property, "{$at}.{$name}", $found);
+                    }
+                }
+            } elseif ($key === 'items') {
+                $this->nullableBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->nullableBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
     }

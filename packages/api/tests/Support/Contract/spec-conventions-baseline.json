@@ -4,5 +4,6 @@
     "error-schema": [],
     "precondition-header": [],
     "list-key": [],
-    "enum": []
+    "enum": [],
+    "nullable": []
 }
