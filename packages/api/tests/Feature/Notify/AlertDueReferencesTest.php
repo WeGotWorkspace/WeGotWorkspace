@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notify;
 
+use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Notification;
 use App\Services\Notify\AlertDueScheduler;
@@ -11,6 +12,7 @@ use App\Services\Notify\VapidPushService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
+use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -134,6 +136,18 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
         ], JSON_THROW_ON_ERROR)]);
 
         $this->assertSame('Title back then', $this->inbox()[0]['title']);
+    }
+
+    public function test_an_event_in_a_calendar_the_reader_no_longer_owns_shows_the_neutral_line(): void
+    {
+        $this->remindEvent('Standup');
+        $calendarId = CalendarObject::query()->where('uid', self::EVENT_UID)->value('calendarid');
+        CalendarInstance::query()->where('calendarid', $calendarId)->where('principaluri', 'principals/bob')
+            ->update(['access' => SharingPlugin::ACCESS_READ]);
+
+        $item = $this->inbox()[0];
+        $this->assertSame('Calendar reminder', $item['title']);
+        $this->assertNull($item['data']);
     }
 
     private function remindEvent(string $summary): void

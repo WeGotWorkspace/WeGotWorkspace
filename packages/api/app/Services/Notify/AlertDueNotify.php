@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 use DateTimeImmutable;
+use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Property\ICalendar\DateTime as DateTimeProperty;
 
@@ -91,6 +92,9 @@ final class AlertDueNotify
         $master = null;
         foreach (['VEVENT', 'VTODO'] as $name) {
             foreach ($calendar->select($name) as $component) {
+                if (! $component instanceof Component) {
+                    continue;
+                }
                 if ($component->select('RECURRENCE-ID') === []) {
                     $master ??= $component;
 
