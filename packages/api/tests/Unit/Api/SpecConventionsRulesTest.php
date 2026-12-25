@@ -52,7 +52,7 @@ final class SpecConventionsRulesTest extends TestCase
                 'get' => ['operationId' => 'getTask', 'responses' => ['200' => ['description' => 'No schema']]],
                 'delete' => ['operationId' => 'getTask', 'responses' => ['204' => ['description' => 'Gone'], '412' => self::ERROR]],
             ],
-        ], workflowStatusHasEnum: false);
+        ], workflowStatusHasEnum: false, titleNullable: true);
 
         $this->assertSame([
             'operation-id' => ['DELETE /tasks/items/{taskId}', 'GET /tasks/items'],
@@ -61,6 +61,7 @@ final class SpecConventionsRulesTest extends TestCase
             'precondition-header' => ['DELETE /tasks/items/{taskId}'],
             'list-key' => ['GET /tasks/items'],
             'enum' => ['Task.workflowStatus'],
+            'nullable' => ['Task.title'],
         ], $violations);
     }
 
@@ -108,19 +109,77 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['operation-id' => ['GET /old'], 'enum' => []], $shrunk);
     }
 
+    public function test_a_deprecated_old_key_next_to_list_counts_only_list(): void
+    {
+        $array = ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Task']];
+        $violations = $this->check([
+            '/tasks/items' => ['get' => ['operationId' => 'listTasks', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'list' => $array,
+                'tasks' => $array + ['deprecated' => true],
+            ]])]]],
+            '/tasks/lists' => ['get' => ['operationId' => 'listTaskLists', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'lists' => $array,
+                'list' => $array + ['deprecated' => true],
+            ]])]]],
+        ]);
+
+        $this->assertSame(['GET /tasks/lists'], $violations['list-key']);
+    }
+
+    public function test_problem_details_count_as_the_error_body_only_as_problem_json(): void
+    {
+        $problem = fn (array $schema): array => ['description' => 'Problem', 'content' => ['application/problem+json' => ['schema' => $schema]]];
+        $violations = $this->check([
+            '/jmap' => ['post' => [
+                'operationId' => 'callJmap',
+                'responses' => [
+                    '204' => ['description' => 'Done'],
+                    '400' => $problem(['$ref' => '#/components/schemas/ProblemDetails']),
+                    '413' => $problem(['allOf' => [['$ref' => '#/components/schemas/ProblemDetails'], ['type' => 'object']]]),
+                    '404' => $problem(['type' => 'object']),
+                    '409' => $this->json(['$ref' => '#/components/schemas/ProblemDetails']),
+                    '422' => $problem(['$ref' => '#/components/schemas/Error']),
+                ],
+            ]],
+        ]);
+
+        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
+    }
+
+    public function test_the_openapi_3_0_nullable_keyword_is_named_wherever_it_hides(): void
+    {
+        $violations = $this->check([
+            '/tasks/items/{taskId}' => ['get' => [
+                'operationId' => 'getTask',
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'note' => ['type' => 'string', 'nullable' => true],
+                    'tags' => ['type' => 'array', 'items' => ['type' => 'string', 'nullable' => true]],
+                    'due' => ['type' => ['string', 'null']],
+                ]])],
+            ]],
+        ], titleNullable: true);
+
+        $this->assertSame([
+            'GET /tasks/items/{taskId} 200.note',
+            'GET /tasks/items/{taskId} 200.tags[]',
+            'Task.title',
+        ], $violations['nullable']);
+    }
+
     /**
      * @param  array<string, mixed>  $paths
      * @return array<string, list<string>>
      */
-    private function check(array $paths, bool $workflowStatusHasEnum = true): array
+    private function check(array $paths, bool $workflowStatusHasEnum = true, bool $titleNullable = false): array
     {
         return (new SpecConventions([
             'paths' => $paths,
             'components' => [
                 'schemas' => [
                     'Error' => ['type' => 'object'],
+                    'ProblemDetails' => ['type' => 'object'],
                     'Task' => ['type' => 'object', 'properties' => [
-                        'title' => ['type' => 'string'],
+                        'title' => $titleNullable ? ['type' => 'string', 'nullable' => true] : ['type' => 'string'],
                         'workflowStatus' => $workflowStatusHasEnum ? ['type' => 'string', 'enum' => ['todo', 'done']] : ['type' => 'string'],
                     ]],
                 ],

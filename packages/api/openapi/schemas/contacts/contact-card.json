@@ -51,7 +51,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group."
       },
       "prodId": {
@@ -201,7 +201,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group."
       },
       "prodId": {
@@ -345,7 +345,7 @@
         "description": "Primary language tag (RFC 5646)."
       },
       "members": {
-        "$ref": "#/components/schemas/JsContactIdBooleanMap",
+        "$ref": "#/components/schemas/JsContactUidBooleanMap",
         "description": "Group member uids when kind is group. Map entry null removes member."
       },
       "prodId": {
@@ -512,5 +512,28 @@
     },
     "additionalProperties": false,
     "description": "REST response for POST /contacts/cards/import. Per-card payload or property-cap failures appear in errors[] with code; siblings may still be in list."
+  },
+  "ContactCardImportFailed": {
+    "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/Error"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactCardImportError"
+            }
+          }
+        }
+      }
+    ]
   }
 }

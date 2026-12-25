@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Exceptions\ApiHttpException;
+use App\Http\Support\ListResponse;
 use App\Services\Federation\Provider\ManualClients;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,9 @@ final class FederationClientsController
 
     public function index(): JsonResponse
     {
-        return response()->json(['clients' => $this->clients->all()]);
+        $clients = $this->clients->all();
+
+        return ListResponse::json($clients, legacy: ['clients' => $clients]);
     }
 
     public function store(Request $request): JsonResponse

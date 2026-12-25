@@ -1,0 +1,129 @@
+{
+  "DriveListing": {
+    "type": "object",
+    "required": [
+      "location",
+      "files"
+    ],
+    "properties": {
+      "location": {
+        "type": "string"
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveDirectoryEntry"
+        }
+      }
+    }
+  },
+  "DriveContextDataResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "required": [
+          "username",
+          "name",
+          "role",
+          "roots"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "guest",
+              "admin"
+            ]
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "DriveStarredDataResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "DriveUpdatedResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "string",
+        "const": "Updated"
+      }
+    }
+  },
+  "DriveRoom": {
+    "type": "object",
+    "description": "The collaboration room of a file.",
+    "required": [
+      "roomId",
+      "path"
+    ],
+    "properties": {
+      "roomId": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      }
+    }
+  },
+  "DriveListingResponse": {
+    "type": "object",
+    "required": ["list", "location"],
+    "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveDirectoryEntry"
+        }
+      },
+      "location": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveListing",
+        "deprecated": true,
+        "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
+      }
+    }
+  }
+}

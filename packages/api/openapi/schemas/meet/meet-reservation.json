@@ -62,15 +62,31 @@
     }
   },
   "MeetReserveRoomResponse": {
-    "allOf": [
-      { "$ref": "#/components/schemas/MeetRoomOwnerStatus" },
-      {
-        "type": "object",
-        "required": ["roomId"],
-        "properties": {
-          "roomId": { "$ref": "#/components/schemas/MeetRoomCode" }
-        }
+    "type": "object",
+    "description": "The reserved room: its code and the owner status.",
+    "required": ["roomId", "reserved", "active", "ownerPrincipal", "createdBy", "expiresAt"],
+    "additionalProperties": false,
+    "properties": {
+      "roomId": {
+        "$ref": "#/components/schemas/MeetRoomCode"
+      },
+      "reserved": {
+        "type": "boolean",
+        "const": true
+      },
+      "active": {
+        "type": "boolean"
+      },
+      "ownerPrincipal": {
+        "$ref": "#/components/schemas/MeetOwnerPrincipal"
+      },
+      "createdBy": {
+        "$ref": "#/components/schemas/MeetOwnerPrincipal"
+      },
+      "expiresAt": {
+        "type": ["string", "null"],
+        "format": "date-time"
       }
-    ]
+    }
   }
 }

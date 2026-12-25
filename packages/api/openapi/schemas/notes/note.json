@@ -36,6 +36,11 @@
       "contentEtag": {
         "type": "string",
         "description": "Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it."
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Last change on the server; clients send it back as the offline ifInState token."
       }
     }
   },

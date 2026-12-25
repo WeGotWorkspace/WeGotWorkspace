@@ -64,10 +64,10 @@ export async function fetchFileVersions(
   const res = await wgwFetch(`/files/versions?${query.toString()}`, { signal: options.signal });
   if (!res.ok) throw await failure(res, "GET /files/versions");
   const body = (await wgwReadJson(res)) as Partial<FileVersionListResponse>;
-  if (!body.data || !Array.isArray(body.data.versions)) {
+  if (!Array.isArray(body.list)) {
     throw new UnexpectedApiResponseError("GET /files/versions returned no versions");
   }
-  return body.data;
+  return { versions: body.list, nextBefore: body.nextBefore ?? null };
 }
 
 /**
