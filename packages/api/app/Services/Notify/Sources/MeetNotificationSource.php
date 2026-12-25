@@ -118,7 +118,7 @@ final class MeetNotificationSource implements NotificationSource
      */
     private function heldUids(string $reader, array $rows): array
     {
-        $uids = array_values(array_unique(array_merge([], ...array_map(self::uidsOf(...), $rows))));
+        $uids = array_values(array_unique(array_merge([], ...array_values(array_map(self::uidsOf(...), $rows)))));
         if ($uids === []) {
             return [];
         }
