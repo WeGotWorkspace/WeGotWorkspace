@@ -83,6 +83,12 @@ final class NotificationViews
         return $this->views[$key];
     }
 
+    /** The source that resolves rows of this kind, if the kind stores references. */
+    public function sourceForKind(string $domain, string $action): ?NotificationSource
+    {
+        return $this->sources[$domain.'.'.$action] ?? null;
+    }
+
     /**
      * @param  list<Notification>  $rows
      * @return array<string, array<string, mixed>|null> by row id, one entry per row
@@ -138,12 +144,6 @@ final class NotificationViews
         $copy = NotificationCopyFormatter::forNotification($row);
 
         return new NotificationView($this->external->facts($row), $copy['title'], $copy['body']);
-    }
-
-    /** The source that resolves rows of this kind, if the kind stores references. */
-    public function sourceForKind(string $domain, string $action): ?NotificationSource
-    {
-        return $this->sources[$domain.'.'.$action] ?? null;
     }
 
     private function sourceFor(Notification $row): ?NotificationSource

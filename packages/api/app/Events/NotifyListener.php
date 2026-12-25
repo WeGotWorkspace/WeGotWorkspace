@@ -21,8 +21,8 @@ use Illuminate\Support\Str;
  *
  * Stores structured facts in {@see Notification::$data}; title/body columns are
  * denormalized via {@see NotificationCopyFormatter} for legacy readers. A kind
- * with a {@see NotificationSource} stores only its
- * references, the neutral line as title and no body (#3034).
+ * with a {@see NotificationSource} stores only its references, the neutral line
+ * as title and no body (#3034).
  *
  * Urgent actions ({@see UrgentPushService::ACTIONS}) skip the local-ack grace:
  * their Web Push goes out right after the response (#1670).
