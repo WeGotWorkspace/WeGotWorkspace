@@ -50,6 +50,18 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->importIcs($this->vtodoOnlyIcs())->assertStatus(400)->assertJsonPath('code', 'bad_request');
     }
 
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:twice-import\r\nSUMMARY:Twice\r\nDTSTART:20260701T090000Z\r\nDTEND:20260701T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->importIcs($ics)->assertCreated();
+
+        $response = $this->importIcs($ics)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('list', []);
+        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('error'));
+    }
+
     public function test_import_body_over_max_ics_bytes_returns_payload_too_large(): void
     {
         $body = str_repeat('A', VObjectPayloadGuard::MAX_ICS_BYTES + 1);

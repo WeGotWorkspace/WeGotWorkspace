@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ListResponse;
 use App\Services\Drive\DriveSharePrincipalDirectoryService;
 use App\Services\Drive\DriveShareService;
 use App\Services\Drive\DriveShareShareeCheck;
@@ -26,9 +27,9 @@ final class DriveSharesController
     {
         $principal = $this->principal($request);
 
-        return response()->json([
-            'data' => $this->shares->listForOwner($principal['username'], $request->query('path')),
-        ]);
+        $shares = $this->shares->listForOwner($principal['username'], $request->query('path'));
+
+        return ListResponse::json($shares, legacy: ['data' => $shares]);
     }
 
     public function store(Request $request): JsonResponse
@@ -70,9 +71,9 @@ final class DriveSharesController
     {
         $principal = $this->principal($request);
 
-        return response()->json([
-            'data' => $this->shares->sharedWithMe($principal['username']),
-        ]);
+        $shares = $this->shares->sharedWithMe($principal['username']);
+
+        return ListResponse::json($shares, legacy: ['data' => $shares]);
     }
 
     public function atPath(Request $request): JsonResponse
@@ -112,9 +113,11 @@ final class DriveSharesController
         $scope = $request->query('scope');
         $scopePath = is_string($scope) && trim($scope) !== '' ? $scope : null;
 
-        return response()->json([
-            'data' => $this->shares->byPrincipal($principal['username'], $queryPrincipal, $scopePath),
-        ]);
+        $found = $this->shares->byPrincipal($principal['username'], $queryPrincipal, $scopePath);
+        $extra = $found;
+        unset($extra['entries']);
+
+        return ListResponse::json($found['entries'], extra: $extra, legacy: ['data' => $found]);
     }
 
     public function principals(Request $request): JsonResponse
@@ -125,9 +128,9 @@ final class DriveSharesController
             $query = '';
         }
 
-        return response()->json([
-            'data' => $this->principalDirectory->search($principal['username'], $query),
-        ]);
+        $principals = $this->principalDirectory->search($principal['username'], $query);
+
+        return ListResponse::json($principals, legacy: ['data' => $principals]);
     }
 
     public function storeInvite(Request $request, string $shareId): JsonResponse
@@ -143,7 +146,9 @@ final class DriveSharesController
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return response()->json(['data' => $this->invites->pending($principal['username'], $shareId)]);
+        $invites = $this->invites->pending($principal['username'], $shareId);
+
+        return ListResponse::json($invites, legacy: ['data' => $invites]);
     }
 
     public function resendInvite(Request $request, string $shareId, string $inviteId): JsonResponse

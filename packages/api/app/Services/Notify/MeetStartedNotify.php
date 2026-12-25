@@ -17,12 +17,15 @@ final class MeetStartedNotify
 
     /**
      * @param  list<string>  $recipients
+     * @param  list<string>  $uids  uids of the calendar events that link the room
      * @return array{
      *     recipients: list<string>,
      *     actor: string,
      *     room: string,
      *     channelUri: string|null,
      *     kind: string|null,
+     *     actorUsername: string|null,
+     *     uids: list<string>,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string
@@ -34,6 +37,8 @@ final class MeetStartedNotify
         array $recipients,
         ?string $channelUri = null,
         ?string $kind = null,
+        ?string $actorUsername = null,
+        array $uids = [],
     ): array {
         $navigate = '/meet';
         if ($channelUri !== null && $channelUri !== '') {
@@ -52,6 +57,8 @@ final class MeetStartedNotify
             'room' => $room,
             'channelUri' => $channelUri,
             'kind' => $kind,
+            'actorUsername' => $actorUsername,
+            'uids' => $uids,
             'navigate' => $navigate,
             'tag' => self::dedupeKey($room),
             'dedupe_key' => self::dedupeKey($room),

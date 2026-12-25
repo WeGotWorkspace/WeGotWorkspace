@@ -34,9 +34,10 @@ describe("drive-shares client", () => {
     vi.clearAllMocks();
   });
 
-  it("GET shared-with-me sends no query", async () => {
-    mockOkJson({ data: [] });
-    await fetchDriveSharedWithMe();
+  it("GET shared-with-me sends no query and reads list", async () => {
+    const row = { share: { path: "/users/alice/a" }, fileNodeId: "n1", entry: { path: "/a" } };
+    mockOkJson({ list: [row] });
+    await expect(fetchDriveSharedWithMe()).resolves.toEqual([row]);
     expect(wgwFetch).toHaveBeenCalledWith("/files/shared-with-me", { signal: undefined });
   });
 
@@ -52,9 +53,14 @@ describe("drive-shares client", () => {
   });
 
   it("GET by-principal includes principal and optional scope", async () => {
-    mockOkJson({ data: { principal: "alice", queriedPrincipalType: "user", entries: [] } });
+    const entry = { path: "/users/demo.user/report.md" };
+    mockOkJson({ list: [entry], principal: "alice", queriedPrincipalType: "user" });
 
-    await fetchDriveShareByPrincipal("alice", "/users/demo.user");
+    await expect(fetchDriveShareByPrincipal("alice", "/users/demo.user")).resolves.toEqual({
+      principal: "alice",
+      queriedPrincipalType: "user",
+      entries: [entry],
+    });
 
     expect(wgwFetch).toHaveBeenCalledWith(
       "/files/shares/by-principal?principal=alice&scope=%2Fusers%2Fdemo.user",
@@ -63,9 +69,10 @@ describe("drive-shares client", () => {
   });
 
   it("GET principals omits query when search is empty", async () => {
-    mockOkJson({ data: [] });
+    const principal = { principal: "alice", type: "user" };
+    mockOkJson({ list: [principal] });
 
-    await searchDriveSharePrincipals("   ");
+    await expect(searchDriveSharePrincipals("   ")).resolves.toEqual([principal]);
 
     expect(wgwFetch).toHaveBeenCalledWith("/files/shares/principals", { signal: undefined });
   });

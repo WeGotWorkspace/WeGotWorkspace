@@ -1,44 +1,48 @@
 {
   "SettingsDeviceList": {
     "type": "object",
-    "required": ["devices"],
+    "required": ["list"],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SettingsDevice"
+        }
+      },
       "devices": {
         "type": "array",
         "items": {
-          "type": "object",
-          "required": [
-            "id",
-            "label",
-            "clientId",
-            "createdAt",
-            "lastUsedAt",
-            "current"
-          ],
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "label": {
-              "type": "string"
-            },
-            "clientId": {
-              "type": "string"
-            },
-            "createdAt": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "lastUsedAt": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "current": {
-              "type": "boolean",
-              "description": "The device that asks."
-            }
-          }
-        }
+          "$ref": "#/components/schemas/SettingsDevice"
+        },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
+      }
+    }
+  },
+  "SettingsDevice": {
+    "type": "object",
+    "required": ["id", "label", "clientId", "createdAt", "lastUsedAt", "current"],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "clientId": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "lastUsedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "current": {
+        "type": "boolean",
+        "description": "The device that asks."
       }
     }
   }

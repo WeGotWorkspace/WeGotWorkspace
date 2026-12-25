@@ -444,7 +444,7 @@ final class InstallerWizardService
                 'step' => 'installed',
                 'flash' => null,
                 'db_driver' => 'sqlite',
-                'db' => [],
+                'db' => new \stdClass,
                 'timezone' => 'UTC',
                 'base_uri' => InstallerWebBase::baseUriFromWebBase($webBase),
                 'enable_files' => true,
@@ -472,7 +472,8 @@ final class InstallerWizardService
             'step' => $step,
             'flash' => is_string($state['_flash'] ?? null) ? $state['_flash'] : null,
             'db_driver' => $driver,
-            'db' => $this->publicDbState($db),
+            // A map: empty goes out as {} (#3120). Only responses read this state.
+            'db' => $this->publicDbState($db) ?: new \stdClass,
             'timezone' => (string) ($state['timezone'] ?? 'UTC'),
             'base_uri' => (string) ($state['base_uri'] ?? InstallerWebBase::baseUriFromWebBase($webBase)),
             'enable_files' => (bool) ($state['enable_files'] ?? true),
