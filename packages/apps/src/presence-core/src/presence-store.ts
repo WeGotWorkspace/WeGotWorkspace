@@ -549,6 +549,7 @@ export class PresenceStore implements MeshCheckNowPort {
       selfPeerId: null,
       linkedPeerIds: peers.filter((peer) => session.isLinked(peer.id)).map((peer) => peer.id),
       targetPeerIds,
+      roomFull: session.roomFull?.() ? true : undefined,
     });
   }
 

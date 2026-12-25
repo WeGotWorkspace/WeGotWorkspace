@@ -26,6 +26,9 @@ export type TeamPresenceSessionOptions = {
   acceptEnvelope?: (sender: string, room: string, envelope: PresenceEnvelope) => boolean;
 };
 
+/** `PrincipalSignalingService::MAX_PEERS_PER_ROOM`: the server refuses the next browser. */
+const PRESENCE_ROOM_MAX_PEERS = 32;
+
 type RoomEntry = {
   session: TeamRoomSession;
   unsubscribe: () => void;
@@ -50,6 +53,9 @@ export class TeamPresenceSession implements PresenceMeshSession {
 
   private left = false;
 
+  /** Rooms the server refused this browser with `room_full`; kept until a join succeeds again. */
+  private readonly refusedFull = new Set<string>();
+
   constructor(private readonly options: TeamPresenceSessionOptions) {}
 
   /** Room tokens (`groups.{slug}`, `projects.{id}`) currently held, sorted. */
@@ -67,6 +73,11 @@ export class TeamPresenceSession implements PresenceMeshSession {
       void this.removeRoom(room);
       changed = true;
     }
+    for (const room of [...this.refusedFull]) {
+      if (wanted.has(room)) continue;
+      this.refusedFull.delete(room);
+      changed = true;
+    }
     for (const room of wanted) {
       if (this.rooms.has(room)) continue;
       this.addRoom(room);
@@ -77,6 +88,18 @@ export class TeamPresenceSession implements PresenceMeshSession {
     this.emit({ type: "roster" });
   }
 
+  /**
+   * A room is at the peer cap (its roster plus this browser's own peer), or refused this browser:
+   * a colleague who could not join is not on the roster, so no wake reaches them (#2523 section 8).
+   */
+  roomFull(): boolean {
+    if (this.refusedFull.size > 0) return true;
+    for (const { session } of this.rooms.values()) {
+      if (session.getRoomPeers().length + 1 >= PRESENCE_ROOM_MAX_PEERS) return true;
+    }
+    return false;
+  }
+
   async join(name: string): Promise<{ peerId: string; superseded?: true }> {
     this.joinName = name;
     const entries = [...this.rooms.values()];
@@ -84,7 +107,8 @@ export class TeamPresenceSession implements PresenceMeshSession {
     const results = await Promise.allSettled(entries.map((entry) => entry.session.join(name)));
     // A room that refused the join is dropped, so the next Team-list check adds it again.
     results.forEach((result, index) => {
-      if (result.status === "rejected") void this.dropIfCurrent(entries[index].session);
+      if (result.status === "rejected") this.noteJoinFailed(entries[index].session, result.reason);
+      else this.clearRefused(entries[index].session);
     });
     const joined = results.flatMap((result) =>
       result.status === "fulfilled" && !result.value.superseded ? [result.value] : [],
@@ -100,6 +124,7 @@ export class TeamPresenceSession implements PresenceMeshSession {
   async leave(): Promise<void> {
     this.left = true;
     this.joinName = null;
+    this.refusedFull.clear();
     const rooms = [...this.rooms.keys()];
     await Promise.all(rooms.map((room) => this.removeRoom(room)));
   }
@@ -182,8 +207,29 @@ export class TeamPresenceSession implements PresenceMeshSession {
     });
     this.rooms.set(room, { session, unsubscribe });
     if (this.joinName !== null) {
-      void session.join(this.joinName).catch(() => this.dropIfCurrent(session));
+      void session
+        .join(this.joinName)
+        .then(() => this.clearRefused(session))
+        .catch((error: unknown) => this.noteJoinFailed(session, error));
     }
+  }
+
+  private roomOf(session: TeamRoomSession): string | null {
+    for (const [room, entry] of this.rooms) if (entry.session === session) return room;
+    return null;
+  }
+
+  private clearRefused(session: TeamRoomSession): void {
+    const room = this.roomOf(session);
+    if (room !== null && this.refusedFull.delete(room)) this.emit({ type: "roster" });
+  }
+
+  private noteJoinFailed(session: TeamRoomSession, error: unknown): void {
+    const room = this.roomOf(session);
+    if (room !== null && error instanceof Error && error.message.includes("room_full")) {
+      this.refusedFull.add(room);
+    }
+    void this.dropIfCurrent(session);
   }
 
   private async dropIfCurrent(session: TeamRoomSession): Promise<void> {

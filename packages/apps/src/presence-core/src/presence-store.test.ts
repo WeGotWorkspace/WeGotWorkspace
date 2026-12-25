@@ -5,6 +5,7 @@ import {
   resetPrincipalLinkRegistryForTests,
 } from "@/lib/rtc/session/principal-link-registry";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
+import { TeamPresenceSession } from "@/presence-core/src/team-presence-session";
 import {
   createPresenceStore,
   type PresenceVisibilityPort,
@@ -515,6 +516,37 @@ describe("PresenceStore mesh complete (#2984)", () => {
     session.linked.add("carol-bbb222");
     session.emit({ type: "dc-open", peerId: "carol-bbb222" });
     expect(store.meshComplete()).toBe(true);
+  });
+
+  it("is not complete in a full room (32 peers with this browser), even with every peer linked", async () => {
+    const room = Object.assign(new FakeSession(), {
+      ownPeers: () => [],
+      setSteadyScale: () => {},
+    });
+    const team = new TeamPresenceSession({ createRoomSession: () => room });
+    team.setRooms(["groups.design"]);
+    const store = createPresenceStore({
+      createSession: () => team,
+      joinMode: "eager",
+      visibility: null,
+    });
+    store.start(SELF);
+    await flushMicrotasks();
+
+    room.peers = Array.from({ length: 30 }, (_, i) => ({
+      id: `p${i}`,
+      name: `User ${i}`,
+      user: `user${i}`,
+    }));
+    for (const p of room.peers) room.linked.add(p.id);
+    room.emit({ type: "roster" });
+    expect(store.meshComplete()).toBe(true);
+
+    room.peers = [...room.peers, { id: "p30", name: "User 30", user: "user30" }];
+    room.linked.add("p30");
+    room.emit({ type: "roster" });
+    expect(store.meshLinked()).toBe(true);
+    expect(store.meshComplete()).toBe(false);
   });
 
   it("tells link subscribers when completeness changes while the link holds", async () => {

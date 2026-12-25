@@ -3,8 +3,10 @@ import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { liveBellTiming } from "./helpers/bell-cadence-live";
 import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
-import { recordPushRequests } from "./helpers/mesh-spy";
+import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
+import { dropMesh, recordPushRequests } from "./helpers/mesh-spy";
 import {
+  commentsPanel,
   openWakeWorld,
   percentile,
   seenAt,
@@ -101,6 +103,86 @@ test("a linked member reads the bell every slow interval, and an outside change 
       Math.ceil(MINUTE_MS / slow) + 1,
     );
   } finally {
+    await world.close();
+  }
+});
+
+test("a lost link takes the browser out of the slow class at once", async ({ browser }) => {
+  test.setTimeout(10 * 60_000);
+  const bell = await liveBellTiming();
+  test.skip(bell.slowClassMs === null, "this install announces no slow class (not `shared`)");
+  const slow = bell.slowClassMs!;
+  // The pace of a browser without a link: the regular interval, or the idle one if that is longer.
+  const unlinked = Math.max(bell.retryMs, DEFAULT_PUSH_TIMING.idleRetryMs);
+  const world = await openWakeWorld(browser);
+  let stopCut = () => {};
+  try {
+    await world.leadTask.waitForTimeout(HOLD_MS);
+
+    // Slow class while linked.
+    const linkedFrom = Date.now();
+    await world.leadTask.waitForTimeout(30_000);
+    const linkedReads = world.people.mate.reads.filter(
+      (at) => at >= linkedFrom && at < linkedFrom + 30_000,
+    ).length;
+    expect(linkedReads, "the mate's bell reads in 30 s while linked").toBeLessThanOrEqual(
+      Math.ceil(30_000 / slow) + 1,
+    );
+
+    // Cut the mate's mesh and keep it cut.
+    const cutAt = Date.now();
+    let cutting = true;
+    const cut = () => {
+      if (cutting) void dropMesh(world.mateTask).catch(() => 0);
+    };
+    cut();
+    const timer = setInterval(cut, 500);
+    stopCut = () => {
+      cutting = false;
+      clearInterval(timer);
+    };
+
+    // The slow wait ends with the link: the first read comes at the unlinked pace.
+    await expect
+      .poll(() => world.people.mate.reads.some((at) => at >= cutAt), {
+        timeout: unlinked + 1_000,
+        intervals: [250],
+        message: "a bell read right after the cut",
+      })
+      .toBe(true);
+
+    // Then the reads keep the unlinked pace, none waits a slow interval.
+    const windowFrom = Date.now();
+    await world.leadTask.waitForTimeout(30_000);
+    const times = world.people.mate.reads.filter((at) => at >= cutAt && at <= Date.now());
+    const edges = [windowFrom, ...times.filter((at) => at >= windowFrom), Date.now()];
+    const gaps = edges.slice(1).map((at, index) => at - edges[index]!);
+    expect(Math.max(...gaps), "longest gap between the mate's bell reads while cut").toBeLessThanOrEqual(
+      unlinked + 1_000,
+    );
+
+    // A lead UI write reaches the mate by the bell alone, at the unlinked pace.
+    const text = `Cut ${world.run}`;
+    await watchForText(world.mateTask, text);
+    const written = world.leadTask.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        /\/threads\/task\/[^/]+\/entries$/.test(new URL(response.url()).pathname),
+    );
+    await commentsPanel(world.leadTask).locator(".ProseMirror").click();
+    await world.leadTask.keyboard.type(text);
+    await world.leadTask.keyboard.press("Enter");
+    expect((await written).status()).toBeLessThan(300);
+    const at = Date.now();
+    await expect
+      .poll(() => seenAt(world.mateTask, text), { timeout: unlinked + PULL_MS + 2_000, intervals: [250] })
+      .not.toBeNull();
+    const shown = (await seenAt(world.mateTask, text))!;
+    expect(shown - at, "a write shows at the unlinked pace plus a pull").toBeLessThanOrEqual(
+      unlinked + PULL_MS,
+    );
+  } finally {
+    stopCut();
     await world.close();
   }
 });
