@@ -14058,6 +14058,8 @@ export interface operations {
             /** @description Event stream that ends at once: `event: state`, `id`, `retry` and `data` (StateChange JSON), or only `retry`. */
             200: {
                 headers: {
+                    /** @description The slow class a browser may use while its presence mesh is linked to every other user in its rooms (#2984): `v=1; mesh=<ms>`. Sent only on the `shared` traffic profile (15000) or when `WGW_BELL_MESH_MS` is set; clamped between `retry` and 45000. A native client ignores it. */
+                    "X-WGW-Bell-Cadence"?: string;
                     [name: string]: unknown;
                 };
                 content: {

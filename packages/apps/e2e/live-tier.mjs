@@ -14,6 +14,7 @@ export const liveTierSpecs = [
   "account-reads-shared",
   "auth-password-change-signs-out",
   "background-sync-shared-pace",
+  "bell-slow-class",
   "calendar-availability-public-link",
   "calendar-birthdays",
   "calendar-delete-mid-round",

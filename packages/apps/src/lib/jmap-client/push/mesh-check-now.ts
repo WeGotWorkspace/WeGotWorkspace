@@ -22,7 +22,13 @@ export type MeshCheckNowPort = {
    * another user. Every tab knows it, also one that does not dial the mesh.
    */
   meshLinked(): boolean;
-  /** Called when `meshLinked()` changes; returns the unsubscribe function. */
+  /**
+   * True while every other user's peer in this mesh's rooms is linked (#2523 section 8): their
+   * UI writes reach this browser as wakes. A room with no other peer online is complete. A mesh
+   * without a roster leaves it out and counts as complete.
+   */
+  meshComplete?(): boolean;
+  /** Called when `meshLinked()` or `meshComplete()` changes; returns the unsubscribe function. */
   subscribeMeshLinked(listener: () => void): () => void;
 };
 
@@ -93,7 +99,18 @@ export function meshLinked(): boolean {
   return false;
 }
 
-/** Calls `listener` when `meshLinked()` may have changed, across store swaps. */
+/**
+ * Whether the doorbell may use its slow class (#2984): linked to someone, and complete in every
+ * mesh. One colleague whose link is missing keeps this browser on the regular interval, so their
+ * writes are never one slow interval late (the safe failure).
+ */
+export function meshSlowClassReady(): boolean {
+  if (!meshLinked()) return false;
+  for (const port of ports) if (port.meshComplete?.() === false) return false;
+  return true;
+}
+
+/** Calls `listener` when `meshLinked()` or `meshSlowClassReady()` may have changed, across store swaps. */
 export function subscribeMeshLinked(listener: () => void): () => void {
   const detach = new Map<MeshCheckNowPort, () => void>();
   const sync = (notify: boolean) => {

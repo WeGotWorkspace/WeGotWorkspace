@@ -10,6 +10,9 @@
  * Hysteresis: losing the link counts at once, so the safety net tightens
  * right away. A new link counts only once it has held for `linkedHoldMs`, so a
  * flapping mesh stays on the base interval instead of switching back and forth.
+ *
+ * Slow class (#2984): when the server announces one (`X-WGW-Bell-Cadence`), a held link waits
+ * that many milliseconds instead of base × factor, never less than the base.
  */
 export type MeshRetryOptions = {
   /** Interval with a held link = base × this (3 s → 5 s). */
@@ -29,6 +32,8 @@ export class MeshRetryInterval {
   #now: () => number;
   /** When the current link began, or null while there is none. */
   #linkedSince: number | null = null;
+  /** The server's slow class, or null for base × factor. */
+  #slowClassMs: number | null = null;
 
   constructor(options: Partial<MeshRetryOptions> = {}) {
     this.#options = { ...DEFAULT_MESH_RETRY, ...options };
@@ -41,6 +46,11 @@ export class MeshRetryInterval {
     else this.#linkedSince ??= this.#now();
   }
 
+  /** The announced slow class (null: none announced, or the browser may not use it). */
+  setSlowClassMs(ms: number | null): void {
+    this.#slowClassMs = ms;
+  }
+
   /** True once the current link has held for `linkedHoldMs`. */
   get linkHeld(): boolean {
     return (
@@ -50,6 +60,8 @@ export class MeshRetryInterval {
 
   /** The visible reconnect delay for the server's `retry` (`baseMs`). */
   delayFor(baseMs: number): number {
-    return this.linkHeld ? Math.round(baseMs * this.#options.linkedFactor) : baseMs;
+    if (!this.linkHeld) return baseMs;
+    if (this.#slowClassMs !== null) return Math.max(baseMs, this.#slowClassMs);
+    return Math.round(baseMs * this.#options.linkedFactor);
   }
 }

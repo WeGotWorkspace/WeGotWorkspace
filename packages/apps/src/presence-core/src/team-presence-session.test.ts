@@ -26,6 +26,8 @@ class FakeRoom implements TeamRoomSession {
 
   failJoin = false;
 
+  failMessage = "forbidden";
+
   private readonly listeners = new Set<(event: PresenceMeshEvent) => void>();
 
   constructor(
@@ -34,7 +36,7 @@ class FakeRoom implements TeamRoomSession {
   ) {}
 
   async join(name: string): Promise<{ peerId: string }> {
-    if (this.failJoin) throw new Error("forbidden");
+    if (this.failJoin) throw new Error(this.failMessage);
     this.joinedAs = name;
     return { peerId: this.selfPeerId };
   }
@@ -239,6 +241,66 @@ describe("TeamPresenceSession", () => {
     rooms.get("groups.design")!.failJoin = true;
 
     await expect(session.join("Alice")).rejects.toThrow("forbidden");
+  });
+
+  it("reports a room at the 32-peer cap as full, and the follower tab learns of it (#2523)", async () => {
+    const { session, rooms } = setup();
+    session.setRooms(["groups.design", "groups.sales"]);
+    await session.join("Alice");
+    expect(session.roomFull()).toBe(false);
+
+    rooms.get("groups.design")!.peers = Array.from({ length: 30 }, (_, i) =>
+      peer(`p${i}`, `user${i}`),
+    );
+    expect(session.roomFull()).toBe(false);
+    rooms.get("groups.design")!.peers.push(peer("p30", "user30"));
+    expect(session.roomFull()).toBe(true);
+
+    const follower = new FollowerPresenceSession(() => {});
+    follower.applyRoster({ peers: [], selfPeerId: null, roomFull: session.roomFull() });
+    expect(follower.roomFull()).toBe(true);
+    follower.applyRoster({ peers: [], selfPeerId: null });
+    expect(follower.roomFull()).toBe(false);
+  });
+
+  it("keeps the room full while a join is refused with room_full, until a join succeeds", async () => {
+    const { session, rooms } = setup();
+    session.setRooms(["groups.design", "groups.sales"]);
+    rooms.get("groups.sales")!.failJoin = true;
+    rooms.get("groups.sales")!.failMessage = "room_full";
+
+    await session.join("Alice");
+    await settle();
+    expect(session.roomNames()).toEqual(["groups.design"]);
+    expect(session.roomFull()).toBe(true);
+
+    // The Team list check re-adds the room; its join succeeds this time.
+    session.setRooms(["groups.design", "groups.sales"]);
+    await settle();
+    expect(session.roomNames()).toEqual(["groups.design", "groups.sales"]);
+    expect(session.roomFull()).toBe(false);
+  });
+
+  it("forgets a refusal once the Team is left", async () => {
+    const { session, rooms } = setup();
+    session.setRooms(["groups.design", "groups.sales"]);
+    rooms.get("groups.sales")!.failJoin = true;
+    rooms.get("groups.sales")!.failMessage = "room_full";
+    await session.join("Alice");
+    await settle();
+    expect(session.roomFull()).toBe(true);
+
+    session.setRooms(["groups.design"]);
+    expect(session.roomFull()).toBe(false);
+  });
+
+  it("does not count another refusal as full", async () => {
+    const { session, rooms } = setup();
+    session.setRooms(["groups.design", "groups.sales"]);
+    rooms.get("groups.sales")!.failJoin = true;
+    await session.join("Alice");
+    await settle();
+    expect(session.roomFull()).toBe(false);
   });
 
   it("is joined with no peers when the user is in no Team", async () => {
