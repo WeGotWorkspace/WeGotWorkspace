@@ -6,7 +6,7 @@ import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live
 import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
 import { dropMesh, recordPushRequests } from "./helpers/mesh-spy";
 import {
-  commentsPanel,
+  leadCommentsOnTask,
   openWakeWorld,
   percentile,
   seenAt,
@@ -165,16 +165,7 @@ test("a lost link takes the browser out of the slow class at once", async ({ bro
     // A lead UI write reaches the mate by the bell alone, at the unlinked pace.
     const text = `Cut ${world.run}`;
     await watchForText(world.mateTask, text);
-    const written = world.leadTask.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        /\/threads\/task\/[^/]+\/entries$/.test(new URL(response.url()).pathname),
-    );
-    await commentsPanel(world.leadTask).locator(".ProseMirror").click();
-    await world.leadTask.keyboard.type(text);
-    await world.leadTask.keyboard.press("Enter");
-    expect((await written).status()).toBeLessThan(300);
-    const at = Date.now();
+    const at = await leadCommentsOnTask(world, text);
     await expect
       .poll(() => seenAt(world.mateTask, text), {
         timeout: unlinked + PULL_MS + 2_000,
