@@ -6,6 +6,7 @@ namespace Tests\Feature\Contacts;
 
 use App\Models\Addressbook;
 use App\Models\Card;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -411,6 +412,38 @@ VCARD;
         $raw = is_string($stored->carddata) ? $stored->carddata : (string) $stored->carddata;
         $this->assertStringContainsString('PHOTO', $raw);
         $this->assertStringContainsStringIgnoringCase('TYPE=JPEG', $raw);
+    }
+
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\nUID:urn:uuid:33333333-3333-4333-8333-333333333333\r\nEND:VCARD\r\n";
+        $this->importVcard($vcard)->assertCreated();
+
+        $this->importVcard($vcard)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('error', 'Nothing was imported: A contact with this UID already exists in this address book.')
+            ->assertJsonPath('list', [])
+            ->assertJsonPath('errors.0.code', 'alreadyExists');
+    }
+
+    public function test_vcard_property_parameters_are_a_json_object_even_when_empty(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\nUID:urn:uuid:44444444-4444-4444-8444-444444444444\r\nEND:VCARD\r\n";
+
+        $content = (string) $this->importVcard($vcard)->assertCreated()->getContent();
+
+        $this->assertStringContainsString('["VERSION",{},"text",["4.0"]]', $content);
+        $this->assertStringNotContainsString('["VERSION",[],', $content);
+    }
+
+    private function importVcard(string $vcard): TestResponse
+    {
+        return $this->call('POST', '/api/v1/contacts/cards/import?addressBookId=default', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->userBearerToken(),
+            'CONTENT_TYPE' => 'text/vcard',
+            'HTTP_ACCEPT' => 'application/json',
+        ], $vcard);
     }
 
     private function findBobCard(string $cardId): ?Card
