@@ -971,7 +971,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
      */
     private function grantClientIds(string $username): array
     {
-        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('grants');
+        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('list');
 
         return array_map('strval', array_column(is_array($grants) ? $grants : [], 'clientId'));
     }
@@ -988,7 +988,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('strval', array_column((array) $response->json('grants'), 'clientId'));
+        $ids = array_map('strval', array_column((array) $response->json('list'), 'clientId'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($clientId, $ids, $case->key());
 
@@ -1058,7 +1058,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('intval', array_column((array) $response->json('appPasswords'), 'id'));
+        $ids = array_map('intval', array_column((array) $response->json('list'), 'id'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($id, $ids, $case->key());
 
@@ -1095,7 +1095,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             return;
         }
 
-        $ids = array_column((array) $response->assertOk()->json('devices'), 'id');
+        $ids = array_column((array) $response->assertOk()->json('list'), 'id');
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($id, $ids, $case->key());
 
