@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\NotificationDelivery;
 use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationCopyFormatter;
+use App\Services\Notify\NotificationNeutralTitle;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\UrgentPushService;
 use Illuminate\Support\Carbon;
@@ -252,25 +253,6 @@ final class NotifyListener implements WorkspaceEventListener
 
     private function defaultTitle(WorkspaceEvent $event): string
     {
-        return match ($event->domain.'.'.$event->action) {
-            'docs.shared' => 'A document was shared with you',
-            'docs.thread_activity' => 'New activity on a document',
-            'docs.mentioned' => 'You were mentioned in a document',
-            'sheets.mentioned' => 'You were mentioned in a spreadsheet',
-            'tasks.mentioned' => 'You were mentioned on a task',
-            'calendar.alert_due' => 'Calendar reminder',
-            'calendar.invite' => 'Calendar invitation',
-            'calendar.rsvp' => 'Calendar RSVP update',
-            'calendar.shared' => 'A calendar was shared with you',
-            'notes.shared' => 'A notebook was shared with you',
-            'tasks.alert_due' => 'Task reminder',
-            'tasks.list_shared' => 'A task list was shared with you',
-            'tasks.status_changed' => 'Task status changed',
-            'tasks.assigned' => 'You were assigned a task',
-            'chat.message_posted' => 'New chat message',
-            'chat.mentioned' => 'You were mentioned in chat',
-            'meet.started' => 'A meeting started',
-            default => 'Notification',
-        };
+        return NotificationNeutralTitle::for($event->domain, $event->action);
     }
 }

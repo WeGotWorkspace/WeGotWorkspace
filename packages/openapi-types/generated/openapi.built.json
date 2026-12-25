@@ -11306,7 +11306,7 @@
                             "null"
                         ],
                         "additionalProperties": true,
-                        "description": "Structured notification facts (actor, path, snippet, start/end, …). When present, clients format title/body; API title/body are also formatted at read time."
+                        "description": "Structured notification facts (actor, path, snippet, start/end, …). For a kind that stores references to its source, built at read time from the source as the reader may see it, and null when the source is gone or the reader may no longer see it: title is then the kind's neutral line and body is null. When present, clients format title/body; API title/body are also formatted at read time."
                     },
                     "title": {
                         "type": "string",

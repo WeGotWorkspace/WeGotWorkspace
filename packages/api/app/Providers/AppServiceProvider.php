@@ -21,7 +21,10 @@ use App\Services\Mcp\McpOAuthSubscriber;
 use App\Services\Mcp\McpRedirectUris;
 use App\Services\Mcp\McpScopes;
 use App\Services\Mcp\PassportKeyStore;
+use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\MinishlinkWebPushSender;
+use App\Services\Notify\NotificationSource;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\WebPushSender;
 use App\Services\Principal\PrincipalSignalingService;
@@ -54,6 +57,11 @@ class AppServiceProvider extends ServiceProvider
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
+        // Resolved sources are kept for one request or job (#3034).
+        $this->app->scoped(NotificationViews::class, static fn ($app): NotificationViews => new NotificationViews(
+            $app->tagged(NotificationSource::TAG),
+            $app->make(ExternalNotifications::class),
+        ));
         $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(CspFormActions::class);
