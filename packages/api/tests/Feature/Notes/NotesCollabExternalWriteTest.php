@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\NoteYjsState;
@@ -11,9 +12,7 @@ use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Notes\Conversion\NoteJournalConverter;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
@@ -203,7 +202,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         $instance = CalendarInstance::query()->where('calendarid', (int) $object->calendarid)->first();
         $this->assertNotNull($instance);
         $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-        (new CalPDO(DB::connection('wgw')->getPdo()))->updateCalendarObject(
+        (app(WgwCalendarBackendFactory::class)->calBackend())->updateCalendarObject(
             [(int) $instance->calendarid, (int) $instance->id],
             (string) $object->uri,
             app(NoteJournalConverter::class)->mergeIntoIcs($raw, $patch),

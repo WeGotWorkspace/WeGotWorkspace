@@ -425,7 +425,7 @@ export function SheetsWorkspace({
     onDownloadXlsx: downloadXlsx,
     onDownloadCsv: () => setCsvOpen(true),
     onShortcuts: openShortcuts,
-    onFind: findHost.openFind,
+    onFind: findHost.openFindFromMenu,
     print: { doc, book, values, activeId, title: fileTitle ?? title, filterKey },
   });
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -578,6 +578,7 @@ export function SheetsWorkspace({
                     />
                   }
                   items={moreItems}
+                  onCloseAutoFocus={findHost.onMenuCloseAutoFocus}
                 />
                 <VersionHistoryToggle history={versionHistory} />
               </>

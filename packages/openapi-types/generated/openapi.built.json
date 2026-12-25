@@ -21,6 +21,7 @@
         "schemas": {
             "Error": {
                 "type": "object",
+                "description": "API error body (.agents/skills/api/rest-design.md#errors). Most routes put a sentence in `error` and the machine code in `code`; the realtime routes put the machine code in both `error` and `code` and an optional sentence in `message`.",
                 "required": [
                     "error"
                 ],
@@ -29,7 +30,12 @@
                         "type": "string"
                     },
                     "code": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Stable machine code. Clients classify on the HTTP status and this field."
+                    },
+                    "message": {
+                        "type": "string",
+                        "description": "Realtime routes only: a sentence for a person."
                     }
                 }
             },
@@ -152,17 +158,68 @@
             },
             "CapabilitiesResponse": {
                 "type": "object",
+                "required": [
+                    "apiVersion",
+                    "mailClient",
+                    "auth",
+                    "domains"
+                ],
                 "properties": {
                     "apiVersion": {
                         "type": "string"
                     },
+                    "mailClient": {
+                        "type": "boolean",
+                        "description": "False while the Mail client is unshipped. mail_enabled does not mean a mailbox client is on the wire."
+                    },
                     "auth": {
-                        "type": "object"
+                        "type": "object",
+                        "required": [
+                            "type",
+                            "tokenEndpoint",
+                            "refreshEndpoint",
+                            "revokeEndpoint",
+                            "jwksEndpoint",
+                            "passwordRecovery"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string"
+                            },
+                            "tokenEndpoint": {
+                                "type": "string"
+                            },
+                            "refreshEndpoint": {
+                                "type": "string"
+                            },
+                            "revokeEndpoint": {
+                                "type": "string"
+                            },
+                            "jwksEndpoint": {
+                                "type": "string"
+                            },
+                            "passwordRecovery": {
+                                "type": "boolean",
+                                "description": "True when platform mail delivery canSubmit, so guest password recovery is offered."
+                            }
+                        }
                     },
                     "domains": {
                         "type": "array",
                         "items": {
-                            "type": "object"
+                            "type": "object",
+                            "required": [
+                                "name",
+                                "requiredRole"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "requiredRole": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     }
                 }
@@ -6429,6 +6486,22 @@
                         },
                         "description": "Task assignees mapped from ORGANIZER/ATTENDEE."
                     },
+                    "relatedTo": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "maxProperties": 64,
+                        "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                        },
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/TaskRelation"
+                        },
+                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). A subtask has `{\"<parent uid>\": {\"@type\": \"Relation\", \"relation\": {\"parent\": true}}}`. Also in the lean list fields."
+                    },
                     "icsProps": {
                         "type": "object",
                         "additionalProperties": {
@@ -6459,7 +6532,8 @@
                         "description": "Present with `limit`: pass it as `cursor` for the next page; null when this was the last page."
                     }
                 },
-                "additionalProperties": false
+                "additionalProperties": false,
+                "description": "REST list for GET /tasks/items. This response has no total. Tasks whose stored iCalendar exceeds the per-object payload or component cap (512 KiB / 64 combined VEVENT+VTODO+VALARM) are omitted from list; the response stays 200."
             },
             "TaskCreate": {
                 "type": "object",
@@ -6575,6 +6649,22 @@
                         "additionalProperties": {
                             "$ref": "#/components/schemas/TaskParticipant"
                         }
+                    },
+                    "relatedTo": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "maxProperties": 64,
+                        "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                        },
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/TaskRelation"
+                        },
+                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
                     },
                     "icsProps": {
                         "type": "object",
@@ -6710,6 +6800,22 @@
                             ]
                         },
                         "description": "JSON merge patch of the participants map, keyed by participant id (`u:<username>`, `e:<email>`, `org`). An entry sets that person, a null entry removes them (#2172)."
+                    },
+                    "relatedTo": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "maxProperties": 64,
+                        "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                        },
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/TaskRelation"
+                        },
+                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
                     },
                     "icsProps": {
                         "type": "object",
@@ -8929,7 +9035,7 @@
                 "properties": {
                     "capabilities": {
                         "type": "object",
-                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. Feature-gated-off domains are absent.",
+                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent.",
                         "additionalProperties": {
                             "type": "object"
                         }
@@ -9837,6 +9943,10 @@
                     },
                     "starred": {
                         "type": "boolean"
+                    },
+                    "contentEtag": {
+                        "type": "string",
+                        "description": "Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it."
                     }
                 }
             },
@@ -9946,6 +10056,16 @@
                             "CANCELLED",
                             null
                         ]
+                    },
+                    "yjs": {
+                        "type": "array",
+                        "description": "Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB.",
+                        "maxItems": 5242880,
+                        "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                        }
                     }
                 }
             },
@@ -10603,6 +10723,7 @@
                 "additionalProperties": false,
                 "properties": {
                     "id": {
+                        "x-wgw-cli-default": "ulid",
                         "type": "string",
                         "description": "Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative."
                     },
@@ -16197,6 +16318,29 @@
                         "description": "When skipping ends, for every user the policy covers."
                     }
                 }
+            },
+            "TaskRelation": {
+                "type": "object",
+                "description": "JSCalendar Relation (RFC 8984 §1.4.10) mapped from the RELATED-TO lines for one UID. Each RELTYPE, lower-cased, is a key of `relation` (no RELTYPE reads as `parent`); other types such as `sibling` or RFC 9253 types are kept.",
+                "properties": {
+                    "@type": {
+                        "type": "string",
+                        "const": "Relation"
+                    },
+                    "relation": {
+                        "type": "object",
+                        "propertyNames": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]{1,64}$"
+                        },
+                        "additionalProperties": {
+                            "type": "boolean",
+                            "const": true
+                        },
+                        "description": "Relation types set to true, e.g. {\"parent\": true} for a subtask's link to its parent."
+                    }
+                },
+                "additionalProperties": false
             }
         },
         "responses": {
@@ -16283,7 +16427,8 @@
                         "description": "Service health"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/capabilities": {
@@ -16318,7 +16463,8 @@
                         "description": "JWK set"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/token": {
@@ -16383,7 +16529,8 @@
                         "description": "JWT not configured"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/refresh": {
@@ -16426,7 +16573,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/revoke": {
@@ -16446,7 +16594,8 @@
                         "description": "Revocation result"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/me": {
@@ -17449,7 +17598,8 @@
                         "description": "Installer bootstrap payload"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/installer/action": {
@@ -17463,7 +17613,8 @@
                         "description": "Installer action result"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/home/state": {
@@ -18110,7 +18261,17 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": {
+                    "name": "files ls",
+                    "rows": "data.files",
+                    "columns": [
+                        "type",
+                        "name",
+                        "size",
+                        "path"
+                    ]
+                }
             }
         },
         "/files/collaboration": {
@@ -18243,7 +18404,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             },
             "put": {
                 "tags": [
@@ -18432,7 +18594,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/files/content": {
@@ -18677,7 +18840,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": false
             }
         },
         "/files/star": {
@@ -18717,7 +18881,10 @@
                         }
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "files star"
+                }
             },
             "delete": {
                 "tags": [
@@ -18755,7 +18922,10 @@
                         }
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "files unstar"
+                }
             }
         },
         "/files/starred": {
@@ -19005,7 +19175,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/rooms/{roomId}/events": {
@@ -19112,7 +19283,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             },
             "post": {
                 "tags": [
@@ -19202,6 +19374,7 @@
                     }
                 },
                 "x-wgw-access": "guest",
+                "x-wgw-cli": false,
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -19302,7 +19475,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/rooms/{roomId}/participants": {
@@ -19409,7 +19583,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/rooms/{roomId}/participants/{participantId}": {
@@ -19478,7 +19653,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/search/results": {
@@ -19976,6 +20152,14 @@
                     }
                 },
                 "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "columns": [
+                        "title",
+                        "workflowStatus",
+                        "due",
+                        "id"
+                    ]
+                },
                 "description": "Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry."
             },
             "post": {
@@ -20425,7 +20609,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/files/share-sessions/accept": {
@@ -21137,13 +21322,14 @@
                     "JMAP"
                 ],
                 "summary": "JMAP Session resource",
-                "description": "RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities, apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
+                "description": "RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
                 "security": [
                     {
                         "bearerAuth": []
                     }
                 ],
                 "x-wgw-access": "guest",
+                "x-wgw-cli": false,
                 "responses": {
                     "200": {
                         "description": "JMAP session",
@@ -21174,6 +21360,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "accountId",
@@ -21362,6 +21549,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "accountId",
@@ -21533,6 +21721,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "types",
@@ -21679,6 +21868,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -21817,7 +22007,8 @@
                         "description": "Too many password reset requests"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/password-resets/{token}": {
@@ -21877,7 +22068,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/calendar/rsvp/{token}": {
@@ -21911,7 +22103,8 @@
                         "$ref": "#/components/responses/JmapNotFound"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             },
             "post": {
                 "tags": [
@@ -21956,7 +22149,8 @@
                         "$ref": "#/components/responses/JmapNotFound"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/calendars/scheduling/invitees": {
@@ -23183,6 +23377,9 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "notes star"
+                },
                 "parameters": [
                     {
                         "name": "noteId",
@@ -23223,6 +23420,9 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "notes unstar"
+                },
                 "parameters": [
                     {
                         "name": "noteId",
@@ -23523,6 +23723,14 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "columns": [
+                        "createdAt",
+                        "authorName",
+                        "body",
+                        "id"
+                    ]
+                },
                 "parameters": [
                     {
                         "name": "channelId",
@@ -24588,7 +24796,10 @@
                         "$ref": "#/components/responses/JmapForbidden"
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "notifications push subscriptions create"
+                }
             },
             "delete": {
                 "tags": [
@@ -24723,7 +24934,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/admin/settings/app-url": {
@@ -24809,7 +25021,8 @@
                         "description": "Too many reports from this address"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/admin/updates/channel": {
@@ -24867,6 +25080,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "accountId",
@@ -24973,6 +25187,7 @@
                 "summary": "Download a blob through a ticket",
                 "description": "WGW extension (#1500). Unauthenticated: the 256-bit secret in the path is the credential, and it grants nothing but this one blob. Each request (a probe, a retry, a Range resume) re-checks the ticket's expiry, its session, that the account is enabled, and the account's read right on the blob, so a withdrawn share stops the download at its next request. Streams with single-Range and `If-Range` support. Rate-limited. Unknown, expired, or revoked tickets are 404. Documented exception to 'never other bytes': a hash-pending FileNode's blobId carries a provisional size/mtime version, so an out-of-band rewrite that keeps both can be served under the same ticket.",
                 "x-wgw-access": "guest",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "secret",
@@ -25166,7 +25381,10 @@
                         "$ref": "#/components/responses/JmapForbidden"
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "notifications local-ack-all"
+                }
             }
         },
         "/jmap/guest": {
@@ -25182,6 +25400,7 @@
                     }
                 ],
                 "x-wgw-access": "guest-only",
+                "x-wgw-cli": false,
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -25252,6 +25471,7 @@
                     }
                 ],
                 "x-wgw-access": "guest-only",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "accountId",
@@ -25550,6 +25770,7 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "accountId",
@@ -25675,6 +25896,7 @@
                 "summary": "Download a Drive folder, or several selected items, as a zip through a ticket",
                 "description": "WGW extension (#1621). Unauthenticated: the 256-bit secret in the path is the credential, and it grants nothing but this folder's zip. Each request re-checks the ticket's expiry, its session, that the account is enabled, and the account's read right on the folder, so a withdrawn share stops the next request. The zip is written while it streams: entries are stored (not compressed), names are UTF-8 with the UTF-8 flag, times come from the files, ZIP64 is used past 4 GB or 65,535 entries. A selection ticket (#1905) re-checks each item: items no longer readable are left out, and the zip holds the rest under one top folder named after the ticket. A folder zip holds the folder (as the top folder), its subfolders including empty ones, and its files; names starting with `.` (trash, notes, Doc attachments, collab sidecars), deleted items and nodes the account cannot read are left out. A file that changes while it is read is stored as read; one that disappears first is left out. No `Range`: a dropped download starts again. Rate-limited. Unknown, expired, or revoked tickets are 404.",
                 "x-wgw-access": "guest",
+                "x-wgw-cli": false,
                 "parameters": [
                     {
                         "name": "secret",
@@ -26151,7 +26373,10 @@
                         "$ref": "#/components/responses/JmapForbidden"
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "notifications ack-all"
+                }
             }
         },
         "/tasks/tasklists/{taskListId}/members": {
@@ -28023,7 +28248,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/mfa-challenges/{challenge}/replacement": {
@@ -28114,7 +28340,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/settings/totp": {
@@ -28191,7 +28418,10 @@
                         }
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "settings totp start"
+                }
             },
             "delete": {
                 "tags": [
@@ -28266,7 +28496,10 @@
                         }
                     }
                 },
-                "x-wgw-access": "user"
+                "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "settings totp disable"
+                }
             }
         },
         "/settings/totp/confirmation": {
@@ -28723,7 +28956,8 @@
                         "description": "Too many forks from this client (10 per minute)."
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/files/versions": {
@@ -28963,7 +29197,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/files/versions/{versionId}": {
@@ -29279,6 +29514,9 @@
                     }
                 ],
                 "x-wgw-access": "user",
+                "x-wgw-cli": {
+                    "name": "link-previews create"
+                },
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -30984,7 +31222,8 @@
                         "description": "Too many sign-in link requests"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/guest-sessions": {
@@ -31050,7 +31289,8 @@
                         "description": "JWT not configured"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/projects/{project}/collaborators": {
@@ -31342,7 +31582,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/files/shares/{shareId}/invites/{inviteId}/resend": {
@@ -31552,7 +31793,8 @@
                         "description": "Too many requests"
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/native/tokens": {
@@ -31614,7 +31856,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/native/tokens/revocations": {
@@ -31673,7 +31916,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/settings/devices": {
@@ -31996,7 +32240,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         },
         "/auth/mfa-challenges/{challenge}/skip": {
@@ -32077,7 +32322,8 @@
                         }
                     }
                 },
-                "x-wgw-access": "guest"
+                "x-wgw-access": "guest",
+                "x-wgw-cli": false
             }
         }
     }

@@ -5,7 +5,18 @@ import { ContactUserAvatar } from "@/contacts-core/src/contact-user-avatar";
 import { ContactsStoryScope } from "./contacts-story-scope";
 
 const bootstrap = createContactsAppBootstrap();
-const janeCard = bootstrap.data.cards.find((card) => card.id === "card-jane");
+const bootstrapJane = bootstrap.data.cards.find((card) => card.id === "card-jane");
+/** A 1x1 GIF: a photo that loads without the network, so `onError` never hides it. */
+const PHOTO = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
+const janeCard = bootstrapJane && {
+  ...bootstrapJane,
+  media: Object.fromEntries(
+    Object.entries(bootstrapJane.media ?? {}).map(([id, media]) => [
+      id,
+      media.kind === "photo" ? { ...media, uri: PHOTO } : media,
+    ]),
+  ),
+};
 const joeCard = bootstrap.data.cards.find((card) => card.id === "card-joe");
 const friendsGroup = bootstrap.data.cards.find((card) => card.id === "card-group-friends");
 const acmeCard = bootstrap.data.cards.find((card) => card.id === "card-acme");
@@ -38,7 +49,7 @@ export const WithPhoto: Story = {
   play: async ({ canvasElement }) => {
     const avatar = canvasElement.querySelector(".contacts-user-avatar") as HTMLElement | null;
     const img = canvasElement.querySelector("img.user-avatar__image");
-    await expect(img?.getAttribute("src")).toBe("https://www.example.com/pub/photos/jqpublic.gif");
+    await expect(img?.getAttribute("src")).toBe(PHOTO);
     await expect(img?.getAttribute("style") ?? "").toBe("");
     await expect(avatar?.style.getPropertyValue("--contacts-book-color") ?? "").toBe("");
   },

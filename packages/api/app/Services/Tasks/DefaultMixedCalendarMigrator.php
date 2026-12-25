@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Tasks;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Calendar;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 
 /**
  * Moves VTODO objects out of legacy mixed {@see CalendarCollectionUris::EVENT_DEFAULT} calendars
@@ -87,7 +86,7 @@ final class DefaultMixedCalendarMigrator
             return ['migrated' => false, 'movedObjects' => 0];
         }
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $sourceCalendarId = [(int) $defaultInstance->calendarid, (int) $defaultInstance->id];
         $targetCalendarId = [(int) $inboxInstance->calendarid, (int) $inboxInstance->id];
         $existingInboxUris = $this->existingObjectUris((int) $inboxInstance->calendarid);

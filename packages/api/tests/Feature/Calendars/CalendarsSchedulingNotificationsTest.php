@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Calendars;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarObject;
 use App\Models\Principal;
 use App\Models\SchedulingObject;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -933,7 +932,7 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
 
     private function seedCalendarFor(string $username, string $uri, string $displayName): void
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar('principals/'.$username, $uri, [
             '{DAV:}displayname' => $displayName,
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VJOURNAL']),

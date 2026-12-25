@@ -3,6 +3,8 @@ import { CollectionHeader } from "@/collection-layout/src/collection-layout";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
+import type { TaskSubtasksUiFor } from "@/tasks-core/src/use-task-subtasks-ui";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import type { TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
 import type { TasksTaskFormValue } from "@/tasks-core/src/tasks-task-form";
@@ -26,6 +28,12 @@ export type TasksBoardViewProps = {
   header: ReactNode;
   notice?: ReactNode;
   tasks: Task[];
+  /** Every loaded task: an open subtask is found here when a filter hides its card. */
+  allTasks?: readonly Task[];
+  /** Done / total subtasks per parent task id (#1415), shown on the cards. */
+  subtaskProgress?: ReadonlyMap<string, SubtaskProgress>;
+  /** The "Subtask of" field and Subtasks section of an open task (#1415), as in the list's detail. */
+  subtasksUiFor?: TaskSubtasksUiFor;
   /** The statuses that get a column; null for all four. */
   statuses: ReadonlySet<TaskWorkflowStatus> | null;
   taskLists: TaskList[];
@@ -64,6 +72,9 @@ export function TasksBoardView({
   header,
   notice,
   tasks: unordered,
+  allTasks,
+  subtaskProgress,
+  subtasksUiFor,
   statuses,
   taskLists,
   writableTaskLists,
@@ -107,24 +118,40 @@ export function TasksBoardView({
     [isMobile, detailId],
   );
 
-  const quickTask = tasks.find((task) => task.id === openId) ?? null;
-  const detailTask = tasks.find((task) => task.id === detailId) ?? null;
+  const findOpen = (id: string | null) =>
+    id == null ? null : ((allTasks ?? tasks).find((task) => task.id === id) ?? null);
+  const quickTask = findOpen(openId);
+  const detailTask = findOpen(detailId);
   const writable = (task: Task | null) => task != null && writableListIds.has(task.taskListId);
 
-  const renderDetail = (task: Task, footer: ReactNode) => (
-    <TasksDetailView
-      key={task.id}
-      task={task}
-      L={L}
-      taskLists={writable(task) ? writableTaskLists : taskLists}
-      allTaskLists={taskLists}
-      readOnly={!writable(task)}
-      onSave={(taskId, value, opts) => onSave(taskId, value, opts)}
-      onToggleComplete={onToggleComplete}
-      footer={footer}
-      {...detailProps}
-    />
-  );
+  // A subtask opens where its parent is shown: in the popover, or in the side panel.
+  const openSubtask = (taskId: string) => {
+    if (detailId != null) setDetailId(taskId);
+    else setOpenId(taskId);
+  };
+  const renderDetail = (task: Task, footer: ReactNode) => {
+    const subtasks = subtasksUiFor?.(task, openSubtask);
+    return (
+      <TasksDetailView
+        key={task.id}
+        task={task}
+        L={L}
+        taskLists={writable(task) ? writableTaskLists : taskLists}
+        allTaskLists={taskLists}
+        readOnly={!writable(task)}
+        onSave={(taskId, value, opts) => onSave(taskId, value, opts)}
+        onToggleComplete={onToggleComplete}
+        parentField={subtasks?.parentField}
+        footer={
+          <>
+            {subtasks?.section}
+            {footer}
+          </>
+        }
+        {...detailProps}
+      />
+    );
+  };
 
   return (
     <div className="tasks-board-pane relative flex min-h-0 min-w-0 flex-1">
@@ -133,6 +160,7 @@ export function TasksBoardView({
         {notice}
         <TasksBoard
           tasks={tasks}
+          subtaskProgress={subtaskProgress}
           statuses={statuses}
           taskLists={taskLists}
           L={L}

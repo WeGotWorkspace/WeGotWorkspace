@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Dav\Storage\DavPayloadCodec;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Support\Dav\MarkedDavPayloadCodec;
 use Tests\TestCase;
 
 abstract class WgwDatabaseTestCase extends TestCase
@@ -23,6 +25,12 @@ abstract class WgwDatabaseTestCase extends TestCase
     protected function beforeRefreshingDatabase(): void
     {
         WgwTestDatabase::configureConnection(WgwTestDatabase::driver());
+        // WGW_TEST_SEALED_DAV=1 stores calendar and card data in a form no
+        // parser reads, so a run shows every path around the storage seam
+        // (#3037): it either stores plain text or fails to read.
+        if (getenv('WGW_TEST_SEALED_DAV') === '1') {
+            $this->app->instance(DavPayloadCodec::class, new MarkedDavPayloadCodec);
+        }
     }
 
     /**

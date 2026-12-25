@@ -131,6 +131,47 @@ final class CalendarEventExpansionService
     }
 
     /**
+     * One occurrence of a recurring event by its recurrence id, as
+     * expandInWindow() builds it, or null when the series has none there
+     * (never generated, or excluded). A moved occurrence is found at its
+     * new start too.
+     *
+     * @param  array<string, mixed>  $masterEvent
+     * @return array<string, mixed>|null
+     */
+    public function occurrence(array $masterEvent, string $ics, string $calendarUri, string $recurrenceId): ?array
+    {
+        if (! $this->isRecurring($masterEvent)) {
+            return null;
+        }
+
+        $timeZone = $this->resolveTimeZone($masterEvent);
+        $overrides = is_array($masterEvent['recurrenceOverrides'] ?? null) ? $masterEvent['recurrenceOverrides'] : [];
+        $movedTo = $overrides[$recurrenceId]['start'] ?? null;
+        foreach (array_unique(array_filter([$recurrenceId, is_string($movedTo) ? $movedTo : null])) as $start) {
+            try {
+                $at = new DateTimeImmutable($start, $timeZone);
+            } catch (\Exception) {
+                continue;
+            }
+            $window = $this->expandInWindow(
+                $masterEvent,
+                $ics,
+                $calendarUri,
+                $at->modify('-1 day')->format(DATE_ATOM),
+                $at->modify('+1 day')->format(DATE_ATOM),
+            );
+            foreach ($window as $instance) {
+                if (($instance['recurrenceId'] ?? null) === $recurrenceId) {
+                    return $instance;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed>  $event
      */
     public function isRecurring(array $event): bool
@@ -255,9 +296,8 @@ final class CalendarEventExpansionService
         }
 
         $master = $vevents[$masterIndex];
-        if (! $master instanceof VEvent) {
-            return $vevents;
-        }
+        // A recurring task is anchored the same way (#3068): DUE moves with
+        // DTSTART.
         $rule = $this->shiftableRule($master);
         $startProp = $master->DTSTART ?? null;
         if ($rule === null || ! $startProp instanceof IcsDateTime) {
@@ -287,7 +327,7 @@ final class CalendarEventExpansionService
     /**
      * @return array{frequency: string, interval: int, parts: array<mixed>}|null
      */
-    private function shiftableRule(VEvent $master): ?array
+    private function shiftableRule(VEvent|VTodo $master): ?array
     {
         $rules = [];
         foreach ($master->select('RRULE') as $property) {
@@ -352,10 +392,10 @@ final class CalendarEventExpansionService
     }
 
     /**
-     * Seconds the master occupies. DTEND wins, then DURATION. A DATE value
+     * Seconds the master occupies. DTEND wins, then DURATION, then a task's DUE. A DATE value
      * with neither lasts one day; a DATE-TIME with neither lasts zero.
      */
-    private function masterDurationSeconds(VEvent $master): int
+    private function masterDurationSeconds(VEvent|VTodo $master): int
     {
         $startProp = $master->DTSTART ?? null;
         if (! $startProp instanceof IcsDateTime) {
@@ -371,6 +411,13 @@ final class CalendarEventExpansionService
 
         if (isset($master->DURATION)) {
             return $this->dateIntervalSeconds($master->DURATION->getDateInterval());
+        }
+
+        if ($master instanceof VTodo && isset($master->DUE)) {
+            $start = DateTimeImmutable::createFromInterface($startProp->getDateTime());
+            $due = DateTimeImmutable::createFromInterface($master->DUE->getDateTime());
+
+            return max(0, $due->getTimestamp() - $start->getTimestamp());
         }
 
         if (! $startProp->hasTime()) {
@@ -446,7 +493,7 @@ final class CalendarEventExpansionService
         return $origin->modify(sprintf('+%d %s', $steps * $interval, $unit));
     }
 
-    private function moveAnchoredDates(VEvent $master, DateTimeImmutable $newStart): void
+    private function moveAnchoredDates(VEvent|VTodo $master, DateTimeImmutable $newStart): void
     {
         $startProp = $master->DTSTART;
         if (! $startProp instanceof IcsDateTime) {
@@ -459,7 +506,7 @@ final class CalendarEventExpansionService
             if (! isset($master->{$name})) {
                 continue;
             }
-            $prop = $master->{$name};
+            $prop = $master->__get($name);
             if (! $prop instanceof IcsDateTime) {
                 continue;
             }

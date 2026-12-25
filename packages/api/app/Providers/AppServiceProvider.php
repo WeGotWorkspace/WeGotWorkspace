@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Database\WgwSqliteConnection;
 use App\Database\WgwSqliteConnector;
 use App\Dav\Server\SubscriptionCalendars;
+use App\Dav\Storage\DavPayloadCodec;
+use App\Dav\Storage\PlainDavPayloadCodec;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
 use App\Events\ProjectCollaboratorRemoved;
@@ -52,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
+        $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(CspFormActions::class);
         $this->app->singleton(EventDispatch::class, function ($app): EventDispatch {

@@ -24,7 +24,7 @@ export const Tasks: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const trigger = await canvas.findByRole("button", { name: /Default list: Inbox/i });
+    const trigger = await canvas.findByRole("combobox", { name: "Default list" });
     await expect(trigger.textContent).toContain("Inbox");
   },
 };
@@ -37,7 +37,7 @@ export const Contacts: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const trigger = await canvas.findByRole("button", { name: /Default address book: Personal/i });
+    const trigger = await canvas.findByRole("combobox", { name: "Default address book" });
     await expect(trigger.textContent).toContain("Personal");
   },
 };
@@ -50,7 +50,7 @@ export const Notes: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const trigger = await canvas.findByRole("button", { name: /Default notebook: The Journal/i });
+    const trigger = await canvas.findByRole("combobox", { name: "Default notebook" });
     await expect(trigger.textContent).toContain("The Journal");
   },
 };

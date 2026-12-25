@@ -30,7 +30,7 @@ Perceivable, operable, understandable, robust criteria: [accessibility/wcag.md](
 
 ## CI escalation
 
-**Gated in CI:** the Storybook Vitest smoke step and `pnpm test:apps-done-gate` set `STORYBOOK_A11Y_GATE=1` (see `packages/apps/vitest.config.ts` `define`), switching `.storybook/preview.ts` a11y `test` to **`error`** for `vitest-ci` stories. Local Storybook dev stays on `todo`. New `vitest-ci` stories must be violation-free before merge.
+**Gated in CI:** the Storybook Vitest step and `pnpm test:apps-done-gate` set `STORYBOOK_A11Y_GATE=1` (see `packages/apps/vitest.config.ts` `define`), switching `.storybook/preview.ts` a11y `test` to **`error`** for `vitest-ci` stories. That run plays every story; the `beforeEach` in `preview.ts` turns axe off for stories without `vitest-ci`, so tagging a story `vitest-ci` is what puts it under the gate. Local Storybook dev stays on `todo`. New `vitest-ci` stories must be violation-free before merge.
 
 ## Limits
 
