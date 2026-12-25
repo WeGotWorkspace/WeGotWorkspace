@@ -343,7 +343,7 @@ describe("useTasksProjectMutations", () => {
           ...bootstrap.data.taskLists[1],
           id: "group-team",
           name: "Team standup",
-          role: "group",
+          role: "group" as const,
           scope: "group" as const,
           groupSlug: "team",
           isDefault: false,
