@@ -23,6 +23,7 @@ export type ContactBlobUploadResponse = components["schemas"]["ContactBlobUpload
 export type ContactCard = components["schemas"]["ContactCard"];
 export type ContactCardCreate = components["schemas"]["ContactCardCreate"];
 export type ContactCardImportError = components["schemas"]["ContactCardImportError"];
+export type ContactCardImportFailed = components["schemas"]["ContactCardImportFailed"];
 export type ContactCardImportResponse = components["schemas"]["ContactCardImportResponse"];
 export type ContactCardListResponse = components["schemas"]["ContactCardListResponse"];
 export type ContactCardPatch = components["schemas"]["ContactCardPatch"];

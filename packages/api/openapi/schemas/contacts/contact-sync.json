@@ -94,6 +94,10 @@
         "items": {
           "$ref": "#/components/schemas/JsContactId"
         }
+      },
+      "hasMoreChanges": {
+        "type": "boolean",
+        "description": "True when more changes wait after newState: call again with sinceState = newState (RFC 8620 §5.2)."
       }
     },
     "additionalProperties": false,

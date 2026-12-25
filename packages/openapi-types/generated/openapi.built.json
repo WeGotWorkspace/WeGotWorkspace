@@ -4896,6 +4896,10 @@
                         "items": {
                             "$ref": "#/components/schemas/JsContactId"
                         }
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "True when more changes wait after newState: call again with sinceState = newState (RFC 8620 §5.2)."
                     }
                 },
                 "additionalProperties": false,
@@ -6528,7 +6532,7 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                            "$ref": "#/components/schemas/TaskRecurrenceRule"
                         },
                         "description": "RRULE-only; clients expand instances per JMAP Tasks draft."
                     },
@@ -6585,6 +6589,11 @@
                             "type": "string"
                         },
                         "description": "Unmapped VTODO properties preserved for round-trip fidelity."
+                    },
+                    "sequence": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "iCalendar SEQUENCE: goes up by one on each change that matters to attendees."
                     }
                 },
                 "additionalProperties": false
@@ -6705,7 +6714,7 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                            "$ref": "#/components/schemas/TaskRecurrenceRule"
                         }
                     },
                     "excludedRecurrenceDates": {
@@ -6845,7 +6854,7 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                            "$ref": "#/components/schemas/TaskRecurrenceRule"
                         }
                     },
                     "excludedRecurrenceDates": {
@@ -9362,13 +9371,16 @@
                 "description": "Configured transport. auto selects SMTP only when smtp-eligible."
             },
             "AdminMailDeliverySelectedTransport": {
-                "type": "string",
+                "type": [
+                    "string",
+                    "null"
+                ],
                 "enum": [
                     "smtp",
                     "php",
-                    "sendmail"
+                    "sendmail",
+                    null
                 ],
-                "nullable": true,
                 "description": "Transport that would be used for the next send(), or null when none can be selected."
             },
             "AdminMailDeliveryStatus": {
@@ -9472,9 +9484,11 @@
                 ]
             },
             "AdminMailDeliveryLastTestSend": {
-                "type": "object",
+                "type": [
+                    "object",
+                    "null"
+                ],
                 "additionalProperties": false,
-                "nullable": true,
                 "properties": {
                     "accepted": {
                         "type": "boolean"
@@ -9489,8 +9503,10 @@
                         "type": "string"
                     },
                     "message": {
-                        "type": "string",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -10042,22 +10058,42 @@
                 }
             },
             "MeetReserveRoomResponse": {
-                "allOf": [
-                    {
-                        "$ref": "#/components/schemas/MeetRoomOwnerStatus"
+                "type": "object",
+                "description": "The reserved room: its code and the owner status.",
+                "required": [
+                    "roomId",
+                    "reserved",
+                    "active",
+                    "ownerPrincipal",
+                    "createdBy",
+                    "expiresAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "roomId": {
+                        "$ref": "#/components/schemas/MeetRoomCode"
                     },
-                    {
-                        "type": "object",
-                        "required": [
-                            "roomId"
+                    "reserved": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "ownerPrincipal": {
+                        "$ref": "#/components/schemas/MeetOwnerPrincipal"
+                    },
+                    "createdBy": {
+                        "$ref": "#/components/schemas/MeetOwnerPrincipal"
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
                         ],
-                        "properties": {
-                            "roomId": {
-                                "$ref": "#/components/schemas/MeetRoomCode"
-                            }
-                        }
+                        "format": "date-time"
                     }
-                ]
+                }
             },
             "Note": {
                 "type": "object",
@@ -10114,6 +10150,11 @@
                     "contentEtag": {
                         "type": "string",
                         "description": "Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it."
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Last change on the server; clients send it back as the offline ifInState token."
                     }
                 }
             },
@@ -11936,8 +11977,10 @@
                         }
                     },
                     "sessionKey": {
-                        "type": "string",
-                        "nullable": true,
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "pattern": "^[a-f0-9]{64}$",
                         "description": "Server-issued guest session key for meeting rooms. 64 hex characters: 16 random bytes plus the leading HMAC-SHA256 under APP_KEY. Null for an authenticated member."
                     },
@@ -15161,8 +15204,10 @@
                         }
                     },
                     "backchannel_logout_uri": {
-                        "type": "string",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "confidential": {
                         "type": "boolean",
@@ -15206,8 +15251,10 @@
                         }
                     },
                     "backchannel_logout_uri": {
-                        "type": "string",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "origin": {
                         "type": "string"
@@ -15255,8 +15302,10 @@
                         ]
                     },
                     "clientId": {
-                        "type": "string",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "hasClientSecret": {
                         "type": "boolean",
@@ -15266,19 +15315,25 @@
                         "type": "string"
                     },
                     "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     },
                     "approvedAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     },
                     "suspendedAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     }
                 }
             },
@@ -15330,8 +15385,10 @@
                         "type": "integer"
                     },
                     "username": {
-                        "type": "string",
-                        "nullable": true,
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "description": "The generated local username of a person who came in; null for an invitation"
                     },
                     "displayName": {
@@ -15364,14 +15421,18 @@
                         "description": "Invitations only"
                     },
                     "lastSignInAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     },
                     "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     }
                 }
             },
@@ -17019,6 +17080,184 @@
                         }
                     }
                 }
+            },
+            "CalendarEventImportFailed": {
+                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "list": {
+                                "type": "array",
+                                "maxItems": 0
+                            },
+                            "errors": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/CalendarEventImportError"
+                                }
+                            },
+                            "skipped": {
+                                "type": "object",
+                                "required": [
+                                    "tasks"
+                                ],
+                                "properties": {
+                                    "tasks": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "VTODOs in the file (one per UID) that were not imported. Import them in Tasks."
+                                    }
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                ]
+            },
+            "ContactCardImportFailed": {
+                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "list": {
+                                "type": "array",
+                                "maxItems": 0
+                            },
+                            "errors": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ContactCardImportError"
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "TaskRecurrenceRule": {
+                "type": "object",
+                "required": [
+                    "@type",
+                    "frequency"
+                ],
+                "properties": {
+                    "@type": {
+                        "type": "string",
+                        "const": "RecurrenceRule"
+                    },
+                    "frequency": {
+                        "type": "string",
+                        "enum": [
+                            "secondly",
+                            "minutely",
+                            "hourly",
+                            "daily",
+                            "weekly",
+                            "monthly",
+                            "yearly"
+                        ]
+                    },
+                    "interval": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "until": {
+                        "type": "string"
+                    },
+                    "byDay": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[+-]?[0-9]{0,2}(MO|TU|WE|TH|FR|SA|SU)$"
+                        },
+                        "description": "iCalendar BYDAY values, e.g. \"MO\" or \"-1FR\" (RFC 5545 §3.3.10)."
+                    },
+                    "byMonth": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 13
+                        }
+                    },
+                    "byMonthDay": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "byYearDay": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "byWeekNo": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "bySetPosition": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "firstDayOfWeek": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false,
+                "description": "Task recurrence in the pre-RFC-8984 wire form tasks have always used: byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Calendar events use the RFC 8984 form (CalendarRecurrenceRule); moving tasks to it is a later breaking change."
+            },
+            "TaskImportFailed": {
+                "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "list": {
+                                "type": "array",
+                                "maxItems": 0
+                            },
+                            "errors": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/TaskImportError"
+                                }
+                            },
+                            "skipped": {
+                                "type": "object",
+                                "required": [
+                                    "events"
+                                ],
+                                "properties": {
+                                    "events": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "VEVENT UID groups in the file, not imported."
+                                    }
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                ]
             }
         },
         "responses": {
@@ -17094,6 +17333,86 @@
             },
             "Forbidden": {
                 "description": "The caller may not do this.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "BadRequest": {
+                "description": "The request is malformed or a field is invalid.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "NotFound": {
+                "description": "The resource does not exist or is not visible to the caller.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "Conflict": {
+                "description": "The request conflicts with the current state.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "PayloadTooLarge": {
+                "description": "The request body is too large.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "Locked": {
+                "description": "The resource is locked.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "TooManyRequests": {
+                "description": "Too many requests; retry later.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "ServerError": {
+                "description": "The server failed to handle the request.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "ServiceUnavailable": {
+                "description": "The service is temporarily unavailable.",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -17393,6 +17712,15 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/ServiceUnavailable"
                     }
                 },
                 "x-wgw-access": "user"
@@ -17609,6 +17937,9 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 },
                 "x-wgw-access": "admin"
@@ -17688,6 +18019,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -17738,6 +18072,12 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
                     }
                 },
                 "x-wgw-access": "user"
@@ -18223,6 +18563,9 @@
                     "403": {
                         "$ref": "#/components/responses/JmapForbidden"
                     },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
                     },
@@ -18479,6 +18822,9 @@
                                 }
                             }
                         }
+                    },
+                    "423": {
+                        "$ref": "#/components/responses/Locked"
                     }
                 },
                 "x-wgw-access": "guest",
@@ -18502,6 +18848,12 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "423": {
+                        "$ref": "#/components/responses/Locked"
                     }
                 },
                 "x-wgw-access": "guest",
@@ -18558,6 +18910,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -18763,6 +19118,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -18803,6 +19161,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -18859,6 +19220,9 @@
                                 }
                             }
                         }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 },
                 "x-wgw-access": "admin"
@@ -18978,6 +19342,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -19018,8 +19385,8 @@
                     }
                 ],
                 "responses": {
-                    "202": {
-                        "description": "Accepted",
+                    "200": {
+                        "description": "The reindex job started or is already running.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19028,11 +19395,17 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
                         "$ref": "#/components/responses/Forbidden"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/ServiceUnavailable"
                     }
                 },
                 "x-wgw-access": "admin"
@@ -19070,6 +19443,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -19144,6 +19520,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -19186,6 +19565,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -19348,6 +19730,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -19429,8 +19814,14 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -19619,6 +20010,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -19836,6 +20230,9 @@
                                 }
                             }
                         }
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/ServiceUnavailable"
                     }
                 },
                 "x-wgw-access": "guest",
@@ -20054,6 +20451,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -20106,6 +20506,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "description": "Unknown path, or a path the caller may not read",
                         "content": {
@@ -20155,8 +20558,14 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
@@ -20210,6 +20619,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
                         "content": {
@@ -20253,6 +20665,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -20291,6 +20706,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "description": "Authentication required",
@@ -20371,6 +20789,9 @@
                                 }
                             }
                         }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
                     }
                 },
                 "x-wgw-access": "guest"
@@ -20417,6 +20838,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "description": "Authentication required",
@@ -21041,8 +21465,17 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
                     }
                 },
                 "x-wgw-access": "user"
@@ -21082,8 +21515,17 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
                     }
                 },
                 "x-wgw-access": "user"
@@ -21114,6 +21556,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -21644,6 +22089,9 @@
                     "403": {
                         "$ref": "#/components/responses/JmapForbidden"
                     },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
                     },
@@ -22025,13 +22473,23 @@
                         }
                     },
                     "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
+                        "description": "Nothing was imported, or the request is missing its target or body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ContactCardImportFailed"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
                         "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
                     },
                     "413": {
                         "$ref": "#/components/responses/JmapPayloadTooLarge"
@@ -22185,6 +22643,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22225,6 +22686,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22267,8 +22731,14 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22382,6 +22852,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -22742,6 +23215,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22783,6 +23259,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22824,6 +23303,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -22873,6 +23355,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -23674,6 +24159,9 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
                     }
                 },
                 "x-wgw-access": "guest",
@@ -23976,6 +24464,9 @@
                     },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/PayloadTooLarge"
                     },
                     "500": {
                         "description": "The subscription could not be saved or its calendar could not be loaded",
@@ -24377,7 +24868,14 @@
                         }
                     },
                     "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
+                        "description": "Nothing was imported, or the request is missing its target or body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CalendarEventImportFailed"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -24623,6 +25121,9 @@
                     },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 }
             }
@@ -24995,6 +25496,9 @@
                     },
                     "413": {
                         "$ref": "#/components/responses/JmapPayloadTooLarge"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 }
             },
@@ -25960,6 +26464,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -26000,6 +26507,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "Grant not found",
@@ -26185,6 +26695,9 @@
                     },
                     "413": {
                         "$ref": "#/components/responses/JmapPayloadTooLarge"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 }
             }
@@ -26257,6 +26770,9 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
                     }
                 }
             }
@@ -26805,6 +27321,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -26920,6 +27439,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -28044,7 +28566,14 @@
                         }
                     },
                     "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
+                        "description": "Nothing was imported, or the request is missing its target or body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TaskImportFailed"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -29155,6 +29684,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -29273,6 +29805,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -29313,6 +29848,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "No active app password with this id for the caller",
@@ -29366,6 +29904,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
@@ -29431,6 +29972,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     },
@@ -29495,6 +30039,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     }
@@ -29546,6 +30093,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
@@ -29611,6 +30161,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     },
@@ -29673,6 +30226,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     },
@@ -29731,6 +30287,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 }
             },
@@ -29779,6 +30338,9 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 }
             }
@@ -29821,6 +30383,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
@@ -29964,6 +30529,9 @@
                                 }
                             }
                         }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
                     }
                 }
             }
@@ -30452,6 +31020,9 @@
                                 }
                             }
                         }
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/ServiceUnavailable"
                     }
                 },
                 "x-wgw-access": "guest",
@@ -31682,6 +32253,9 @@
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
                     "507": {
                         "description": "The server has no space left for this image. Nothing is stored.",
                         "content": {
@@ -31745,6 +32319,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview.",
@@ -31878,6 +32455,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "No stored image with this id: never stored, or pruned. Show the card without it.",
@@ -33672,6 +34252,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
                     }
@@ -33844,6 +34427,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
@@ -34052,6 +34638,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 }
             }
@@ -34328,6 +34917,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 },
                 "x-wgw-access": "user"
@@ -34369,6 +34961,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "No such device of the caller",

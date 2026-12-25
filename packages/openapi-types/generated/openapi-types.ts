@@ -6923,6 +6923,8 @@ export interface components {
             created: components["schemas"]["JsContactId"][];
             updated: components["schemas"]["JsContactId"][];
             destroyed: components["schemas"]["JsContactId"][];
+            /** @description True when more changes wait after newState: call again with sinceState = newState (RFC 8620 §5.2). */
+            hasMoreChanges?: boolean;
         };
         ContactCardQueryFilter: {
             inAddressBook: components["schemas"]["JsContactId"];
@@ -7420,7 +7422,7 @@ export interface components {
             updated?: string | null;
             etag?: components["schemas"]["DavEtag"];
             /** @description RRULE-only; clients expand instances per JMAP Tasks draft. */
-            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
+            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
             /** @description EXDATE values for excluded recurrence instances. */
             excludedRecurrenceDates?: string[];
             /** @description Per-instance patches keyed by recurrence id (RECURRENCE-ID). */
@@ -7443,6 +7445,8 @@ export interface components {
             icsProps?: {
                 [key: string]: string;
             };
+            /** @description iCalendar SEQUENCE: goes up by one on each change that matters to attendees. */
+            sequence?: number;
         };
         /** @description REST list for GET /tasks/items. This response has no total. Tasks whose stored iCalendar exceeds the per-object payload or component cap (512 KiB / 64 combined VEVENT+VTODO+VALARM) are omitted from list; the response stays 200. */
         TaskListResponse: {
@@ -7471,7 +7475,7 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
+            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -7509,7 +7513,7 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
+            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -8428,8 +8432,16 @@ export interface components {
             /** Format: date-time */
             expiresAt: string | null;
         };
-        MeetReserveRoomResponse: components["schemas"]["MeetRoomOwnerStatus"] & {
+        /** @description The reserved room: its code and the owner status. */
+        MeetReserveRoomResponse: {
             roomId: components["schemas"]["MeetRoomCode"];
+            /** @constant */
+            reserved: true;
+            active: boolean;
+            ownerPrincipal: components["schemas"]["MeetOwnerPrincipal"];
+            createdBy: components["schemas"]["MeetOwnerPrincipal"];
+            /** Format: date-time */
+            expiresAt: string | null;
         };
         Note: {
             /** @description VJOURNAL UID */
@@ -8444,6 +8456,11 @@ export interface components {
             starred?: boolean;
             /** @description Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it. */
             contentEtag?: string;
+            /**
+             * Format: date-time
+             * @description Last change on the server; clients send it back as the offline ifInState token.
+             */
+            updatedAt?: string;
         };
         NoteListResponse: {
             list: components["schemas"]["Note"][];
@@ -10440,6 +10457,47 @@ export interface components {
                 [key: string]: boolean;
             };
         };
+        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        CalendarEventImportFailed: components["schemas"]["Error"] & {
+            list?: unknown[];
+            errors?: components["schemas"]["CalendarEventImportError"][];
+            skipped?: {
+                /** @description VTODOs in the file (one per UID) that were not imported. Import them in Tasks. */
+                tasks: number;
+            };
+        };
+        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        ContactCardImportFailed: components["schemas"]["Error"] & {
+            list?: unknown[];
+            errors?: components["schemas"]["ContactCardImportError"][];
+        };
+        /** @description Task recurrence in the pre-RFC-8984 wire form tasks have always used: byDay as iCalendar weekday strings ("MO", "1MO", "-1FR") and byMonth as numbers, no byHour/byMinute/bySecond. Calendar events use the RFC 8984 form (CalendarRecurrenceRule); moving tasks to it is a later breaking change. */
+        TaskRecurrenceRule: {
+            /** @constant */
+            "@type": "RecurrenceRule";
+            /** @enum {string} */
+            frequency: "secondly" | "minutely" | "hourly" | "daily" | "weekly" | "monthly" | "yearly";
+            interval?: number;
+            count?: number;
+            until?: string;
+            /** @description iCalendar BYDAY values, e.g. "MO" or "-1FR" (RFC 5545 §3.3.10). */
+            byDay?: string[];
+            byMonth?: number[];
+            byMonthDay?: number[];
+            byYearDay?: number[];
+            byWeekNo?: number[];
+            bySetPosition?: number[];
+            firstDayOfWeek?: string;
+        };
+        /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
+        TaskImportFailed: components["schemas"]["Error"] & {
+            list?: unknown[];
+            errors?: components["schemas"]["TaskImportError"][];
+            skipped?: {
+                /** @description VEVENT UID groups in the file, not imported. */
+                events: number;
+            };
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -10507,6 +10565,78 @@ export interface components {
         };
         /** @description The caller may not do this. */
         Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request is malformed or a field is invalid. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The resource does not exist or is not visible to the caller. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request conflicts with the current state. */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request body is too large. */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The resource is locked. */
+        Locked: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many requests; retry later. */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The server failed to handle the request. */
+        ServerError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The service is temporarily unavailable. */
+        ServiceUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -10733,6 +10863,9 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getAdminState: {
@@ -10824,6 +10957,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["ServerError"];
         };
     };
     removeAdminGroupMember: {
@@ -10870,6 +11004,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     updateSettingsProfile: {
@@ -10904,6 +11039,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     listNotesItems: {
@@ -10968,6 +11105,7 @@ export interface operations {
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["JmapConflict"];
             413: components["responses"]["JmapPayloadTooLarge"];
         };
@@ -11040,6 +11178,7 @@ export interface operations {
                     "application/json": components["schemas"]["InstallerBootstrapResponse"];
                 };
             };
+            423: components["responses"]["Locked"];
         };
     };
     runInstallerAction: {
@@ -11060,6 +11199,8 @@ export interface operations {
                     "application/json": components["schemas"]["InstallerActionResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            423: components["responses"]["Locked"];
         };
     };
     getDavCapabilities: {
@@ -11081,6 +11222,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     updateAdminSettings: {
@@ -11160,6 +11302,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11184,6 +11327,7 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateStateResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11225,6 +11369,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["ServerError"];
         };
     };
     deleteAdminGroup: {
@@ -11250,6 +11395,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
             403: {
@@ -11330,8 +11476,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Accepted */
-            202: {
+            /** @description The reindex job started or is already running. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11339,8 +11485,10 @@ export interface operations {
                     "application/json": components["schemas"]["AdminSearchReindexResult"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     deleteAdminSearchJob: {
@@ -11363,6 +11511,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminSearchReindexStateResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11407,6 +11556,7 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateStateResponse"] | components["schemas"]["UpdateApplyResult"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11431,6 +11581,7 @@ export interface operations {
                     "application/json": components["schemas"]["UpdateProgressStateResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -11494,6 +11645,7 @@ export interface operations {
                     "application/json": components["schemas"]["OkResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
             403: {
@@ -11588,7 +11740,9 @@ export interface operations {
                     "application/json": components["schemas"]["DriveListingResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFilesChildren: {
@@ -11678,6 +11832,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description A share-link guest: live collaboration is for signed-in users */
             403: {
@@ -11809,6 +11964,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getFilesContent: {
@@ -11913,6 +12069,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createFilesRoom: {
@@ -11945,6 +12102,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description Unknown path, or a path the caller may not read */
             404: {
                 headers: {
@@ -11976,7 +12134,9 @@ export interface operations {
                     "application/json": components["schemas"]["DriveUpdatedResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
             404: {
                 headers: {
@@ -12009,6 +12169,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
             404: {
                 headers: {
@@ -12039,6 +12200,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createMeetingsRoom: {
@@ -12063,6 +12225,7 @@ export interface operations {
                     "application/json": components["schemas"]["MeetReserveRoomResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             /** @description Authentication required */
             401: {
                 headers: {
@@ -12121,6 +12284,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     updateMeetingsRoom: {
@@ -12147,6 +12311,7 @@ export interface operations {
                     "application/json": components["schemas"]["MeetRoomOwnerStatus"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             /** @description Authentication required */
             401: {
                 headers: {
@@ -12613,7 +12778,10 @@ export interface operations {
                     "application/json": components["schemas"]["UnifiedSearchResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getSearchResultContent: {
@@ -12636,7 +12804,10 @@ export interface operations {
                     "application/octet-stream": string;
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getWorkspaceState: {
@@ -12658,6 +12829,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getTasksCapabilities: {
@@ -12940,6 +13112,7 @@ export interface operations {
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["JmapConflict"];
             413: components["responses"]["JmapPayloadTooLarge"];
             /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
@@ -13130,9 +13303,18 @@ export interface operations {
                     "application/json": components["schemas"]["ContactCardImportResponse"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
+            /** @description Nothing was imported, or the request is missing its target or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCardImportFailed"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["JmapPayloadTooLarge"];
         };
     };
@@ -13224,6 +13406,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFilesShares: {
@@ -13247,6 +13430,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createFilesShare: {
@@ -13272,7 +13456,9 @@ export interface operations {
                     "application/json": components["schemas"]["DriveShareDataResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getFilesShare: {
@@ -13382,6 +13568,7 @@ export interface operations {
                     "application/json": components["schemas"]["DriveShareDataResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
             403: {
@@ -13580,6 +13767,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFilesSharesPrincipals: {
@@ -13603,6 +13791,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     revokeAllPublicFilesShares: {
@@ -13626,6 +13815,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFilesSharesByPrincipal: {
@@ -13650,6 +13840,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getJmapSession: {
@@ -14093,6 +14284,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["JmapNotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     createCalendarRsvp: {
@@ -14270,6 +14462,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             409: components["responses"]["JmapConflict"];
+            413: components["responses"]["PayloadTooLarge"];
             /** @description The subscription could not be saved or its calendar could not be loaded */
             500: {
                 headers: {
@@ -14502,7 +14695,15 @@ export interface operations {
                     "application/json": components["schemas"]["CalendarEventImportResponse"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
+            /** @description Nothing was imported, or the request is missing its target or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventImportFailed"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
@@ -14593,6 +14794,7 @@ export interface operations {
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
             409: components["responses"]["JmapConflict"];
+            500: components["responses"]["ServerError"];
         };
     };
     updateNotesNotebook: {
@@ -14842,6 +15044,7 @@ export interface operations {
             };
             412: components["responses"]["JmapPreconditionFailed"];
             413: components["responses"]["JmapPayloadTooLarge"];
+            500: components["responses"]["ServerError"];
         };
     };
     createNotesItemStar: {
@@ -15322,6 +15525,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     deleteSettingsMcpGrant: {
@@ -15345,6 +15549,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description Grant not found */
             404: {
                 headers: {
@@ -15440,6 +15645,7 @@ export interface operations {
             404: components["responses"]["JmapNotFound"];
             409: components["responses"]["JmapConflict"];
             413: components["responses"]["JmapPayloadTooLarge"];
+            500: components["responses"]["ServerError"];
         };
     };
     createFilesThreadReply: {
@@ -15473,6 +15679,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     createFilesThreadReaction: {
@@ -15801,6 +16008,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand. */
@@ -15890,6 +16098,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminUpdateChannelSaveResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description Docker install, or an update is running */
@@ -16529,7 +16738,15 @@ export interface operations {
                     "application/json": components["schemas"]["TaskImportResponse"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
+            /** @description Nothing was imported, or the request is missing its target or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImportFailed"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
@@ -17138,6 +17355,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createSettingsAppPassword: {
@@ -17222,6 +17440,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     deleteSettingsAppPassword: {
@@ -17245,6 +17464,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description No active app password with this id for the caller */
             404: {
                 headers: {
@@ -17277,6 +17497,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
         };
     };
@@ -17312,6 +17533,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
             /** @description More than 60 searches a minute by this caller; carries `Retry-After`. */
             429: {
@@ -17346,6 +17568,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
         };
     };
@@ -17371,6 +17594,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
             /** @description The last team admin of the Team cannot be removed (`last_team_admin`). */
             409: {
@@ -17405,6 +17629,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
             /** @description The user is not a member of this Team (`not_a_member`). */
             409: {
@@ -17439,6 +17664,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
             /** @description The last team admin of the Team cannot be dismissed (`last_team_admin`). */
             409: {
@@ -17473,6 +17699,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     createProject: {
@@ -17501,6 +17728,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            500: components["responses"]["ServerError"];
         };
     };
     getProject: {
@@ -17524,6 +17752,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
         };
     };
@@ -17577,6 +17806,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["ServerError"];
         };
     };
     updateProject: {
@@ -17838,6 +18068,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     createSettingsTotp: {
@@ -18687,6 +18918,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            500: components["responses"]["ServerError"];
             /** @description The server has no space left for this image. Nothing is stored. */
             507: {
                 headers: {
@@ -18730,6 +18962,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
             404: {
                 headers: {
@@ -18790,6 +19023,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
             404: {
                 headers: {
@@ -19984,6 +20218,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
         };
     };
@@ -20074,6 +20309,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["JmapNotFound"];
         };
     };
@@ -20211,6 +20447,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getCalendarsWorkingHours: {
@@ -20414,6 +20651,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     deleteSettingsDevice: {
@@ -20437,6 +20675,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             /** @description No such device of the caller */
             404: {
                 headers: {

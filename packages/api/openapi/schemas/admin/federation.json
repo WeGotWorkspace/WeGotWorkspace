@@ -58,8 +58,7 @@
         }
       },
       "backchannel_logout_uri": {
-        "type": "string",
-        "nullable": true
+        "type": ["string", "null"]
       },
       "confidential": {
         "type": "boolean",
@@ -103,8 +102,7 @@
         }
       },
       "backchannel_logout_uri": {
-        "type": "string",
-        "nullable": true
+        "type": ["string", "null"]
       },
       "origin": {
         "type": "string"

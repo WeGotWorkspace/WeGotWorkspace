@@ -198,8 +198,7 @@
         }
       },
       "sessionKey": {
-        "type": "string",
-        "nullable": true,
+        "type": ["string", "null"],
         "pattern": "^[a-f0-9]{64}$",
         "description": "Server-issued guest session key for meeting rooms. 64 hex characters: 16 random bytes plus the leading HMAC-SHA256 under APP_KEY. Null for an authenticated member."
       },
