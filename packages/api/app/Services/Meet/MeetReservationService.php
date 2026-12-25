@@ -311,11 +311,15 @@ final class MeetReservationService
      */
     private function reservationUids(Collection $events): array
     {
-        return $events->pluck('uid')
-            ->filter(static fn ($uid): bool => is_string($uid) && $uid !== '')
-            ->unique()
-            ->values()
-            ->all();
+        $uids = [];
+        foreach ($events as $event) {
+            $uid = $event->uid;
+            if (is_string($uid) && $uid !== '') {
+                $uids[$uid] = $uid;
+            }
+        }
+
+        return array_values($uids);
     }
 
     /**
