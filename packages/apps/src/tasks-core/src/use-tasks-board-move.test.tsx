@@ -28,7 +28,11 @@ vi.mock("@/hooks/use-queued-mutation", () => ({
   }),
 }));
 
-const task = (id: string, sortOrder: number, status = "needs-action"): Task => ({
+const task = (
+  id: string,
+  sortOrder: number,
+  status: Task["workflowStatus"] = "needs-action",
+): Task => ({
   "@type": "Task",
   id,
   taskListId: "inbox",

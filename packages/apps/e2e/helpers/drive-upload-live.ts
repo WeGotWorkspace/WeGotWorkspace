@@ -69,10 +69,8 @@ export async function serverList(
       });
       if (response.status === 404) return [];
       if (!response.ok) throw new Error(`Listing failed (${response.status})`);
-      const payload = (await response.json()) as {
-        data: { files: { name: string; type: string }[] };
-      };
-      return payload.data.files;
+      const payload = (await response.json()) as { list: { name: string; type: string }[] };
+      return payload.list;
     },
     [E2E_USERNAME, folder],
   );

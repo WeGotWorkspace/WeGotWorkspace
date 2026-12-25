@@ -112,8 +112,8 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai')
-            ->assertJsonPath('grants.0.clientName', 'Claude');
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai')
+            ->assertJsonPath('list.0.clientName', 'Claude');
     }
 
     public function test_list_grants_omits_offline_access_from_scopes(): void
@@ -124,9 +124,9 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
 
         $list = $this->withBearer($this->userBearerToken())->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai');
-        $this->assertContains(McpScopes::DRIVE, $list->json('grants.0.scopes'));
-        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('grants.0.scopes'));
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai');
+        $this->assertContains(McpScopes::DRIVE, $list->json('list.0.scopes'));
+        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('list.0.scopes'));
     }
 
     public function test_list_and_revoke_grants(): void
@@ -138,13 +138,13 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $token = $this->userBearerToken();
         $list = $this->withBearer($token)->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai')
-            ->assertJsonPath('grants.0.clientName', 'Claude');
-        $this->assertContains(McpScopes::DRIVE, $list->json('grants.0.scopes'));
-        $this->assertContains(McpScopes::MAIL_READ, $list->json('grants.0.scopes'));
-        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('grants.0.scopes'));
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai')
+            ->assertJsonPath('list.0.clientName', 'Claude');
+        $this->assertContains(McpScopes::DRIVE, $list->json('list.0.scopes'));
+        $this->assertContains(McpScopes::MAIL_READ, $list->json('list.0.scopes'));
+        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('list.0.scopes'));
 
-        $clientId = $list->json('grants.0.clientId');
+        $clientId = $list->json('list.0.clientId');
         $this->withBearer($token)
             ->deleteJson('/api/v1/settings/mcp-grants/'.$clientId)
             ->assertOk()
@@ -223,7 +223,7 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
 
         $list = $this->withBearer($this->userBearerToken())->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk();
-        $calls = $list->json('grants.0.shareCalls');
+        $calls = $list->json('list.0.shareCalls');
         $this->assertIsArray($calls);
         $this->assertCount(20, $calls);
         $this->assertSame('calendar_share', $calls[0]['tool']);

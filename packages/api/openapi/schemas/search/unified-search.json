@@ -57,8 +57,36 @@
   },
   "UnifiedSearchResponse": {
     "type": "object",
-    "required": ["data"],
+    "description": "REST response for GET /search/results, including offset/hasMore pagination.",
+    "required": ["list", "query", "limit", "offset", "hasMore", "sources", "filters"],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/UnifiedSearchResult"
+        }
+      },
+      "query": {
+        "type": "string"
+      },
+      "limit": {
+        "type": "integer"
+      },
+      "offset": {
+        "type": "integer"
+      },
+      "hasMore": {
+        "type": "boolean"
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "filters": {
+        "$ref": "#/components/schemas/UnifiedSearchFilters"
+      },
       "data": {
         "type": "object",
         "required": [
@@ -85,10 +113,11 @@
             "items": { "$ref": "#/components/schemas/UnifiedSearchResult" }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "deprecated": true,
+        "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
       }
     },
-    "additionalProperties": false,
-    "description": "REST response for GET /search/results, including offset/hasMore pagination."
+    "additionalProperties": false
   }
 }

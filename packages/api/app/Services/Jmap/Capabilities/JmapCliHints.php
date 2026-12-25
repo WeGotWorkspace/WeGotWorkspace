@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Jmap\Capabilities;
+
+/**
+ * Naming hints for the `wegot` CLI, per JMAP data type. The CLI derives a
+ * command for every method the session lists; a type appears here only when
+ * the derived name reads badly or its default columns need choosing. Same
+ * role as `x-wgw-cli` on an OpenAPI operation (#3088). The naming rules live
+ * in tools/cli-names/; `pnpm run check:cli-names` checks that no two commands
+ * get one name.
+ *
+ *   name     command group, e.g. "files nodes" for FileNode
+ *   columns  default table columns
+ *   hidden   plumbing, not a command (upload helpers use it)
+ */
+final class JmapCliHints
+{
+    public const URN = 'https://wegotworkspace.org/jmap/methods';
+
+    /** @var array<string, array<string, mixed>> */
+    public const TYPES = [
+        'CalendarEvent' => ['name' => 'calendars events', 'columns' => ['start', 'duration', 'title', 'id']],
+        'Calendar' => ['name' => 'calendars calendars', 'columns' => ['name', 'color', 'isDefault', 'id']],
+        'ContactCard' => ['name' => 'contacts cards', 'columns' => ['name', 'emails', 'id']],
+        'AddressBook' => ['name' => 'contacts address-books', 'columns' => ['name', 'isDefault', 'id']],
+        'FileNode' => ['name' => 'files nodes', 'columns' => ['type', 'name', 'size', 'modified', 'id']],
+        'TeamMember' => ['name' => 'teams members'],
+        'Mailbox' => ['name' => 'mail mailboxes'],
+        'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
+        // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
+        'Note' => ['hidden' => true],
+        'Notebook' => ['hidden' => true],
+        'ChatChannel' => ['hidden' => true],
+        'ChatMessage' => ['hidden' => true],
+        'Blob' => ['hidden' => true],
+        'BlobAssembly' => ['hidden' => true],
+        'Core' => ['hidden' => true],
+    ];
+}

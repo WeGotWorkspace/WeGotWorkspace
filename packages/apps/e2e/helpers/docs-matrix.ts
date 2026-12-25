@@ -190,7 +190,7 @@ export async function driveKnows(tab: Tab, apiPath: string): Promise<boolean> {
 export async function sharedWith(user: string): Promise<string[]> {
   const res = await api(user, "GET", "/files/shared-with-me");
   if (res.status !== 200) throw new Error(`GET shared-with-me as ${user}: ${res.status}`);
-  const rows = (res.json as { data?: Array<{ entry?: { path?: string } }> }).data ?? [];
+  const rows = (res.json as { list?: Array<{ entry?: { path?: string } }> }).list ?? [];
   return rows.map((row) => normalizePath(row.entry?.path ?? "")).filter((path) => path !== "/");
 }
 
@@ -198,8 +198,8 @@ export async function sharedWith(user: string): Promise<string[]> {
 export async function sharesOf(owner: string, apiPath: string): Promise<string[]> {
   const res = await api(owner, "GET", `/files/shares?path=${encodeURIComponent(apiPath)}`);
   if (res.status !== 200) return [];
-  const body = res.json as { data?: Array<{ shareWith?: Record<string, unknown> }> };
-  return (body.data ?? []).flatMap((share) => Object.keys(share.shareWith ?? {}));
+  const body = res.json as { list?: Array<{ shareWith?: Record<string, unknown> }> };
+  return (body.list ?? []).flatMap((share) => Object.keys(share.shareWith ?? {}));
 }
 
 export async function starOnServer(user: string, apiPath: string): Promise<void> {
@@ -210,8 +210,8 @@ export async function starOnServer(user: string, apiPath: string): Promise<void>
 /** A share between the two users stays out of every other case: drop it. */
 export async function unshareQuietly(owner: string, apiPath: string): Promise<void> {
   const res = await api(owner, "GET", `/files/shares?path=${encodeURIComponent(apiPath)}`);
-  const body = res.json as { data?: Array<{ id?: string }> } | null;
-  for (const share of body?.data ?? []) {
+  const body = res.json as { list?: Array<{ id?: string }> } | null;
+  for (const share of body?.list ?? []) {
     if (share.id) await api(owner, "DELETE", `/files/shares/${share.id}`).catch(() => undefined);
   }
 }

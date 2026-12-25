@@ -1,0 +1,386 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support\Contract;
+
+/**
+ * The conventions every operation in the served OpenAPI document follows
+ * (#3084).
+ *
+ * Each rule returns the keys of what breaks it. Existing breaks sit in
+ * spec-conventions-baseline.json, which may only shrink:
+ * tests/Architecture/SpecConventionsTest.php fails on a new break and on a
+ * baseline entry that no longer breaks the rule.
+ */
+final class SpecConventions
+{
+    public const BASELINE = __DIR__.'/spec-conventions-baseline.json';
+
+    public const RULES = [
+        'operation-id' => 'Give the operation a unique "operationId" (camelCase verb + noun, e.g. listTaskItems).',
+        'response-schema' => 'Give each 2xx response except 204 a "content" entry with a "schema" (a $ref into openapi/schemas/**).',
+        'error-schema' => 'Give each 4xx/5xx response the shared error body: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/Error" ("#/components/schemas/ProblemDetails" for application/problem+json).',
+        'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
+        'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
+        'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
+        'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
+    ];
+
+    /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
+    private const ERROR_SCHEMA = '#/components/schemas/Error';
+
+    /** The error body of an application/problem+json response (RFC 9457). */
+    private const PROBLEM_SCHEMA = '#/components/schemas/ProblemDetails';
+
+    /** String fields whose values are a fixed set. Start with these; add names as fields are cleaned up. */
+    private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
+
+    /** GETs that return one resource with an array field, not a list. */
+    private const NOT_LISTS = [
+        'GET /.well-known/jwks.json', // RFC 7517: a JWK Set is { "keys": [...] }.
+        'GET /admin/security-policy',
+        'GET /admin/storage', // one resource with a per-kind breakdown
+        'GET /calendars/working-hours',
+        'GET /capabilities',
+        'GET /settings/state',
+    ];
+
+    private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+
+    /** Fields a list answer may carry next to its items. */
+    private const PAGING_FIELDS = ['nextCursor', 'nextBefore', 'total', 'state', 'since', 'queryState', 'position', 'limit', 'hasMore'];
+
+    /**
+     * The baseline after a rewrite: per rule only entries that are still
+     * broken. A break the baseline does not list is never added.
+     *
+     * @param  array<string, list<string>>  $baseline
+     * @param  array<string, list<string>>  $violations
+     * @return array<string, list<string>>
+     */
+    public static function shrink(array $baseline, array $violations): array
+    {
+        $shrunk = [];
+        foreach ($violations as $rule => $keys) {
+            $kept = array_values(array_intersect($baseline[$rule] ?? [], $keys));
+            sort($kept);
+            $shrunk[$rule] = $kept;
+        }
+
+        return $shrunk;
+    }
+
+    /** @param  array<string, mixed>  $doc */
+    public function __construct(private readonly array $doc) {}
+
+    /**
+     * @return array<string, list<string>> rule => sorted keys that break it
+     */
+    public function violations(): array
+    {
+        $found = array_fill_keys(array_keys(self::RULES), []);
+        $operationIds = [];
+
+        foreach ($this->operations() as [$key, $method, $op, $pathParameters]) {
+            $id = $op['operationId'] ?? null;
+            if (! is_string($id) || $id === '' || isset($operationIds[$id])) {
+                $found['operation-id'][] = $key;
+            }
+            if (is_string($id)) {
+                $operationIds[$id] = true;
+            }
+
+            $responses = is_array($op['responses'] ?? null) ? $op['responses'] : [];
+            foreach ($responses as $status => $response) {
+                $status = (string) $status;
+                $response = $this->resolve($response);
+                if ($status[0] === '2' && $status !== '204' && ! $this->hasSchema($response)) {
+                    $found['response-schema'][] = "{$key} {$status}";
+                }
+                if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
+                    $found['error-schema'][] = "{$key} {$status}";
+                }
+            }
+
+            if ((isset($responses['412']) || isset($responses['428'])) && ! $this->declaresPrecondition($op, $pathParameters)) {
+                $found['precondition-header'][] = $key;
+            }
+
+            if ($method === 'get' && ! str_ends_with($key, '}') && ! in_array($key, self::NOT_LISTS, true) && $this->listWithoutListKey($this->resolve($responses['200'] ?? null))) {
+                $found['list-key'][] = $key;
+            }
+
+            foreach ($responses as $status => $response) {
+                foreach ($this->resolve($response)['content'] ?? [] as $media) {
+                    if (is_array($media['schema'] ?? null) && ! isset($media['schema']['$ref'])) {
+                        $this->enumBreaks($media['schema'], "{$key} {$status}", $found['enum']);
+                        $this->nullableBreaks($media['schema'], "{$key} {$status}", $found['nullable']);
+                    }
+                }
+            }
+            foreach ($this->resolve($op['requestBody'] ?? null)['content'] ?? [] as $media) {
+                if (is_array($media['schema'] ?? null)) {
+                    $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
+                }
+            }
+        }
+        foreach ($this->doc['components']['schemas'] ?? [] as $name => $schema) {
+            if (is_array($schema)) {
+                $this->enumBreaks($schema, (string) $name, $found['enum']);
+                $this->nullableBreaks($schema, (string) $name, $found['nullable']);
+            }
+        }
+
+        foreach ($found as &$keys) {
+            $keys = array_values(array_unique($keys));
+            sort($keys);
+        }
+
+        return $found;
+    }
+
+    /**
+     * Count only (#3084 non-goal): schema properties without a description.
+     */
+    public function undescribedProperties(): int
+    {
+        $count = 0;
+        $walk = function (mixed $schema) use (&$walk, &$count): void {
+            if (! is_array($schema)) {
+                return;
+            }
+            foreach ($schema['properties'] ?? [] as $property) {
+                if (is_array($property) && ! isset($property['$ref']) && ! isset($property['description'])) {
+                    $count++;
+                }
+                $walk($property);
+            }
+            $walk($schema['items'] ?? null);
+            foreach (['allOf', 'oneOf', 'anyOf'] as $combinator) {
+                foreach ($schema[$combinator] ?? [] as $part) {
+                    $walk($part);
+                }
+            }
+        };
+        foreach ($this->doc['components']['schemas'] ?? [] as $schema) {
+            $walk($schema);
+        }
+
+        return $count;
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: array<string, mixed>, 3: list<mixed>}>
+     */
+    private function operations(): iterable
+    {
+        foreach ($this->doc['paths'] ?? [] as $path => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $pathParameters = is_array($item['parameters'] ?? null) ? array_values($item['parameters']) : [];
+            foreach (self::METHODS as $method) {
+                if (is_array($item[$method] ?? null)) {
+                    yield [strtoupper($method).' '.$path, $method, $item[$method], $pathParameters];
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function resolve(mixed $node, int $depth = 0): array
+    {
+        if (! is_array($node)) {
+            return [];
+        }
+        $ref = $node['$ref'] ?? null;
+        if (! is_string($ref) || $depth > 8 || ! str_starts_with($ref, '#/')) {
+            return $node;
+        }
+        $target = $this->doc;
+        foreach (explode('/', substr($ref, 2)) as $part) {
+            $target = is_array($target) ? ($target[str_replace(['~1', '~0'], ['/', '~'], $part)] ?? null) : null;
+        }
+
+        return $this->resolve($target, $depth + 1);
+    }
+
+    /** @param  array<string, mixed>  $response */
+    private function hasSchema(array $response): bool
+    {
+        foreach ($response['content'] ?? [] as $media) {
+            if (is_array($media) && is_array($media['schema'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a response documents the shared error body: a shared response,
+     * Error (or a schema extending it with allOf), or ProblemDetails on
+     * application/problem+json.
+     */
+    public function isErrorBody(mixed $response): bool
+    {
+        $resolved = $this->resolve($response);
+        $content = is_array($resolved['content'] ?? null) ? $resolved['content'] : [];
+        if ($content === []) {
+            return false;
+        }
+        foreach ($content as $type => $media) {
+            // Protocol errors (JMAP, RFC 8620 §3.6.1) are problem details; REST moves there in phase 1 of #3085.
+            $shape = $type === 'application/problem+json' ? self::PROBLEM_SCHEMA : self::ERROR_SCHEMA;
+            if (! is_array($media) || ! $this->isErrorSchema($media['schema'] ?? null, $shape)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isErrorSchema(mixed $schema, string $shape, int $depth = 0): bool
+    {
+        if (! is_array($schema) || $depth > 8) {
+            return false;
+        }
+        if (($schema['$ref'] ?? null) === $shape) {
+            return true;
+        }
+        if (isset($schema['$ref'])) {
+            return $this->isErrorSchema($this->resolve($schema), $shape, $depth + 1);
+        }
+        foreach ($schema['allOf'] ?? [] as $part) {
+            if ($this->isErrorSchema($part, $shape, $depth + 1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $op
+     * @param  list<mixed>  $pathParameters
+     */
+    private function declaresPrecondition(array $op, array $pathParameters): bool
+    {
+        foreach ([...$pathParameters, ...($op['parameters'] ?? [])] as $parameter) {
+            $parameter = $this->resolve($parameter);
+            if (($parameter['in'] ?? null) === 'header'
+                && in_array(strtolower((string) ($parameter['name'] ?? '')), ['if-match', 'if-none-match'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A JSON list answer: a bare array, or an object (inside a one-field `data`
+     * envelope or not) with exactly one array-of-objects field besides paging
+     * fields, under a key other than `list`. Sibling metadata fields do not
+     * exempt it.
+     *
+     * @param  array<string, mixed>  $response
+     */
+    private function listWithoutListKey(array $response): bool
+    {
+        $schema = $this->resolve($response['content']['application/json']['schema'] ?? null);
+        if ($schema === []) {
+            return false;
+        }
+        if (array_keys($schema['properties'] ?? []) === ['data']) {
+            $schema = $this->resolve($schema['properties']['data']);
+        }
+        if ($this->typeOf($schema) === 'array') {
+            return true;
+        }
+        $lists = [];
+        foreach ($schema['properties'] ?? [] as $name => $property) {
+            $name = (string) $name;
+            // A deprecated key is an old name kept for one release (#3120); only the live keys count.
+            if (is_array($property) && ($property['deprecated'] ?? false) === true) {
+                continue;
+            }
+            $property = $this->resolve($property);
+            if (! in_array($name, self::PAGING_FIELDS, true)
+                && $this->typeOf($property) === 'array'
+                && $this->typeOf($this->resolve($property['items'] ?? null)) === 'object') {
+                $lists[] = $name;
+            }
+        }
+
+        return count($lists) === 1 && $lists[0] !== 'list';
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function enumBreaks(array $schema, string $at, array &$found): void
+    {
+        foreach ($schema['properties'] ?? [] as $name => $property) {
+            if (! is_array($property)) {
+                continue;
+            }
+            if (in_array($name, self::ENUM_FIELDS, true) && $this->typeOf($property) === 'string'
+                && ! isset($property['enum']) && ! isset($property['const']) && ! isset($property['$ref'])) {
+                $found[] = "{$at}.{$name}";
+            }
+            $this->enumBreaks($property, "{$at}.{$name}", $found);
+        }
+        if (is_array($schema['items'] ?? null)) {
+            $this->enumBreaks($schema['items'], "{$at}[]", $found);
+        }
+        foreach (['allOf', 'oneOf', 'anyOf'] as $combinator) {
+            foreach ($schema[$combinator] ?? [] as $index => $part) {
+                if (is_array($part)) {
+                    $this->enumBreaks($part, "{$at}.{$combinator}[{$index}]", $found);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function nullableBreaks(array $schema, string $at, array &$found): void
+    {
+        if (array_key_exists('nullable', $schema)) {
+            $found[] = $at;
+        }
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || $key === 'enum' || $key === 'example' || $key === 'examples' || $key === 'default') {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (is_array($property)) {
+                        $this->nullableBreaks($property, "{$at}.{$name}", $found);
+                    }
+                }
+            } elseif ($key === 'items') {
+                $this->nullableBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->nullableBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $schema */
+    private function typeOf(array $schema): ?string
+    {
+        $type = $schema['type'] ?? null;
+        if (is_array($type)) {
+            $type = array_values(array_filter($type, static fn (mixed $t): bool => $t !== 'null'))[0] ?? null;
+        }
+
+        return is_string($type) ? $type : null;
+    }
+}

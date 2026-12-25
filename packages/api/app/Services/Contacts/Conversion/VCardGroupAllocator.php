@@ -45,7 +45,7 @@ final class VCardGroupAllocator
             }
             if ($key === 'vCardProps' && is_array($value)) {
                 foreach ($value as $tuple) {
-                    if (is_array($tuple) && isset($tuple[1]['group']) && is_string($tuple[1]['group'])) {
+                    if (is_array($tuple) && is_array($tuple[1] ?? null) && isset($tuple[1]['group']) && is_string($tuple[1]['group'])) {
                         $groups[strtolower($tuple[1]['group'])] = true;
                     }
                 }

@@ -67,7 +67,7 @@ export function taskCreateFromTask(task: Task, taskListId: string): TaskCreate {
   return {
     title: task.title ?? "",
     taskListIds: { [taskListId]: true },
-    uid: task.uid,
+    uid: task.uid ?? undefined,
     description: task.description,
     start: task.start,
     due: task.due,

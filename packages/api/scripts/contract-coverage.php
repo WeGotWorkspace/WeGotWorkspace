@@ -13,14 +13,16 @@ declare(strict_types=1);
  *   php scripts/contract-coverage.php /tmp/rec --check    # CI ratchet
  *   php scripts/contract-coverage.php /tmp/rec --write-baseline
  *
- * --check fails when an operation has no 2xx call and is not in the baseline's
+ * --check fails when an operation has no successful call and is not in the baseline's
  * `uncovered` list, and when a baseline entry is stale: an `uncovered` operation
- * that now has a 2xx call, or a `mismatches` key that was called and matched
+ * that now has a successful call, or a `mismatches` key that was called and matched
  * every time. So the baseline only shrinks. The recording must come from the
  * whole suite (CI: all api-coverage shards).
  *
- * An operation counts as covered when a test calls it and gets a 2xx. One that
- * only ever answers 4xx/5xx in the tests is "errors only".
+ * An operation counts as covered when a test calls it and gets its success
+ * answer: a 2xx, or a 3xx for an operation that answers with a redirect (the
+ * OIDC callback). One that only ever answers 4xx/5xx in the tests is "errors
+ * only".
  */
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -43,7 +45,7 @@ $operations = [];
 foreach ($spec['paths'] ?? [] as $path => $item) {
     foreach (['get', 'put', 'post', 'patch', 'delete'] as $method) {
         if (isset($item[$method])) {
-            $operations[strtoupper($method).' '.$path] = ['2xx' => 0, 'other' => 0, 'statuses' => []];
+            $operations[strtoupper($method).' '.$path] = ['success' => 0, 'other' => 0, 'statuses' => []];
         }
     }
 }
@@ -69,7 +71,7 @@ foreach ($files as $file) {
 
             continue;
         }
-        $operations[$key][$status >= 200 && $status < 300 ? '2xx' : 'other']++;
+        $operations[$key][$status >= 200 && $status < 400 ? 'success' : 'other']++;
         $operations[$key]['statuses'][$status] = true;
         $statusKey = $key.' '.$status;
         $calls[$statusKey] ??= ['calls' => 0, 'mismatch' => null];
@@ -82,7 +84,7 @@ foreach ($files as $file) {
 
 $covered = $errorsOnly = $uncalled = [];
 foreach ($operations as $key => $seen) {
-    if ($seen['2xx'] > 0) {
+    if ($seen['success'] > 0) {
         $covered[] = $key;
     } elseif ($seen['other'] > 0) {
         $errorsOnly[] = $key;
@@ -120,11 +122,11 @@ if ($check) {
     $problems = [];
     foreach (array_merge($errorsOnly, $uncalled) as $key) {
         if (! isset($allowedUncovered[$key])) {
-            $problems[] = "{$key}: no test calls it with a 2xx answer. Add a feature test.";
+            $problems[] = "{$key}: no test calls it and gets its success answer (2xx, or 3xx for a redirect). Add a feature test.";
         }
     }
     foreach (array_keys($allowedUncovered) as $key) {
-        if (isset($operations[$key]) && $operations[$key]['2xx'] > 0) {
+        if (isset($operations[$key]) && $operations[$key]['success'] > 0) {
             $problems[] = "{$key}: covered now. Remove it from `uncovered` in the baseline.";
         } elseif (! isset($operations[$key])) {
             $problems[] = "{$key}: no longer in the contract. Remove it from `uncovered` in the baseline.";
@@ -157,7 +159,7 @@ if ($json) {
 
 $total = count($operations);
 printf("Operations in the contract: %d\n", $total);
-printf("  called with a 2xx:  %d (%.0f%%)\n", count($covered), 100 * count($covered) / max(1, $total));
+printf("  called with success: %d (%.0f%%)\n", count($covered), 100 * count($covered) / max(1, $total));
 printf("  only 4xx/5xx:       %d\n", count($errorsOnly));
 printf("  never called:       %d\n", count($uncalled));
 printf("Status codes answered that do not match the contract: %d\n", count($mismatching));

@@ -56,5 +56,21 @@
         "type": "null"
       }
     ]
+  },
+  "AdminSettingsSaveResponse": {
+    "type": "object",
+    "required": ["ok", "saved"],
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "saved": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The setting keys that were saved."
+      }
+    }
   }
 }

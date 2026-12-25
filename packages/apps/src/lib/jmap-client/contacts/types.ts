@@ -40,10 +40,12 @@ export type JmapContactCardKind =
 
 /**
  * ContactCard/query FilterCondition — only the filters the envelope accepts
- * (`inAddressBook`, `uid`, `kind`). Other RFC 9610 keys get `unsupportedFilter`.
+ * (`inAddressBook`, `uid`, `kind`, `text`). Other RFC 9610 keys get `unsupportedFilter`.
  */
 export type JmapContactCardFilterCondition = {
   inAddressBook?: JmapId;
   uid?: string;
   kind?: JmapContactCardKind;
+  /** Name, nickname, email, phone or organisation contains this; case and accents ignored. */
+  text?: string;
 };
