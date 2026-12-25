@@ -59,7 +59,8 @@ final class CardTextIndex extends CardFactIndex
             ->where('c.addressbookid', $addressBookId)
             ->where(static function ($where) use ($needles): void {
                 foreach (array_unique($needles) as $needle) {
-                    $where->orWhereRaw("t.text LIKE ? ESCAPE '!'", ['%'.addcslashes($needle, '!%_').'%']);
+                    // `!` is the escape character, so wildcards in a query match themselves.
+                    $where->orWhereRaw("t.search_text LIKE ? ESCAPE '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $needle).'%']);
                 }
             })
             ->pluck('c.uri');
@@ -79,7 +80,7 @@ final class CardTextIndex extends CardFactIndex
 
     protected function column(): string
     {
-        return 'text';
+        return 'search_text';
     }
 
     protected function valueOf(string $vcard): ?string

@@ -14,6 +14,9 @@ final class JmapCapabilities
 {
     public const CORE = 'urn:ietf:params:jmap:core';
 
+    /** The longest window CalendarEvent/query expands (draft-ietf-jmap-calendars). */
+    public const MAX_EXPANDED_QUERY_DURATION = 'P1Y';
+
     public const CALENDARS = 'urn:ietf:params:jmap:calendars';
 
     public const CONTACTS = 'urn:ietf:params:jmap:contacts';
@@ -148,7 +151,7 @@ final class JmapCapabilities
             'maxCalendarsPerEvent' => 1,
             'minDateTime' => '1970-01-01T00:00:00Z',
             'maxDateTime' => '2100-01-01T00:00:00Z',
-            'maxExpandedQueryDuration' => 'P1Y',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
             'maxParticipantsPerEvent' => null,
             'mayCreateCalendar' => true,
         ];

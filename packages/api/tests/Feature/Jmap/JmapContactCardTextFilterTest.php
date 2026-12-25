@@ -101,7 +101,7 @@ final class JmapContactCardTextFilterTest extends WgwDatabaseTestCase
 
     public function test_like_wildcards_in_the_text_match_themselves(): void
     {
-        $this->assertSame([], $this->query(['text' => '%'])['ids']);
+        $this->assertSame(['john'], $this->query(['text' => '%'])['ids']);
         $this->assertSame([], $this->query(['text' => 'j_n'])['ids']);
     }
 

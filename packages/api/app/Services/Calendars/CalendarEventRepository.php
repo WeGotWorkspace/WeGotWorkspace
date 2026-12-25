@@ -246,16 +246,27 @@ final class CalendarEventRepository
             return null;
         }
         $recurrenceId = rawurldecode(substr($occurrenceId, $slash + 1));
-        $located = $recurrenceId === '' ? null : $this->mutations->findOwnedEvent($username, substr($occurrenceId, 0, $slash));
-        if ($located === null) {
+        if ($recurrenceId === '') {
             return null;
         }
 
-        $object = $located['object'];
-        $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-        $master = $this->mapper->toCalendarEvent($object, $located['calendarUri'], $located['veventUid'], $username);
+        try {
+            $located = $this->mutations->findOwnedEvent($username, substr($occurrenceId, 0, $slash));
+            if ($located === null) {
+                return null;
+            }
+            $object = $located['object'];
+            $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
+            $master = $this->mapper->toCalendarEvent($object, $located['calendarUri'], $located['veventUid'], $username);
 
-        return $this->expansion->occurrence($master, $raw, $located['calendarUri'], $recurrenceId);
+            return $this->expansion->occurrence($master, $raw, $located['calendarUri'], $recurrenceId);
+        } catch (ApiHttpException $e) {
+            // A series over the payload guard is notFound, as its own id is.
+            if (VObjectPayloadGuard::isPayloadBoundError($e)) {
+                return null;
+            }
+            throw $e;
+        }
     }
 
     /**

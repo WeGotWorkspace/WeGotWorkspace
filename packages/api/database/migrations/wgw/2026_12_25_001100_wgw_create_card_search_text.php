@@ -19,7 +19,7 @@ return new class extends WgwMigration
             $this->wgw()->create('card_search_text', function (Blueprint $table): void {
                 $table->unsignedBigInteger('card_id')->primary();
                 $table->string('etag', 64);
-                $table->text('text')->nullable();
+                $table->text('search_text')->nullable();
             });
         }
 

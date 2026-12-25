@@ -77,6 +77,9 @@ final class CalendarEventQueryMethod implements JmapMethodInterface
         if ($expand && (! isset($filter['after'], $filter['before']))) {
             throw new JmapMethodException('invalidArguments', 'expandRecurrences needs filter.after and filter.before.');
         }
+        if ($expand && $this->windowExceeds($filter['after'], $filter['before'], JmapCapabilities::MAX_EXPANDED_QUERY_DURATION)) {
+            throw new JmapMethodException('invalidArguments', 'An expanded window may be at most '.JmapCapabilities::MAX_EXPANDED_QUERY_DURATION.' long (maxExpandedQueryDuration).');
+        }
 
         $tokens = $this->events->calendarSyncTokens($username);
         $queryState = JmapAccountStateCodec::compose($tokens);
@@ -103,6 +106,24 @@ final class CalendarEventQueryMethod implements JmapMethodInterface
             $result['total'],
             $limit,
         );
+    }
+
+    /**
+     * True when before lies past after plus the duration. An unreadable date
+     * is left to the window parser, which refuses it.
+     */
+    private function windowExceeds(mixed $after, mixed $before, string $duration): bool
+    {
+        if (! is_string($after) || ! is_string($before)) {
+            return false;
+        }
+        try {
+            $utc = new \DateTimeZone('UTC');
+
+            return new \DateTimeImmutable($before, $utc) > (new \DateTimeImmutable($after, $utc))->add(new \DateInterval($duration));
+        } catch (\Exception) {
+            return false;
+        }
     }
 
     /**
