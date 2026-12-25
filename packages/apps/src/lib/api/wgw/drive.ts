@@ -306,7 +306,7 @@ function createSharedDriveOperations(): Pick<
       if (!res.ok)
         throw new WgwRequestError(`GET /files/starred failed (${res.status})`, res.status);
       const payload = (await wgwReadJson(res)) as WgwDriveStarsResponse;
-      return payload.data.paths ?? [];
+      return payload.list ?? [];
     },
     async setStar(input, opts) {
       await setDriveFileStar(input.path, input.starred, opts);

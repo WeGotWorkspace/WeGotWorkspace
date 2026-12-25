@@ -20,9 +20,32 @@
   "DriveContextDataResponse": {
     "type": "object",
     "required": [
-      "data"
+      "username",
+      "name",
+      "role",
+      "roots"
     ],
     "properties": {
+      "username": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "role": {
+        "type": "string",
+        "enum": [
+          "user",
+          "guest",
+          "admin"
+        ]
+      },
+      "roots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "data": {
         "type": "object",
         "required": [
@@ -52,16 +75,25 @@
               "type": "string"
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     }
   },
   "DriveStarredDataResponse": {
     "type": "object",
     "required": [
-      "data"
+      "list"
     ],
     "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Starred paths."
+      },
       "data": {
         "type": "object",
         "required": [
@@ -74,7 +106,9 @@
               "type": "string"
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     }
   },

@@ -7,5 +7,11 @@
     "enum": [],
     "nullable": [],
     "path-parameter": [],
-    "date-time": []
+    "date-time": [],
+    "data-wrapper": [
+        "DELETE /files/shares/{shareId} 200",
+        "DELETE /files/shares/{shareId}/invites/{inviteId} 200",
+        "DELETE /files/star 200",
+        "POST /files/star 200"
+    ]
 }

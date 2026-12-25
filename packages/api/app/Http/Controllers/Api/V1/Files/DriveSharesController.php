@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\ListResponse;
+use App\Http\Support\ResourceResponse;
 use App\Services\Drive\DriveSharePrincipalDirectoryService;
 use App\Services\Drive\DriveShareService;
 use App\Services\Drive\DriveShareShareeCheck;
@@ -36,27 +37,21 @@ final class DriveSharesController
     {
         $principal = $this->principal($request);
 
-        return response()->json([
-            'data' => $this->shares->createShare($principal['username'], $this->body($request)),
-        ]);
+        return ResourceResponse::withLegacyData($this->shares->createShare($principal['username'], $this->body($request)));
     }
 
     public function show(Request $request, string $shareId): JsonResponse
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return response()->json([
-            'data' => $this->shares->getShareForOwner($principal['username'], $shareId),
-        ]);
+        return ResourceResponse::withLegacyData($this->shares->getShareForOwner($principal['username'], $shareId));
     }
 
     public function update(Request $request, string $shareId): JsonResponse
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return response()->json([
-            'data' => $this->shares->updateShare($principal['username'], $shareId, $this->body($request)),
-        ]);
+        return ResourceResponse::withLegacyData($this->shares->updateShare($principal['username'], $shareId, $this->body($request)));
     }
 
     public function destroy(Request $request, string $shareId): JsonResponse
@@ -84,9 +79,7 @@ final class DriveSharesController
             throw new ApiHttpException(400, 'path is required.', 'bad_request');
         }
 
-        return response()->json([
-            'data' => $this->shares->atPath($principal, $path),
-        ]);
+        return ResourceResponse::withLegacyData($this->shares->atPath($principal, $path));
     }
 
     public function revokeAllPublic(Request $request): JsonResponse
@@ -97,9 +90,7 @@ final class DriveSharesController
             throw new ApiHttpException(400, 'path is required.', 'bad_request');
         }
 
-        return response()->json([
-            'data' => $this->shares->revokeAllPublicUnderPath($principal['username'], $path),
-        ]);
+        return ResourceResponse::withLegacyData($this->shares->revokeAllPublicUnderPath($principal['username'], $path));
     }
 
     public function byPrincipal(Request $request): JsonResponse
@@ -137,9 +128,7 @@ final class DriveSharesController
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return response()->json([
-            'data' => $this->invites->invite($principal['username'], $shareId, $this->body($request)),
-        ]);
+        return ResourceResponse::withLegacyData($this->invites->invite($principal['username'], $shareId, $this->body($request)));
     }
 
     public function indexInvites(Request $request, string $shareId): JsonResponse
@@ -155,7 +144,7 @@ final class DriveSharesController
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return response()->json(['data' => $this->invites->resend($principal['username'], $shareId, $inviteId)]);
+        return ResourceResponse::withLegacyData($this->invites->resend($principal['username'], $shareId, $inviteId));
     }
 
     public function destroyInvite(Request $request, string $shareId, string $inviteId): JsonResponse
