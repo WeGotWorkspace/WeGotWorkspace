@@ -20,7 +20,7 @@ final class SpecConventions
     public const RULES = [
         'operation-id' => 'Give the operation a unique "operationId" (camelCase verb + noun, e.g. listTaskItems).',
         'response-schema' => 'Give each 2xx response except 204 a "content" entry with a "schema" (a $ref into openapi/schemas/**).',
-        'error-schema' => 'Give each 4xx/5xx response the shared error body: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/Error".',
+        'error-schema' => 'Give each 4xx/5xx response the shared error body: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/Error" ("#/components/schemas/ProblemDetails" for application/problem+json).',
         'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
         'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
@@ -28,6 +28,9 @@ final class SpecConventions
 
     /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
     private const ERROR_SCHEMA = '#/components/schemas/Error';
+
+    /** The error body of an application/problem+json response (RFC 9457). */
+    private const PROBLEM_SCHEMA = '#/components/schemas/ProblemDetails';
 
     /** String fields whose values are a fixed set. Start with these; add names as fields are cleaned up. */
     private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
@@ -209,8 +212,10 @@ final class SpecConventions
         if ($content === []) {
             return false;
         }
-        foreach ($content as $media) {
-            if (! is_array($media) || ! $this->isErrorSchema($media['schema'] ?? null)) {
+        foreach ($content as $type => $media) {
+            // Protocol errors (JMAP, RFC 8620 §3.6.1) are problem details; REST moves there in phase 1 of #3085.
+            $shape = $type === 'application/problem+json' ? self::PROBLEM_SCHEMA : self::ERROR_SCHEMA;
+            if (! is_array($media) || ! $this->isErrorSchema($media['schema'] ?? null, $shape)) {
                 return false;
             }
         }
@@ -218,19 +223,19 @@ final class SpecConventions
         return true;
     }
 
-    private function isErrorSchema(mixed $schema, int $depth = 0): bool
+    private function isErrorSchema(mixed $schema, string $shape, int $depth = 0): bool
     {
         if (! is_array($schema) || $depth > 8) {
             return false;
         }
-        if (($schema['$ref'] ?? null) === self::ERROR_SCHEMA) {
+        if (($schema['$ref'] ?? null) === $shape) {
             return true;
         }
         if (isset($schema['$ref'])) {
-            return $this->isErrorSchema($this->resolve($schema), $depth + 1);
+            return $this->isErrorSchema($this->resolve($schema), $shape, $depth + 1);
         }
         foreach ($schema['allOf'] ?? [] as $part) {
-            if ($this->isErrorSchema($part, $depth + 1)) {
+            if ($this->isErrorSchema($part, $shape, $depth + 1)) {
                 return true;
             }
         }
