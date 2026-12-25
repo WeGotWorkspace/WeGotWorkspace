@@ -117,7 +117,7 @@ export function subtaskProgressByParentId(
   // A child links to a parent in its own list only.
   const parentIdByKey = new Map<string, string>();
   for (const task of tasks) {
-    const key = listUidKey(task.taskListId, task.uid);
+    const key = listUidKey(task.taskListId, task.uid ?? undefined);
     if (task.uid && !parentIdByKey.has(key)) parentIdByKey.set(key, task.id);
   }
   const progress = new Map<string, SubtaskProgress>();
@@ -143,7 +143,7 @@ export function subtaskProgressByParentId(
 export function withoutNestedSubtasks(rows: readonly Task[]): Task[] {
   const rowsByKey = new Map<string, Task>();
   for (const task of rows) {
-    const key = listUidKey(task.taskListId, task.uid);
+    const key = listUidKey(task.taskListId, task.uid ?? undefined);
     if (task.uid && !rowsByKey.has(key)) rowsByKey.set(key, task);
   }
   // Nested when the parent is a row and the chain of parents ends at a top-level

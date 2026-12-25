@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Settings;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ListResponse;
 use App\Models\McpAuditEvent;
 use App\Models\User;
 use App\Services\Mcp\McpAuditLogger;
@@ -27,7 +28,7 @@ final class McpGrantsController
             $grants[] = $grant;
         }
 
-        return response()->json(['grants' => $grants]);
+        return ListResponse::json($grants, legacy: ['grants' => $grants]);
     }
 
     public function destroy(Request $request, string $clientId): JsonResponse

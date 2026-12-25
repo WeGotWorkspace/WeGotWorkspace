@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Tasks;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ImportResponse;
 use App\Services\Tasks\TaskImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,6 @@ final class TaskImportController
 
         $result = $this->imports->importFromIcs($principal['username'], $body, trim($taskListId));
 
-        return response()->json($result, count($result['list']) > 0 ? 201 : 400);
+        return ImportResponse::json($result);
     }
 }

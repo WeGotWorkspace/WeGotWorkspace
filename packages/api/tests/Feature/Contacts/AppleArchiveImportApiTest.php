@@ -85,6 +85,24 @@ final class AppleArchiveImportApiTest extends WgwDatabaseTestCase
         $this->fail('The import did not finish.');
     }
 
+    public function test_the_report_sends_empty_tallies_as_json_objects(): void
+    {
+        $token = $this->userBearerToken();
+        $archiveId = $this->prepare($token, $this->upload('bob', $this->archive()))->json('archiveId');
+        $raw = '';
+        $cursor = null;
+        for ($i = 0; $i < 50 && ! str_contains($raw, '"done":true'); $i++) {
+            $r = $this->withBearer($token)->postJson("/api/v1/contacts/imports/apple-archive/$archiveId/steps", ['sourceId' => 'FULL-0001', 'addressBookId' => 'default', 'cursor' => $cursor])->assertOk();
+            $raw = (string) $r->getContent();
+            $cursor = $r->json('cursor');
+        }
+
+        // Tallies keyed by reason: an empty one is {} so a client can read it as a map.
+        foreach (['cardsFailed', 'unconvertedFields', 'importFailed'] as $tally) {
+            $this->assertStringContainsString('"'.$tally.'":{', $raw, $tally);
+        }
+    }
+
     public function test_prepare_lists_only_non_empty_sources_with_counts(): void
     {
         $r = $this->prepare($this->userBearerToken(), $this->upload('bob', $this->archive()));

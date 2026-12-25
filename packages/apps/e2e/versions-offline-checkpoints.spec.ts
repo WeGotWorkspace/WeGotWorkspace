@@ -69,11 +69,11 @@ async function fileNodeId(page: Page, fileName: string): Promise<string> {
 }
 
 async function serverVersions(page: Page, nodeId: string): Promise<ServerVersion[]> {
-  const body = await apiJson<{ data: { versions: ServerVersion[] } }>(
+  const body = await apiJson<{ list: ServerVersion[] }>(
     page,
     `/api/v1/files/versions?nodeId=${encodeURIComponent(nodeId)}&limit=200`,
   );
-  return body.data.versions;
+  return body.list;
 }
 
 const offlineVersions = (versions: ServerVersion[]) =>
