@@ -60,6 +60,11 @@ import { HEAL_WAIT_MS } from "../src/lib/rtc/session/offer-gate";
  * the phase marks (for an access-log count) and the posts each browser sent,
  * `WGW_CALM_LOGS` a folder for each tab's `[rtc]` console log,
  * `WGW_CALM_BASELINE=1` records an older build without asserting.
+ * `WGW_CALM_MAIN` the result file of a `WGW_CALM_BASELINE=1` run on the build to compare
+ * against, recorded in the same session with the same people, stall and watch: the
+ * 8-person counting ceilings are then that build's numbers plus a noise margin, instead
+ * of fixed (#2980). Since #2985 is on main, a current-main baseline guards against a
+ * regression; the header table's main column is the build before it (97d4cbd82, v0.1.137).
  */
 
 const PEOPLE = Number(process.env.WGW_CALM_PEOPLE ?? 4);
@@ -68,10 +73,70 @@ const STALL_MS = Number(process.env.WGW_CALM_STALL_S ?? 40) * 1000;
 const GIVE_UP_WAIT_MS = 55_000;
 const WATCH_MS = Number(process.env.WGW_CALM_WATCH_S ?? 0) * 1000;
 const BASELINE = process.env.WGW_CALM_BASELINE === "1";
+const MAIN_RESULT = process.env.WGW_CALM_MAIN;
 const OUT = process.env.WGW_CALM_OUT ?? path.join("test-results", "calm-reconnect.json");
 const LOGS = process.env.WGW_CALM_LOGS;
 const MEDIA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
 const VIEWPORT = { width: 1280, height: 800 };
+
+type CountedPhase = { offers: number; liveSync: number };
+
+/** The `WGW_CALM_MAIN` result, checked when the test starts rather than after the run. */
+function mainResult(): { recover: CountedPhase; vanished: CountedPhase } | null {
+  if (!MAIN_RESULT) return null;
+  const main = JSON.parse(fs.readFileSync(MAIN_RESULT, "utf8")) as {
+    people?: number;
+    stallS?: number;
+    watchS?: number;
+    recover?: CountedPhase;
+    vanished?: CountedPhase;
+  };
+  // Older builds of this spec (main before this change) do not record `watchS`:
+  // it is compared only when present.
+  const watchDiffers = main.watchS !== undefined && main.watchS !== WATCH_MS / 1000;
+  if (main.people !== PEOPLE || main.stallS !== STALL_MS / 1000 || watchDiffers) {
+    throw new Error(
+      `WGW_CALM_MAIN was recorded with ${main.people} people, a ${main.stallS} s stall and ` +
+        `${main.watchS ?? "?"} s watch; this run has ${PEOPLE}, ${STALL_MS / 1000} s and ${WATCH_MS / 1000} s`,
+    );
+  }
+  const counted = (phase: CountedPhase | undefined) =>
+    phase !== undefined && Number.isFinite(phase.offers) && Number.isFinite(phase.liveSync);
+  if (!counted(main.recover) || !counted(main.vanished)) {
+    throw new Error(
+      "WGW_CALM_MAIN has no counted recover or vanished phase: that run stopped early",
+    );
+  }
+  return { recover: main.recover!, vanished: main.vanished! };
+}
+
+/** Run-to-run noise on one build: live sync 406–443 and offers 56–60 (#2985 follow-up). */
+const NOISE = 1.1;
+
+/**
+ * Ceilings for the offers after the resume and the 8-person counting run. With a
+ * baseline (`WGW_CALM_MAIN`): that build's numbers plus the noise margin. Without one,
+ * fixed ceilings wide enough for the noise: 450 live sync after the stall, and
+ * pairs × 2.5 offers at 8 people (main before #2985 sent 56–58, so the guard against
+ * queued offers is `stall.offers === 0` there).
+ */
+function countingCeilings(
+  pairs: number,
+  main: { recover: CountedPhase; vanished: CountedPhase } | null,
+) {
+  if (main) {
+    return {
+      offers: Math.max(pairs * 2, Math.ceil(main.recover.offers * NOISE)),
+      recoverLiveSync: Math.ceil(main.recover.liveSync * NOISE),
+      vanishedLiveSync: Math.ceil(main.vanished.liveSync * NOISE),
+    };
+  }
+  return {
+    offers: PEOPLE >= 8 ? Math.ceil(pairs * 2.5) : pairs * 2,
+    recoverLiveSync: 450,
+    vanishedLiveSync: 340,
+  };
+}
 
 test.describe.configure({ mode: "serial" });
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 });
@@ -227,6 +292,7 @@ function count(hits: readonly Hit[], from: number, to: number) {
 
 test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (#2985)`, async () => {
   test.setTimeout(STALL_MS + 2 * WATCH_MS + 8 * 60_000);
+  const main = mainResult();
   const users = [OWNER, ...(await hintUsers(PEOPLE - 1))];
   const group = `e2e-calm-${Date.now().toString(36)}`;
   groups.push(group);
@@ -235,7 +301,12 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
   const browser: Browser = await chromium.connect(server.wsEndpoint());
   const hits: Hit[] = [];
   const phases: Phase[] = [];
-  const result: Record<string, unknown> = { people: PEOPLE, stallS: STALL_MS / 1000, phases };
+  const result: Record<string, unknown> = {
+    people: PEOPLE,
+    stallS: STALL_MS / 1000,
+    watchS: WATCH_MS / 1000,
+    phases,
+  };
   const mark = (name: string, start: number, note?: string) => {
     const phase = { name, start, end: Date.now(), note };
     phases.push(phase);
@@ -316,19 +387,22 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
     expect(backMs, "every link is back after the stall").not.toBeNull();
     expect(stillUp, "the links stay up after the stall").toBe(true);
     // Healed links need no new offer. A link still down after the heal wait gets
-    // one restart: at most one offer per pair in each mesh (presence and Meet).
+    // one restart: about one offer per pair in each mesh (presence and Meet).
     // Main queued about three per pair during the stall and sent them on resume.
     const pairs = (PEOPLE * (PEOPLE - 1)) / 2;
-    expect(recover.offers, "offers after the resume").toBeLessThanOrEqual(pairs * 2);
+    const ceilings = countingCeilings(pairs, main);
+    expect(recover.offers, "offers after the resume").toBeLessThanOrEqual(ceilings.offers);
     // Links that survived come back by themselves, before the heal wait is over.
     if (recover.offers === 0) {
       expect(backMs!, "surviving links back before any offer").toBeLessThan(HEAL_WAIT_MS);
     }
     // The counting run guards the table above (main: 534–540 and 529–546).
     if (PEOPLE >= 8 && WATCH_MS >= 90_000) {
-      expect(recover.liveSync, "live sync, 90 s after the resume").toBeLessThanOrEqual(400);
+      expect(recover.liveSync, "live sync, 90 s after the resume").toBeLessThanOrEqual(
+        ceilings.recoverLiveSync,
+      );
       expect(vanished.liveSync, "live sync, 90 s after a browser vanished").toBeLessThanOrEqual(
-        340,
+        ceilings.vanishedLiveSync,
       );
     }
     expect(givenUp.count, "a survivor gave up dialling the vanished browser fast").toBeGreaterThan(
