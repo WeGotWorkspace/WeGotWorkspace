@@ -83,13 +83,17 @@ final class AlertDueNotify
     }
 
     /**
-     * The title of the occurrence that starts at `$start`: the component
-     * overriding it (by RECURRENCE-ID, or moved there by its DTSTART) when it
-     * has a SUMMARY, else the series' own, else the first one.
+     * The title of the occurrence that starts at `$start`: the override with
+     * that RECURRENCE-ID, else the override moved there (its DTSTART, or its
+     * DUE when a task has no DTSTART, as {@see AlertDueScheduler} reads it),
+     * when it has a SUMMARY; else the series' own, else the first one.
+     * RECURRENCE-ID is tried on every override first, so an override moved
+     * onto another occurrence's time does not take that occurrence's title.
      */
     public static function summaryForOccurrence(VCalendar $calendar, ?DateTimeImmutable $start, bool $dateOnly): string
     {
         $master = null;
+        $overrides = [];
         foreach (['VEVENT', 'VTODO'] as $name) {
             foreach ($calendar->select($name) as $component) {
                 if (! $component instanceof Component) {
@@ -97,16 +101,17 @@ final class AlertDueNotify
                 }
                 if ($component->select('RECURRENCE-ID') === []) {
                     $master ??= $component;
-
-                    continue;
+                } elseif (isset($component->SUMMARY)) {
+                    $overrides[] = $component;
                 }
-                if (! isset($component->SUMMARY) || ! $start instanceof DateTimeImmutable) {
-                    continue;
-                }
-                foreach (['RECURRENCE-ID', 'DTSTART'] as $property) {
-                    foreach ($component->select($property) as $candidate) {
+            }
+        }
+        if ($start instanceof DateTimeImmutable) {
+            foreach ([static fn (Component $c): array => $c->select('RECURRENCE-ID'), self::currentStart(...)] as $read) {
+                foreach ($overrides as $override) {
+                    foreach ($read($override) as $candidate) {
                         if (self::sameStart($candidate, $start, $dateOnly)) {
-                            return trim((string) $component->SUMMARY->getValue());
+                            return trim((string) $override->SUMMARY->getValue());
                         }
                     }
                 }
@@ -117,6 +122,18 @@ final class AlertDueNotify
         }
 
         return self::summaryOf($calendar);
+    }
+
+    /**
+     * Where an occurrence starts now: DTSTART, else DUE.
+     *
+     * @return array<int, mixed>
+     */
+    private static function currentStart(Component $component): array
+    {
+        $start = $component->select('DTSTART');
+
+        return $start !== [] ? $start : $component->select('DUE');
     }
 
     private static function sameStart(mixed $property, DateTimeImmutable $start, bool $dateOnly): bool

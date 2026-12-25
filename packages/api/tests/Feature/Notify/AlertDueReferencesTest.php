@@ -128,6 +128,43 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
         $this->assertSame('Standup (special)', $titles['2026-09-13'] ?? null);
     }
 
+    public function test_a_moved_occurrence_shows_its_own_title(): void
+    {
+        // The 13th's occurrence moves from 12:15 to 14:15.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:Standup\r\n"
+            ."DTSTART:20260912T121500Z\r\nDTEND:20260912T131500Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID:20260913T121500Z\r\nSUMMARY:Standup (moved)\r\n"
+            ."DTSTART:20260913T141500Z\r\nDTEND:20260913T151500Z\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'moved.ics', $ics);
+        $scheduler = app(AlertDueScheduler::class);
+        $scheduler->scan(new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC')));
+        $scheduler->scan(new DateTimeImmutable('2026-09-13T14:00:00Z', new DateTimeZone('UTC')));
+
+        $titles = $this->titlesByStart();
+        $this->assertSame('Standup', $titles['2026-09-12T12:15'] ?? null);
+        $this->assertSame('Standup (moved)', $titles['2026-09-13T14:15'] ?? null);
+    }
+
+    public function test_a_moved_task_occurrence_due_without_a_start_shows_its_own_title(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:".self::TASK_UID."\r\nSUMMARY:Pay rent\r\n"
+            ."DUE:20260912T121000Z\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\n"
+            ."BEGIN:VTODO\r\nUID:".self::TASK_UID."\r\nRECURRENCE-ID:20260919T121000Z\r\nSUMMARY:Pay rent (late)\r\n"
+            ."DUE:20260920T121000Z\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'moved-task.ics', $ics);
+        $scheduler = app(AlertDueScheduler::class);
+        $scheduler->scan(new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC')));
+        $scheduler->scan(new DateTimeImmutable('2026-09-20T12:00:00Z', new DateTimeZone('UTC')));
+
+        $titles = $this->titlesByStart();
+        $this->assertSame('Pay rent', $titles['2026-09-12T12:10'] ?? null);
+        $this->assertSame('Pay rent (late)', $titles['2026-09-20T12:10'] ?? null);
+    }
+
     public function test_a_row_written_before_references_still_shows_its_stored_text(): void
     {
         $this->remindEvent('Standup');
@@ -168,6 +205,22 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
             ."DESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $this->seedTaskViaPdo('bob', 'reminded-task.ics', $ics);
         app(AlertDueScheduler::class)->scan($now);
+    }
+
+    /**
+     * Each reminder's title under its occurrence's start, to the minute, in UTC.
+     *
+     * @return array<string, mixed>
+     */
+    private function titlesByStart(): array
+    {
+        $out = [];
+        foreach ($this->inbox() as $item) {
+            $start = new DateTimeImmutable((string) ($item['data']['start'] ?? ''));
+            $out[$start->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i')] = $item['title'];
+        }
+
+        return $out;
     }
 
     /**
