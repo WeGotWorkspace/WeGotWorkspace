@@ -31,6 +31,7 @@ export const liveTierSpecs = [
   "calendar-team-availability-push",
   "calendar-team-availability-shared",
   "calendar-visible-refresh",
+  "calm-reconnect",
   "contacts-detail-pass",
   "contacts-first-download",
   "contacts-first-open-count",
