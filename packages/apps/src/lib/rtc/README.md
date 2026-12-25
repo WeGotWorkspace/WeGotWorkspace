@@ -96,12 +96,16 @@ that pair went down. When signaling was down (a poll failed, the answer took 2 s
 network changed), the step also waits 2.5 s after the answer and runs only if the link is still
 down: links usually heal by themselves right after a resume, so most pairs then send nothing. A
 network change (`online`, a new connection type) restarts every pair 2.5 s after signaling answers.
+A pair that never linked is not gated, even while signaling is down: a first dial keeps the join
+fast, and at worst sends one offer into an outage.
 
 `IceRecovery` counts failed dials per peer while signaling works: the drop, `failed`, and the
 rebuild of a connection that never linked, each once per connection. Failures of a pair that broke
 during an outage do not count until its first rebuild. After the second failed dial the peer has
 likely vanished: `RosterPeerClock` stops holding the room at the fast poll and on the signaling
-lane for it, until it connects again or leaves the roster. Redials keep their own cadence.
+lane for it, until it connects again or leaves the roster. Redials keep their own cadence. A
+caller with its own poll clock (the presence session) hears the same through `onDialFailed` and
+`onDialOk`. A peer that leaves the room and rejoins with the same id starts afresh.
 e2e: `e2e/calm-reconnect.spec.ts`.
 
 ## Meet invariants

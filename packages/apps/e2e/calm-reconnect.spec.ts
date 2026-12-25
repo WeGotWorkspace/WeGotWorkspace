@@ -64,6 +64,8 @@ import { HEAL_WAIT_MS } from "../src/lib/rtc/session/offer-gate";
 
 const PEOPLE = Number(process.env.WGW_CALM_PEOPLE ?? 4);
 const STALL_MS = Number(process.env.WGW_CALM_STALL_S ?? 40) * 1000;
+/** How long the vanished phase waits for a survivor's give-up: before the 60 s roster drop. */
+const GIVE_UP_WAIT_MS = 55_000;
 const WATCH_MS = Number(process.env.WGW_CALM_WATCH_S ?? 0) * 1000;
 const BASELINE = process.env.WGW_CALM_BASELINE === "1";
 const OUT = process.env.WGW_CALM_OUT ?? path.join("test-results", "calm-reconnect.json");
@@ -246,7 +248,9 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
       const tab = await openCallTab(browser, user, channelId, {
         viewport: VIEWPORT,
         beforeOpen: async (context) => {
-          await setRtcTestOverrides(context, { debug: Boolean(LOGS), forceRelay: false });
+          // The debug log is on in every run: the vanished phase reads `peer-given-up`
+          // from it. `keepRtcLog` decides on its own whether to write files.
+          await setRtcTestOverrides(context, { debug: true, forceRelay: false });
           await context.addInitScript(tapChannels);
           watch(context, user, hits);
         },
@@ -282,9 +286,23 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
 
     // The last member's browser goes away without leaving.
     t = Date.now();
+    // A survivor gives up dialling it after its second failed dial, well before
+    // the server drops the silent member from the roster at 60 s.
     const gone = tabs.pop()!;
+    const givenUp = { count: 0, afterMs: null as number | null };
+    for (const tab of tabs) {
+      tab.page.on("console", (message) => {
+        if (!message.text().includes("][peer-given-up]")) return;
+        givenUp.count += 1;
+        givenUp.afterMs ??= Date.now() - t;
+      });
+    }
     await gone.context.close();
-    await tabs[0]!.page.waitForTimeout(Math.max(20_000, WATCH_MS));
+    while (givenUp.count === 0 && Date.now() - t < GIVE_UP_WAIT_MS) {
+      await tabs[0]!.page.waitForTimeout(500);
+    }
+    result.givenUp = givenUp;
+    await tabs[0]!.page.waitForTimeout(Math.max(0, t + Math.max(20_000, WATCH_MS) - Date.now()));
     const survivorsUp = await allUp(tabs);
     mark("vanished", t);
 
@@ -313,6 +331,9 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
         340,
       );
     }
+    expect(givenUp.count, "a survivor gave up dialling the vanished browser fast").toBeGreaterThan(
+      0,
+    );
     expect(survivorsUp, "the others stay linked after one vanished").toBe(true);
   } finally {
     signal(processTree(server.process().pid ?? 0), "SIGCONT");

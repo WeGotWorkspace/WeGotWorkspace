@@ -207,13 +207,22 @@ export class IceRecovery {
     }
   }
 
-  /** The pair left (bye, roster, local removal): no timer may act on it any more. */
-  forget(remoteId: string): void {
+  /**
+   * The pair was removed (bye, roster, local removal): no timer may act on it any
+   * more. A local removal is often a rebuild, which keeps the failed dials and the
+   * linked-once mark; a peer that left the room (`left`) starts afresh if the same
+   * id joins again.
+   */
+  forget(remoteId: string, left = false): void {
     for (const timers of [this.disconnectTimers, this.giveUpTimers, this.rebuildTimers]) {
       this.clear(timers, remoteId);
     }
     this.rebuilds.delete(remoteId);
     this.failureCounted.delete(remoteId);
+    if (left) {
+      this.failedDials.delete(remoteId);
+      this.everLinked.delete(remoteId);
+    }
     this.ports.gate?.forget(remoteId);
   }
 

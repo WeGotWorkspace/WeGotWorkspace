@@ -77,6 +77,13 @@ export type RtcPeerMeshOptions = {
   onPeerConnected?: (remoteId: string) => void;
   /** A data-channel send threw. The caller should resync that peer. */
   onSendFailed?: (remoteId: string) => void;
+  /**
+   * A dial of this peer failed while signaling worked (`count` since it last
+   * connected), or it connected again. For a caller with its own poll clock
+   * (presence): the give-up after the second failed dial must reach it (#2985).
+   */
+  onDialFailed?: (remoteId: string, count: number) => void;
+  onDialOk?: (remoteId: string) => void;
   /** Relay request finished. The Meet UI maps the outcome onto its copy. */
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   /** When false, inbound offers are dropped without creating a peer connection. */

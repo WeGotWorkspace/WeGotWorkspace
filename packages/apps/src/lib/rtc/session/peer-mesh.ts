@@ -358,7 +358,7 @@ export class RtcPeerMesh {
 
   private removePeer(remoteId: string, reason: "bye" | "roster" | "local" = "local"): void {
     this.iceOut?.drop(remoteId);
-    this.recovery?.forget(remoteId);
+    this.recovery?.forget(remoteId, reason !== "local");
     const name = this.peers.close(remoteId);
     if (name === null) return;
     this.log("peer-removed", { remoteId, reason });
@@ -690,7 +690,16 @@ export class RtcPeerMesh {
       relayWaitMs: (id) => this.linkSignal?.relayWaitMs(id),
       removePeer: (id) => this.removePeer(id),
       connectTo: (id, name) => this.dialer.connectTo(id, name),
-      dialClock: this.rosterClock,
+      dialClock: {
+        noteFailedDial: (id, count) => {
+          this.rosterClock.noteFailedDial(id, count);
+          this.options.onDialFailed?.(id, count);
+        },
+        noteDialOk: (id) => {
+          this.rosterClock.noteDialOk(id);
+          this.options.onDialOk?.(id);
+        },
+      },
       kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,

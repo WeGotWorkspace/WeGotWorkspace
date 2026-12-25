@@ -54,7 +54,7 @@ export class OfferGate {
   /** When signaling last answered. */
   private lastOkAt = Number.NEGATIVE_INFINITY;
 
-  /** A poll or send failed and nothing answered since. */
+  /** A poll failed and nothing answered since (a failed send does not count). */
   private failed = false;
 
   /** Since when a step waits for signaling; null when none does. */
@@ -105,7 +105,7 @@ export class OfferGate {
     this.clearKick();
   }
 
-  /** A poll or send failed: signaling is down until it answers again. */
+  /** A poll failed: signaling is down until a poll or send answers again. */
   noteFailed(): void {
     this.failed = true;
   }

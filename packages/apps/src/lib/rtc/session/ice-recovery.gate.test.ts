@@ -153,6 +153,29 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     expect(r.dialOk).toHaveBeenCalledWith("peer-a");
   });
 
+  it("starts a peer that left the room and rejoins with the same id afresh", () => {
+    const r = gated();
+    r.gate.noteOk();
+    vi.advanceTimersByTime(3_000);
+    r.recovery.onDisconnected("peer-a");
+    r.gate.noteOk();
+    vi.advanceTimersByTime(DISCONNECT_RESTART_MS);
+    r.gate.noteOk();
+    r.recovery.onFailed("peer-a");
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 2);
+    // A rebuild (local removal) keeps the count; leaving the room clears it.
+    r.recovery.forget("peer-a");
+    r.recovery.forget("peer-a", true);
+    r.dialFailed.mockClear();
+    // Same id joins again, but never links: its failed dial does not count.
+    r.recovery.onFailed("peer-a");
+    expect(r.dialFailed).not.toHaveBeenCalled();
+    // It links, then drops for good: counted from one again.
+    r.recovery.onConnected("peer-a");
+    r.recovery.onFailed("peer-a");
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 1);
+  });
+
   it("counts a drop that only waited for a quick poll answer (an idle mesh)", () => {
     const r = gated();
     r.gate.noteOk();
