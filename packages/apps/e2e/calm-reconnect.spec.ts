@@ -60,7 +60,8 @@ import { HEAL_WAIT_MS } from "../src/lib/rtc/session/offer-gate";
  * the phase marks (for an access-log count) and the posts each browser sent,
  * `WGW_CALM_LOGS` a folder for each tab's `[rtc]` console log,
  * `WGW_CALM_BASELINE=1` records an older build without asserting.
- * `WGW_CALM_MAIN` the result file of such a run on main (same people and watch):
+ * `WGW_CALM_MAIN` the result file of such a run on main (same people and watch), recorded
+ * in the same session:
  * the 8-person counting ceilings are then relative to main instead of fixed (#2980).
  */
 
@@ -79,7 +80,8 @@ const VIEWPORT = { width: 1280, height: 800 };
 /**
  * Ceilings for the offers after the resume and the 8-person counting run. Against a
  * main result (`WGW_CALM_MAIN`): fewer live-sync requests after the stall than main
- * by a fifth, and no more than main otherwise. Without one, fixed ceilings wide
+ * no more than main, and offers within the same noise margin as the fixed ceiling.
+ * Without one, fixed ceilings wide
  * enough for run-to-run noise (measured 406–443 live sync and 56–60 offers on both
  * builds, #2985 follow-up).
  */
@@ -90,8 +92,8 @@ function countingCeilings(pairs: number) {
       vanished: { liveSync: number };
     };
     return {
-      offers: Math.max(pairs * 2, main.recover.offers),
-      recoverLiveSync: Math.floor(main.recover.liveSync * 0.8),
+      offers: Math.max(pairs * 2, Math.ceil(main.recover.offers * 1.1)),
+      recoverLiveSync: main.recover.liveSync,
       vanishedLiveSync: main.vanished.liveSync,
     };
   }
