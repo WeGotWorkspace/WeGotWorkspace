@@ -6,7 +6,12 @@ namespace App\Services\Calendars;
 
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
+use App\Models\GroupMember;
+use App\Models\ProjectResource;
+use App\Services\Admin\AdminConstants;
 use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectKind;
+use App\Services\Teams\TeamMembershipReader;
 use Illuminate\Support\Collection;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\VObject\Component\VCalendar;
@@ -124,8 +129,11 @@ final class CalendarSchedulingObjects
 
     /**
      * {@see attendeeCopy} for many uids at once: a fixed number of queries
-     * however many uids. A copy on a group calendar is checked against the
-     * organizer's event one by one, which only happens for a copy moved there.
+     * however many uids. A copy on a group calendar is skipped when it is the
+     * organizer's own event, which happens for a copy moved there and for the
+     * organizer's event on a Team calendar the reader belongs to. All of those
+     * are checked together, whatever their organizers; only one on a Project
+     * calendar is looked up on its own.
      *
      * @param  list<string>  $uids
      * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
@@ -142,8 +150,15 @@ final class CalendarSchedulingObjects
 
         $instances = $this->ownedInstances([$personal, ...$principalUris]);
         $objects = $this->objectsOf($instances, $uids);
+        $parsed = [];
+        foreach ($objects as $object) {
+            $parsed[(int) $object->id] = $this->parse($object);
+        }
         $memo = [];
+        $this->primeOrganizers($parsed, $memo);
+
         $out = [];
+        $groupCandidates = [];
         foreach ([[$personal], $principalUris] as $tier => $tierPrincipals) {
             foreach ($objects as $object) {
                 $uid = (string) $object->uid;
@@ -152,19 +167,33 @@ final class CalendarSchedulingObjects
                     || ! in_array((string) $instance->principaluri, $tierPrincipals, true)) {
                     continue;
                 }
-                $calendar = $this->parse($object);
+                $calendar = $parsed[(int) $object->id];
                 $organizer = $this->organizerPrincipal($calendar, $memo);
                 if ($calendar === null || $this->policy->organizers($calendar) === [] || $organizer === $userPrincipal) {
                     continue;
                 }
-                if ($tier === 1 && $organizer !== null) {
-                    $organizerEvent = $this->organizerEvent(substr($organizer, strlen('principals/')), $uid);
-                    if ($organizerEvent !== null && $organizerEvent['object']->is($object)) {
-                        continue;
-                    }
+                if ($tier === 0) {
+                    $out[$uid] = ['object' => $object, 'instance' => $instance];
+                } elseif ($organizer !== null) {
+                    $groupCandidates[(int) $object->id] = ['object' => $object, 'organizer' => substr($organizer, strlen('principals/'))];
                 }
-                $out[$uid] = ['object' => $object, 'instance' => $instance];
             }
+        }
+        $organizersOwn = $this->organizerEventIds($groupCandidates, $memo);
+        foreach ($objects as $object) {
+            $uid = (string) $object->uid;
+            $instance = $instances->get((int) $object->calendarid);
+            if (isset($out[$uid]) || ! $instance instanceof CalendarInstance
+                || ! in_array((string) $instance->principaluri, $principalUris, true)) {
+                continue;
+            }
+            $calendar = $parsed[(int) $object->id];
+            if ($calendar === null || $this->policy->organizers($calendar) === []
+                || $this->organizerPrincipal($calendar, $memo) === $userPrincipal
+                || isset($organizersOwn[(int) $object->id])) {
+                continue;
+            }
+            $out[$uid] = ['object' => $object, 'instance' => $instance];
         }
 
         return $out;
@@ -223,6 +252,11 @@ final class CalendarSchedulingObjects
             ->get();
 
         $memo = [];
+        $parsed = [];
+        foreach ($objects as $object) {
+            $parsed[(int) $object->id] = $this->parse($object);
+        }
+        $this->primeOrganizers($parsed, $memo);
         $best = [];
         foreach ($objects as $object) {
             $uid = (string) $object->uid;
@@ -230,7 +264,7 @@ final class CalendarSchedulingObjects
             if (isset($best[$uid]) && $best[$uid]['tier'] <= $placed['tier']) {
                 continue;
             }
-            if ($this->organizerPrincipal($this->parse($object), $memo) !== $userPrincipal) {
+            if ($this->organizerPrincipal($parsed[(int) $object->id], $memo) !== $userPrincipal) {
                 continue;
             }
             $best[$uid] = ['tier' => $placed['tier'], 'object' => $object, 'instance' => $placed['instance']];
@@ -298,8 +332,33 @@ final class CalendarSchedulingObjects
     }
 
     /**
-     * {@see CalendarSchedulingDeliveryPolicy::organizerPrincipalUri}, with each
-     * ORGANIZER address resolved once per $memo.
+     * Resolves every ORGANIZER address of $calendars into $memo with a fixed
+     * number of queries, so {@see organizerPrincipal} never queries per row.
+     *
+     * @param  iterable<?VCalendar>  $calendars
+     * @param  array<string, ?string>  $memo
+     */
+    private function primeOrganizers(iterable $calendars, array &$memo): void
+    {
+        $missing = [];
+        foreach ($calendars as $calendar) {
+            if ($calendar === null) {
+                continue;
+            }
+            foreach ($this->policy->organizers($calendar) as $organizer) {
+                if (! array_key_exists($organizer, $memo)) {
+                    $missing[$organizer] = $organizer;
+                }
+            }
+        }
+        if ($missing !== []) {
+            $memo = [...$memo, ...$this->addresses->principalUrisForMailtos(array_values($missing))];
+        }
+    }
+
+    /**
+     * {@see CalendarSchedulingDeliveryPolicy::organizerPrincipalUri}, reading the
+     * ORGANIZER addresses {@see primeOrganizers} resolved into $memo.
      *
      * @param  array<string, ?string>  $memo
      */
@@ -308,13 +367,10 @@ final class CalendarSchedulingObjects
         if ($calendar === null) {
             return null;
         }
+        $this->primeOrganizers([$calendar], $memo);
         $principalUri = null;
         foreach ($this->policy->organizers($calendar) as $organizer) {
-            if (! array_key_exists($organizer, $memo)) {
-                $principal = $this->addresses->principalForMailto($organizer);
-                $memo[$organizer] = $principal === null ? null : (string) $principal->uri;
-            }
-            $resolved = $memo[$organizer];
+            $resolved = $memo[$organizer] ?? null;
             if ($resolved === null || ($principalUri !== null && $principalUri !== $resolved)) {
                 return null;
             }
@@ -322,6 +378,130 @@ final class CalendarSchedulingObjects
         }
 
         return $principalUri;
+    }
+
+    /**
+     * Which of the candidates {@see organizerEvent} would return for the
+     * candidate's own organizer and uid, with a fixed number of queries
+     * however many organizers there are. The tiers are the same, each organizer
+     * against their own calendars. The Project tier is only looked at for a
+     * candidate on a Project calendar, the one place it can return the candidate.
+     *
+     * @param  array<int, array{object: CalendarObject, organizer: string}>  $candidates  by object id
+     * @param  array<string, ?string>  $memo
+     * @return array<int, true> object ids
+     */
+    private function organizerEventIds(array $candidates, array &$memo): array
+    {
+        if ($candidates === []) {
+            return [];
+        }
+        $found = [];
+        $wanted = [];
+        foreach ($candidates as $id => $candidate) {
+            $organizer = TeamMembershipReader::normalise($candidate['organizer']);
+            if ($organizer === '' || str_contains($organizer, '/')) {
+                continue;
+            }
+            $wanted[$organizer][(string) $candidate['object']->uid] = true;
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $personal = [];
+        $groups = [];
+        foreach (array_keys($wanted) as $organizer) {
+            $personal[$organizer] = 'principals/'.$organizer;
+            $groups[$organizer] = [];
+        }
+        $memberships = GroupMember::query()
+            ->join('principals as g', 'g.id', '=', 'groupmembers.principal_id')
+            ->join('principals as m', 'm.id', '=', 'groupmembers.member_id')
+            ->whereIn('m.uri', array_values($personal))
+            ->where('g.uri', 'like', AdminConstants::GROUP_PREFIX.'%')
+            ->orderBy('g.uri')
+            ->get(['g.uri as team_uri', 'm.uri as member_uri']);
+        foreach ($memberships as $row) {
+            $organizer = TeamMembershipReader::normalise(substr((string) $row->getAttribute('member_uri'), strlen('principals/')));
+            if (isset($groups[$organizer])) {
+                $groups[$organizer][(string) $row->getAttribute('team_uri')] = true;
+            }
+        }
+
+        $principals = array_values($personal);
+        foreach ($groups as $uris) {
+            array_push($principals, ...array_keys($uris));
+        }
+        $instances = CalendarInstance::query()
+            ->whereIn('principaluri', array_values(array_unique($principals)))
+            ->get();
+        $tiers = [];
+        foreach ($wanted as $organizer => $_) {
+            foreach ($instances as $instance) {
+                $principal = (string) $instance->principaluri;
+                $owned = $this->isOwned($instance);
+                $tier = match (true) {
+                    $owned && $principal === $personal[$organizer] => 0,
+                    $owned && isset($groups[$organizer][$principal]) => 1,
+                    (int) $instance->access === SharingPlugin::ACCESS_READWRITE
+                        && ($principal === $personal[$organizer] || isset($groups[$organizer][$principal])) => 2,
+                    default => null,
+                };
+                $calendarId = (int) $instance->calendarid;
+                if ($tier !== null && (! isset($tiers[$organizer][$calendarId]) || $tier < $tiers[$organizer][$calendarId])) {
+                    $tiers[$organizer][$calendarId] = $tier;
+                }
+            }
+        }
+        $calendarIds = [];
+        foreach ($tiers as $byCalendar) {
+            array_push($calendarIds, ...array_keys($byCalendar));
+        }
+        $objects = $calendarIds === [] ? collect() : CalendarObject::query()
+            ->whereIn('uid', array_values(array_unique(array_map(static fn (array $c): string => (string) $c['object']->uid, $candidates))))
+            ->whereIn('calendarid', array_values(array_unique($calendarIds)))
+            ->orderBy('id')
+            ->get();
+        $parsed = [];
+        foreach ($objects as $object) {
+            $parsed[(int) $object->id] = $this->parse($object);
+        }
+        $this->primeOrganizers($parsed, $memo);
+        $best = [];
+        foreach ($objects as $object) {
+            $uid = (string) $object->uid;
+            foreach ($tiers as $organizer => $byCalendar) {
+                $tier = $byCalendar[(int) $object->calendarid] ?? null;
+                if ($tier === null || ! isset($wanted[$organizer][$uid])
+                    || (isset($best[$organizer][$uid]) && $best[$organizer][$uid]['tier'] <= $tier)
+                    || $this->organizerPrincipal($parsed[(int) $object->id], $memo) !== $personal[$organizer]) {
+                    continue;
+                }
+                $best[$organizer][$uid] = ['tier' => $tier, 'id' => (int) $object->id];
+            }
+        }
+
+        $projectCalendars = ProjectResource::query()
+            ->whereIn('locator', array_values(array_unique(array_map(static fn (array $c): string => (string) (int) $c['object']->calendarid, $candidates))))
+            ->whereIn('kind', array_map(static fn (ProjectKind $kind): string => $kind->value, ProjectKind::collections()))
+            ->pluck('locator')
+            ->map(static fn (mixed $locator): int => (int) $locator)
+            ->flip();
+        foreach ($candidates as $id => $candidate) {
+            $organizer = TeamMembershipReader::normalise($candidate['organizer']);
+            $uid = (string) $candidate['object']->uid;
+            if (isset($best[$organizer][$uid]) && $best[$organizer][$uid]['id'] === $id) {
+                $found[$id] = true;
+            } elseif ($projectCalendars->has((int) $candidate['object']->calendarid)) {
+                $own = $this->organizerEvent($candidate['organizer'], $uid);
+                if ($own !== null && $own['object']->is($candidate['object'])) {
+                    $found[$id] = true;
+                }
+            }
+        }
+
+        return $found;
     }
 
     private function isInviteCopyFor(CalendarObject $object, string $userPrincipal): bool

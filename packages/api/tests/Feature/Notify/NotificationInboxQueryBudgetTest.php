@@ -39,6 +39,12 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         $alice = Principal::forUsername('alice');
         $this->assertNotNull($alice);
         $this->addPrincipalToGroup($team, $alice);
+        // bob is a Team member, so his event on the Team calendar is his own; dave and erin are not.
+        $bob = Principal::forUsername('bob');
+        $this->assertNotNull($bob);
+        $this->addPrincipalToGroup($team, $bob);
+        $this->seedWgwUser('dave', displayName: 'Dave');
+        $this->seedWgwUser('erin', displayName: 'Erin');
         app(UserCalendarCollectionsProvisioner::class)->ensureForGroupPrincipal('principals/groups/team', 'Team');
     }
 
@@ -74,6 +80,14 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
 
         $this->assertCount(100, $list);
         $this->assertLessThanOrEqual(20, $queries);
+
+        // The lookups resolve: a row is not the neutral line because a lookup came back empty.
+        $titles = array_map(static fn (array $item): string => (string) $item['title'], $list);
+        $titleOf = static fn (string $needle): array => array_values(array_filter($titles, static fn (string $title): bool => str_contains($title, $needle)));
+        $this->assertNotSame([], $titleOf('Event budget-invite-12'), 'invite with a personal copy');
+        $this->assertNotSame([], $titleOf('Event budget-invite-63'), 'invite copy moved to the Team calendar');
+        $this->assertSame([], $titleOf('Event budget-invite-80'), 'the organizer\'s own Team event is not a copy');
+        $this->assertNotSame([], $titleOf('Event budget-rsvp-13'), 'reply to an event on the Team calendar');
     }
 
     /**
@@ -89,11 +103,21 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         $uid = "budget-{$action}-{$n}";
         $dates = ['start' => '2030-01-15T10:00:00+00:00', 'end' => '2030-01-15T10:30:00+00:00'];
         if ($action === 'invite') {
-            if ($n % 3 !== 2) {
-                $this->seedEventViaPdo('alice', "{$uid}.ics", $this->ics($uid, 'bob'));
+            // Six invites from four organizers: a copy on alice's calendar (bob, carol, dave),
+            // a copy moved to the Team calendar (erin, dave) and, last, only the organizer's
+            // own event on the Team calendar (bob).
+            [$organizer, $where] = [
+                ['bob', 'personal'], ['carol', 'personal'], ['dave', 'personal'],
+                ['erin', 'team'], ['bob', 'organizer-team'], ['dave', 'team'],
+            ][intdiv($n, count(self::KINDS))];
+            $ics = $this->ics($uid, $organizer);
+            if ($where === 'personal') {
+                $this->seedEventViaPdo('alice', "{$uid}.ics", $ics);
+            } else {
+                $this->seedEventViaPdo('groups/team', "{$uid}.ics", $ics, 'team');
             }
 
-            return ['uid' => $uid, 'organizerUsername' => 'bob', ...$dates];
+            return ['uid' => $uid, 'organizerUsername' => $organizer, ...$dates];
         }
         if ($n % 3 === 0) {
             $this->seedEventViaPdo('alice', "{$uid}.ics", $this->ics($uid, 'alice'));
