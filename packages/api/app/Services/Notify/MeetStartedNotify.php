@@ -23,6 +23,8 @@ final class MeetStartedNotify
      *     room: string,
      *     channelUri: string|null,
      *     kind: string|null,
+     *     actorUsername: string|null,
+     *     uid: string|null,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string
@@ -34,6 +36,8 @@ final class MeetStartedNotify
         array $recipients,
         ?string $channelUri = null,
         ?string $kind = null,
+        ?string $actorUsername = null,
+        ?string $uid = null,
     ): array {
         $navigate = '/meet';
         if ($channelUri !== null && $channelUri !== '') {
@@ -52,6 +56,8 @@ final class MeetStartedNotify
             'room' => $room,
             'channelUri' => $channelUri,
             'kind' => $kind,
+            'actorUsername' => $actorUsername,
+            'uid' => $uid,
             'navigate' => $navigate,
             'tag' => self::dedupeKey($room),
             'dedupe_key' => self::dedupeKey($room),
