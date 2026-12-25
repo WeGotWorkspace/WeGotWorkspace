@@ -12,24 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** Health check */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Service health */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getHealth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -46,26 +29,7 @@ export interface paths {
             cookie?: never;
         };
         /** Platform capabilities and domains */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Capabilities response */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CapabilitiesResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["getCapabilities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -82,24 +46,7 @@ export interface paths {
             cookie?: never;
         };
         /** Public JWKS for JWT verification */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description JWK set */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getJwks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -118,64 +65,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Issue RS256 bearer token from username/password */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description The account username or the account's email address. An identifier containing `@` is looked up as an email address, anything else as a username. The response names the username. An unknown address, an address shared by several accounts and a disabled account all fail like a wrong password (401). */
-                        username: string;
-                        password: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie. */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuthLoginResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Too many login attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description JWT not configured */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAuthToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -192,44 +82,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Refresh access token using the HttpOnly refresh cookie */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Refreshed token pair. The JSON body has no refresh_token; the rotated token is Set-Cookie. */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuthTokenResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unauthorized. The response expires wgw_refresh so a dead token is not presented again. */
-                401: {
-                    headers: {
-                        /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["refreshAuthSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -249,24 +102,7 @@ export interface paths {
          * Sign out: revoke the access token and its session
          * @description Revokes the presented access token and ends its sign-in session (the `sid` claim), so that session's refresh tokens and download tickets stop working even when the HttpOnly refresh cookie is not sent. A refresh cookie that is sent ends its session too. Other sessions of the user stay signed in.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Revocation result */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["revokeAuthSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -281,26 +117,7 @@ export interface paths {
             cookie?: never;
         };
         /** Current authenticated principal */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Current principal */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Principal"];
-                    };
-                };
-            };
-        };
+        get: operations["getMe"];
         put?: never;
         post?: never;
         delete?: never;
@@ -317,24 +134,7 @@ export interface paths {
             cookie?: never;
         };
         /** Admin aggregate state */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Admin state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -351,45 +151,11 @@ export interface paths {
             cookie?: never;
         };
         /** Read update process log lines */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Update log lines */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminUpdatesLog"];
         put?: never;
         post?: never;
         /** Clear update process log */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Log cleared */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminUpdatesLog"];
         options?: never;
         head?: never;
         patch?: never;
@@ -464,50 +230,10 @@ export interface paths {
         };
         get?: never;
         /** Add user to admin group */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    group: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Membership added */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["addAdminGroupMember"];
         post?: never;
         /** Remove user from admin group */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    group: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Membership removed */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["removeAdminGroupMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -521,26 +247,7 @@ export interface paths {
             cookie?: never;
         };
         /** User settings aggregate state */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Settings state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsStateResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["getSettingsState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -558,37 +265,7 @@ export interface paths {
         };
         get?: never;
         /** Update profile details for current user */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["SettingsProfileRequest"];
-                };
-            };
-            responses: {
-                /** @description Updated settings state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsStateResponse"];
-                    };
-                };
-                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["updateSettingsProfile"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1032,75 +709,13 @@ export interface paths {
             cookie?: never;
         };
         /** List notes */
-        get: {
-            parameters: {
-                query?: {
-                    notebookId?: string;
-                    starred?: boolean;
-                    status?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Notes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NoteListResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listNotesItems"];
         put?: never;
         /**
          * Create a note
          * @description Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NoteCreate"];
-                };
-            };
-            responses: {
-                /** @description The note a repeated create with the same `uid` already made */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Note"];
-                    };
-                };
-                /** @description Created note */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Note"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["createNotesItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1115,56 +730,10 @@ export interface paths {
             cookie?: never;
         };
         /** List notebooks */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Notebooks */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotebookListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listNotesNotebooks"];
         put?: never;
         /** Create a notebook */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotebookCreate"];
-                };
-            };
-            responses: {
-                /** @description Created notebook */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Notebook"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["createNotesNotebook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1379,24 +948,7 @@ export interface paths {
             cookie?: never;
         };
         /** Installer bootstrap payload (full state) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Installer bootstrap payload */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getInstallerBootstrap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1415,24 +967,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Perform installer step action */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Installer action result */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["runInstallerAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1483,24 +1018,7 @@ export interface paths {
             cookie?: never;
         };
         /** DAV capabilities */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description DAV capabilities */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getDavCapabilities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1518,35 +1036,7 @@ export interface paths {
         };
         get?: never;
         /** Save admin-managed app settings */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["AdminSettingsSaveRequest"];
-                };
-            };
-            responses: {
-                /** @description Settings saved */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid settings (e.g. new password + clearSmtpPassword) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["updateAdminSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1562,24 +1052,7 @@ export interface paths {
             cookie?: never;
         };
         /** Update subsystem state snapshot */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Update state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminUpdatesState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1766,49 +1239,11 @@ export interface paths {
             cookie?: never;
         };
         /** Download an update backup archive */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    name: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Backup ZIP stream */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminBackup"];
         put?: never;
         post?: never;
         /** Delete an update backup archive */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    name: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Updated backup state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminBackup"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1824,38 +1259,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create admin group */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Group created */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAdminGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1873,89 +1277,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete admin group */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    group: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Group deleted, with every Project of the Team (live or archived). */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok: boolean;
-                            deletedProjects: number;
-                        };
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Group not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminGroup"];
         options?: never;
         head?: never;
         /** Update admin group */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    group: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Group updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Group not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        patch: operations["updateAdminGroup"];
         trace?: never;
     };
     "/admin/search/jobs": {
@@ -1968,24 +1294,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Start search reindex */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAdminSearchJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2003,26 +1312,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Cancel search job */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Cancelled */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminSearchJob"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2036,24 +1326,7 @@ export interface paths {
             cookie?: never;
         };
         /** Search job state */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description State */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getCurrentAdminSearchJob"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2072,24 +1345,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Start update job */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAdminUpdateJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2107,26 +1363,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Cancel update job */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Cancelled */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminUpdateJob"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2142,38 +1379,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create user account */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description User created */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAdminUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2191,84 +1397,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete user account */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description User deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description User not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteAdminUser"];
         options?: never;
         head?: never;
         /** Update user account */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description User updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description User not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        patch: operations["updateAdminUser"];
         trace?: never;
     };
     "/files": {
@@ -2279,29 +1412,7 @@ export interface paths {
             cookie?: never;
         };
         /** Search files */
-        get: {
-            parameters: {
-                query: {
-                    search: string;
-                    path?: string;
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Results */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["listFiles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2318,35 +1429,7 @@ export interface paths {
             cookie?: never;
         };
         /** List directory children */
-        get: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Listing */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown directory, or a path the caller may not list. A `..` segment is not found too. The answer is the same for all of these. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesChildren"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2363,190 +1446,9 @@ export interface paths {
             cookie?: never;
         };
         /** Load collaboration document */
-        get: {
-            parameters: {
-                query: {
-                    path: string;
-                    format?: "markdown" | "yjs";
-                    /** @description Only with `format=yjs`. `markdown`: when there is no Yjs sidecar, answer 200 with the markdown and `X-Wgw-Collab-Fallback: markdown` instead of 204, so a client needs one request per document. Without it, no sidecar is still 204. */
-                    fallback?: "markdown";
-                };
-                header?: {
-                    /** @description Entity tag from an earlier load of this same representation. The markdown tag is sha1 of the markdown bytes. The `?format=yjs` tag is sha1 of the Yjs sidecar. Those tags are not interchangeable. The server answers 304 when that representation still matches. A `?format=yjs` read whose markdown changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. */
-                    "If-None-Match"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Document */
-                200: {
-                    headers: {
-                        /** @description Entity tag of the representation in this response. Markdown (format omitted or `markdown`) is sha1 of those bytes and is only valid for `If-None-Match` on a markdown load. `?format=yjs` is sha1 of the Yjs sidecar; only that tag is valid for `If-Match` on save. */
-                        ETag?: string;
-                        /** @description Present with value 1 on `?format=yjs` when the stored markdown is not the text the Yjs sidecar was last saved with, for example after a WebDAV PUT. Absent when no save has linked the sidecar to its markdown yet, and after a rename or move. The body is still the stored sidecar bytes. The read does not rewrite them; the next collab save clears the flag. */
-                        "X-Wgw-External-Write"?: string;
-                        /** @description Present with value `markdown` on `?format=yjs&fallback=markdown` when there is no Yjs sidecar. The body is then the markdown (`text/markdown`) and the ETag is the markdown tag, not a sidecar tag. */
-                        "X-Wgw-Collab-Fallback"?: string;
-                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
-                        "X-Wgw-Version-Id"?: string;
-                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
-                        "X-Wgw-Content-Sha256"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description `?format=yjs` without `fallback=markdown`: there is no Yjs sidecar. No body and no entity tag. */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag. */
-                304: {
-                    headers: {
-                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
-                        "X-Wgw-Version-Id"?: string;
-                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
-                        "X-Wgw-Content-Sha256"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description A share-link guest: live collaboration is for signed-in users */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getFilesCollaboration"];
         /** Save collaboration document */
-        put: {
-            parameters: {
-                query: {
-                    path: string;
-                    /** @description FileNode id of the document the client opened (#1751). When that file is no longer at `path` (renamed or moved elsewhere, or another file took the path) the save is refused with 404 and nothing is written. Without it a save may create the file. */
-                    node?: string;
-                };
-                header?: {
-                    /** @description Yjs sidecar entity tag from `GET /files/collaboration?format=yjs` (sha1 of the sidecar). The markdown ETag is a different representation and is not valid here. The save is refused with 412 when the stored sidecar moved on. A yjs write that sends neither this header nor `If-None-Match` is refused with 428 when a sidecar already exists. */
-                    "If-Match"?: string;
-                    /** @description Send `*` to create the sidecar only when none exists (first open). The save is refused with 412 when a sidecar is already stored. */
-                    "If-None-Match"?: string;
-                    /** @description Entity tag of the text representation the client saw after the document changed outside the app: the markdown `ETag` from `GET /files/collaboration` (sha1 of the markdown bytes). Required to save while the stored text is not the text the sidecar was saved with; without it, with a tag for an older text, or with a wildcard `*`, the save is refused with 409 `external_write`. */
-                    "X-Wgw-External-Write"?: string;
-                    /** @description Version history (Epic #2399): this save carries a restore made in the browser, of this `versionId`. The server seals the head before and after the save, so the version recorded with label `restored_from` holds exactly the restore result plus anything merged into this same save. A version of another document is refused with 422 `version_not_in_file`. */
-                    "X-Wgw-Restored-From"?: string;
-                    /** @description Version history (Epic #2399): comma-separated principal ids of the people whose Yjs updates this browser applied since its last save, mapped through awareness. The server keeps only ids with edit access and stores them as `editedBy`, a display hint. The saving principal is always recorded as `savedBy`. */
-                    "X-Wgw-Editors"?: string;
-                    /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
-                    "X-Wgw-Merges-Checkpoint"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Saved */
-                200: {
-                    headers: {
-                        /** @description Entity tag of the stored Yjs sidecar (sha1 of the sidecar bytes). This is the tag `If-Match` checks. It is not the markdown representation tag. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
-                    };
-                };
-                /** @description Malformed body or `node` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The caller can read the document but may not edit it, or is a share-link guest */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown path, a path the caller may not read (the answer is the same for both), or the file named by `node` is no longer at `path` */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The stored document moved on — reload and merge */
-                412: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `payload_too_large` */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match */
-                428: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateFilesCollaboration"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2565,86 +1467,7 @@ export interface paths {
          * Download file content
          * @description Streams with a single `Range` request honoured (206 / 416), `If-Range` and `If-None-Match` against the file's validators, and `Content-Length` from the file at stream time (#1500).
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Virtual drive path. Required when `id` is omitted. */
-                    path?: string;
-                    /** @description FileNode id (`fn-…`). Streams bytes when the caller mayView the path, including inherited Doc ACL on `.attachments/{docId}/`. */
-                    id?: string;
-                };
-                header?: {
-                    /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
-                    Range?: string;
-                    /** @description The `ETag` or `Last-Modified` of the earlier response. When it does not match the file now, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. */
-                    "If-Range"?: string;
-                    /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
-                    "If-None-Match"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description File content (inline). `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: "bytes";
-                        "Content-Length"?: number;
-                        /** @description Strong tag from the file's inode, size, and mtime at stream time. With `Last-Modified`, absent while the file's mtime is in the current second (a second write in that second could keep both). */
-                        ETag?: string;
-                        /** @description The file's mtime; absent whenever `ETag` is. */
-                        "Last-Modified"?: string;
-                        /** @description `no`: proxies pass the stream on as it is written. */
-                        "X-Accel-Buffering"?: "no";
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
-                206: {
-                    headers: {
-                        "Content-Range"?: string;
-                        "Content-Length"?: number;
-                        /** @description Strong tag from the file's inode, size, and mtime at stream time. With `Last-Modified`, absent while the file's mtime is in the current second (a second write in that second could keep both). */
-                        ETag?: string;
-                        /** @description The file's mtime; absent whenever `ETag` is. */
-                        "Last-Modified"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description `If-None-Match` matched the current `ETag`; no body. */
-                304: {
-                    headers: {
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown file or FileNode id, or one the caller may not read. A `..` segment is not found too. The answer is the same for all of these. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
-                416: {
-                    headers: {
-                        "Content-Range"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getFilesContent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2661,24 +1484,7 @@ export interface paths {
             cookie?: never;
         };
         /** User file context */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getFilesContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2700,44 +1506,7 @@ export interface paths {
          * Resolve file collab room
          * @description Returns the collab room id for a document the caller may read. A path the caller may not read answers 404, the same as a path that does not exist. Link guests cannot use this route.
          */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Room */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Missing path */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown path, or a path the caller may not read */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesRoom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2757,68 +1526,12 @@ export interface paths {
          * Star path
          * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see.
          */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Starred */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesStar"];
         /**
          * Unstar path
          * @description Removes the caller's own star. Allowed on any path the caller may view.
          */
-        delete: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Unstarred */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteFilesStar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2835,24 +1548,7 @@ export interface paths {
          * List starred paths
          * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Paths */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["listFilesStarred"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2874,51 +1570,7 @@ export interface paths {
          * Reserve a meeting room
          * @description Idempotent on room id for a caller who holds the reservation (createdBy, the ownerPrincipal user, or a member of the ownerPrincipal group; the same check as PATCH, so a write share on a group calendar is not enough). Inserts ownerPrincipal and createdBy (authenticated actor). Existing rows keep ownerPrincipal and createdBy. A code reserved by someone else answers 403 and that reservation is unchanged. Omit or null expiresAt means no expiry; a supplied expiresAt must be in the future. ownerPrincipal must be u:{authenticated user} or a groups/{slug} whose calendar the caller can write (same CalDAV/JMAP ACL as event create — membership or a write share).
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MeetReserveRoomRequest"];
-                };
-            };
-            responses: {
-                /** @description Reserved */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MeetReserveRoomResponse"];
-                    };
-                };
-                /** @description Authentication required */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description expiresAt is not in the future */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createMeetingsRoom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2936,37 +1588,7 @@ export interface paths {
          * Meeting room reservation status
          * @description Guests receive { reserved, active } only. Owner-principal members and createdBy receive the full body. Missing reservation is 404. Meeting-kind collection slugs (`test`, `chat-test`) resolve as reserved.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: components["schemas"]["MeetRoomCode"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Reserved room status */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MeetRoomGuestStatus"] | components["schemas"]["MeetRoomOwnerStatus"];
-                    };
-                };
-                /** @description Not reserved */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getMeetingsRoom"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2976,53 +1598,7 @@ export interface paths {
          * Update reservation expiry
          * @description Sets expiresAt. Callable by createdBy or an ownerPrincipal member.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: components["schemas"]["MeetRoomCode"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MeetPatchRoomRequest"];
-                };
-            };
-            responses: {
-                /** @description Updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MeetRoomOwnerStatus"];
-                    };
-                };
-                /** @description Authentication required */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not reserved */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        patch: operations["updateMeetingsRoom"];
         trace?: never;
     };
     "/rooms/{roomId}/configuration": {
@@ -3036,67 +1612,7 @@ export interface paths {
          * RTC configuration
          * @description STUN URLs and whether a relay is available. Requires an authenticated actor or a valid meeting guest `sessionKey`. Relay credentials are never returned here — ask `POST /rooms/{roomId}/relay` for them.
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Meeting guest session key, for actors without an account. */
-                    sessionKey?: string;
-                };
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description ICE configuration */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RtcRoomConfiguration"];
-                    };
-                };
-                /** @description `auth_required` */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The actor may not read this room */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown room */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getRoomConfiguration"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3113,159 +1629,10 @@ export interface paths {
             cookie?: never;
         };
         /** Poll events */
-        get: {
-            parameters: {
-                query: {
-                    peerId: string;
-                    since?: number;
-                    /** @description Roster signature (`rosterSig`) from a previous poll response. When it still matches and no messages are pending for the peer, the server answers 204 No Content. */
-                    sig?: string;
-                    sessionKey?: string;
-                };
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Roster and mailbox */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RtcPollResponse"];
-                    };
-                };
-                /** @description Nothing new — roster unchanged for the provided `sig` and no pending messages. */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Authentication required (`auth_required`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Peer not owned by the calling actor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown peer — refresh and join again */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listRoomEvents"];
         put?: never;
         /** Send event */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RtcSendEventRequest"];
-                };
-            };
-            responses: {
-                /** @description Queued, with the sender's pending mailbox */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RtcSendEventResponse"];
-                    };
-                };
-                /** @description `bad_type` or `invalid_peer` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Authentication required (`auth_required`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Peer not owned by the calling actor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown peer — refresh and join again */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `payload_too_large` */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createRoomEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3282,82 +1649,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chat message */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Delivered */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description `empty_text` or `invalid_peer` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Authentication required (`auth_required`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Guests cannot join this conversation */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Chat is only supported in meeting rooms */
-                405: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `payload_too_large` */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createRoomMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3377,87 +1669,7 @@ export interface paths {
          * Join participant
          * @description Join a meeting, collaboration, or principal room. The response never carries relay credentials: a peer asks for them with `POST /rooms/{roomId}/relay`.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["RtcJoinRequest"];
-                };
-            };
-            responses: {
-                /** @description Roster */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RtcJoinResponse"];
-                    };
-                };
-                /** @description Invalid room, peer id, or name */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Authentication required (`auth_required`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Room not active */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `peer_id_taken` when the peer id belongs to another actor, `room_full` when the room is at `maxPeers` */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createRoomParticipant"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3475,56 +1687,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Leave room */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: string;
-                    participantId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Authentication required (`auth_required`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Peer not owned by the calling actor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests — per-actor room throttle */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteRoomParticipant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3538,24 +1701,7 @@ export interface paths {
             cookie?: never;
         };
         /** Search results */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["listSearchResults"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3572,26 +1718,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download search result content */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    resultId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Content */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getSearchResultContent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3608,24 +1735,7 @@ export interface paths {
             cookie?: never;
         };
         /** Workspace bootstrap */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getWorkspaceState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3642,27 +1752,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tasks JMAP capability subset */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Tasks capabilities */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TasksCapabilitiesResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getTasksCapabilities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3679,30 +1769,7 @@ export interface paths {
             cookie?: never;
         };
         /** Incremental task list collection changes */
-        get: {
-            parameters: {
-                query?: {
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task list changes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapTaskListChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listTasksTasklistsChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3719,56 +1786,10 @@ export interface paths {
             cookie?: never;
         };
         /** List task lists */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task list collection */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskTaskListListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listTasksTasklists"];
         put?: never;
         /** Create a task list */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskListCreate"];
-                };
-            };
-            responses: {
-                /** @description Created task list */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskList"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["createTasksTasklist"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3783,98 +1804,15 @@ export interface paths {
             cookie?: never;
         };
         /** Fetch a task list */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskListId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task list */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskList"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getTasksTasklist"];
         put?: never;
         post?: never;
         /** Delete a task list */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskListId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["TaskListDeleteOptions"];
-                };
-            };
-            responses: {
-                /** @description Task list deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok: boolean;
-                        };
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        delete: operations["deleteTasksTasklist"];
         options?: never;
         head?: never;
         /** Update a task list */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskListId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskListPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated task list */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskList"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        patch: operations["updateTasksTasklist"];
         trace?: never;
     };
     "/tasks/items/query": {
@@ -3887,33 +1825,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Query task item ids */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskItemQueryRequest"];
-                };
-            };
-            responses: {
-                /** @description Matching task ids */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskItemQueryResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["queryTasksItems"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3931,88 +1843,13 @@ export interface paths {
          * List tasks in a task list
          * @description Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry.
          */
-        get: {
-            parameters: {
-                query: {
-                    taskListId: string;
-                    /** @description Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned. */
-                    limit?: number;
-                    /** @description The `nextCursor` of the previous page. */
-                    cursor?: string;
-                    /** @description `list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`. */
-                    fields?: "list";
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task list items. Over-cap stored tasks are omitted; this response has no total. */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskListResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listTasksItems"];
         put?: never;
         /**
          * Create a task
          * @description Per-object iCalendar caps: 512 KiB serialized size; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskCreate"];
-                };
-            };
-            responses: {
-                /** @description The task a repeated create with the same `uid` in the same list already made */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                /** @description Created task */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createTasksItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4030,152 +1867,22 @@ export interface paths {
          * Fetch a task
          * @description HTTP 413 payload_too_large means the stored iCalendar object exceeds the per-object size cap (512 KiB), not that the HTTP request body was too large. Component/property complexity uses 400 payload_too_complex.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        get: operations["getTasksItem"];
         /**
          * Replace a task
          * @description A `taskListIds` that names another writable list moves the task there; the task keeps its id and the answer carries the new `taskListId`. 409 when the task shares its iCalendar object with other tasks, or the target list already holds an object with its id. Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskCreate"];
-                };
-            };
-            responses: {
-                /** @description Updated task */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                412: components["responses"]["JmapPreconditionFailed"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["replaceTasksItem"];
         post?: never;
         /** Delete a task */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Task deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                412: components["responses"]["JmapPreconditionFailed"];
-            };
-        };
+        delete: operations["deleteTasksItem"];
         options?: never;
         head?: never;
         /**
          * Partially update a task
          * @description Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated task */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                412: components["responses"]["JmapPreconditionFailed"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        patch: operations["updateTasksItem"];
         trace?: never;
     };
     "/contacts/cards/import": {
@@ -4191,35 +1898,7 @@ export interface paths {
          * Import contact cards from a vCard file
          * @description Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 2 MiB serialized and 512 properties (a group card, X-ADDRESSBOOKSERVER-KIND:group or KIND:group, may be 4 MiB and its member lines do not count as properties); over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).
          */
-        post: {
-            parameters: {
-                query: {
-                    addressBookId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "text/vcard": string;
-                };
-            };
-            responses: {
-                /** @description Imported contact cards */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ContactCardImportResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["importContactsCards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4236,75 +1915,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Exchange public share token for guest session JWT */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareSessionCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Session token issued */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareSessionResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `share_unavailable`: no public link has this token. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `share_unavailable`: the link was revoked by its owner, or it is past `expiresAt`. */
-                410: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesShareSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4362,26 +1973,7 @@ export interface paths {
          * List paths shared with current user
          * @description Path-keyed Drive member grants. Leftover `.notes` file paths are left out so Drive Shared with me stays note-free. Notes themselves are CalDAV VJOURNAL (`/notes/*` + `urn:wgw:jmap:notes`). A grant from an owner who shares no Team with the caller (or to a Team the owner left) is left out until they share a Team again, admins included; FileNode and path access follow the same rule.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Shared paths */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveSharedWithMeDataResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesSharedWithMe"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4398,58 +1990,13 @@ export interface paths {
             cookie?: never;
         };
         /** List owned shares */
-        get: {
-            parameters: {
-                query?: {
-                    path?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Shares */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareListDataResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesShares"];
         put?: never;
         /**
          * Create share
          * @description A member grant to a user who shares no Team with the caller is refused with 400 `Unknown user.` (also for a name that does not exist), and one to a Team the caller is not in with 400 `Unknown team.`, admins included. Email invites and revoking a grant by name (`null`) are unchanged.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Share created */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareDataResponse"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesShare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4464,149 +2011,18 @@ export interface paths {
             cookie?: never;
         };
         /** Show share */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Share */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareDataResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getFilesShare"];
         put?: never;
         post?: never;
         /** Delete share */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareDeletedResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteFilesShare"];
         options?: never;
         head?: never;
         /**
          * Update share
          * @description A member grant to a user who shares no Team with the caller is refused with 400 `Unknown user.` (also for a name that does not exist), and one to a Team the caller is not in with 400 `Unknown team.`, admins included. Email invites and revoking a grant by name (`null`) are unchanged. A patch leaves hidden grants (grantees who no longer share a Team with the owner) as they are; deleting the share ends them too.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareUpdateRequest"];
-                };
-            };
-            responses: {
-                /** @description Updated */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareDataResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Share conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareConflictError"];
-                    };
-                };
-            };
-        };
+        patch: operations["updateFilesShare"];
         trace?: never;
     };
     "/files/shares/{shareId}/invites": {
@@ -4620,114 +2036,13 @@ export interface paths {
          * List pending invitations of a share
          * @description Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Pending invitations */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveSharePendingInviteListResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesShareInvites"];
         put?: never;
         /**
          * Invite a person from outside to a share by email
          * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on, unless the address already has a guest account here: then the item is shared with it and `existingAccount` is true. Inviting the same address again rotates the token and the expiry.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareInviteCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Invite created */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareInviteDataResponse"];
-                    };
-                };
-                /** @description Invalid email or access, `full` access, or a note path. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Guest already has access on this share */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareConflictError"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesShareInvite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4745,47 +2060,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoke guest invite for a share */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                    inviteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Invite revoked */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareDeletedResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share or invite, or a share the caller neither owns nor holds a grant on. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteFilesShareInvite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4802,28 +2077,7 @@ export interface paths {
          * Share grants overview at path
          * @description Owner context: direct, ancestor, and nested shares plus grantSources (raw), resolved effectiveGrants, memberAccess (per-user expansion), and publicShares for the sharing panel. Grants to users who share no Team with the owner, and to Teams the owner left, are left out (admins too); email grants and public links are unchanged.
          */
-        get: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Share overview at path */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareAtPathDataResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesSharesAtPath"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4843,28 +2097,7 @@ export interface paths {
          * Search share principals
          * @description Principal picker for the share panel. Returns only users who share at least one Team with the caller, and the caller's own Teams, with display names. This applies to admins too: an admin may share only within their own Teams. A user outside the caller's Teams is never listed, so a search for them answers like a search for an unknown name.
          */
-        get: {
-            parameters: {
-                query?: {
-                    query?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Matching principals */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveSharePrincipalsResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesSharesPrincipals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4886,28 +2119,7 @@ export interface paths {
          * Revoke all public shares under path
          * @description Owner-scoped bulk revoke of all non-revoked public shares at or under the query path. Member and guest shares are not affected.
          */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Revoked public shares */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareRevokeAllPublicDataResponse"];
-                    };
-                };
-            };
-        };
+        post: operations["revokeAllPublicFilesShares"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4925,29 +2137,7 @@ export interface paths {
          * List grants for a principal
          * @description Owner-scoped audit of all grant rows for a queried principal (user, group, or email) across owned shares. Optional scope limits to a subtree. Grants to users who share no Team with the owner, and to Teams the owner left, are left out (admins too); email grants and public links are unchanged.
          */
-        get: {
-            parameters: {
-                query: {
-                    principal: string;
-                    scope?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Grant rows for principal */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareByPrincipalDataResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesSharesByPrincipal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4967,27 +2157,7 @@ export interface paths {
          * JMAP Session resource
          * @description RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: "guest_upload_forbidden"}.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description JMAP session */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapSession"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getJmapSession"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5007,87 +2177,7 @@ export interface paths {
          * JMAP blob download
          * @description Streams a blob (RFC 8620 §6.2). Serves ids from the envelope blob store (jb-…, POST /jmap/upload), the contacts REST blob store (UUID-shaped, POST /contacts/blobs), and drive content (fnb-…) — every blobId the envelope surfaces is downloadable here. Memory use does not grow with the blob's size. Supports a single `Range` with `If-Range` (#1500), so a browser can resume and media can seek. Content-Type honours the optional `type` query parameter. For a native browser download without the Authorization header, issue a ticket with POST /jmap/download-tickets/{accountId}.
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Overrides the response Content-Type. */
-                    type?: string;
-                };
-                header?: {
-                    /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
-                    Range?: string;
-                    /** @description The `ETag` of the earlier response. When it is not the current one, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. A date or a weak tag never matches here: only a final blobId has a validator. */
-                    "If-Range"?: string;
-                    /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
-                    "If-None-Match"?: string;
-                };
-                path: {
-                    accountId: string;
-                    blobId: string;
-                    name: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Blob content. `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: "bytes";
-                        "Content-Length"?: number;
-                        /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
-                        ETag?: string;
-                        /** @description `private, immutable, max-age=31536000` for a final id; `private, no-cache` for a hash-pending FileNode's provisional id. */
-                        "Cache-Control"?: string;
-                        /** @description `no`: proxies pass the stream on as it is written. */
-                        "X-Accel-Buffering"?: "no";
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
-                206: {
-                    headers: {
-                        "Content-Range"?: string;
-                        "Content-Length"?: number;
-                        /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description `If-None-Match` matched the current `ETag`; no body. */
-                304: {
-                    headers: {
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description Unknown blob, or accountId does not match the authenticated principal (problem+json). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": Record<string, never>;
-                    };
-                };
-                /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
-                416: {
-                    headers: {
-                        "Content-Range"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getJmapDownload"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5109,90 +2199,7 @@ export interface paths {
          * JMAP blob upload
          * @description Stores the raw request body as a blob (RFC 8620 §6.1). Content-addressed: identical bytes dedupe to one blobId per account. Unreferenced blobs expire after a TTL (re-upload refreshes it); size is bounded by the advertised maxSizeUpload (the smaller of WGW_JMAP_MAX_SIZE_UPLOAD and post_max_size). The body is streamed to storage and hashed on the way (#1500), so memory_limit does not bound a part. Optional Wgw-Part-Length / Wgw-Part-Sha256 headers declare the part; a stored part that differs is rejected and not stored. Two shapes mean "too large": 413 {error, code: "post_too_large"} from the front controller (declared Content-Length over post_max_size) and 400 with the RFC 8620 limit problem (over maxSizeUpload, or a body PHP discarded). A write the disk or hosting quota refuses is 507.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Declared byte count of the part. A stored length that differs is rejected (400 part-mismatch). */
-                    "Wgw-Part-Length"?: string;
-                    /** @description Declared sha256 of the part, 64 hex characters. A stored sha256 that differs is rejected (400 part-mismatch). */
-                    "Wgw-Part-Sha256"?: string;
-                    /** @description Open blob assembly (https://wegotworkspace.org/jmap/blob-assembly) this part is uploaded for. Records a claim so another assembly that consumes the same content-addressed part does not delete it. Unknown ids are ignored. */
-                    "Wgw-Assembly-Id"?: string;
-                };
-                path: {
-                    accountId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "*/*": string;
-                };
-            };
-            responses: {
-                /** @description Upload response (RFC 8620 §6.1) */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapBlobUploadResponse"];
-                    };
-                };
-                /** @description Problem+json. type urn:ietf:params:jmap:error:limit with limit "maxSizeUpload": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists "length" and/or "sha256", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": {
-                            type?: string;
-                            status?: number;
-                            detail?: string;
-                            limit?: string;
-                            mismatch?: ("length" | "sha256")[];
-                            expectedLength?: number;
-                            receivedLength?: number;
-                            expectedSha256?: string;
-                            receivedSha256?: string;
-                        };
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description accountId does not match the authenticated principal (problem+json). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": Record<string, never>;
-                    };
-                };
-                /** @description Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size. */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                            /** @enum {string} */
-                            code: "post_too_large";
-                        };
-                    };
-                };
-                /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
-                507: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-            };
-        };
+        post: operations["uploadJmapBlob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5210,78 +2217,7 @@ export interface paths {
          * JMAP event source (short-burst push)
          * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `ThreadEntry` hashes the newest change and entry count of every thread scope the user can read (a task list for task comments), and an open thread then pulls its changes; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description The id of a previous `state` event, or one the client rebuilt from per-type hashes it confirmed. */
-                    "Last-Event-ID"?: string;
-                    /** @description The browser id the client sends for presence (32 lower-case hex). Keys the per-browser rate limit; a missing or malformed id shares one bucket. */
-                    "X-WGW-Browser-Id"?: string;
-                    /** @description Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md. */
-                    "X-WGW-Native-Device"?: string;
-                    /** @description This browser's live signaling peers as `channel:peerId`, comma-separated (channels `collab`, `principal`, `meet`; at most 32; at most 4096 characters). The read is their room heartbeat (#2287): a named peer the caller owns gets `seen_at` refreshed at most every 20 s, and for collab and presence rooms only after the same access check a room poll runs. Without access the caller's peers leave that room; a changed right is written to the roster. Unknown, foreign or malformed entries are ignored and never fail the read. */
-                    "X-WGW-Rtc-Peers"?: string;
-                };
-                path: {
-                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
-                    types: string;
-                    /** @description Accepted for RFC compatibility; every response closes after one block. */
-                    closeafter: "state" | "no";
-                    /** @description Seconds; accepted for RFC compatibility. No ping is sent because the response ends at once. */
-                    ping: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Event stream that ends at once: `event: state`, `id`, `retry` and `data` (StateChange JSON), or only `retry`. */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        /**
-                         * @example event: state
-                         *     id: v1;Note=0f4c…;Notification=9a1b…
-                         *     retry: 3000
-                         *     data: {"@type":"StateChange","changed":{"bob":{"Note":"2:inbox:12,work:7","Notification":"5"}}}
-                         */
-                        "text/event-stream": string;
-                    };
-                };
-                /** @description Malformed types, closeafter or ping */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Missing or invalid bearer token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description Rate limited (per browser or per account). Wait `Retry-After` seconds and fall back to polling meanwhile. */
-                429: {
-                    headers: {
-                        /** @description Seconds until the bucket allows a request again. */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getJmapEventSource"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5303,50 +2239,7 @@ export interface paths {
          * JMAP batch API endpoint
          * @description RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as ["error", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: ["uid"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: ["id"]`.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["JmapApiRequest"];
-                };
-            };
-            responses: {
-                /** @description JMAP response */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapApiResponse"];
-                    };
-                };
-                /** @description Request-level error (problem details) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). */
-                507: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-            };
-        };
+        post: operations["callJmap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5363,42 +2256,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Send a platform email delivery test via MailDeliveryService::send() */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["AdminMailDeliveryTestRequest"];
-                };
-            };
-            responses: {
-                /** @description Delivery result (accepted_by_transport is not inbox placement) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Invalid message */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Rate limited */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["testAdminMailDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5418,49 +2276,7 @@ export interface paths {
          * Request a password reset email
          * @description Always returns a generic success body when not throttled. A reset email is sent only when mail delivery can submit and the identifier matches a user with a principal email.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description Username or principal email */
-                        identifier: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Generic acknowledgement (no user/email enumeration) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many password reset requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAuthPasswordReset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5477,43 +2293,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set a new password using a reset token */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        password: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Password updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Invalid or expired token, or password too short */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["completeAuthPasswordReset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5528,59 +2308,10 @@ export interface paths {
             cookie?: never;
         };
         /** Show a public RSVP invitation */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description RSVP target */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarRsvpResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getCalendarRsvp"];
         put?: never;
         /** Respond to a public RSVP invitation */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarSchedulingNotificationRespond"];
-                };
-            };
-            responses: {
-                /** @description Updated RSVP */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarRsvpResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createCalendarRsvp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5598,27 +2329,7 @@ export interface paths {
          * List people the caller can invite
          * @description Colleagues of the caller: users who share at least one Team with them. Admins get every user. Each entry carries `sharesTeam`, true when the user shares a real Team with the caller (always true for non-admins). The attendee picker and mentions offer every entry; the DM rail and share dialogs offer only entries with `sharesTeam: true`, because DMs and shares follow real Team membership for admins too. `canSubmitEmail` does not depend on the caller.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Invitee directory */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSchedulingInviteeListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listCalendarsSchedulingInvitees"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5635,27 +2346,7 @@ export interface paths {
             cookie?: never;
         };
         /** List own calendar scheduling inbox */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Scheduling notifications for the signed-in user */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSchedulingNotificationListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listCalendarsSchedulingNotifications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5675,29 +2366,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Dismiss a scheduling notification without sending a REPLY */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    notificationId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Notification dismissed */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteCalendarsSchedulingNotification"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5713,36 +2382,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** RSVP to a scheduling invitation */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    notificationId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarSchedulingNotificationRespond"];
-                };
-            };
-            responses: {
-                /** @description Updated notification after REPLY */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSchedulingNotification"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["respondCalendarsSchedulingNotification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5757,68 +2397,13 @@ export interface paths {
             cookie?: never;
         };
         /** List ICS / webcal subscriptions */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Subscriptions owned by the signed-in user */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSubscriptionListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listCalendarsSubscriptions"];
         put?: never;
         /**
          * Subscribe to a remote ICS / webcal URL
          * @description Fetches the remote feed (SSRF-safe), creates a personal read-only calendar collection, and persists VEVENTs. webcal:// is normalized to https://.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarSubscriptionCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Subscription created after a successful first fetch */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSubscription"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-                /** @description The subscription could not be saved or its calendar could not be loaded */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createCalendarsSubscription"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5833,56 +2418,11 @@ export interface paths {
             cookie?: never;
         };
         /** Show an ICS / webcal subscription */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Subscription */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSubscription"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getCalendarsSubscription"];
         put?: never;
         post?: never;
         /** Unsubscribe and delete the subscription calendar */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Subscription and its calendar collection removed */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteCalendarsSubscription"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5901,31 +2441,7 @@ export interface paths {
          * Refresh a remote ICS / webcal subscription
          * @description Re-fetches the remote feed (SSRF-safe) and upserts or deletes VEVENTs by UID.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Subscription after a successful refresh */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarSubscription"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["refreshCalendarsSubscription"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5943,100 +2459,18 @@ export interface paths {
          * Get published ICS / webcal feed URLs for a calendar
          * @description A feed belongs to the calendar, not to the member who published it. Every principal who may publish the calendar (the owner of a personal calendar, every member of the owning group) sees the same feed. 404 when the calendar has no feed.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    calendarId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Published feed URLs */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarFeed"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getCalendarFeed"];
         put?: never;
         /**
          * Publish a calendar as an ICS / webcal feed
          * @description Creates a hashed-token public feed for a calendar the caller may publish (an owned personal calendar, or a calendar of a group the caller is in), or returns the calendar's existing feed, whoever published it. A calendar has at most one feed; publishing again does not rotate the URL. An optional mode of full or busy is stored on the feed; sending mode again updates it. Subscription calendars cannot be published.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    calendarId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["CalendarFeedPublishRequest"];
-                };
-            };
-            responses: {
-                /** @description Existing published feed URLs */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarFeed"];
-                    };
-                };
-                /** @description Feed published */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarFeed"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createCalendarFeed"];
         /**
          * Revoke a published ICS / webcal feed
          * @description Any principal who may publish the calendar revokes its feed, whoever published it. The feed also ends when the calendar is deleted.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    calendarId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Feed revoked; subsequent public GET is 404 */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteCalendarFeed"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6053,40 +2487,7 @@ export interface paths {
          * Download a public ICS / webcal feed
          * @description Unauthenticated VCALENDAR of the calendar the token was issued for, and only that calendar. An optional .ics suffix on the token is accepted. Rate-limited. Unknown or revoked tokens, and tokens of a deleted calendar, are 404.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Opaque feed token. An optional .ics suffix is accepted (e.g. {token}.ics). */
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description VCALENDAR of the published collection */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/calendar": string;
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description Rate limited */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getPublicCalendarFeed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6108,36 +2509,7 @@ export interface paths {
          * Import calendar events from an ICS file
          * @description Import ICS text. Whole-request body is capped at 512 KiB (MAX_ICS_BYTES); over that → 413 payload_too_large. Raising the calendar import body is a follow-up (MAX_ICS_IMPORT_BYTES). After the body passes, each UID group is checked for 512 KiB serialized size and 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Over-cap groups appear in errors[] with code; siblings still import. JMAP CalendarEvent/get places an over-cap stored id in notFound; CalendarEvent/query omits that id. SetError for oversize/complexity is tooLarge (codes payload_too_large / payload_too_complex).
          */
-        post: {
-            parameters: {
-                query: {
-                    calendarId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "text/calendar": string;
-                };
-            };
-            responses: {
-                /** @description Imported calendar events */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarEventImportResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["importCalendarsEvents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6152,30 +2524,7 @@ export interface paths {
             cookie?: never;
         };
         /** Notebook collection changes */
-        get: {
-            parameters: {
-                query?: {
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Notebook changes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listNotesNotebooksChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6192,101 +2541,15 @@ export interface paths {
             cookie?: never;
         };
         /** Fetch a notebook */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    notebookId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Notebook */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Notebook"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getNotesNotebook"];
         put?: never;
         post?: never;
         /** Delete a notebook */
-        delete: {
-            parameters: {
-                query?: {
-                    /** @description Same as NotebookDeleteOptions.onDestroyRemoveContents. Query is the reliable client path; DELETE bodies are often dropped. */
-                    onDestroyRemoveContents?: boolean;
-                    /** @description Destination notebook id. Every note is moved there before the notebook is deleted. Mutually exclusive with onDestroyRemoveContents. Query is the reliable client path; DELETE bodies are often dropped. */
-                    moveNotesTo?: string;
-                };
-                header?: never;
-                path: {
-                    notebookId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["NotebookDeleteOptions"];
-                };
-            };
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        delete: operations["deleteNotesNotebook"];
         options?: never;
         head?: never;
         /** Update a notebook */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    notebookId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotebookPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated notebook */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Notebook"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        patch: operations["updateNotesNotebook"];
         trace?: never;
     };
     "/notes/items/changes": {
@@ -6297,32 +2560,7 @@ export interface paths {
             cookie?: never;
         };
         /** Note item changes */
-        get: {
-            parameters: {
-                query: {
-                    notebookId: string;
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Note changes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listNotesItemsChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6339,192 +2577,19 @@ export interface paths {
             cookie?: never;
         };
         /** Fetch a note by VJOURNAL UID */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. */
-                    format?: "yjs";
-                };
-                header?: {
-                    /** @description State entity tag from an earlier GET ?format=yjs (sha1 of the Yjs bytes). The JSON note's VJOURNAL ETag is a different representation and does not match here. The server answers 304 when the state tag still matches and the stored state is still an ancestor of the journal. A journal whose SUMMARY or DESCRIPTION changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. A 204 (no stored state) carries no tag. */
-                    "If-None-Match"?: string;
-                };
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Note JSON, or the raw Yjs bytes when format=yjs. The JSON representation uses the VJOURNAL ETag. format=yjs uses the sha1 of the stored state. */
-                200: {
-                    headers: {
-                        /** @description VJOURNAL entity tag on the JSON representation. format=yjs returns the sha1 of the state bytes, and only when a state row exists. Those tags are not interchangeable. */
-                        ETag?: string;
-                        /** @description On format=yjs: the content tag (as contentEtag on the JSON GET) of the text the stored Yjs state was written from. A client checks the state against the text only when this equals the contentEtag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
-                        "X-Wgw-Content-Tag"?: string;
-                        /** @description Present with value 1 on format=yjs when the journal ETag moved on and SUMMARY or DESCRIPTION is no longer the text the stored Yjs state was written from. Absent when there is no state row, when the journal ETag still matches, and when only tags, a move, or archive changed the journal. The body is still the stored Yjs bytes. The read does not rewrite them. */
-                        "X-Wgw-External-Write"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Note"];
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description format=yjs and this note has no stored Yjs state. The response has no ETag. */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description format=yjs and If-None-Match matches the state ETag (sha1 of the bytes). */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getNotesItem"];
         /**
          * Save a note's collaborative state
          * @description Writes DESCRIPTION from the markdown block and the Yjs block in one transaction. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header, then the markdown bytes, then the Yjs bytes. The header is NoteCollaborativePut. Guarded by the state ETag from GET ?format=yjs, not the VJOURNAL ETag. Optional title in the header updates SUMMARY when the document has adopted a title.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description State entity tag from GET ?format=yjs (sha1 of the state). Refused with 412 when the stored state moved on. */
-                    "If-Match"?: string;
-                    /** @description Send * to write the state only when none exists. Refused with 412 when a state is already stored. */
-                    "If-None-Match"?: string;
-                    /** @description The note's `contentEtag` from `GET /notes/items/{noteId}`, after the person saw an outside edit. Required to save while SUMMARY or DESCRIPTION is not the text the stored state was written from; without it, with a tag for older content, or with a wildcard `*`, the save is refused with 409 `external_write`. */
-                    "X-Wgw-External-Write"?: string;
-                };
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            /** @description Framed collaboration body. The JSON header is NoteCollaborativePut. */
-            requestBody: {
-                content: {
-                    "application/octet-stream": string;
-                };
-            };
-            responses: {
-                /** @description Saved. ETag is the sha1 of the stored Yjs state. */
-                200: {
-                    headers: {
-                        /** @description State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok?: boolean;
-                        };
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                412: components["responses"]["JmapPreconditionFailed"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-                /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match */
-                428: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["replaceNotesItem"];
         post?: never;
         /** Delete a note */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                412: components["responses"]["JmapPreconditionFailed"];
-            };
-        };
+        delete: operations["deleteNotesItem"];
         options?: never;
         head?: never;
         /** Patch a note (If-Match required) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotePatch"];
-                };
-            };
-            responses: {
-                /** @description Updated note */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Note"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                412: components["responses"]["JmapPreconditionFailed"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        patch: operations["updateNotesItem"];
         trace?: never;
     };
     "/notes/items/{noteId}/star": {
@@ -6537,55 +2602,9 @@ export interface paths {
         get?: never;
         put?: never;
         /** Star a note for the current user */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Starred */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createNotesItemStar"];
         /** Unstar a note */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    noteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Unstarred */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteNotesItemStar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6599,31 +2618,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chat channel collection changes */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Previous sync state token. */
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Channel changes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannelChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listChatChannelsChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6640,56 +2635,10 @@ export interface paths {
             cookie?: never;
         };
         /** List chat channels */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Chat channels */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannelListResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listChatChannels"];
         put?: never;
         /** Create a chat channel */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatChannelCreate"];
-                };
-            };
-            responses: {
-                /** @description Created chat channel */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannel"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["createChatChannel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6704,92 +2653,15 @@ export interface paths {
             cookie?: never;
         };
         /** Fetch a chat channel */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Chat channel */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannel"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getChatChannel"];
         put?: never;
         post?: never;
         /** Delete a chat channel */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        delete: operations["deleteChatChannel"];
         options?: never;
         head?: never;
         /** Update a chat channel */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatChannelPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated chat channel */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannel"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        patch: operations["updateChatChannel"];
         trace?: never;
     };
     "/chat/channels/{channelId}/messages": {
@@ -6800,72 +2672,10 @@ export interface paths {
             cookie?: never;
         };
         /** List channel messages (cursor paging) */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Return messages after this ULID cursor (exclusive), ascending. */
-                    since?: string;
-                    /** @description Return messages before this ULID cursor (exclusive), for history backfill. */
-                    before?: string;
-                    /** @description Page size cap. */
-                    limit?: number;
-                };
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Channel messages */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatMessageListResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listChatChannelMessages"];
         put?: never;
         /** Send a message */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatMessageCreate"];
-                };
-            };
-            responses: {
-                /** @description Created message */
-                201: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatMessage"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["createChatChannelMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6881,35 +2691,7 @@ export interface paths {
         };
         get?: never;
         /** Set the caller's read marker */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatReadMarkerPut"];
-                };
-            };
-            responses: {
-                /** @description Read marker stored */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        put: operations["updateChatChannelReadMarker"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6925,33 +2707,7 @@ export interface paths {
             cookie?: never;
         };
         /** Message changes for one channel */
-        get: {
-            parameters: {
-                query: {
-                    channelId: string;
-                    /** @description Previous sync state token. */
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Message changes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatMessageChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listChatMessagesChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6971,66 +2727,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete a message (author only, tombstone) */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Message ULID. */
-                    messageId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteChatMessage"];
         options?: never;
         head?: never;
         /** Edit a message body (author only) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Message ULID. */
-                    messageId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatMessagePatch"];
-                };
-            };
-            responses: {
-                /** @description Updated message */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatMessage"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        patch: operations["updateChatMessage"];
         trace?: never;
     };
     "/chat/messages/{messageId}/reactions": {
@@ -7043,43 +2744,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Toggle a reaction for the caller */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Message ULID. */
-                    messageId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatReactionToggleRequest"];
-                };
-            };
-            responses: {
-                /** @description Updated message */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatMessage"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createChatMessageReaction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7099,32 +2764,7 @@ export interface paths {
          * Open (find-or-create) a direct message channel
          * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatDmOpen"];
-                };
-            };
-            responses: {
-                /** @description The DM channel (existing or newly provisioned) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatChannel"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        post: operations["openChatDm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7139,26 +2779,7 @@ export interface paths {
             cookie?: never;
         };
         /** List connected assistant OAuth grants */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Connected assistant grants */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsMcpGrantList"];
-                    };
-                };
-            };
-        };
+        get: operations["listSettingsMcpGrants"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7178,37 +2799,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoke a connected assistant grant */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    clientId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Grant revoked */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Grant not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteSettingsMcpGrant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7222,32 +2813,7 @@ export interface paths {
             cookie?: never;
         };
         /** Docs thread changes for a file path */
-        get: {
-            parameters: {
-                query: {
-                    path: string;
-                    since?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Path-scoped calendarchanges */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThreadChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listFilesThreadsChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7264,68 +2830,13 @@ export interface paths {
             cookie?: never;
         };
         /** List Docs comment and suggestion threads */
-        get: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Assembled threads for the Doc */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThreadListResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listFilesThreads"];
         put?: never;
         /**
          * Create a Docs comment or suggestion thread
          * @description Idempotent: a create with an id that already exists on this document returns that thread. A document has one suggestion thread per changeId, so a create for a changeId that already has one returns the existing thread, with its own id, even when the request carries another id (for example after the document moved).
          */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadCreate"];
-                };
-            };
-            responses: {
-                /** @description Created thread */
-                201: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThread"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["createFilesThread"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7342,38 +2853,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Reply to a Docs thread */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path: {
-                    threadId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadReplyCreate"];
-                };
-            };
-            responses: {
-                /** @description Updated thread */
-                200: {
-                    headers: {
-                        "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThread"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createFilesThreadReply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7390,44 +2870,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Toggle a reaction on a Docs thread root */
-        post: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path: {
-                    threadId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadReactionToggle"];
-                };
-            };
-            responses: {
-                /** @description Updated thread */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThread"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createFilesThreadReaction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7448,37 +2891,7 @@ export interface paths {
         options?: never;
         head?: never;
         /** Resolve or archive a Docs thread */
-        patch: {
-            parameters: {
-                query: {
-                    path: string;
-                };
-                header?: never;
-                path: {
-                    threadId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DocsFileThreadPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated thread */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocsFileThread"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        patch: operations["updateFilesThread"];
         trace?: never;
     };
     "/notifications": {
@@ -7489,30 +2902,7 @@ export interface paths {
             cookie?: never;
         };
         /** List inbox notifications */
-        get: {
-            parameters: {
-                query?: {
-                    unread?: boolean;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Inbox rows for the signed-in principal */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotificationListResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["listNotifications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7531,31 +2921,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Mark a notification as read */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Updated notification */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Notification"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["ackNotification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7572,31 +2938,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Local delivery acknowledged */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotificationOkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["ackNotificationLocally"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7611,27 +2953,7 @@ export interface paths {
             cookie?: never;
         };
         /** Install-scoped VAPID public key */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description VAPID public key */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["VapidPublicKeyResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getNotificationsPushVapidPublicKey"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7650,57 +2972,9 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe this device to Web Push */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PushSubscriptionCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Subscription stored */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PushSubscriptionResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        post: operations["createNotificationsPushSubscription"];
         /** Unsubscribe this device from Web Push */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PushUnsubscribeRequest"];
-                };
-            };
-            responses: {
-                /** @description Subscription removed */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        delete: operations["deleteNotificationsPushSubscriptions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7719,86 +2993,7 @@ export interface paths {
          * Request relay credentials
          * @description Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roomId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RtcRelayRequest"];
-                };
-            };
-            responses: {
-                /** @description Relay credentials */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RtcRelayResponse"];
-                    };
-                };
-                /** @description `invalid_peer` or `invalid_reason` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `auth_required` */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `relay_denied` */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown peer or target */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many relay requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `relay_unavailable` — no relay secret configured */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createRoomRelay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7814,44 +3009,7 @@ export interface paths {
         };
         get?: never;
         /** Set APP_URL from an admin-confirmed address */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
-                };
-            };
-            responses: {
-                /** @description APP_URL saved */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
-                    };
-                };
-                /** @description packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Address is not http or https, or includes user info, a query, or a path other than the install base */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["updateAdminSettingsAppUrl"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7869,49 +3027,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accept a Content-Security-Policy report */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/csp-report": {
-                        [key: string]: unknown;
-                    };
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            responses: {
-                /** @description Report accepted */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Report larger than 8 KiB */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many reports from this address */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createCspReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7927,44 +3043,7 @@ export interface paths {
         };
         get?: never;
         /** Choose the update channel for the web updater */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["AdminUpdateChannelSaveRequest"];
-                };
-            };
-            responses: {
-                /** @description Update channel saved */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AdminUpdateChannelSaveResponse"];
-                    };
-                };
-                /** @description Docker install, or an update is running */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Channel is not stable, beta, or edge */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["updateAdminUpdatesChannel"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7985,65 +3064,7 @@ export interface paths {
          * Issue a download ticket for one blob
          * @description WGW extension (#1500). A native browser download cannot send the Authorization header, so the client asks for a ticket for one blobId and hands the browser the returned URL. The ticket is bound to this blobId, this account, and the sign-in session of the access token (its refresh-token family): signing out, a password change, or a revoked device ends it. It expires at `min(last request + idle time (30 min), issue + lifetime (24 h))`; every accepted request moves the idle expiry forward, and it never expires while a response streams. An access token minted before session binding existed gets 403 `session_required` (refresh the token and retry).
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    accountId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description Any blobId the account can download through downloadUrl. */
-                        blobId: string;
-                        /** @description File name for Content-Disposition. */
-                        name: string;
-                        /** @description Optional Content-Type override. */
-                        type?: string | null;
-                    };
-                };
-            };
-            responses: {
-                /** @description Ticket issued. */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @description Absolute ticket URL (GET /jmap/download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
-                            url: string;
-                            /** Format: date-time */
-                            idleExpires: string;
-                            /** Format: date-time */
-                            absoluteExpires: string;
-                        };
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                /** @description `session_required`: the access token carries no session binding; or the caller lacks the role. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-                /** @description Unknown blob, a blob the account cannot read, or accountId does not match the principal. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        post: operations["createJmapDownloadTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8061,88 +3082,7 @@ export interface paths {
          * Download a blob through a ticket
          * @description WGW extension (#1500). Unauthenticated: the 256-bit secret in the path is the credential, and it grants nothing but this one blob. Each request (a probe, a retry, a Range resume) re-checks the ticket's expiry, its session, that the account is enabled, and the account's read right on the blob, so a withdrawn share stops the download at its next request. Streams with single-Range and `If-Range` support. Rate-limited. Unknown, expired, or revoked tickets are 404. Documented exception to 'never other bytes': a hash-pending FileNode's blobId carries a provisional size/mtime version, so an out-of-band rewrite that keeps both can be served under the same ticket.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
-                    Range?: string;
-                    /** @description The `ETag` of the earlier response. When it is not the current one, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. A date or a weak tag never matches here: only a final blobId has a validator. */
-                    "If-Range"?: string;
-                    /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
-                    "If-None-Match"?: string;
-                };
-                path: {
-                    secret: string;
-                    /** @description Display only; Content-Disposition uses the name the ticket was issued with. */
-                    name: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Blob content as an attachment (`X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: "bytes";
-                        "Content-Length"?: number;
-                        /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
-                        ETag?: string;
-                        /** @description `no`: proxies pass the stream on as it is written. */
-                        "X-Accel-Buffering"?: "no";
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
-                206: {
-                    headers: {
-                        "Content-Range"?: string;
-                        "Content-Length"?: number;
-                        /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description `If-None-Match` matched the current `ETag`; no body. */
-                304: {
-                    headers: {
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown, expired, or revoked ticket, or the blob is no longer readable (problem+json). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": Record<string, never>;
-                    };
-                };
-                /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
-                416: {
-                    headers: {
-                        "Content-Range"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Rate limited */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["downloadJmapTicket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8161,32 +3101,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotificationLocalAckBatchRequest"];
-                };
-            };
-            responses: {
-                /** @description Local deliveries acknowledged */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotificationOkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        post: operations["ackNotificationsLocally"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8206,58 +3121,7 @@ export interface paths {
          * JMAP batch API endpoint for a guest upload account
          * @description The apiUrl of a guest Session (#1715): a guest on a share link with edit access on a folder. Same envelope as POST /jmap, with only the methods an upload needs: Core/echo, FileNode/get, FileNode/query, FileNode/set, and BlobAssembly/set|append|finish|get; every other method is unknownMethod. Guest FileNode/get needs ids, and guest FileNode/query takes only isTopLevel: true or parentId (depth 0, no ancestorId, no filter operators), else invalidArguments and `using` accepts only core, filenode, blob-assembly, and filenode-version-check. FileNode/set for guests: create must be a file with a blobId; update may only carry blobId, size, and expectedBlobId (required); destroy is refused (SetError forbidden); onExists must be null. Every request re-checks the guest session and its share (revoked, expired, lowered to view, owner reach) before the body is read: 403 {code: "guest_upload_forbidden"} otherwise. Members get 403 here. A request budget per share applies (429 with Retry-After).
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["JmapApiRequest"];
-                };
-            };
-            responses: {
-                /** @description JMAP response */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapApiResponse"];
-                    };
-                };
-                /** @description Request-level error (problem details) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description The share link's request budget is spent (all guests of one link share it). Retry-After says when to try again. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). */
-                507: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-            };
-        };
+        post: operations["callJmapGuest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8277,108 +3141,7 @@ export interface paths {
          * JMAP blob upload for a guest upload account
          * @description The uploadUrl of a guest Session (#1715). Same as POST /jmap/upload/{accountId} (streamed, checked parts, Wgw-Part-* and Wgw-Assembly-Id headers), stored in the guest account's own blob space. The gate re-checks the guest session and its share first (403 {code: "guest_upload_forbidden"}). Content-Length is required (411). The share's byte budget (WGW_GUEST_UPLOAD_BYTES_PER_DAY, default 10 GiB per 24 hours, shared by every guest of the link) is charged from Content-Length before the body is read: 429 {code: "guest_upload_budget"} with Retry-After when it is spent. Members get 403 here.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Declared byte count of the part. A stored length that differs is rejected (400 part-mismatch). */
-                    "Wgw-Part-Length"?: string;
-                    /** @description Declared sha256 of the part, 64 hex characters. A stored sha256 that differs is rejected (400 part-mismatch). */
-                    "Wgw-Part-Sha256"?: string;
-                    /** @description Open blob assembly (https://wegotworkspace.org/jmap/blob-assembly) this part is uploaded for. Records a claim so another assembly that consumes the same content-addressed part does not delete it. Unknown ids are ignored. */
-                    "Wgw-Assembly-Id"?: string;
-                };
-                path: {
-                    accountId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "*/*": string;
-                };
-            };
-            responses: {
-                /** @description Upload response (RFC 8620 §6.1) */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JmapBlobUploadResponse"];
-                    };
-                };
-                /** @description Problem+json. type urn:ietf:params:jmap:error:limit with limit "maxSizeUpload": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists "length" and/or "sha256", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": {
-                            type?: string;
-                            status?: number;
-                            detail?: string;
-                            limit?: string;
-                            mismatch?: ("length" | "sha256")[];
-                            expectedLength?: number;
-                            receivedLength?: number;
-                            expectedSha256?: string;
-                            receivedSha256?: string;
-                        };
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                /** @description accountId does not match the authenticated principal (problem+json). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": Record<string, never>;
-                    };
-                };
-                /** @description Guest parts need a Content-Length (problem+json). */
-                411: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-                /** @description Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size. */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                            /** @enum {string} */
-                            code: "post_too_large";
-                        };
-                    };
-                };
-                /** @description The share link's request budget or byte budget is spent (code guest_upload_budget for bytes). Retry-After says when to try again. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
-                507: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["JmapProblemDetails"];
-                    };
-                };
-            };
-        };
+        post: operations["uploadJmapGuestBlob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8398,76 +3161,7 @@ export interface paths {
          * Issue a download ticket for one drive file by path
          * @description WGW extension (#1622). Lets a share-link guest download a file natively: the browser streams it to disk and can resume it with `Range`. The server checks read access to `path` for the caller, finds the file's current node blobId, and issues the same kind of ticket as `POST /jmap/download-tickets/{accountId}`: same secret, idle expiry (30 min), absolute lifetime (24 h), and URL (`GET /jmap/download-ticket/{secret}/{name}`). A guest's ticket is bound to its share session: revoking the link, revoking or expiring the session, or a path leaving the share stops the download at its next request. A signed-in caller's ticket is bound to its sign-in session. The ticket serves only the bytes the file had when it was issued; after the content changes it answers 404.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description Virtual drive path of a file the caller may read. */
-                        path: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Ticket issued. */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @description Absolute ticket URL (GET /jmap/download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
-                            url: string;
-                            /** Format: date-time */
-                            idleExpires: string;
-                            /** Format: date-time */
-                            absoluteExpires: string;
-                        };
-                    };
-                };
-                /** @description `bad_request`: path is missing. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-                /** @description Missing or invalid access token. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-                /** @description `session_required`: a signed-in access token without session binding. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-                /** @description No readable file at path: outside the share, a folder, missing, or the share session ended. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        post: operations["createFilesDownloadTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8487,68 +3181,7 @@ export interface paths {
          * Issue a download ticket for a Drive folder, or several selected items, as a zip
          * @description WGW extension (#1621). The folder version of POST /jmap/download-tickets/{accountId}: the ticket is bound to one directory FileNode instead of a blobId, with the same secret, account and sign-in session binding, sliding idle expiry (30 min) and absolute lifetime (24 h). Send `nodeIds` instead of `nodeId` for several selected items as one zip (#1905): every id must be a live, visible Drive file or folder the account may read, or the whole request is a 404; `name` (the place the user is looking at) names the zip and its top folder. The returned URL streams the folder or the selection as a zip; the client hands it to the browser as a native download. An access token minted before session binding existed gets 403 `session_required`.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    accountId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description Id of a directory FileNode the account may read. Folders in trash, notes and Doc attachments are refused. */
-                        nodeId: string;
-                    } | {
-                        /** @description Ids of FileNodes (files or folders) the account may read, in zip order. A repeated id counts once. Items in trash, notes, Doc attachments, or named with a leading `.` are refused. An item inside another selected folder is stored once. */
-                        nodeIds: string[];
-                        /** @description Zip name stem and top folder, cut to 120 characters and then made safe. Default `Download`. */
-                        name?: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Ticket issued. */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @description Absolute ticket URL (GET /jmap/folder-download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
-                            url: string;
-                            /** @description Download file name: the folder's name, or the selection's `name`, plus `.zip`. */
-                            name: string;
-                            /** Format: date-time */
-                            idleExpires: string;
-                            /** Format: date-time */
-                            absoluteExpires: string;
-                        };
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                /** @description `session_required`: the access token carries no session binding; or the caller lacks the role. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-                /** @description Not a live directory the account can read (or, for `nodeIds`, any id is not a live, visible item the account can read), or accountId does not match the principal. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        post: operations["createJmapFolderDownloadTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8566,42 +3199,7 @@ export interface paths {
          * Download a Drive folder, or several selected items, as a zip through a ticket
          * @description WGW extension (#1621). Unauthenticated: the 256-bit secret in the path is the credential, and it grants nothing but this folder's zip. Each request re-checks the ticket's expiry, its session, that the account is enabled, and the account's read right on the folder, so a withdrawn share stops the next request. The zip is written while it streams: entries are stored (not compressed), names are UTF-8 with the UTF-8 flag, times come from the files, ZIP64 is used past 4 GB or 65,535 entries. A selection ticket (#1905) re-checks each item: items no longer readable are left out, and the zip holds the rest under one top folder named after the ticket. A folder zip holds the folder (as the top folder), its subfolders including empty ones, and its files; names starting with `.` (trash, notes, Doc attachments, collab sidecars), deleted items and nodes the account cannot read are left out. A file that changes while it is read is stored as read; one that disappears first is left out. No `Range`: a dropped download starts again. Rate-limited. Unknown, expired, or revoked tickets are 404.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    secret: string;
-                    /** @description Display only; Content-Disposition uses the name the ticket was issued with. */
-                    name: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The zip as an attachment (`filename` plus `filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). No `Content-Length`: sizes are known only as files are read. */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: "none";
-                        /** @description `no`: proxies pass the stream on as it is written. */
-                        "X-Accel-Buffering"?: "no";
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/zip": string;
-                    };
-                };
-                /** @description Unknown, expired, or revoked ticket, or the folder (or every selected item) is gone or no longer readable. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["downloadJmapFolderTicket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8621,50 +3219,7 @@ export interface paths {
          * Locate a file by FileNode id or path
          * @description Returns the FileNode id and current path of a file the caller may read. Pass `id` (FileNode id `fn-` + 32 hex) to find where a file lives now, or `path` to learn its stable id. `id` wins when both are set. A directory, a file in product trash, or a missing file is 404. Signed-in users only; public share guests keep using paths.
          */
-        get: {
-            parameters: {
-                query?: {
-                    id?: string;
-                    path?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description File location */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveFileNodeLocationDataResponse"];
-                    };
-                };
-                /** @description Missing or malformed id or path */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description A share-link guest */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getFilesNode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8684,66 +3239,12 @@ export interface paths {
          * Read my Team availability settings
          * @description The switch, the Teams that can see the caller's availability, and one row per own personal event calendar and Team event calendar. ICS subscriptions and calendars shared with the caller are never listed. No push or /changes: clients read it when the settings pane opens.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The caller's settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilitySettings"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getCalendarsAvailability"];
         /**
          * Change my Team availability settings
          * @description Partial update of the switch and per-calendar choices; returns the full settings. Every calendarId must be one of the caller's own personal or Team event calendars, and `details` is only allowed on a personal calendar, otherwise 422 and nothing is written. Choices are kept while the switch is off.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarAvailabilitySettingsUpdate"];
-                };
-            };
-            responses: {
-                /** @description The caller's settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilitySettings"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                /** @description A calendarId that is not the caller's own personal or Team event calendar, or `details` on a Team calendar */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateCalendarsAvailability"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8764,36 +3265,7 @@ export interface paths {
          * Import tasks from an ICS file
          * @description Import the VTODO UID groups of an ICS file into a writable task list. Each group's ICS is stored as-is (RELATED-TO, VALARM, RRULE and unknown properties are kept). Same whole-body cap as calendar import (MAX_ICS_IMPORT_BYTES, 512 KiB) → 413 payload_too_large. Each group is checked for the 64-component cap and the recurrence guard; a group whose UID already exists in the list is not overwritten (code already_exists). Failing groups appear in errors[] and siblings still import. 201 when at least one task was imported; when groups were found but none imported the response is 400 with the TaskImportResponse body. A file without VTODOs is 400 bad_request. skipped.events counts VEVENT UID groups that were not imported.
          */
-        post: {
-            parameters: {
-                query: {
-                    taskListId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "text/calendar": string;
-                };
-            };
-            responses: {
-                /** @description Imported tasks */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskImportResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        post: operations["importTasksItems"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8811,100 +3283,18 @@ export interface paths {
          * Read my reply mailbox
          * @description The IMAP mailbox invitation replies from external calendar apps are read from, with its last check. `mailbox` is null when none is connected.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The caller's reply mailbox */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarReplyMailboxState"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getCalendarsReplyMailbox"];
         /**
          * Connect or change my reply mailbox
          * @description Logs in to the mailbox and opens the folder before anything is stored, and learns the receiving server id from the newest messages. Changing the host, username or folder starts reading new mail only. Ten logins per user per ten minutes across save and test, then 429.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarReplyMailboxUpdate"];
-                };
-            };
-            responses: {
-                /** @description The caller's reply mailbox */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarReplyMailboxState"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                /** @description The mailbox could not be opened; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `folder_missing`, `host_not_allowed` or `protocol_error`, and nothing is stored */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many logins in the window; `Retry-After` says when to try again */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateCalendarsReplyMailbox"];
         post?: never;
         /**
          * Disconnect my reply mailbox
          * @description Removes the mailbox and its stored password. Replies are no longer read.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Disconnected (also when none was connected) */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        delete: operations["deleteCalendarsReplyMailbox"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8923,55 +3313,7 @@ export interface paths {
          * Test my reply mailbox
          * @description Logs in again with the stored settings, refreshes the receiving server id, and turns reading back on after a pause.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The caller's reply mailbox */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarReplyMailboxState"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                /** @description No reply mailbox is connected */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The mailbox could not be opened; `code` as for PUT */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many logins in the window */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["testCalendarsReplyMailbox"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8988,32 +3330,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotificationAckBatchRequest"];
-                };
-            };
-            responses: {
-                /** @description Notifications marked read */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotificationOkResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        post: operations["ackNotifications"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9031,30 +3348,7 @@ export interface paths {
          * People who can be assigned to tasks in a task list
          * @description The list audience (owner, owning Team members, visible sharees with Team grants expanded), narrowed to people the caller shares a Team with plus the caller and the list owner. Only a caller who can edit the list may ask. `read` people cannot be assigned. Not cached; Team changes show on the next call.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    taskListId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description People who can see the list */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskListMembersResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listTasksTasklistMembers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9074,148 +3368,12 @@ export interface paths {
          * Read a task's live text
          * @description Without `format`: the title and description the live-text room seeds from (#2208), the server-built room key `task:<calendarid>:<vtodo-uid>`, and the calendar object's ETag. The response `ETag` is the content tag of the current text (sha1 of DESCRIPTION and SUMMARY); a first save names it in `X-Wgw-External-Write`. With `format=yjs`: the stored Yjs state, `204` when there is none, with `X-Wgw-External-Write: 1` when the text changed outside the room since the state was written (a status, due date or other metadata change does not count).
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. */
-                    format?: "yjs";
-                };
-                header?: {
-                    /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */
-                    "If-None-Match"?: string;
-                };
-                path: {
-                    /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The text JSON, or the Yjs bytes with format=yjs. */
-                200: {
-                    headers: {
-                        /** @description Content tag of the text (JSON), or state tag (format=yjs). */
-                        ETag?: string;
-                        /** @description On format=yjs: the content tag of the text the stored state was written from (as this resource's ETag on the plain read). A client checks the state against the text only when this equals the tag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
-                        "X-Wgw-Content-Tag"?: string;
-                        /** @description `1` (format=yjs) when the stored state is not an ancestor of the text. */
-                        "X-Wgw-External-Write"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            title: string;
-                            description: string;
-                            /** @description Collab room key `task:<calendarid>:<vtodo-uid>`. Clients never build it. */
-                            room: string;
-                            /** @description The calendar object's ETag. Every write changes it, also one that writes back an earlier text. */
-                            objectEtag: string;
-                        };
-                        "application/octet-stream": string;
-                    };
-                };
-                /** @description format=yjs and the task has no stored state. */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description format=yjs and the state tag in If-None-Match still matches. */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getTasksItemText"];
         /**
          * Save a task's live text
          * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description State tag from GET ?format=yjs. Refused with 412 when the stored state moved on. */
-                    "If-Match"?: string;
-                    /** @description Send * to write the state only when none exists. Refused with 412 when a state is already stored. */
-                    "If-None-Match"?: string;
-                    /** @description A content tag from GET /tasks/items/{taskId}/text. Required on a save with no stored state (the tag the room seeded from; 428 without it), and on a save while the text changed outside the room since the state was written. A tag for older text, or `*`, is refused with 409 `external_write`. */
-                    "X-Wgw-External-Write"?: string;
-                };
-                path: {
-                    /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
-                    taskId: string;
-                };
-                cookie?: never;
-            };
-            /** @description Framed collaboration body; the document part is the description (at most 8 192 characters), the header `title` the title (1 to 4 096 characters, not blank). */
-            requestBody: {
-                content: {
-                    "application/octet-stream": string;
-                };
-            };
-            responses: {
-                /** @description Saved. */
-                200: {
-                    headers: {
-                        /** @description State tag (sha1 of the Yjs bytes) for the next If-Match. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok?: boolean;
-                        };
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                412: components["responses"]["JmapPreconditionFailed"];
-                /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `title_required`: the title is blank. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. */
-                428: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateTasksItemText"];
         post?: never;
         delete?: never;
         options?: never;
@@ -9231,24 +3389,7 @@ export interface paths {
             cookie?: never;
         };
         /** Update progress only (lock, phase, progress): no checks, no backup listing */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Update progress */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminUpdatesProgress"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9268,94 +3409,13 @@ export interface paths {
          * List a thread's entries
          * @description Entries under the subject's current key, in arrival order (created_at, uid). 404 when the caller cannot see the subject.
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description `nextCursor` of the previous page. */
-                    cursor?: string;
-                };
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Entries, thread state and canPost */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntryList"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listThreadEntries"];
         put?: never;
         /**
          * Post a comment or reply
          * @description Resolved in order: the caller's own id under the current key replays (200); under an earlier key is 409 already_stored; 403 without canPost; 409 subject_moved for a stale scopeId; then 201. Also 409 thread_full past 5 000 entries, 422 for a parentId that is not a root comment here.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ThreadEntryCreate"];
-                };
-            };
-            responses: {
-                /** @description Idempotent retry of the caller's own entry */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntry"];
-                    };
-                };
-                /** @description Stored entry */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntry"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-                /** @description parentId is not a root comment under the current key */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createThreadEntry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9376,79 +3436,14 @@ export interface paths {
          * Delete your own comment
          * @description Leaves a tombstone; replies stay. Author only, needs canPost, 409 for activity entries. Idempotent.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                    /** @description Entry ULID under the subject's current key. */
-                    entryId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Tombstoned entry */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntry"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        delete: operations["deleteThreadEntry"];
         options?: never;
         head?: never;
         /**
          * Edit your own comment
          * @description Author only (403), comments and replies only (409 for activity and deleted entries), needs canPost.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                    /** @description Entry ULID under the subject's current key. */
-                    entryId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ThreadEntryPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated entry */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntry"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                413: components["responses"]["JmapPayloadTooLarge"];
-            };
-        };
+        patch: operations["updateThreadEntry"];
         trace?: never;
     };
     "/threads/{subjectType}/{subjectId}/entries/{entryId}/reactions": {
@@ -9464,48 +3459,7 @@ export interface paths {
          * Toggle a reaction
          * @description Adds or removes the caller's emoji. Needs canPost; 409 on activity entries.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                    /** @description Entry ULID under the subject's current key. */
-                    entryId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ThreadReactionToggle"];
-                };
-            };
-            responses: {
-                /** @description Updated entry */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadEntry"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createThreadEntryReaction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9523,37 +3477,7 @@ export interface paths {
          * Thread changes since a state
          * @description Entry ids changed under the subject's current key since `since`.
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description A `state` or `newState` from earlier. */
-                    since?: string;
-                };
-                header?: never;
-                path: {
-                    /** @description A registered subject type, such as `task`. */
-                    subjectType: string;
-                    /** @description The subject's id in its own app (for a task, its task id). */
-                    subjectId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Changed entry ids */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ThreadChangesResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listThreadChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9570,93 +3494,13 @@ export interface paths {
             cookie?: never;
         };
         /** List the caller's app passwords */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Active app passwords, newest first */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsAppPasswordList"];
-                    };
-                };
-            };
-        };
+        get: operations["listSettingsAppPasswords"];
         put?: never;
         /**
          * Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope
          * @description Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SettingsAppPasswordCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description App password created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsAppPasswordCreated"];
-                    };
-                };
-                /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        /** @description Seconds until the sign-in limiter allows another attempt. */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createSettingsAppPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9673,26 +3517,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoke every app password of the caller */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description All app passwords revoked */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-            };
-        };
+        post: operations["revokeSettingsAppPasswords"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9710,37 +3535,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoke one app password of the caller */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    appPasswordId: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description App password revoked */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description No active app password with this id for the caller */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteSettingsAppPassword"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9757,29 +3552,7 @@ export interface paths {
          * List a Team's members
          * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    team: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamMemberListResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listTeamMembers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9799,45 +3572,7 @@ export interface paths {
          * Search users to add to a Team
          * @description Users whose username, display name or email contains `q`, at most 20, ordered by username. The only place where the team-admin role shows a user outside the caller's Teams. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
          */
-        get: {
-            parameters: {
-                query: {
-                    q: string;
-                };
-                header?: never;
-                path: {
-                    team: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamMemberCandidateListResponse"];
-                    };
-                };
-                /** @description `q` is shorter than two characters (`invalidProperties`). */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                404: components["responses"]["JmapNotFound"];
-                /** @description More than 60 searches a minute by this caller; carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["listTeamMemberCandidates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9858,66 +3593,13 @@ export interface paths {
          * Add a member to a Team
          * @description Idempotent. 404 for an unknown user. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    team: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamWriteResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        put: operations["addTeamMember"];
         post?: never;
         /**
          * Remove a member from a Team
          * @description Idempotent. Also removes the member's team-admin role for this Team. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team. The last team admin of the Team cannot be removed: 409 `last_team_admin`.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    team: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamWriteResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-                /** @description The last team admin of the Team cannot be removed (`last_team_admin`). */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["removeTeamMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9935,73 +3617,13 @@ export interface paths {
          * Appoint a team admin
          * @description Idempotent. The user must be a member of the Team (409 `not_a_member`). For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    team: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamWriteResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-                /** @description The user is not a member of this Team (`not_a_member`). */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        put: operations["addTeamAdmin"];
         post?: never;
         /**
          * Dismiss a team admin
          * @description Idempotent. A team admin may dismiss themself, unless they are the last one: 409 `last_team_admin`. A Team may start without a team admin. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    team: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TeamWriteResponse"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-                /** @description The last team admin of the Team cannot be dismissed (`last_team_admin`). */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["removeTeamAdmin"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10018,61 +3640,13 @@ export interface paths {
          * List the Projects of the caller's Teams
          * @description Per Team, the default Project first, then by name. Archived Projects only with `archived=1`. Reading repairs a live Project whose calendar, task list, notebook, channel or Drive folder is gone. Every Project, the default one included, has its own folder directly under the Team Drive root.
          */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description `1` includes archived Projects. */
-                    archived?: "0" | "1";
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProjectListResponse"];
-                    };
-                };
-            };
-        };
+        get: operations["listProjects"];
         put?: never;
         /**
          * Create a Project
          * @description Creates the Project with a new calendar, task list, notebook and channel owned by the Team, in one transaction. A slug clash in the Team gets a `-2`, `-3` suffix. 404 when the caller is not a member of the Team; 403 `team_admin_only` for a member who is not a team admin.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ProjectCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Project"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10090,116 +3664,21 @@ export interface paths {
          * Get a Project
          * @description 404 for a Project of a Team the caller is not a member of, the same as for an unknown id.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Project"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["getProject"];
         put?: never;
         post?: never;
         /**
          * Purge an archived Project
          * @description Team admins of the Project's Team. Deletes the four collections, moves the Project folder to the caller's Drive trash and deletes the Project; its slug is free again. Only an archived Project: 409 `not_archived` for a live one, 409 `default_project` for the default Project. 403 for a member who is not a team admin; 404 for a caller outside the Team, an organization admin included. A purge that stopped half-way completes on retry.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Purged */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok: boolean;
-                        };
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Project not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not archived, or the default Project */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteProject"];
         options?: never;
         head?: never;
         /**
          * Rename or recolor a Project
          * @description Writes the name and color through to the Project's collections. 403 `team_admin_only` for a member who is not a team admin; 409 `archived` for an archived Project.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ProjectPatchRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Project"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        patch: operations["updateProject"];
         trace?: never;
     };
     "/projects/{project}/archive": {
@@ -10215,31 +3694,7 @@ export interface paths {
          * Archive a Project
          * @description The four collections disappear for everyone, sharees included, and the Project folder moves to a server-owned tree with its node ids. The slug stays reserved. Archiving an archived Project changes nothing. 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Project"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["archiveProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10259,31 +3714,7 @@ export interface paths {
          * Unarchive a Project
          * @description The collections come back with the same ids, and the folder moves back with the same node ids and grants (a suffix when its name was taken meanwhile). 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Project"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["unarchiveProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10423,46 +3854,7 @@ export interface paths {
          * Reset a user's two-factor sign-in
          * @description Deletes the user's authenticator, recovery codes and open challenges without reading the secret, then ends every session of the user. The password alone signs in again. Same as `php artisan wgw:mfa:reset {username}`.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Reset */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description User not found (`not_found`) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["resetAdminUserMfa"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10482,79 +3874,7 @@ export interface paths {
          * Complete a two-factor sign-in with an authenticator code or a recovery code
          * @description Pre-auth. Accepts only a `spa` challenge. A code answers `status: ok` with tokens and the refresh cookie and consumes the challenge. A recovery code is spent, consumes the challenge and answers `mfa_replace_required` with a new `replace` challenge and secret; no tokens.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    challenge: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaChallengeVerifyRequest"];
-                };
-            };
-            responses: {
-                /** @description Signed in, or a new authenticator is needed */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MfaVerificationResponse"];
-                    };
-                };
-                /** @description Neither or both of `code` and `recovery_code` (`bad_request`) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Wrong or already used code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown, expired, used or `oauth` challenge (`not_found`) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The stored secret cannot be read (`mfa_unavailable`); an admin reset fixes it */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["verifyAuthMfaChallenge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10574,70 +3894,7 @@ export interface paths {
          * Confirm a new authenticator after a recovery code and sign in
          * @description Pre-auth. Accepts only a `spa` challenge of kind `replace`. In one transaction: stores the new secret, replaces the recovery codes, ends every session of the user, then issues a new token pair.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    challenge: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaCodeRequest"];
-                };
-            };
-            responses: {
-                /** @description New authenticator saved and signed in */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MfaReplacementResponse"];
-                    };
-                };
-                /** @description Code missing (`bad_request`) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown, expired, used, `oauth` or non-`replace` challenge (`not_found`) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["replaceAuthMfaChallenge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10657,130 +3914,12 @@ export interface paths {
          * Start two-factor setup
          * @description Account password → a new secret and `otpauth://` URI. Two-factor is not on until confirmed. 409 while it is on; the live secret is never returned.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TotpSetupStartRequest"];
-                };
-            };
-            responses: {
-                /** @description Setup started */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TotpSetupStartResponse"];
-                    };
-                };
-                /** @description currentPassword missing */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Current password is incorrect (`current_password_invalid`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Two-factor is already on (`mfa_already_enabled`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many sign-in attempts (`throttled`) */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createSettingsTotp"];
         /**
          * Turn two-factor off
          * @description Needs a current code. Revokes no session; app passwords stay valid and the account password works on DAV and Meet Basic again.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaCodeRequest"];
-                };
-            };
-            responses: {
-                /** @description Two-factor is off */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Code missing */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Wrong or already used code (`mfa_code_invalid`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Two-factor is not on (`mfa_not_enabled`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteSettingsTotp"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10799,66 +3938,7 @@ export interface paths {
          * Confirm two-factor setup with a code
          * @description Account password and a code from the new secret → ten recovery codes. Ends every session of the user, this one included.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TotpSetupConfirmRequest"];
-                };
-            };
-            responses: {
-                /** @description Two-factor is on */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
-                    };
-                };
-                /** @description Field missing, or no setup was started (`mfa_setup_missing`) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Current password is incorrect (`current_password_invalid`) or wrong code (`mfa_code_invalid`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Two-factor is already on (`mfa_already_enabled`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["confirmSettingsTotp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10875,66 +3955,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Replace the recovery codes */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaCodeRequest"];
-                };
-            };
-            responses: {
-                /** @description New recovery codes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
-                    };
-                };
-                /** @description Code missing */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Wrong or already used code (`mfa_code_invalid`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Two-factor is not on (`mfa_not_enabled`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["regenerateSettingsTotpRecoveryCodes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10952,159 +3973,29 @@ export interface paths {
          * Read my public availability link
          * @description Whether the caller's public availability link is on and, when it is, its URLs. Off until turned on.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The link state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getCalendarsAvailabilityPublicLink"];
         /**
          * Make a new public availability link
          * @description Replaces the token in one update; the old URL answers 404 at once. 409 while the link is off.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The new link */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        put: operations["replaceCalendarsAvailabilityPublicLink"];
         /**
          * Turn on my public availability link
          * @description Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. 409 while the caller does not share their availability (the Team switch is off); turning that switch off removes the link.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The link was already on */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
-                    };
-                };
-                /** @description The link was created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["createCalendarsAvailabilityPublicLink"];
         /**
          * Turn off my public availability link
          * @description Removes the link; its URL answers 404 at once. Idempotent.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The link is off */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        delete: operations["deleteCalendarsAvailabilityPublicLink"];
         options?: never;
         head?: never;
         /**
          * Choose Busy only or follow my detail choices
          * @description Sets followDetails. False (the default) shows only busy start and end; true follows the owner's per-calendar detail choices, as Teammates see them. Keeps the token. 409 while the link is off; 422 when followDetails is not a boolean.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        followDetails: boolean;
-                    };
-                };
-            };
-            responses: {
-                /** @description The link */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                409: components["responses"]["JmapConflict"];
-                /** @description followDetails is not a boolean */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        patch: operations["updateCalendarsAvailabilityPublicLink"];
         trace?: never;
     };
     "/calendars/availability/feeds/{token}": {
@@ -11118,56 +4009,7 @@ export interface paths {
          * Download a public availability feed
          * @description Unauthenticated VCALENDAR of the link owner's busy time: VEVENTs with SUMMARY Busy, UTC start and end, last week to 26 weeks ahead, overlapping blocks merged. No title, place, person, note or event UID. An optional .ics suffix on the token is accepted. Supports ETag and If-None-Match. Rate-limited per address and per link. Unknown, revoked, replaced and disabled-owner tokens all answer the same 404; 503 when some busy time could not be worked out.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Opaque link token. An optional .ics suffix is accepted. */
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description VCALENDAR of busy blocks */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/calendar": string;
-                    };
-                };
-                /** @description Not modified (If-None-Match) */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description Rate limited */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Busy time could not be worked out completely */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getPublicAvailabilityFeed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11189,44 +4031,7 @@ export interface paths {
          * Start a separate session for an installed web app from a copied refresh cookie
          * @description iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie. */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuthTokenResponse"];
-                    };
-                };
-                /** @description No usable refresh cookie. The response expires wgw_refresh. */
-                401: {
-                    headers: {
-                        /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Too many forks from this client (10 per minute). */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["forkAuthSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11244,107 +4049,13 @@ export interface paths {
          * List versions of a text file
          * @description Newest `effectiveTime` first; the open head (`sealedAt: null`) is listed first as "Current". Runs only while the history panel is open; nothing polls. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        get: {
-            parameters: {
-                query: {
-                    /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
-                    nodeId: string;
-                    /** @description Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order. */
-                    before?: string;
-                    /** @description Page size. The server caps it. */
-                    limit?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of versions */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionListResponse"];
-                    };
-                };
-                /** @description Malformed `nodeId`, `before` or `limit` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listFilesVersions"];
         put?: never;
         /**
          * Save a named version
          * @description Seals the head under the given name and returns that version. A named version is never thinned. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FileVersionCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description The named version */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionDataResponse"];
-                    };
-                };
-                /** @description Malformed body, or a name that is empty or longer than 200 characters */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11364,84 +4075,7 @@ export interface paths {
          * Upload offline checkpoints
          * @description Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. A collab save never waits on this upload: when the offline edits were saved first, a later upload names that save in `mergedInto`. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FileVersionCheckpointUploadRequest"];
-                };
-            };
-            responses: {
-                /** @description The stored version ids, in request order */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionCheckpointUploadResponse"];
-                    };
-                };
-                /** @description Malformed body, script or `blobId`, or a script that does not consume every base line */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionRebaseError"];
-                    };
-                };
-                /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createFilesVersionCheckpoint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11465,59 +4099,7 @@ export interface paths {
          * Rename a version
          * @description Sets or clears the version's name. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    versionId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FileVersionUpdateRequest"];
-                };
-            };
-            responses: {
-                /** @description The renamed version */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionDataResponse"];
-                    };
-                };
-                /** @description Malformed body, or a name that is empty or longer than 200 characters */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        patch: operations["updateFilesVersion"];
         trace?: never;
     };
     "/files/versions/{versionId}/content": {
@@ -11531,58 +4113,7 @@ export interface paths {
          * Read a version's full text
          * @description The full text of the version. For the open head this is the current file. A rebuilt version is checked against its stored sha256 and never returns wrong text. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description An `ETag` from an earlier read. A sealed version never changes, so a match answers 304. */
-                    "If-None-Match"?: string;
-                };
-                path: {
-                    versionId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The text */
-                200: {
-                    headers: {
-                        /** @description The sha256 of the content (64 lowercase hex characters), quoted. */
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain; charset=utf-8": string;
-                    };
-                };
-                /** @description Not modified: `If-None-Match` matches the content. */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `version_corrupt`: the stored version does not rebuild to its sha256. No text is returned. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getFilesVersionContent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11604,64 +4135,7 @@ export interface paths {
          * Restore a version on the server
          * @description For every text file, when no editor is open (the Drive panel, MCP tools, the API). Seals the head as `before_restore`, then writes the version's text through the normal outside-write path and records the result as `restored_from`. For a collab file the next client applies that write as minimal edits (`replaceDocumentWithExternalText`), so offline peers keep their edits. There is no undo step; the `before_restore` version is one click away. An open editor restores in the browser instead and saves with `X-Wgw-Restored-From`. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    versionId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Restored */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FileVersionRestoreResponse"];
-                    };
-                };
-                /** @description Malformed `versionId` */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["restoreFilesVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11681,44 +4155,7 @@ export interface paths {
          * Store an uploaded image for a message in this channel
          * @description Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatImageCreate"];
-                };
-            };
-            responses: {
-                /** @description Stored image */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatAttachment"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                /** @description The server has no space left for this image. Nothing is stored. */
-                507: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createChatChannelImage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11738,68 +4175,7 @@ export interface paths {
          * Preview an outside link pasted into Meet chat
          * @description The server fetches the page once through the SSRF-safe fetcher (http and https on ports 80 and 443, public addresses only, no URL user info, at most 3 redirects with every hop checked again, never this instance's own hosts, connect 3 s and total 6 s, the first 512 KB of HTML). It keeps plain text and downloads og:image and the site icon to this server, so readers never contact the outside site. A URL with a token-like query key (token, sig, key, auth, password, secret or session in the key; or a key equal to code, otp, state, reset, invite or magic) is never fetched. Results are cached per normalized URL: 6 hours for a preview or a permanent miss, 5 minutes after a timeout, connection error, 429 or 5xx. Every request counts against a budget of 10 a minute per user, cached URLs included. Embed the returned id in a message with previewIds within one hour.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["LinkPreviewCreate"];
-                };
-            };
-            responses: {
-                /** @description The issued preview */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["LinkPreview"];
-                    };
-                };
-                /** @description url is missing, not a string, or longer than 2048 characters. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        /** @description Seconds until the link preview budget allows another request. */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createLinkPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11817,45 +4193,7 @@ export interface paths {
          * Read a stored link preview image or site icon
          * @description Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    /** @description Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404. */
-                    imageId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
-                200: {
-                    headers: {
-                        "X-Content-Type-Options"?: "nosniff";
-                        "Content-Security-Policy"?: "default-src 'none'; sandbox";
-                        "Cache-Control"?: "private, max-age=31536000, immutable";
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "image/png": string;
-                        "image/jpeg": string;
-                        "image/gif": string;
-                        "image/webp": string;
-                        "image/x-icon": string;
-                    };
-                };
-                /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getLinkPreviewImage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11872,24 +4210,7 @@ export interface paths {
             cookie?: never;
         };
         /** Drive storage by file kind, from the FileNode index */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Used bytes and file count per kind (images, video, documents, spreadsheets, other) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getAdminStorage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11911,35 +4232,7 @@ export interface paths {
          * Check who can open Drive files in this channel
          * @description Read-only. Requires a writable channel (a channel the caller cannot see is 404). One hidden id never fails the whole request: a file the caller cannot view, a deleted file, a folder and an unknown id all land in `notFound`. A file in `nodes` carries `everyoneCanOpen` (same for every caller), `team` in Team-owned channels, and, only when the caller may share the file, `missing` in DMs and personal channels. No writes.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    channelId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChatFileAccessRequest"];
-                };
-            };
-            responses: {
-                /** @description Access per file */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ChatFileAccessResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        post: operations["createChatChannelFileAccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11957,63 +4250,12 @@ export interface paths {
          * Workspace sign-in (federation) switch and allowed host origins
          * @description Home workspace as identity provider (Epic #2569). Off by default.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Current settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationProviderSettings"];
-                    };
-                };
-            };
-        };
+        get: operations["getAdminFederationProvider"];
         /**
          * Set the workspace sign-in switch and/or the allowed host origins
          * @description Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FederationProviderUpdate"];
-                };
-            };
-            responses: {
-                /** @description Saved settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationProviderSettings"];
-                    };
-                };
-                /** @description Invalid body or origin */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateAdminFederationProvider"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12032,66 +4274,13 @@ export interface paths {
          * List manual clients of the identity provider
          * @description Clients registered by hand for relying parties that are not workspaces. Secrets are never listed.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Clients */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            clients: components["schemas"]["FederationClient"][];
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["listAdminFederationClients"];
         put?: never;
         /**
          * Register a manual client
          * @description Generates a `client_id` (and, for a confidential client, a secret that is returned once and stored hashed). Every redirect URI and the optional back-channel logout URI must be on one origin.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FederationClientCreate"];
-                };
-            };
-            responses: {
-                /** @description Created client; `client_secret` only for a confidential client */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationClient"];
-                    };
-                };
-                /** @description Invalid client */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createAdminFederationClient"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12112,35 +4301,7 @@ export interface paths {
          * Delete a manual client
          * @description Also revokes every grant of the client.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    clientId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description No such client */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteAdminFederationClient"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12157,49 +4318,7 @@ export interface paths {
          * Redirect URI of the OIDC relying-party layer
          * @description Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.
          */
-        get: {
-            parameters: {
-                query?: {
-                    code?: string;
-                    state?: string;
-                    iss?: string;
-                    error?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The purpose handler's answer (success or its own failure page) */
-                302: {
-                    headers: {
-                        /** @description Clears the `wgw_oidc_flow` cookie. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description No usable flow, or no purpose handler (`oidc_failed`) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many callbacks from this address (`rate_limited`). Carries `Retry-After`. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getOidcCallback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12219,129 +4338,13 @@ export interface paths {
          * List trusted workspaces
          * @description The home workspaces this workspace trusts or was asked to trust, newest last. Removed ones are not listed.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Workspaces */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            partners?: components["schemas"]["FederationPartner"][];
-                        };
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listAdminFederationPartners"];
         put?: never;
         /**
          * Add a workspace by address
          * @description Fetches the workspace's OpenID Connect discovery document once and stores it as pending. Nothing is trusted until it is approved. The address must be a public https origin.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FederationPartnerCreate"];
-                };
-            };
-            responses: {
-                /** @description Workspace added as pending */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationPartner"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The workspace could not be used */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createAdminFederationPartner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12361,79 +4364,7 @@ export interface paths {
          * Approve a workspace
          * @description Pending or suspended to approved. The body repeats the issuer the admin was shown; a different value is refused. Approving a suspended workspace brings back the people suspended with it.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    partner: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        issuer: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Workspace approved */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationPartner"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["approveAdminFederationPartner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12453,64 +4384,7 @@ export interface paths {
          * Suspend a workspace
          * @description Approved to suspended. Its people are suspended and signed out everywhere. Reversible by approving again.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    partner: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Workspace suspended */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationPartner"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["suspendAdminFederationPartner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12531,57 +4405,7 @@ export interface paths {
          * Remove a workspace
          * @description Final. Its people lose access and are signed out everywhere, open invitations are revoked, and the same address can be added again as a new workspace.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    partner: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Done */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok?: boolean;
-                        };
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteAdminFederationPartner"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12598,57 +4422,7 @@ export interface paths {
          * List the people of a workspace
          * @description People who came in from this workspace, with their state, plus open invitations (state invited).
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    partner: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description People */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            people?: components["schemas"]["FederationPerson"][];
-                        };
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["listAdminFederationPartnerPeople"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12670,77 +4444,7 @@ export interface paths {
          * Invite a person
          * @description Creates an invitation for a username at an approved workspace and the Teams they join. The response carries the link once; only its hash is stored. The host sends no mail: the admin passes the link on. The person is matched by username plus link, never by email.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    partner: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["FederationInvitationCreate"];
-                };
-            };
-            responses: {
-                /** @description Invitation created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationInvitationIssued"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createAdminFederationPartnerInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12759,79 +4463,7 @@ export interface paths {
          * Choose the Teams of an open invitation
          * @description Replaces the Teams the person joins when they accept. The link does not change.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    invitation: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        teams: string[];
-                    };
-                };
-            };
-            responses: {
-                /** @description Invitation */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationPerson"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateAdminFederationInvitationTeams"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12852,64 +4484,7 @@ export interface paths {
          * Send a new link for an invitation
          * @description Rotates the link and the expiry; the old link stops working. Not possible once the invitation is accepted or revoked.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    invitation: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description New link */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationInvitationIssued"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["reissueAdminFederationInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12930,66 +4505,7 @@ export interface paths {
          * Revoke an invitation
          * @description The link stops working.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    invitation: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Done */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            ok?: boolean;
-                        };
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Conflict with the current state */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteAdminFederationInvitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13008,55 +4524,7 @@ export interface paths {
          * Block a person
          * @description The person is refused on every later sign-in and invitation until unblocked, and is signed out everywhere.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    identity: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description State */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationIdentityState"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["blockAdminFederationIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13076,55 +4544,7 @@ export interface paths {
          * Unblock a person
          * @description The person can sign in again from their workspace; they are not active until they do.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    identity: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description State */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FederationIdentityState"];
-                    };
-                };
-                /** @description Missing or invalid token */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["unblockAdminFederationIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13144,41 +4564,7 @@ export interface paths {
          * Unpack an uploaded Apple Contacts archive and list its sources
          * @description Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ContactArchivePrepareRequest"];
-                };
-            };
-            responses: {
-                /** @description Archive unpacked */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ContactArchivePrepareResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                /** @description The archive cannot be imported; `code` says why. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createContactsImportsAppleArchive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13198,36 +4584,7 @@ export interface paths {
          * Convert and import the next part of one archive source
          * @description Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    archiveId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ContactArchiveStepRequest"];
-                };
-            };
-            responses: {
-                /** @description Step done */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ContactArchiveStepResponse"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-            };
-        };
+        post: operations["runContactsAppleArchiveImportStep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13248,29 +4605,7 @@ export interface paths {
          * Discard an unpacked archive
          * @description Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    archiveId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Discarded */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["deleteContactsImportsAppleArchive"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13289,49 +4624,7 @@ export interface paths {
          * Request a sign-in link as an invited guest
          * @description Invited external guests (Epic #2840) have no password. Always returns the same body when not throttled, whether or not the address belongs to a guest; only `guest_identities` is looked up, never local accounts. An active guest gets an email with a link that signs in once, within 15 minutes. Limited per client address and per email address (the address a guest last signed in from is exempt from the per-email limit).
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description The address the invitation was sent to */
-                        email: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Generic acknowledgement (no enumeration) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many sign-in link requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAuthGuestSignInLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13351,58 +4644,7 @@ export interface paths {
          * Sign in as an invited guest with a sign-in link
          * @description Redeems a guest sign-in link (Epic #2840). The link works once and for 15 minutes, and only for an active guest. Returns the normal access token with `role: user`; the refresh token is the HttpOnly cookie. No DAV cookie is issued for a guest.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @description The token from the link fragment */
-                        token: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Signed in. The refresh token is Set-Cookie. */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuthTokenResponse"];
-                    };
-                };
-                /** @description The link is invalid, used or expired, or the guest is blocked */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description JWT not configured */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        post: operations["createAuthGuestSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13420,73 +4662,13 @@ export interface paths {
          * List the Project's collaborators from outside
          * @description People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProjectCollaboratorList"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listProjectCollaborators"];
         put?: never;
         /**
          * Add a collaborator from outside
          * @description A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProjectCollaboratorAdded"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-                409: components["responses"]["JmapConflict"];
-                /** @description Too many invitation mails (`throttled`). */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["addProjectCollaborator"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13507,31 +4689,7 @@ export interface paths {
          * Remove a collaborator from outside
          * @description A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.
          */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                    username: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        delete: operations["removeProjectCollaborator"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13548,29 +4706,7 @@ export interface paths {
          * List the people inside a Project
          * @description Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    project: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProjectPeopleList"];
-                    };
-                };
-                404: components["responses"]["JmapNotFound"];
-            };
-        };
+        get: operations["listProjectPeople"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13592,77 +4728,7 @@ export interface paths {
          * Accept an invitation to a document as a guest
          * @description Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["GuestInvitationAcceptRequest"];
-                };
-            };
-            responses: {
-                /** @description Accepted and signed in. The refresh token is Set-Cookie. */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["GuestInvitationAcceptResponse"];
-                    };
-                };
-                /** @description Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown, used or revoked invitation, or a blocked guest. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way. */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
-                410: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many requests from this client. */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["acceptAuthGuestInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13682,47 +4748,7 @@ export interface paths {
          * Resend a pending invitation
          * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail (an address that already has a guest account here is given the share instead and `existingAccount` is true). The old link stops working. Owner only, with the same team admin rule as inviting.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                    inviteId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Invitation sent again */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareInviteDataResponse"];
-                    };
-                };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown share or pending invitation. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["resendFilesShareInvite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13740,28 +4766,7 @@ export interface paths {
          * People the caller may start a Project DM with
          * @description For a Project collaborator: the members of the Teams that own their Projects. For a member: the collaborators of their Teams' live Projects. People who share a Team with the caller are in the directory instead.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The people */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            list: components["schemas"]["ChatDmPerson"][];
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["listChatDmPeople"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13781,66 +4786,12 @@ export interface paths {
          * Read my working hours
          * @description The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The caller's working hours */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarWorkingHours"];
-                    };
-                };
-                403: components["responses"]["JmapForbidden"];
-            };
-        };
+        get: operations["getCalendarsWorkingHours"];
         /**
          * Change my working hours
          * @description Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CalendarWorkingHoursUpdate"];
-                };
-            };
-            responses: {
-                /** @description The caller's working hours */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CalendarWorkingHours"];
-                    };
-                };
-                400: components["responses"]["JmapBadRequest"];
-                403: components["responses"]["JmapForbidden"];
-                /** @description An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateCalendarsWorkingHours"];
         post?: never;
         delete?: never;
         options?: never;
@@ -13856,33 +4807,7 @@ export interface paths {
             cookie?: never;
         };
         /** What a native client reads before sign-in */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Discovery document */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NativeDiscoveryResponse"];
-                    };
-                };
-                /** @description Too many requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        get: operations["getNativeDiscovery"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13904,57 +4829,7 @@ export interface paths {
          * Tokens of a native client
          * @description `authorization_code`: trades the code from the sign-in page (see `signIn` in GET /native/discovery) for the tokens of one device. The code lives 60 seconds and works once; a second use signs the device out. `refresh_token`: rotates the device's refresh token; the old one gives the same answer for 60 seconds and after that signs the device out. The refresh token of a browser is refused here, and that of a device is refused as a cookie. The access token never has the admin role and stops working as soon as the device is signed out.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NativeTokenRequest"];
-                };
-            };
-            responses: {
-                /** @description Tokens of the device */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NativeTokenResponse"];
-                    };
-                };
-                /** @description `invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`. */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts from this address */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Token signing is not configured */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["createNativeToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13971,50 +4846,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Sign out the native device that holds this refresh token */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        refresh_token: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Signed out; the answer is the same for an unknown token */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description `refresh_token` is missing */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts from this address */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["revokeNativeTokens"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14029,26 +4861,7 @@ export interface paths {
             cookie?: never;
         };
         /** List the caller's devices with a native client */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Signed-in devices, last used first */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SettingsDeviceList"];
-                    };
-                };
-            };
-        };
+        get: operations["listSettingsDevices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14068,37 +4881,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Sign one of the caller's devices out at once */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    deviceId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Device signed out */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["OkResponse"];
-                    };
-                };
-                /** @description No such device of the caller */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete: operations["deleteSettingsDevice"];
         options?: never;
         head?: never;
         patch?: never;
@@ -14115,72 +4898,12 @@ export interface paths {
          * Read the security policy, who it affects and its recent changes
          * @description #3049. Install-wide (one install is one tenant on SaaS).
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The policy */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AdminSecurityPolicy"];
-                    };
-                };
-            };
-        };
+        get: operations["getAdminSecurityPolicy"];
         /**
          * Change the security policy
          * @description #3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.
          */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
-                };
-            };
-            responses: {
-                /** @description Saved; the new state */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AdminSecurityPolicy"];
-                    };
-                };
-                /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown value (`invalid_request`) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        put: operations["updateAdminSecurityPolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14199,38 +4922,7 @@ export interface paths {
          * Who a proposed security policy affects
          * @description #3049. For the confirm that names the people before a stricter value is saved.
          */
-        get: {
-            parameters: {
-                query?: {
-                    twoFactor?: "off" | "admins" | "everyone";
-                    protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The affected people */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
-                    };
-                };
-                /** @description Unknown value (`invalid_request`) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getAdminSecurityPolicyImpact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14252,79 +4944,7 @@ export interface paths {
          * Turn two-factor on at sign-in, as the admin policy asks, and sign in
          * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    challenge: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaCodeRequest"];
-                };
-            };
-            responses: {
-                /** @description Two-factor on and signed in */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MfaReplacementResponse"];
-                    };
-                };
-                /** @description Code missing (`bad_request`) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`) */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["setUpAuthMfaChallenge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14344,66 +4964,7 @@ export interface paths {
          * Skip the two-factor setup the admin policy asks for, before its deadline
          * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    challenge: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Signed in without two-factor */
-                200: {
-                    headers: {
-                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
-                        "Set-Cookie"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuthTokenResponse"];
-                    };
-                };
-                /** @description The user was disabled or deleted (`unauthorized`) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The time to skip has ended (`mfa_setup_required`) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Too many attempts (`throttled`) */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        post: operations["skipAuthMfaChallenge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14774,7 +5335,8 @@ export interface components {
             ok: boolean;
             label: string;
             detail: string;
-            status?: string;
+            /** @enum {string} */
+            status?: "ok" | "fail" | "unknown";
         };
         UpdateCurrentInfo: {
             from: string;
@@ -16003,7 +6565,11 @@ export interface components {
         JsContactResource: {
             /** @description Concrete resource type name (not Resource). */
             "@type": string;
-            kind?: string;
+            /**
+             * @description Depends on @type; each subtype narrows it.
+             * @enum {string}
+             */
+            kind?: "contact" | "calendar" | "freeBusy" | "directory" | "entry" | "photo" | "logo" | "sound";
             /** Format: uri */
             uri: string;
             mediaType?: string;
@@ -16451,7 +7017,11 @@ export interface components {
             email?: string | null;
             roles?: string[];
             participationStatus?: string;
-            kind?: string;
+            /**
+             * @description The iCalendar CUTYPE, lowercased. An unknown CUTYPE is left out.
+             * @enum {string}
+             */
+            kind?: "individual" | "group" | "resource" | "room" | "unknown";
             language?: string;
             expectReply?: boolean;
             /** Format: email */
@@ -16723,7 +7293,11 @@ export interface components {
         };
         TaskList: {
             id: string;
-            role?: string | null;
+            /**
+             * @description null for a list shared with the caller, or any other list.
+             * @enum {string|null}
+             */
+            role?: "inbox" | "group" | "home" | "work" | null;
             name: string;
             description?: string | null;
             color?: string | null;
@@ -16784,7 +7358,11 @@ export interface components {
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
-            workflowStatus?: string | null;
+            /**
+             * @description A cancelled occurrence comes back as excluded: true.
+             * @enum {string|null}
+             */
+            workflowStatus?: "needs-action" | "in-process" | "completed" | "cancelled" | null;
             progress?: number | null;
             /** @description When true, exclude this recurrence instance (EXDATE) */
             excluded?: boolean;
@@ -16796,7 +7374,11 @@ export interface components {
             email?: string | null;
             roles?: string[];
             participationStatus?: string;
-            kind?: string;
+            /**
+             * @description Participants are stored as individuals; another value is ignored.
+             * @enum {string}
+             */
+            kind?: "individual";
             language?: string;
             /** @description Set by the server; ignored on writes. The account of a `u:<username>` participant (#2172); null for an `e:<email>` participant or the organizer. Participant ids are `u:<username>`, `e:<lowercased email>` or `org`. An assignee is any participant with role `attendee`. */
             username?: string | null;
@@ -16814,7 +7396,11 @@ export interface components {
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
-            workflowStatus?: string | null;
+            /**
+             * @description From the iCalendar STATUS; null when the task has none.
+             * @enum {string|null}
+             */
+            workflowStatus?: "needs-action" | "in-process" | "completed" | "cancelled" | null;
             progress?: number | null;
             priority?: number | null;
             isDraft: boolean;
@@ -16867,7 +7453,11 @@ export interface components {
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
-            workflowStatus?: string | null;
+            /**
+             * @description The four JMAP Tasks values. For older clients the server also accepts pending (stored as needs-action) and failed (stored as cancelled).
+             * @enum {string|null}
+             */
+            workflowStatus?: "needs-action" | "in-process" | "completed" | "cancelled" | null;
             progress?: number | null;
             priority?: number | null;
             categories?: string[];
@@ -16899,7 +7489,11 @@ export interface components {
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
-            workflowStatus?: string | null;
+            /**
+             * @description The four JMAP Tasks values. For older clients the server also accepts pending (stored as needs-action) and failed (stored as cancelled).
+             * @enum {string|null}
+             */
+            workflowStatus?: "needs-action" | "in-process" | "completed" | "cancelled" | null;
             progress?: number | null;
             /** @description The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER. */
             sortOrder?: number;
@@ -17170,7 +7764,12 @@ export interface components {
             data: components["schemas"]["DriveShare"];
         };
         DriveShareListDataResponse: {
-            data: components["schemas"]["DriveShare"][];
+            list: components["schemas"]["DriveShare"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            data?: components["schemas"]["DriveShare"][];
         };
         DriveShareCreateRequest: {
             path: string;
@@ -17261,7 +7860,12 @@ export interface components {
             fileNodeId?: string;
         };
         DriveSharedWithMeDataResponse: {
-            data: components["schemas"]["DriveSharedWithMeEntry"][];
+            list: components["schemas"]["DriveSharedWithMeEntry"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            data?: components["schemas"]["DriveSharedWithMeEntry"][];
         };
         DriveShareConflictError: components["schemas"]["Error"] & {
             /** @constant */
@@ -17385,7 +7989,12 @@ export interface components {
             memberCount?: number;
         };
         DriveSharePrincipalsResponse: {
-            data: components["schemas"]["DriveSharePrincipalEntry"][];
+            list: components["schemas"]["DriveSharePrincipalEntry"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            data?: components["schemas"]["DriveSharePrincipalEntry"][];
         };
         DriveShareRevokeAllPublicResult: {
             revokedCount: number;
@@ -17422,7 +8031,16 @@ export interface components {
             entries: components["schemas"]["DriveShareByPrincipalEntry"][];
         };
         DriveShareByPrincipalDataResponse: {
-            data: components["schemas"]["DriveShareByPrincipal"];
+            list: components["schemas"]["DriveShareByPrincipalEntry"][];
+            /** @description Queried username, groups/{slug}, or email address (normalized from the principal query parameter). */
+            principal: string;
+            /** @description Type inferred from the principal query parameter (user, group, or email). */
+            queriedPrincipalType: components["schemas"]["DriveShareEffectiveGrantPrincipalType"];
+            /**
+             * @deprecated
+             * @description Deprecated: principal, queriedPrincipalType and the list as entries, sent for one release (#3120). Read the top-level fields.
+             */
+            data?: components["schemas"]["DriveShareByPrincipal"];
         };
         CalendarRecurrenceNDay: {
             /** @constant */
@@ -17571,10 +8189,8 @@ export interface components {
             sessionState: string;
         };
         /** @description Request-level error as RFC 7807 problem details (RFC 8620 §3.6.1). */
-        JmapProblemDetails: {
-            type: string;
-            status: number;
-            detail: string;
+        JmapProblemDetails: components["schemas"]["ProblemDetails"] & {
+            /** @description The limit that was exceeded (urn:ietf:params:jmap:error:limit). */
             limit?: string;
         };
         /** @description JMAP blob upload response (RFC 8620 §6.1). blobId is content-addressed (jb- prefix + sha-256 hex): identical bytes dedupe to one blob per account. Unreferenced blobs expire after a TTL; re-upload refreshes it. */
@@ -17854,7 +8470,11 @@ export interface components {
             } | null;
             isSharee: boolean;
             myRights: components["schemas"]["TaskListRights"];
-            role?: string | null;
+            /**
+             * @description general: the owner's General notebook; group: a Team notebook; null otherwise.
+             * @enum {string|null}
+             */
+            role?: "general" | "group" | null;
             sortOrder?: number;
             isSubscribed?: boolean;
         };
@@ -18060,7 +8680,12 @@ export interface components {
             shareCalls: components["schemas"]["SettingsMcpShareCall"][];
         };
         SettingsMcpGrantList: {
-            grants: components["schemas"]["SettingsMcpGrant"][];
+            list: components["schemas"]["SettingsMcpGrant"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            grants?: components["schemas"]["SettingsMcpGrant"][];
         };
         DocsFileThreadAuthor: {
             /** @description Author principal username. */
@@ -18756,7 +9381,12 @@ export interface components {
         };
         SettingsAppPasswordList: {
             /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
-            appPasswords: components["schemas"]["SettingsAppPassword"][];
+            list: components["schemas"]["SettingsAppPassword"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            appPasswords?: components["schemas"]["SettingsAppPassword"][];
         };
         /**
          * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.
@@ -18987,7 +9617,15 @@ export interface components {
             nextBefore: string | null;
         };
         FileVersionListResponse: {
-            data: components["schemas"]["FileVersionList"];
+            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
+            list: components["schemas"]["FileVersion"][];
+            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
+            nextBefore: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields.
+             */
+            data?: components["schemas"]["FileVersionList"];
         };
         FileVersionDataResponse: {
             data: components["schemas"]["FileVersion"];
@@ -19084,8 +9722,7 @@ export interface components {
             blobId: string;
         };
         /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
-        FileVersionRebaseError: {
-            error: string;
+        FileVersionRebaseError: components["schemas"]["Error"] & {
             /** @enum {string} */
             code: "base_missing" | "base_changed";
             /** @description The current sealed head of the document. */
@@ -19477,7 +10114,12 @@ export interface components {
             expired: boolean;
         };
         DriveSharePendingInviteListResponse: {
-            data: components["schemas"]["DriveSharePendingInvite"][];
+            list: components["schemas"]["DriveSharePendingInvite"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            data?: components["schemas"]["DriveSharePendingInvite"][];
         };
         ChatDmPerson: {
             username: string;
@@ -19562,17 +10204,12 @@ export interface components {
             };
         };
         SettingsDeviceList: {
-            devices: {
-                id: string;
-                label: string;
-                clientId: string;
-                /** Format: date-time */
-                createdAt: string;
-                /** Format: date-time */
-                lastUsedAt: string;
-                /** @description The device that asks. */
-                current: boolean;
-            }[];
+            list: components["schemas"]["SettingsDevice"][];
+            /**
+             * @deprecated
+             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+             */
+            devices?: components["schemas"]["SettingsDevice"][];
         };
         AdminSecurityPolicyPerson: {
             username: string;
@@ -19659,6 +10296,28 @@ export interface components {
                 [key: string]: true;
             };
         };
+        SettingsDevice: {
+            id: string;
+            label: string;
+            clientId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            /** @description The device that asks. */
+            current: boolean;
+        };
+        /** @description RFC 9457 problem details, sent as application/problem+json. The JMAP request-level errors use it (RFC 8620 §3.6.1); the REST routes move to it in phase 1 of #3085. */
+        ProblemDetails: {
+            /** @description A URI that names the problem type. */
+            type: string;
+            title?: string;
+            /** @description The HTTP status code. */
+            status: number;
+            /** @description A sentence about this occurrence, for a person. */
+            detail?: string;
+            instance?: string;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -19715,6 +10374,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description No valid session or token. */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The caller may not do this. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
     };
     parameters: never;
     requestBodies: never;
@@ -19725,4 +10402,10080 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Service health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Capabilities response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitiesResponse"];
+                };
+            };
+        };
+    };
+    getJwks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JWK set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createAuthToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The account username or the account's email address. An identifier containing `@` is looked up as an email address, anything else as a username. The response names the username. An unknown address, an address shared by several accounts and a disabled account all fail like a wrong password (401). */
+                    username: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie. */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthLoginResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many login attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description JWT not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refreshed token pair. The JSON body has no refresh_token; the rotated token is Set-Cookie. */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized. The response expires wgw_refresh so a dead token is not presented again. */
+            401: {
+                headers: {
+                    /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revocation result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current principal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Principal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAdminState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Admin state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminUpdatesLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update log lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminUpdatesLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    addAdminGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    removeAdminGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getSettingsState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsStateResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateSettingsProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SettingsProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsStateResponse"];
+                };
+            };
+            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listNotesItems: {
+        parameters: {
+            query?: {
+                notebookId?: string;
+                starred?: boolean;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createNotesItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteCreate"];
+            };
+        };
+        responses: {
+            /** @description The note a repeated create with the same `uid` already made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Created note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    listNotesNotebooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notebooks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createNotesNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotebookCreate"];
+            };
+        };
+        responses: {
+            /** @description Created notebook */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notebook"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    getInstallerBootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installer bootstrap payload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runInstallerAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installer action result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getDavCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description DAV capabilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateAdminSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminSettingsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Settings saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid settings (e.g. new password + clearSmtpPassword) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminUpdatesState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Backup ZIP stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated backup state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createAdminGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group deleted, with every Project of the Team (live or archived). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        deletedProjects: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateAdminGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAdminSearchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminSearchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getCurrentAdminSearchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createAdminUpdateJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminUpdateJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFiles: {
+        parameters: {
+            query: {
+                search: string;
+                path?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFilesChildren: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown directory, or a path the caller may not list. A `..` segment is not found too. The answer is the same for all of these. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getFilesCollaboration: {
+        parameters: {
+            query: {
+                path: string;
+                format?: "markdown" | "yjs";
+                /** @description Only with `format=yjs`. `markdown`: when there is no Yjs sidecar, answer 200 with the markdown and `X-Wgw-Collab-Fallback: markdown` instead of 204, so a client needs one request per document. Without it, no sidecar is still 204. */
+                fallback?: "markdown";
+            };
+            header?: {
+                /** @description Entity tag from an earlier load of this same representation. The markdown tag is sha1 of the markdown bytes. The `?format=yjs` tag is sha1 of the Yjs sidecar. Those tags are not interchangeable. The server answers 304 when that representation still matches. A `?format=yjs` read whose markdown changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document */
+            200: {
+                headers: {
+                    /** @description Entity tag of the representation in this response. Markdown (format omitted or `markdown`) is sha1 of those bytes and is only valid for `If-None-Match` on a markdown load. `?format=yjs` is sha1 of the Yjs sidecar; only that tag is valid for `If-Match` on save. */
+                    ETag?: string;
+                    /** @description Present with value 1 on `?format=yjs` when the stored markdown is not the text the Yjs sidecar was last saved with, for example after a WebDAV PUT. Absent when no save has linked the sidecar to its markdown yet, and after a rename or move. The body is still the stored sidecar bytes. The read does not rewrite them; the next collab save clears the flag. */
+                    "X-Wgw-External-Write"?: string;
+                    /** @description Present with value `markdown` on `?format=yjs&fallback=markdown` when there is no Yjs sidecar. The body is then the markdown (`text/markdown`) and the ETag is the markdown tag, not a sidecar tag. */
+                    "X-Wgw-Collab-Fallback"?: string;
+                    /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                    "X-Wgw-Version-Id"?: string;
+                    /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                    "X-Wgw-Content-Sha256"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `?format=yjs` without `fallback=markdown`: there is no Yjs sidecar. No body and no entity tag. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag. */
+            304: {
+                headers: {
+                    /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                    "X-Wgw-Version-Id"?: string;
+                    /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                    "X-Wgw-Content-Sha256"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description A share-link guest: live collaboration is for signed-in users */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateFilesCollaboration: {
+        parameters: {
+            query: {
+                path: string;
+                /** @description FileNode id of the document the client opened (#1751). When that file is no longer at `path` (renamed or moved elsewhere, or another file took the path) the save is refused with 404 and nothing is written. Without it a save may create the file. */
+                node?: string;
+            };
+            header?: {
+                /** @description Yjs sidecar entity tag from `GET /files/collaboration?format=yjs` (sha1 of the sidecar). The markdown ETag is a different representation and is not valid here. The save is refused with 412 when the stored sidecar moved on. A yjs write that sends neither this header nor `If-None-Match` is refused with 428 when a sidecar already exists. */
+                "If-Match"?: string;
+                /** @description Send `*` to create the sidecar only when none exists (first open). The save is refused with 412 when a sidecar is already stored. */
+                "If-None-Match"?: string;
+                /** @description Entity tag of the text representation the client saw after the document changed outside the app: the markdown `ETag` from `GET /files/collaboration` (sha1 of the markdown bytes). Required to save while the stored text is not the text the sidecar was saved with; without it, with a tag for an older text, or with a wildcard `*`, the save is refused with 409 `external_write`. */
+                "X-Wgw-External-Write"?: string;
+                /** @description Version history (Epic #2399): this save carries a restore made in the browser, of this `versionId`. The server seals the head before and after the save, so the version recorded with label `restored_from` holds exactly the restore result plus anything merged into this same save. A version of another document is refused with 422 `version_not_in_file`. */
+                "X-Wgw-Restored-From"?: string;
+                /** @description Version history (Epic #2399): comma-separated principal ids of the people whose Yjs updates this browser applied since its last save, mapped through awareness. The server keeps only ids with edit access and stores them as `editedBy`, a display hint. The saving principal is always recorded as `savedBy`. */
+                "X-Wgw-Editors"?: string;
+                /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
+                "X-Wgw-Merges-Checkpoint"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    /** @description Entity tag of the stored Yjs sidecar (sha1 of the sidecar bytes). This is the tag `If-Match` checks. It is not the markdown representation tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
+                };
+            };
+            /** @description Malformed body or `node` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller can read the document but may not edit it, or is a share-link guest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown path, a path the caller may not read (the answer is the same for both), or the file named by `node` is no longer at `path` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored document moved on — reload and merge */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getFilesContent: {
+        parameters: {
+            query?: {
+                /** @description Virtual drive path. Required when `id` is omitted. */
+                path?: string;
+                /** @description FileNode id (`fn-…`). Streams bytes when the caller mayView the path, including inherited Doc ACL on `.attachments/{docId}/`. */
+                id?: string;
+            };
+            header?: {
+                /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
+                Range?: string;
+                /** @description The `ETag` or `Last-Modified` of the earlier response. When it does not match the file now, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. */
+                "If-Range"?: string;
+                /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content (inline). `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description Strong tag from the file's inode, size, and mtime at stream time. With `Last-Modified`, absent while the file's mtime is in the current second (a second write in that second could keep both). */
+                    ETag?: string;
+                    /** @description The file's mtime; absent whenever `ETag` is. */
+                    "Last-Modified"?: string;
+                    /** @description `no`: proxies pass the stream on as it is written. */
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
+            206: {
+                headers: {
+                    "Content-Range"?: string;
+                    "Content-Length"?: number;
+                    /** @description Strong tag from the file's inode, size, and mtime at stream time. With `Last-Modified`, absent while the file's mtime is in the current second (a second write in that second could keep both). */
+                    ETag?: string;
+                    /** @description The file's mtime; absent whenever `ETag` is. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description `If-None-Match` matched the current `ETag`; no body. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown file or FileNode id, or one the caller may not read. A `..` segment is not found too. The answer is the same for all of these. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
+            416: {
+                headers: {
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getFilesContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createFilesRoom: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Room */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown path, or a path the caller may not read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starred */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unstarred */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFilesStarred: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paths */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createMeetingsRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetReserveRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description Reserved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetReserveRoomResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description expiresAt is not in the future */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMeetingsRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: components["schemas"]["MeetRoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reserved room status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetRoomGuestStatus"] | components["schemas"]["MeetRoomOwnerStatus"];
+                };
+            };
+            /** @description Not reserved */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateMeetingsRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: components["schemas"]["MeetRoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetPatchRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetRoomOwnerStatus"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not reserved */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRoomConfiguration: {
+        parameters: {
+            query?: {
+                /** @description Meeting guest session key, for actors without an account. */
+                sessionKey?: string;
+            };
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ICE configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RtcRoomConfiguration"];
+                };
+            };
+            /** @description `auth_required` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The actor may not read this room */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown room */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRoomEvents: {
+        parameters: {
+            query: {
+                peerId: string;
+                since?: number;
+                /** @description Roster signature (`rosterSig`) from a previous poll response. When it still matches and no messages are pending for the peer, the server answers 204 No Content. */
+                sig?: string;
+                sessionKey?: string;
+            };
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roster and mailbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RtcPollResponse"];
+                };
+            };
+            /** @description Nothing new — roster unchanged for the provided `sig` and no pending messages. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required (`auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Peer not owned by the calling actor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown peer — refresh and join again */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRoomEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RtcSendEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued, with the sender's pending mailbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RtcSendEventResponse"];
+                };
+            };
+            /** @description `bad_type` or `invalid_peer` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required (`auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Peer not owned by the calling actor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown peer — refresh and join again */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description `empty_text` or `invalid_peer` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required (`auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Guests cannot join this conversation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat is only supported in meeting rooms */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `payload_too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRoomParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RtcJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description Roster */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RtcJoinResponse"];
+                };
+            };
+            /** @description Invalid room, peer id, or name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required (`auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Room not active */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `peer_id_taken` when the peer id belongs to another actor, `room_full` when the room is at `maxPeers` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteRoomParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Authentication required (`auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Peer not owned by the calling actor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests — per-actor room throttle */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSearchResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getSearchResultContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getWorkspaceState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getTasksCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks capabilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksCapabilitiesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listTasksTasklistsChanges: {
+        parameters: {
+            query?: {
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task list changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapTaskListChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listTasksTasklists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task list collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTaskListListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createTasksTasklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskListCreate"];
+            };
+        };
+        responses: {
+            /** @description Created task list */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    getTasksTasklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskListId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteTasksTasklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskListId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TaskListDeleteOptions"];
+            };
+        };
+        responses: {
+            /** @description Task list deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    updateTasksTasklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskListId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskListPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated task list */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    queryTasksItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskItemQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Matching task ids */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskItemQueryResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listTasksItems: {
+        parameters: {
+            query: {
+                taskListId: string;
+                /** @description Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned. */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description `list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`. */
+                fields?: "list";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task list items. Over-cap stored tasks are omitted; this response has no total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskListResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createTasksItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreate"];
+            };
+        };
+        responses: {
+            /** @description The task a repeated create with the same `uid` in the same list already made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Created task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTasksItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    replaceTasksItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
+                "If-Match"?: string;
+                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
+                "If-Unmodified-Since"?: string;
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreate"];
+            };
+        };
+        responses: {
+            /** @description Updated task */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            412: components["responses"]["JmapPreconditionFailed"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteTasksItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the delete is refused with 412. */
+                "If-Match"?: string;
+                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
+                "If-Unmodified-Since"?: string;
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            412: components["responses"]["JmapPreconditionFailed"];
+        };
+    };
+    updateTasksItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
+                "If-Match"?: string;
+                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
+                "If-Unmodified-Since"?: string;
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated task */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            412: components["responses"]["JmapPreconditionFailed"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    importContactsCards: {
+        parameters: {
+            query: {
+                addressBookId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/vcard": string;
+            };
+        };
+        responses: {
+            /** @description Imported contact cards */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCardImportResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    createFilesShareSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveShareSessionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Session token issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareSessionResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `share_unavailable`: no public link has this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `share_unavailable`: the link was revoked by its owner, or it is past `expiresAt`. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFilesSharedWithMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared paths */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveSharedWithMeDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFilesShares: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shares */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareListDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createFilesShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveShareCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Share created */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getFilesShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Share */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteFilesShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareDeletedResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateFilesShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveShareUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Share conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareConflictError"];
+                };
+            };
+        };
+    };
+    listFilesShareInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveSharePendingInviteListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createFilesShareInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveShareInviteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Invite created */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareInviteDataResponse"];
+                };
+            };
+            /** @description Invalid email or access, `full` access, or a note path. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Guest already has access on this share */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareConflictError"];
+                };
+            };
+        };
+    };
+    deleteFilesShareInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invite revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareDeletedResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share or invite, or a share the caller neither owns nor holds a grant on. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFilesSharesAtPath: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Share overview at path */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareAtPathDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFilesSharesPrincipals: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching principals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveSharePrincipalsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    revokeAllPublicFilesShares: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked public shares */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareRevokeAllPublicDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFilesSharesByPrincipal: {
+        parameters: {
+            query: {
+                principal: string;
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grant rows for principal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareByPrincipalDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getJmapSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JMAP session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    getJmapDownload: {
+        parameters: {
+            query?: {
+                /** @description Overrides the response Content-Type. */
+                type?: string;
+            };
+            header?: {
+                /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
+                Range?: string;
+                /** @description The `ETag` of the earlier response. When it is not the current one, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. A date or a weak tag never matches here: only a final blobId has a validator. */
+                "If-Range"?: string;
+                /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                accountId: string;
+                blobId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blob content. `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
+                    ETag?: string;
+                    /** @description `private, immutable, max-age=31536000` for a final id; `private, no-cache` for a hash-pending FileNode's provisional id. */
+                    "Cache-Control"?: string;
+                    /** @description `no`: proxies pass the stream on as it is written. */
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
+            206: {
+                headers: {
+                    "Content-Range"?: string;
+                    "Content-Length"?: number;
+                    /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description `If-None-Match` matched the current `ETag`; no body. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description Unknown blob, or accountId does not match the authenticated principal (problem+json). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
+            416: {
+                headers: {
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    uploadJmapBlob: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Declared byte count of the part. A stored length that differs is rejected (400 part-mismatch). */
+                "Wgw-Part-Length"?: string;
+                /** @description Declared sha256 of the part, 64 hex characters. A stored sha256 that differs is rejected (400 part-mismatch). */
+                "Wgw-Part-Sha256"?: string;
+                /** @description Open blob assembly (https://wegotworkspace.org/jmap/blob-assembly) this part is uploaded for. Records a claim so another assembly that consumes the same content-addressed part does not delete it. Unknown ids are ignored. */
+                "Wgw-Assembly-Id"?: string;
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Upload response (RFC 8620 §6.1) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapBlobUploadResponse"];
+                };
+            };
+            /** @description Problem+json. type urn:ietf:params:jmap:error:limit with limit "maxSizeUpload": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists "length" and/or "sha256", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description accountId does not match the authenticated principal (problem+json). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            /** @description Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+        };
+    };
+    getJmapEventSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of a previous `state` event, or one the client rebuilt from per-type hashes it confirmed. */
+                "Last-Event-ID"?: string;
+                /** @description The browser id the client sends for presence (32 lower-case hex). Keys the per-browser rate limit; a missing or malformed id shares one bucket. */
+                "X-WGW-Browser-Id"?: string;
+                /** @description Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md. */
+                "X-WGW-Native-Device"?: string;
+                /** @description This browser's live signaling peers as `channel:peerId`, comma-separated (channels `collab`, `principal`, `meet`; at most 32; at most 4096 characters). The read is their room heartbeat (#2287): a named peer the caller owns gets `seen_at` refreshed at most every 20 s, and for collab and presence rooms only after the same access check a room poll runs. Without access the caller's peers leave that room; a changed right is written to the roster. Unknown, foreign or malformed entries are ignored and never fail the read. */
+                "X-WGW-Rtc-Peers"?: string;
+            };
+            path: {
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
+                types: string;
+                /** @description Accepted for RFC compatibility; every response closes after one block. */
+                closeafter: "state" | "no";
+                /** @description Seconds; accepted for RFC compatibility. No ping is sent because the response ends at once. */
+                ping: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event stream that ends at once: `event: state`, `id`, `retry` and `data` (StateChange JSON), or only `retry`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example event: state
+                     *     id: v1;Note=0f4c…;Notification=9a1b…
+                     *     retry: 3000
+                     *     data: {"@type":"StateChange","changed":{"bob":{"Note":"2:inbox:12,work:7","Notification":"5"}}}
+                     */
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Malformed types, closeafter or ping */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid bearer token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["JmapForbidden"];
+            /** @description Rate limited (per browser or per account). Wait `Retry-After` seconds and fall back to polling meanwhile. */
+            429: {
+                headers: {
+                    /** @description Seconds until the bucket allows a request again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    callJmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JmapApiRequest"];
+            };
+        };
+        responses: {
+            /** @description JMAP response */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapApiResponse"];
+                };
+            };
+            /** @description Request-level error (problem details) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+        };
+    };
+    testAdminMailDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminMailDeliveryTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Delivery result (accepted_by_transport is not inbox placement) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAuthPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Username or principal email */
+                    identifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Generic acknowledgement (no user/email enumeration) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many password reset requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeAuthPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Password updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Invalid or expired token, or password too short */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarRsvp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description RSVP target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarRsvpResponse"];
+                };
+            };
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createCalendarRsvp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSchedulingNotificationRespond"];
+            };
+        };
+        responses: {
+            /** @description Updated RSVP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarRsvpResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listCalendarsSchedulingInvitees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitee directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSchedulingInviteeListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listCalendarsSchedulingNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduling notifications for the signed-in user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSchedulingNotificationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    deleteCalendarsSchedulingNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification dismissed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    respondCalendarsSchedulingNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSchedulingNotificationRespond"];
+            };
+        };
+        responses: {
+            /** @description Updated notification after REPLY */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSchedulingNotification"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listCalendarsSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscriptions owned by the signed-in user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSubscriptionListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createCalendarsSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSubscriptionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Subscription created after a successful first fetch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSubscription"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+            /** @description The subscription could not be saved or its calendar could not be loaded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarsSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSubscription"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteCalendarsSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription and its calendar collection removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    refreshCalendarsSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription after a successful refresh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSubscription"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendarId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published feed URLs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarFeed"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendarId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CalendarFeedPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Existing published feed URLs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarFeed"];
+                };
+            };
+            /** @description Feed published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarFeed"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendarId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed revoked; subsequent public GET is 404 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getPublicCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque feed token. An optional .ics suffix is accepted (e.g. {token}.ics). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VCALENDAR of the published collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    importCalendarsEvents: {
+        parameters: {
+            query: {
+                calendarId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/calendar": string;
+            };
+        };
+        responses: {
+            /** @description Imported calendar events */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventImportResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    listNotesNotebooksChanges: {
+        parameters: {
+            query?: {
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notebook changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    getNotesNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notebookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notebook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notebook"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteNotesNotebook: {
+        parameters: {
+            query?: {
+                /** @description Same as NotebookDeleteOptions.onDestroyRemoveContents. Query is the reliable client path; DELETE bodies are often dropped. */
+                onDestroyRemoveContents?: boolean;
+                /** @description Destination notebook id. Every note is moved there before the notebook is deleted. Mutually exclusive with onDestroyRemoveContents. Query is the reliable client path; DELETE bodies are often dropped. */
+                moveNotesTo?: string;
+            };
+            header?: never;
+            path: {
+                notebookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NotebookDeleteOptions"];
+            };
+        };
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    updateNotesNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notebookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotebookPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated notebook */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notebook"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listNotesItemsChanges: {
+        parameters: {
+            query: {
+                notebookId: string;
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Note changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getNotesItem: {
+        parameters: {
+            query?: {
+                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. */
+                format?: "yjs";
+            };
+            header?: {
+                /** @description State entity tag from an earlier GET ?format=yjs (sha1 of the Yjs bytes). The JSON note's VJOURNAL ETag is a different representation and does not match here. The server answers 304 when the state tag still matches and the stored state is still an ancestor of the journal. A journal whose SUMMARY or DESCRIPTION changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. A 204 (no stored state) carries no tag. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Note JSON, or the raw Yjs bytes when format=yjs. The JSON representation uses the VJOURNAL ETag. format=yjs uses the sha1 of the stored state. */
+            200: {
+                headers: {
+                    /** @description VJOURNAL entity tag on the JSON representation. format=yjs returns the sha1 of the state bytes, and only when a state row exists. Those tags are not interchangeable. */
+                    ETag?: string;
+                    /** @description On format=yjs: the content tag (as contentEtag on the JSON GET) of the text the stored Yjs state was written from. A client checks the state against the text only when this equals the contentEtag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
+                    "X-Wgw-Content-Tag"?: string;
+                    /** @description Present with value 1 on format=yjs when the journal ETag moved on and SUMMARY or DESCRIPTION is no longer the text the stored Yjs state was written from. Absent when there is no state row, when the journal ETag still matches, and when only tags, a move, or archive changed the journal. The body is still the stored Yjs bytes. The read does not rewrite them. */
+                    "X-Wgw-External-Write"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description format=yjs and this note has no stored Yjs state. The response has no ETag. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description format=yjs and If-None-Match matches the state ETag (sha1 of the bytes). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    replaceNotesItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description State entity tag from GET ?format=yjs (sha1 of the state). Refused with 412 when the stored state moved on. */
+                "If-Match"?: string;
+                /** @description Send * to write the state only when none exists. Refused with 412 when a state is already stored. */
+                "If-None-Match"?: string;
+                /** @description The note's `contentEtag` from `GET /notes/items/{noteId}`, after the person saw an outside edit. Required to save while SUMMARY or DESCRIPTION is not the text the stored state was written from; without it, with a tag for older content, or with a wildcard `*`, the save is refused with 409 `external_write`. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Framed collaboration body. The JSON header is NoteCollaborativePut. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved. ETag is the sha1 of the stored Yjs state. */
+            200: {
+                headers: {
+                    /** @description State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            412: components["responses"]["JmapPreconditionFailed"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+            /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteNotesItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last read. Refused with 412 when the item changed since. Optional: without it the delete is unconditional. */
+                "If-Match"?: string;
+                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
+                "If-Unmodified-Since"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            412: components["responses"]["JmapPreconditionFailed"];
+        };
+    };
+    updateNotesItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
+                "If-Match"?: string;
+                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
+                "If-Unmodified-Since"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            412: components["responses"]["JmapPreconditionFailed"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    createNotesItemStar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starred */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteNotesItemStar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unstarred */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listChatChannelsChanges: {
+        parameters: {
+            query?: {
+                /** @description Previous sync state token. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Channel changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannelChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listChatChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chat channels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannelListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createChatChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description Created chat channel */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    getChatChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chat channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteChatChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    updateChatChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatChannelPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated chat channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    listChatChannelMessages: {
+        parameters: {
+            query?: {
+                /** @description Return messages after this ULID cursor (exclusive), ascending. */
+                since?: string;
+                /** @description Return messages before this ULID cursor (exclusive), for history backfill. */
+                before?: string;
+                /** @description Page size cap. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Channel messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageListResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createChatChannelMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Created message */
+            201: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    updateChatChannelReadMarker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatReadMarkerPut"];
+            };
+        };
+        responses: {
+            /** @description Read marker stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listChatMessagesChanges: {
+        parameters: {
+            query: {
+                channelId: string;
+                /** @description Previous sync state token. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Message changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Message ULID. */
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    updateChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Message ULID. */
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatMessagePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated message */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    createChatMessageReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Message ULID. */
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatReactionToggleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated message */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openChatDm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatDmOpen"];
+            };
+        };
+        responses: {
+            /** @description The DM channel (existing or newly provisioned) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listSettingsMcpGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connected assistant grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsMcpGrantList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteSettingsMcpGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grant revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Grant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFilesThreadsChanges: {
+        parameters: {
+            query: {
+                path: string;
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Path-scoped calendarchanges */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThreadChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listFilesThreads: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assembled threads for the Doc */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThreadListResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createFilesThread: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocsFileThreadCreate"];
+            };
+        };
+        responses: {
+            /** @description Created thread */
+            201: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThread"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    createFilesThreadReply: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                threadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocsFileThreadReplyCreate"];
+            };
+        };
+        responses: {
+            /** @description Updated thread */
+            200: {
+                headers: {
+                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThread"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createFilesThreadReaction: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                threadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocsFileThreadReactionToggle"];
+            };
+        };
+        responses: {
+            /** @description Updated thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThread"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateFilesThread: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                threadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocsFileThreadPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocsFileThread"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inbox rows for the signed-in principal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    ackNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated notification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    ackNotificationLocally: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local delivery acknowledged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationOkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getNotificationsPushVapidPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VAPID public key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VapidPublicKeyResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createNotificationsPushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Subscription stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    deleteNotificationsPushSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushUnsubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Subscription removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    createRoomRelay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RtcRelayRequest"];
+            };
+        };
+        responses: {
+            /** @description Relay credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RtcRelayResponse"];
+                };
+            };
+            /** @description `invalid_peer` or `invalid_reason` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `auth_required` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `relay_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown peer or target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many relay requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `relay_unavailable` — no relay secret configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateAdminSettingsAppUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description APP_URL saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAppUrlSaveRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Address is not http or https, or includes user info, a query, or a path other than the install base */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCspReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/csp-report": {
+                    [key: string]: unknown;
+                };
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Report accepted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Report larger than 8 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many reports from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateAdminUpdatesChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateChannelSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Update channel saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUpdateChannelSaveResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Docker install, or an update is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Channel is not stable, beta, or edge */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createJmapDownloadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Any blobId the account can download through downloadUrl. */
+                    blobId: string;
+                    /** @description File name for Content-Disposition. */
+                    name: string;
+                    /** @description Optional Content-Type override. */
+                    type?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Ticket issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Absolute ticket URL (GET /jmap/download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
+                        url: string;
+                        /** Format: date-time */
+                        idleExpires: string;
+                        /** Format: date-time */
+                        absoluteExpires: string;
+                    };
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `session_required`: the access token carries no session binding; or the caller lacks the role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown blob, a blob the account cannot read, or accountId does not match the principal. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadJmapTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description One byte range (`bytes=a-b`, `bytes=a-`, or `bytes=-n`). Several ranges, another unit, or a malformed value are ignored and the whole body is served. */
+                Range?: string;
+                /** @description The `ETag` of the earlier response. When it is not the current one, `Range` is ignored and the whole body is served (200), so a resume never mixes two versions. A date or a weak tag never matches here: only a final blobId has a validator. */
+                "If-Range"?: string;
+                /** @description Entity tags the client holds; a match with the current `ETag` (or `*`) answers 304. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                secret: string;
+                /** @description Display only; Content-Disposition uses the name the ticket was issued with. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blob content as an attachment (`X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). `Accept-Ranges: bytes`; `Content-Length` is the file's size at stream time. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
+                    ETag?: string;
+                    /** @description `no`: proxies pass the stream on as it is written. */
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The requested byte range, with `Content-Range: bytes a-b/size`. */
+            206: {
+                headers: {
+                    "Content-Range"?: string;
+                    "Content-Length"?: number;
+                    /** @description `"<blobId>"` when the id can never name other bytes (a content hash or a write-once id). Absent for a hash-pending FileNode's provisional id, whose bytes can change under it. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description `If-None-Match` matched the current `ETag`; no body. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, expired, or revoked ticket, or the blob is no longer readable (problem+json). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
+            416: {
+                headers: {
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ackNotificationsLocally: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationLocalAckBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Local deliveries acknowledged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationOkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    callJmapGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JmapApiRequest"];
+            };
+        };
+        responses: {
+            /** @description JMAP response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapApiResponse"];
+                };
+            };
+            /** @description Request-level error (problem details) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description The share link's request budget is spent (all guests of one link share it). Retry-After says when to try again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+        };
+    };
+    uploadJmapGuestBlob: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Declared byte count of the part. A stored length that differs is rejected (400 part-mismatch). */
+                "Wgw-Part-Length"?: string;
+                /** @description Declared sha256 of the part, 64 hex characters. A stored sha256 that differs is rejected (400 part-mismatch). */
+                "Wgw-Part-Sha256"?: string;
+                /** @description Open blob assembly (https://wegotworkspace.org/jmap/blob-assembly) this part is uploaded for. Records a claim so another assembly that consumes the same content-addressed part does not delete it. Unknown ids are ignored. */
+                "Wgw-Assembly-Id"?: string;
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Upload response (RFC 8620 §6.1) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JmapBlobUploadResponse"];
+                };
+            };
+            /** @description Problem+json. type urn:ietf:params:jmap:error:limit with limit "maxSizeUpload": the body exceeds maxSizeUpload, or PHP discarded it (an empty body with a declared length, a post_max_size warning, or chunked transfer) — never stored as an empty part. type https://wegotworkspace.org/jmap/problem/part-mismatch: the stored part differs from Wgw-Part-Length / Wgw-Part-Sha256 (mismatch lists "length" and/or "sha256", with expectedLength/receivedLength or expectedSha256/receivedSha256); nothing is stored. type about:blank: a malformed declaration header. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description accountId does not match the authenticated principal (problem+json). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            /** @description Guest parts need a Content-Length (problem+json). */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+            /** @description Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The share link's request budget or byte budget is spent (code guest_upload_budget for bytes). Retry-After says when to try again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+        };
+    };
+    createFilesDownloadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Virtual drive path of a file the caller may read. */
+                    path: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Ticket issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Absolute ticket URL (GET /jmap/download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
+                        url: string;
+                        /** Format: date-time */
+                        idleExpires: string;
+                        /** Format: date-time */
+                        absoluteExpires: string;
+                    };
+                };
+            };
+            /** @description `bad_request`: path is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `session_required`: a signed-in access token without session binding. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No readable file at path: outside the share, a folder, missing, or the share session ended. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createJmapFolderDownloadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Id of a directory FileNode the account may read. Folders in trash, notes and Doc attachments are refused. */
+                    nodeId: string;
+                } | {
+                    /** @description Ids of FileNodes (files or folders) the account may read, in zip order. A repeated id counts once. Items in trash, notes, Doc attachments, or named with a leading `.` are refused. An item inside another selected folder is stored once. */
+                    nodeIds: string[];
+                    /** @description Zip name stem and top folder, cut to 120 characters and then made safe. Default `Download`. */
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Ticket issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Absolute ticket URL (GET /jmap/folder-download-ticket/{secret}/{name}); the secret is shown once and stored hashed. */
+                        url: string;
+                        /** @description Download file name: the folder's name, or the selection's `name`, plus `.zip`. */
+                        name: string;
+                        /** Format: date-time */
+                        idleExpires: string;
+                        /** Format: date-time */
+                        absoluteExpires: string;
+                    };
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `session_required`: the access token carries no session binding; or the caller lacks the role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a live directory the account can read (or, for `nodeIds`, any id is not a live, visible item the account can read), or accountId does not match the principal. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadJmapFolderTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret: string;
+                /** @description Display only; Content-Disposition uses the name the ticket was issued with. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The zip as an attachment (`filename` plus `filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`). No `Content-Length`: sizes are known only as files are read. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "none";
+                    /** @description `no`: proxies pass the stream on as it is written. */
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Unknown, expired, or revoked ticket, or the folder (or every selected item) is gone or no longer readable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["JmapProblemDetails"];
+                };
+            };
+        };
+    };
+    getFilesNode: {
+        parameters: {
+            query?: {
+                id?: string;
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File location */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveFileNodeLocationDataResponse"];
+                };
+            };
+            /** @description Missing or malformed id or path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description A share-link guest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarsAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilitySettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    updateCalendarsAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarAvailabilitySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The caller's settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilitySettings"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description A calendarId that is not the caller's own personal or Team event calendar, or `details` on a Team calendar */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    importTasksItems: {
+        parameters: {
+            query: {
+                taskListId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/calendar": string;
+            };
+        };
+        responses: {
+            /** @description Imported tasks */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImportResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    getCalendarsReplyMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's reply mailbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarReplyMailboxState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    updateCalendarsReplyMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarReplyMailboxUpdate"];
+            };
+        };
+        responses: {
+            /** @description The caller's reply mailbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarReplyMailboxState"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description The mailbox could not be opened; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `folder_missing`, `host_not_allowed` or `protocol_error`, and nothing is stored */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many logins in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteCalendarsReplyMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected (also when none was connected) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    testCalendarsReplyMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's reply mailbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarReplyMailboxState"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description No reply mailbox is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The mailbox could not be opened; `code` as for PUT */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many logins in the window */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ackNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationAckBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Notifications marked read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationOkResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listTasksTasklistMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskListId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People who can see the list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskListMembersResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getTasksItemText: {
+        parameters: {
+            query?: {
+                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. */
+                format?: "yjs";
+            };
+            header?: {
+                /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text JSON, or the Yjs bytes with format=yjs. */
+            200: {
+                headers: {
+                    /** @description Content tag of the text (JSON), or state tag (format=yjs). */
+                    ETag?: string;
+                    /** @description On format=yjs: the content tag of the text the stored state was written from (as this resource's ETag on the plain read). A client checks the state against the text only when this equals the tag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
+                    "X-Wgw-Content-Tag"?: string;
+                    /** @description `1` (format=yjs) when the stored state is not an ancestor of the text. */
+                    "X-Wgw-External-Write"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title: string;
+                        description: string;
+                        /** @description Collab room key `task:<calendarid>:<vtodo-uid>`. Clients never build it. */
+                        room: string;
+                        /** @description The calendar object's ETag. Every write changes it, also one that writes back an earlier text. */
+                        objectEtag: string;
+                    };
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description format=yjs and the task has no stored state. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description format=yjs and the state tag in If-None-Match still matches. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    updateTasksItemText: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description State tag from GET ?format=yjs. Refused with 412 when the stored state moved on. */
+                "If-Match"?: string;
+                /** @description Send * to write the state only when none exists. Refused with 412 when a state is already stored. */
+                "If-None-Match"?: string;
+                /** @description A content tag from GET /tasks/items/{taskId}/text. Required on a save with no stored state (the tag the room seeded from; 428 without it), and on a save while the text changed outside the room since the state was written. A tag for older text, or `*`, is refused with 409 `external_write`. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Framed collaboration body; the document part is the description (at most 8 192 characters), the header `title` the title (1 to 4 096 characters, not blank). */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    /** @description State tag (sha1 of the Yjs bytes) for the next If-Match. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            412: components["responses"]["JmapPreconditionFailed"];
+            /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `title_required`: the title is blank. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminUpdatesProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listThreadEntries: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries, thread state and canPost */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntryList"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createThreadEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description Idempotent retry of the caller's own entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntry"];
+                };
+            };
+            /** @description Stored entry */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntry"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+            /** @description parentId is not a root comment under the current key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteThreadEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+                /** @description Entry ULID under the subject's current key. */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tombstoned entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntry"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    updateThreadEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+                /** @description Entry ULID under the subject's current key. */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadEntryPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntry"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            413: components["responses"]["JmapPayloadTooLarge"];
+        };
+    };
+    createThreadEntryReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+                /** @description Entry ULID under the subject's current key. */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadReactionToggle"];
+            };
+        };
+        responses: {
+            /** @description Updated entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadEntry"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listThreadChanges: {
+        parameters: {
+            query?: {
+                /** @description A `state` or `newState` from earlier. */
+                since?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A registered subject type, such as `task`. */
+                subjectType: string;
+                /** @description The subject's id in its own app (for a task, its task id). */
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Changed entry ids */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadChangesResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listSettingsAppPasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active app passwords, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsAppPasswordList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createSettingsAppPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsAppPasswordCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description App password created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsAppPasswordCreated"];
+                };
+            };
+            /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    /** @description Seconds until the sign-in limiter allows another attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeSettingsAppPasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All app passwords revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteSettingsAppPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appPasswordId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description App password revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No active app password with this id for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTeamMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMemberListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listTeamMemberCandidates: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMemberCandidateListResponse"];
+                };
+            };
+            /** @description `q` is shorter than two characters (`invalidProperties`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description More than 60 searches a minute by this caller; carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamWriteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    removeTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamWriteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description The last team admin of the Team cannot be removed (`last_team_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addTeamAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamWriteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description The user is not a member of this Team (`not_a_member`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeTeamAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamWriteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description The last team admin of the Team cannot be dismissed (`last_team_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                /** @description `1` includes archived Projects. */
+                archived?: "0" | "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Purged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not archived, or the default Project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    unarchiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    resetAdminUserMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found (`not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    verifyAuthMfaChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in, or a new authenticator is needed */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaVerificationResponse"];
+                };
+            };
+            /** @description Neither or both of `code` and `recovery_code` (`bad_request`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Wrong or already used code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown, expired, used or `oauth` challenge (`not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored secret cannot be read (`mfa_unavailable`); an admin reset fixes it */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceAuthMfaChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description New authenticator saved and signed in */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaReplacementResponse"];
+                };
+            };
+            /** @description Code missing (`bad_request`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown, expired, used, `oauth` or non-`replace` challenge (`not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createSettingsTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpSetupStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Setup started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupStartResponse"];
+                };
+            };
+            /** @description currentPassword missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Current password is incorrect (`current_password_invalid`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Two-factor is already on (`mfa_already_enabled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many sign-in attempts (`throttled`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteSettingsTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Two-factor is off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Code missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Wrong or already used code (`mfa_code_invalid`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Two-factor is not on (`mfa_not_enabled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmSettingsTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpSetupConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Two-factor is on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
+                };
+            };
+            /** @description Field missing, or no setup was started (`mfa_setup_missing`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Current password is incorrect (`current_password_invalid`) or wrong code (`mfa_code_invalid`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Two-factor is already on (`mfa_already_enabled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    regenerateSettingsTotpRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description New recovery codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
+                };
+            };
+            /** @description Code missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Wrong or already used code (`mfa_code_invalid`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Two-factor is not on (`mfa_not_enabled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarsAvailabilityPublicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    replaceCalendarsAvailabilityPublicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    createCalendarsAvailabilityPublicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link was already on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                };
+            };
+            /** @description The link was created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    deleteCalendarsAvailabilityPublicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link is off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    updateCalendarsAvailabilityPublicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    followDetails: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            409: components["responses"]["JmapConflict"];
+            /** @description followDetails is not a boolean */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicAvailabilityFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque link token. An optional .ics suffix is accepted. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VCALENDAR of busy blocks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            /** @description Not modified (If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Busy time could not be worked out completely */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    forkAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie. */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description No usable refresh cookie. The response expires wgw_refresh. */
+            401: {
+                headers: {
+                    /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many forks from this client (10 per minute). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFilesVersions: {
+        parameters: {
+            query: {
+                /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
+                nodeId: string;
+                /** @description Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order. */
+                before?: string;
+                /** @description Page size. The server caps it. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionListResponse"];
+                };
+            };
+            /** @description Malformed `nodeId`, `before` or `limit` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createFilesVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The named version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionDataResponse"];
+                };
+            };
+            /** @description Malformed body, or a name that is empty or longer than 200 characters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createFilesVersionCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileVersionCheckpointUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored version ids, in request order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionCheckpointUploadResponse"];
+                };
+            };
+            /** @description Malformed body, script or `blobId`, or a script that does not consume every base line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionRebaseError"];
+                };
+            };
+            /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateFilesVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileVersionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The renamed version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionDataResponse"];
+                };
+            };
+            /** @description Malformed body, or a name that is empty or longer than 200 characters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getFilesVersionContent: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read. A sealed version never changes, so a match answers 304. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text */
+            200: {
+                headers: {
+                    /** @description The sha256 of the content (64 lowercase hex characters), quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain; charset=utf-8": string;
+                };
+            };
+            /** @description Not modified: `If-None-Match` matches the content. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `version_corrupt`: the stored version does not rebuild to its sha256. No text is returned. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    restoreFilesVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionRestoreResponse"];
+                };
+            };
+            /** @description Malformed `versionId` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createChatChannelImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatImageCreate"];
+            };
+        };
+        responses: {
+            /** @description Stored image */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAttachment"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description The server has no space left for this image. Nothing is stored. */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createLinkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPreviewCreate"];
+            };
+        };
+        responses: {
+            /** @description The issued preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPreview"];
+                };
+            };
+            /** @description url is missing, not a string, or longer than 2048 characters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
+            429: {
+                headers: {
+                    /** @description Seconds until the link preview budget allows another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getLinkPreviewImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404. */
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+            200: {
+                headers: {
+                    "X-Content-Type-Options"?: "nosniff";
+                    "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                    "Cache-Control"?: "private, max-age=31536000, immutable";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                    "image/x-icon": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Used bytes and file count per kind (images, video, documents, spreadsheets, other) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createChatChannelFileAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatFileAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Access per file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatFileAccessResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    getAdminFederationProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationProviderSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateAdminFederationProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationProviderSettings"];
+                };
+            };
+            /** @description Invalid body or origin */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listAdminFederationClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clients */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: components["schemas"]["FederationClient"][];
+                        /**
+                         * @deprecated
+                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+                         */
+                        clients?: components["schemas"]["FederationClient"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createAdminFederationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationClientCreate"];
+            };
+        };
+        responses: {
+            /** @description Created client; `client_secret` only for a confidential client */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationClient"];
+                };
+            };
+            /** @description Invalid client */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminFederationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description No such client */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOidcCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                iss?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purpose handler's answer (success or its own failure page) */
+            302: {
+                headers: {
+                    /** @description Clears the `wgw_oidc_flow` cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No usable flow, or no purpose handler (`oidc_failed`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many callbacks from this address (`rate_limited`). Carries `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAdminFederationPartners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: components["schemas"]["FederationPartner"][];
+                        /**
+                         * @deprecated
+                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+                         */
+                        partners?: components["schemas"]["FederationPartner"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAdminFederationPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationPartnerCreate"];
+            };
+        };
+        responses: {
+            /** @description Workspace added as pending */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPartner"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace could not be used */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    approveAdminFederationPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    issuer: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Workspace approved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPartner"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    suspendAdminFederationPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace suspended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPartner"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminFederationPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAdminFederationPartnerPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: components["schemas"]["FederationPerson"][];
+                        /**
+                         * @deprecated
+                         * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
+                         */
+                        people?: components["schemas"]["FederationPerson"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAdminFederationPartnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationInvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Invitation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationInvitationIssued"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateAdminFederationInvitationTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    teams: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPerson"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reissueAdminFederationInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationInvitationIssued"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminFederationInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    blockAdminFederationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identity: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationIdentityState"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unblockAdminFederationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identity: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationIdentityState"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createContactsImportsAppleArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactArchivePrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description Archive unpacked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactArchivePrepareResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description The archive cannot be imported; `code` says why. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    runContactsAppleArchiveImportStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archiveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactArchiveStepRequest"];
+            };
+        };
+        responses: {
+            /** @description Step done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactArchiveStepResponse"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+        };
+    };
+    deleteContactsImportsAppleArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archiveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    createAuthGuestSignInLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The address the invitation was sent to */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Generic acknowledgement (no enumeration) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many sign-in link requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAuthGuestSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The token from the link fragment */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in. The refresh token is Set-Cookie. */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description The link is invalid, used or expired, or the guest is blocked */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description JWT not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listProjectCollaborators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    addProjectCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorAdded"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            409: components["responses"]["JmapConflict"];
+            /** @description Too many invitation mails (`throttled`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeProjectCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    listProjectPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPeopleList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    acceptAuthGuestInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestInvitationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted and signed in. The refresh token is Set-Cookie. */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestInvitationAcceptResponse"];
+                };
+            };
+            /** @description Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown, used or revoked invitation, or a blocked guest. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this client. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resendFilesShareInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shareId: string;
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation sent again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveShareInviteDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown share or pending invitation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listChatDmPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: components["schemas"]["ChatDmPerson"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCalendarsWorkingHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's working hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarWorkingHours"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    updateCalendarsWorkingHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarWorkingHoursUpdate"];
+            };
+        };
+        responses: {
+            /** @description The caller's working hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarWorkingHours"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getNativeDiscovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discovery document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDiscoveryResponse"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createNativeToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Tokens of the device */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTokenResponse"];
+                };
+            };
+            /** @description `invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Token signing is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeNativeTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    refresh_token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed out; the answer is the same for an unknown token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description `refresh_token` is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSettingsDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed-in devices, last used first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsDeviceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteSettingsDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device signed out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No such device of the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminSecurityPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicy"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateAdminSecurityPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved; the new state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicy"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown value (`invalid_request`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminSecurityPolicyImpact: {
+        parameters: {
+            query?: {
+                twoFactor?: "off" | "admins" | "everyone";
+                protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The affected people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Unknown value (`invalid_request`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setUpAuthMfaChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Two-factor on and signed in */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaReplacementResponse"];
+                };
+            };
+            /** @description Code missing (`bad_request`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    skipAuthMfaChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in without two-factor */
+            200: {
+                headers: {
+                    /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description The user was disabled or deleted (`unauthorized`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time to skip has ended (`mfa_setup_required`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts (`throttled`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+}

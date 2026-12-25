@@ -140,12 +140,23 @@
   },
   "FileVersionListResponse": {
     "type": "object",
-    "required": [
-      "data"
-    ],
+    "required": ["list", "nextBefore"],
     "properties": {
+      "list": {
+        "type": "array",
+        "description": "Newest `effectiveTime` first. The open head, when there is one, is first on the first page.",
+        "items": {
+          "$ref": "#/components/schemas/FileVersion"
+        }
+      },
+      "nextBefore": {
+        "type": ["string", "null"],
+        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
+      },
       "data": {
-        "$ref": "#/components/schemas/FileVersionList"
+        "$ref": "#/components/schemas/FileVersionList",
+        "deprecated": true,
+        "description": "Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields."
       }
     },
     "additionalProperties": false

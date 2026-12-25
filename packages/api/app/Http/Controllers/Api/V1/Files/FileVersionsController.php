@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
+use App\Http\Support\ListResponse;
 use App\Services\Collab\CollabActorResolver;
 use App\Services\Versions\CheckpointBatch;
 use App\Services\Versions\CheckpointRebase;
@@ -50,10 +51,13 @@ final class FileVersionsController
         $node = $this->access->nodeFor($nodeId, $this->actors->requirePrincipal($request));
         $page = $this->history->page($node, $before, min((int) ($limit ?? VersionHistory::PAGE_DEFAULT), VersionHistory::PAGE_MAX));
 
-        return response()->json(['data' => [
-            'versions' => $this->presenter->many($page['versions']),
-            'nextBefore' => $page['nextBefore'],
-        ]]);
+        $versions = $this->presenter->many($page['versions']);
+
+        return ListResponse::json(
+            $versions,
+            extra: ['nextBefore' => $page['nextBefore']],
+            legacy: ['data' => ['versions' => $versions, 'nextBefore' => $page['nextBefore']]],
+        );
     }
 
     public function store(Request $request): JsonResponse

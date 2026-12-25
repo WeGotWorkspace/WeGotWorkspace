@@ -1460,12 +1460,21 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": ["list"],
                   "properties": {
-                    "partners": {
+                    "list": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/FederationPartner"
                       }
+                    },
+                    "partners": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FederationPartner"
+                      },
+                      "deprecated": true,
+                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
@@ -1879,12 +1888,21 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": ["list"],
                   "properties": {
-                    "people": {
+                    "list": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/FederationPerson"
                       }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FederationPerson"
+                      },
+                      "deprecated": true,
+                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
@@ -2791,15 +2809,21 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "clients"
-                  ],
+                  "required": ["list"],
                   "properties": {
-                    "clients": {
+                    "list": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/FederationClient"
                       }
+                    },
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FederationClient"
+                      },
+                      "deprecated": true,
+                      "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
                     }
                   }
                 }
