@@ -63,12 +63,16 @@ final class MeetStartedNotifyTest extends WgwDatabaseTestCase
 
         $bob = Notification::query()->where('principal', 'bob')->where('action', 'started')->first();
         $this->assertNotNull($bob);
-        $this->assertSame('Alice started a meeting', $bob->title);
+        // The row keeps references (#3034); the bell words it from the channel.
+        $this->assertSame('A meeting started', $bob->title);
+        $this->assertNull($bob->body);
         $this->assertSame(MeetStartedNotify::dedupeKey($channelId), (string) $bob->tag);
         $this->assertStringStartsWith('/meet/', (string) $bob->navigate);
+        $item = $this->inbox('bob')[0];
+        $this->assertSame('Alice started a meeting', $item['title']);
         // The notice carries the room's name, not the room id.
-        $this->assertSame('Standup', $bob->data['roomName']);
-        $this->assertSame('Standup', $bob->body);
+        $this->assertSame('Standup', $item['data']['roomName']);
+        $this->assertSame('Standup', $item['body']);
 
         $this->asUser('bob')->postJson('/api/v1/rooms/'.$channelId.'/participants', [
             'peerId' => 'bob-peer2',
@@ -136,10 +140,21 @@ final class MeetStartedNotifyTest extends WgwDatabaseTestCase
 
         $carol = Notification::query()->where('principal', 'carol')->where('action', 'started')->first();
         $this->assertNotNull($carol);
-        $this->assertSame('Bob started a meeting', $carol->title);
-        // A room in no channel has no name: the body stays empty rather than showing the room id.
-        $this->assertNull($carol->body);
         $this->assertSame('/meet/meetings/'.self::ROOM, $carol->navigate);
+        $item = $this->inbox('carol')[0];
+        $this->assertSame('Bob started a meeting', $item['title']);
+        // A room in no channel has no name: the body stays empty rather than showing the room id.
+        $this->assertNull($item['body']);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function inbox(string $username): array
+    {
+        $this->app->forgetScopedInstances();
+
+        return $this->asUser($username)->getJson('/api/v1/notifications')->assertOk()->json('list');
     }
 
     private function asUser(string $username)
