@@ -52,7 +52,7 @@ final class SpecConventionsRulesTest extends TestCase
                 'get' => ['operationId' => 'getTask', 'responses' => ['200' => ['description' => 'No schema']]],
                 'delete' => ['operationId' => 'getTask', 'responses' => ['204' => ['description' => 'Gone'], '412' => self::ERROR]],
             ],
-        ], workflowStatusHasEnum: false);
+        ], workflowStatusHasEnum: false, titleNullable: true);
 
         $this->assertSame([
             'operation-id' => ['DELETE /tasks/items/{taskId}', 'GET /tasks/items'],
@@ -61,6 +61,7 @@ final class SpecConventionsRulesTest extends TestCase
             'precondition-header' => ['DELETE /tasks/items/{taskId}'],
             'list-key' => ['GET /tasks/items'],
             'enum' => ['Task.workflowStatus'],
+            'nullable' => ['Task.title'],
         ], $violations);
     }
 
@@ -149,7 +150,27 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
     }
 
-    private function check(array $paths, bool $workflowStatusHasEnum = true): array
+    public function test_the_openapi_3_0_nullable_keyword_is_named_wherever_it_hides(): void
+    {
+        $violations = $this->check([
+            '/tasks/items/{taskId}' => ['get' => [
+                'operationId' => 'getTask',
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'note' => ['type' => 'string', 'nullable' => true],
+                    'tags' => ['type' => 'array', 'items' => ['type' => 'string', 'nullable' => true]],
+                    'due' => ['type' => ['string', 'null']],
+                ]])],
+            ]],
+        ], titleNullable: true);
+
+        $this->assertSame([
+            'GET /tasks/items/{taskId} 200.note',
+            'GET /tasks/items/{taskId} 200.tags[]',
+            'Task.title',
+        ], $violations['nullable']);
+    }
+
+    private function check(array $paths, bool $workflowStatusHasEnum = true, bool $titleNullable = false): array
     {
         return (new SpecConventions([
             'paths' => $paths,
@@ -158,7 +179,7 @@ final class SpecConventionsRulesTest extends TestCase
                     'Error' => ['type' => 'object'],
                     'ProblemDetails' => ['type' => 'object'],
                     'Task' => ['type' => 'object', 'properties' => [
-                        'title' => ['type' => 'string'],
+                        'title' => $titleNullable ? ['type' => 'string', 'nullable' => true] : ['type' => 'string'],
                         'workflowStatus' => $workflowStatusHasEnum ? ['type' => 'string', 'enum' => ['todo', 'done']] : ['type' => 'string'],
                     ]],
                 ],
