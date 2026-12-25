@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Notify;
 
 use App\Models\Notification;
-use App\Services\Notify\NotificationViews;
 use App\Models\Project;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\NotificationProjects;
+use App\Services\Notify\NotificationViews;
 use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;

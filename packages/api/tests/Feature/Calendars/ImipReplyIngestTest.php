@@ -6,12 +6,12 @@ namespace Tests\Feature\Calendars;
 
 use App\Models\CalendarObject;
 use App\Models\Notification;
-use App\Services\Notify\NotificationViews;
 use App\Services\Calendars\Imip\ImipReplyIngest;
 use App\Services\Calendars\Imip\ImipReplyOutcome;
 use App\Services\Calendars\Imip\ImipReplyRateLimiter;
 use App\Services\Calendars\Imip\ImipSenderAuthentication;
 use App\Services\Imap\MailHeaders;
+use App\Services\Notify\NotificationViews;
 use Illuminate\Support\Facades\Cache;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;
