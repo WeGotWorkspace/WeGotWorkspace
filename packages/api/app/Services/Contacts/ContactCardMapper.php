@@ -55,6 +55,17 @@ final class ContactCardMapper
     }
 
     /**
+     * The card as plain PHP arrays, for code that edits it (PUT/PATCH merge
+     * onto it) rather than sends it: empty jCard params stay [].
+     *
+     * @return array<string, mixed>
+     */
+    public function toPlainContactCard(Card $card, string $addressBookUri, string $username): array
+    {
+        return $this->mapCard($card, $addressBookUri, $username, true, null);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function mapCard(Card $card, string $addressBookUri, string $username, bool $withMedia, ?JmapContactState $stateRow): array

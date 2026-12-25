@@ -38,6 +38,20 @@ final class ContactArchiveImportController
         return response()->json(self::withMapsAsObjects($result));
     }
 
+    public function destroy(Request $request, string $archiveId): JsonResponse
+    {
+        $this->importer->discard($this->username($request), $archiveId);
+
+        return response()->json(null, 204);
+    }
+
+    private function username(Request $request): string
+    {
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+
+        return (string) $principal['username'];
+    }
+
     /**
      * The step counters and the report's tallies are maps keyed by name or
      * reason. PHP encodes an empty one as [], so send it as {} (#3120).
@@ -59,19 +73,5 @@ final class ContactArchiveImportController
         }
 
         return $result;
-    }
-
-    public function destroy(Request $request, string $archiveId): JsonResponse
-    {
-        $this->importer->discard($this->username($request), $archiveId);
-
-        return response()->json(null, 204);
-    }
-
-    private function username(Request $request): string
-    {
-        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
-
-        return (string) $principal['username'];
     }
 }
