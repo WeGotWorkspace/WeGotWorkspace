@@ -111,8 +111,8 @@ async function fetchListing(dir: string, opts?: { signal?: AbortSignal }) {
   if (!res.ok) throw new WgwRequestError(`GET /files/children failed (${res.status})`, res.status);
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
   return {
-    ...payload.data,
-    files: payload.data.files.filter(isVisibleDriveEntry),
+    location: payload.location,
+    files: payload.list.filter(isVisibleDriveEntry),
   };
 }
 
@@ -120,7 +120,7 @@ async function fetchAllDirectoryEntries(dir: string, opts?: { signal?: AbortSign
   const res = await wgwFetch(`/files/children?${pathQuery(dir)}`, { signal: opts?.signal });
   if (!res.ok) throw new WgwRequestError(`GET /files/children failed (${res.status})`, res.status);
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-  return payload.data.files;
+  return payload.list;
 }
 
 function guestShareOwnerUsername(sharePath: string): string {
@@ -283,7 +283,7 @@ function createSharedDriveOperations(): Pick<
       if (!res.ok)
         throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
       const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.data.files.filter(isVisibleDriveEntry);
+      return payload.list.filter(isVisibleDriveEntry);
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });

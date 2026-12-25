@@ -35,8 +35,9 @@ export type WgwUnifiedSearchData = {
   results: WgwUnifiedSearchResult[];
 };
 
-type WgwUnifiedSearchResponse = {
-  data: WgwUnifiedSearchData;
+/** The wire shape (#3120): the results in `list`, the paging fields beside it. */
+type WgwUnifiedSearchResponse = Omit<WgwUnifiedSearchData, "results"> & {
+  list: WgwUnifiedSearchResult[];
 };
 
 export type WgwUnifiedSearchParams = {
@@ -86,6 +87,22 @@ export async function fetchWgwUnifiedSearch(
     signal: params.signal,
   });
   if (!res.ok) throw new WgwRequestError(`GET /search/results failed (${res.status})`, res.status);
-  const payload = (await wgwReadJson(res)) as WgwUnifiedSearchResponse;
-  return payload.data;
+  const {
+    list,
+    query: echoedQuery,
+    limit,
+    offset,
+    hasMore,
+    sources,
+    filters,
+  } = (await wgwReadJson(res)) as WgwUnifiedSearchResponse;
+  return {
+    query: echoedQuery,
+    limit,
+    offset,
+    hasMore,
+    sources,
+    ...(filters ? { filters } : {}),
+    results: list,
+  };
 }

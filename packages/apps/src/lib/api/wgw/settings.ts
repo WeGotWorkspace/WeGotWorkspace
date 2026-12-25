@@ -115,8 +115,8 @@ export async function listSettingsMcpGrants(opts?: {
   const res = await wgwFetch("/settings/mcp-grants", { signal: opts?.signal });
   if (!res.ok)
     throw new WgwRequestError(`GET /settings/mcp-grants failed (${res.status})`, res.status);
-  const payload = (await wgwReadJson(res)) as { grants?: SettingsMcpGrant[] };
-  return Array.isArray(payload.grants) ? payload.grants : [];
+  const payload = (await wgwReadJson(res)) as { list?: SettingsMcpGrant[] };
+  return Array.isArray(payload.list) ? payload.list : [];
 }
 
 export async function revokeSettingsMcpGrant(
