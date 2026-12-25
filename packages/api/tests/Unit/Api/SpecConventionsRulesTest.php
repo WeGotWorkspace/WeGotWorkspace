@@ -112,6 +112,26 @@ final class SpecConventionsRulesTest extends TestCase
      * @param  array<string, mixed>  $paths
      * @return array<string, list<string>>
      */
+    public function test_problem_details_count_as_the_error_body_only_as_problem_json(): void
+    {
+        $problem = fn (array $schema): array => ['description' => 'Problem', 'content' => ['application/problem+json' => ['schema' => $schema]]];
+        $violations = $this->check([
+            '/jmap' => ['post' => [
+                'operationId' => 'callJmap',
+                'responses' => [
+                    '204' => ['description' => 'Done'],
+                    '400' => $problem(['$ref' => '#/components/schemas/ProblemDetails']),
+                    '413' => $problem(['allOf' => [['$ref' => '#/components/schemas/ProblemDetails'], ['type' => 'object']]]),
+                    '404' => $problem(['type' => 'object']),
+                    '409' => $this->json(['$ref' => '#/components/schemas/ProblemDetails']),
+                    '422' => $problem(['$ref' => '#/components/schemas/Error']),
+                ],
+            ]],
+        ]);
+
+        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
+    }
+
     private function check(array $paths, bool $workflowStatusHasEnum = true): array
     {
         return (new SpecConventions([
@@ -119,6 +139,7 @@ final class SpecConventionsRulesTest extends TestCase
             'components' => [
                 'schemas' => [
                     'Error' => ['type' => 'object'],
+                    'ProblemDetails' => ['type' => 'object'],
                     'Task' => ['type' => 'object', 'properties' => [
                         'title' => ['type' => 'string'],
                         'workflowStatus' => $workflowStatusHasEnum ? ['type' => 'string', 'enum' => ['todo', 'done']] : ['type' => 'string'],
