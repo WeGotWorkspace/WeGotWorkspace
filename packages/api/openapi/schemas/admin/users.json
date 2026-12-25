@@ -50,7 +50,9 @@
         "$ref": "#/components/schemas/AdminUserGroupList"
       },
       "createdAt": {
-        "type": "string"
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When the account was created, UTC; null when the install did not record it."
       },
       "enabled": {
         "type": "boolean"

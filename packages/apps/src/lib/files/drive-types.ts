@@ -107,7 +107,7 @@ export type DriveUnifiedSearchResult = {
   snippet?: string | null;
   size: number;
   /** Unix seconds of the last modification (used for the Modified column). */
-  modifiedAt?: number;
+  modifiedAt?: string | null;
   /** Optional browse metadata (e.g. `hasShares` for shared indicators). */
   metadata?: Record<string, unknown>;
   /** FileNode id for a file result the server has indexed (#1976). */

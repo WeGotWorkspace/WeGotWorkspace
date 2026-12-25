@@ -6,6 +6,7 @@ namespace App\Services\Mcp;
 
 use App\Models\McpAuditEvent;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Token;
@@ -112,7 +113,7 @@ final class McpGrantService
             ->where('event_type', McpAuditLogger::TOOL_CALL)
             ->max('created_at');
 
-        return is_string($at) && $at !== '' ? $at : null;
+        return is_string($at) && $at !== '' ? Carbon::parse($at)->utc()->toIso8601ZuluString() : null;
     }
 
     private function originFromRedirects(Client $client): string

@@ -125,12 +125,15 @@ final class DriveSharePresenter
         $rights = DriveShareAccess::rightsFor($grantAccess, $isCollabDoc, false, $isNotePath);
         $rights['mayManageStructure'] = false;
 
+        $time = max(0, $disk->lastModified($key));
+
         return [
             'type' => $isDir ? 'dir' : 'file',
             'path' => $path,
             'name' => basename($path),
             'size' => $isDir ? 0 : max(0, $disk->size($key)),
-            'time' => max(0, $disk->lastModified($key)),
+            'time' => $time,
+            'modifiedAt' => gmdate('Y-m-d\TH:i:s\Z', $time),
             'permissions' => 0,
             'myRights' => $rights,
         ];

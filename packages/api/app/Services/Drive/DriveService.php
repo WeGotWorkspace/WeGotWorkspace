@@ -696,6 +696,7 @@ final class DriveService
             'name' => basename($path),
             'size' => max(0, $size),
             'time' => max(0, $time),
+            'modifiedAt' => gmdate('Y-m-d\TH:i:s\Z', max(0, $time)),
             'permissions' => 0,
             'myRights' => $rights,
         ];

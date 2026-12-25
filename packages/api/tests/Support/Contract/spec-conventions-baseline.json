@@ -6,5 +6,6 @@
     "list-key": [],
     "enum": [],
     "nullable": [],
-    "path-parameter": []
+    "path-parameter": [],
+    "date-time": []
 }

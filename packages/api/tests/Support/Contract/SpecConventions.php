@@ -26,6 +26,7 @@ final class SpecConventions
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
+        'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
     ];
 
     /**
@@ -123,12 +124,14 @@ final class SpecConventions
                     if (is_array($media['schema'] ?? null) && ! isset($media['schema']['$ref'])) {
                         $this->enumBreaks($media['schema'], "{$key} {$status}", $found['enum']);
                         $this->nullableBreaks($media['schema'], "{$key} {$status}", $found['nullable']);
+                        $this->dateTimeBreaks($media['schema'], "{$key} {$status}", $found['date-time']);
                     }
                 }
             }
             foreach ($this->resolve($op['requestBody'] ?? null)['content'] ?? [] as $media) {
                 if (is_array($media['schema'] ?? null)) {
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
+                    $this->dateTimeBreaks($media['schema'], "{$key} body", $found['date-time']);
                 }
             }
         }
@@ -144,6 +147,7 @@ final class SpecConventions
             if (is_array($schema)) {
                 $this->enumBreaks($schema, (string) $name, $found['enum']);
                 $this->nullableBreaks($schema, (string) $name, $found['nullable']);
+                $this->dateTimeBreaks($schema, (string) $name, $found['date-time']);
             }
         }
 
@@ -365,6 +369,43 @@ final class SpecConventions
      * @param  array<mixed>  $schema
      * @param  list<string>  $found
      */
+    /**
+     * A property named like a time (…At, created, updated, modified, time) that
+     * is not an ISO string with a date-time or date format.
+     *
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function dateTimeBreaks(array $schema, string $at, array &$found): void
+    {
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || $key === 'enum' || $key === 'example' || $key === 'examples' || $key === 'default') {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (! is_array($property)) {
+                        continue;
+                    }
+                    if (preg_match('/^(\w+At|created|updated|modified|time)$/', (string) $name) && ! ($property['deprecated'] ?? false) && ! isset($property['$ref'])) {
+                        $types = (array) ($property['type'] ?? []);
+                        $format = $property['format'] ?? null;
+                        // JMAP /set and /changes answer created/updated as id lists or maps (RFC 8620).
+                        $isCollection = in_array('array', $types, true) || in_array('object', $types, true);
+                        if ($types !== [] && ! $isCollection && (! in_array('string', $types, true) || ! in_array($format, ['date-time', 'date'], true))) {
+                            $found[] = "{$at}.{$name}";
+                        }
+                    }
+                    $this->dateTimeBreaks($property, "{$at}.{$name}", $found);
+                }
+            } elseif ($key === 'items') {
+                $this->dateTimeBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
+            }
+        }
+    }
+
     private function nullableBreaks(array $schema, string $at, array &$found): void
     {
         if (array_key_exists('nullable', $schema)) {

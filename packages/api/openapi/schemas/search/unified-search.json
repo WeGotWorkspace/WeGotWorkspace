@@ -21,7 +21,7 @@
       "category": { "type": ["string", "null"] },
       "contentType": { "type": ["string", "null"] },
       "size": { "type": "integer" },
-      "modifiedAt": { "type": "integer" },
+      "modifiedAt": { "type": ["string", "null"], "format": "date-time", "description": "When the source last changed, UTC; null when unknown." },
       "snippet": { "type": ["string", "null"] },
       "tokenScore": { "type": "integer" },
       "nodeId": {
