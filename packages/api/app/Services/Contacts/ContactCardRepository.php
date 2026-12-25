@@ -280,7 +280,7 @@ final class ContactCardRepository
         $card = $located['card'];
         $cardUri = (string) $card->uri;
         $bookApiId = $located['bookApiId'];
-        $existingContact = $this->mapper->toContactCard($card, $bookApiId, $username);
+        $existingContact = $this->mapper->toPlainContactCard($card, $bookApiId, $username);
         $cardPayload = $this->normalizeCardPayload($payload, $existingContact);
         $cardPayload['id'] = ContactCardMapper::cardIdFromUri($cardUri);
         $cardPayload['addressBookIds'] = [$bookApiId => true];
@@ -349,7 +349,7 @@ final class ContactCardRepository
         $card = $located['card'];
         $cardUri = (string) $card->uri;
         $bookApiId = $located['bookApiId'];
-        $existingContact = $this->mapper->toContactCard($card, $bookApiId, $username);
+        $existingContact = $this->mapper->toPlainContactCard($card, $bookApiId, $username);
         $merged = ConversionSupport::deepMergeContactCardPatch($existingContact, $patch);
         $cardPayload = $this->normalizeCardPayload($merged, $existingContact);
         $cardPayload['id'] = ContactCardMapper::cardIdFromUri($cardUri);

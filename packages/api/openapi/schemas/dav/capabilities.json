@@ -1,0 +1,25 @@
+{
+  "DavCapabilities": {
+    "type": "object",
+    "required": [
+      "baseUri",
+      "filesEnabled",
+      "calendarEnabled",
+      "contactsEnabled"
+    ],
+    "properties": {
+      "baseUri": {
+        "type": "string"
+      },
+      "filesEnabled": {
+        "type": "boolean"
+      },
+      "calendarEnabled": {
+        "type": "boolean"
+      },
+      "contactsEnabled": {
+        "type": "boolean"
+      }
+    }
+  }
+}

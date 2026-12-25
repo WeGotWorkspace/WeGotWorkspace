@@ -106,7 +106,11 @@ export async function fetchDriveShareByPrincipal(
     `/files/shares/by-principal?${params.toString()}`,
     opts,
   );
-  return payload.data;
+  return {
+    principal: payload.principal,
+    queriedPrincipalType: payload.queriedPrincipalType,
+    entries: payload.list,
+  };
 }
 
 export async function searchDriveSharePrincipals(
@@ -123,14 +127,14 @@ export async function searchDriveSharePrincipals(
     `/files/shares/principals${suffix ? `?${suffix}` : ""}`,
     opts,
   );
-  return payload.data;
+  return payload.list;
 }
 
 export async function fetchDriveSharedWithMe(opts?: {
   signal?: AbortSignal;
 }): Promise<DriveSharedWithMeEntry[]> {
   const payload = await getShareJson<DriveSharedWithMeDataResponse>("/files/shared-with-me", opts);
-  return payload.data;
+  return payload.list;
 }
 
 export async function createDriveShare(

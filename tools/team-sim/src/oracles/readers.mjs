@@ -29,7 +29,7 @@ export function createReaders({ client, origin }) {
     const k = `${p}:${dir}`;
     if (!dirCache.has(k)) {
       const res = await c(p).request("GET", `/api/v1/files/children?path=${encodeURIComponent(dir)}`);
-      dirCache.set(k, gone(res) ? null : res.ok ? res.json.data.files : Promise.reject(new Error(`children HTTP ${res.status}`)));
+      dirCache.set(k, gone(res) ? null : res.ok ? res.json.list : Promise.reject(new Error(`children HTTP ${res.status}`)));
     }
     return dirCache.get(k);
   }

@@ -1,0 +1,87 @@
+{
+  "AdminSearchReindexResult": {
+    "type": "object",
+    "description": "Outcome of the last search reindex.",
+    "required": [
+      "ok",
+      "message",
+      "finishedAt"
+    ],
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "message": {
+        "type": "string"
+      },
+      "finishedAt": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  },
+  "AdminSearchReindexState": {
+    "type": "object",
+    "required": [
+      "inProgress",
+      "phase",
+      "phaseProgress",
+      "cancelRequested",
+      "lastResult",
+      "logLines"
+    ],
+    "properties": {
+      "inProgress": {
+        "type": "boolean"
+      },
+      "phase": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "phaseProgress": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdatePhaseProgress"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cancelRequested": {
+        "type": "boolean"
+      },
+      "lastResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AdminSearchReindexResult"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "logLines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "AdminSearchReindexStateResponse": {
+    "type": "object",
+    "required": [
+      "state"
+    ],
+    "properties": {
+      "state": {
+        "$ref": "#/components/schemas/AdminSearchReindexState"
+      }
+    }
+  }
+}
