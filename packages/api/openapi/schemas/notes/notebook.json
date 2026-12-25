@@ -59,7 +59,9 @@
         "$ref": "#/components/schemas/TaskListRights"
       },
       "role": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "enum": ["general", "group", null],
+        "description": "general: the owner's General notebook; group: a Team notebook; null otherwise."
       },
       "sortOrder": {
         "type": "integer"

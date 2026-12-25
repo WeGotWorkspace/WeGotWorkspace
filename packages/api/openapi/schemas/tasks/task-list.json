@@ -30,7 +30,11 @@
     "required": ["id", "name", "sortOrder", "isDefault", "isSubscribed", "scope", "groupSlug", "myRights"],
     "properties": {
       "id": { "type": "string" },
-      "role": { "type": ["string", "null"] },
+      "role": {
+        "type": ["string", "null"],
+        "enum": ["inbox", "group", "home", "work", null],
+        "description": "null for a list shared with the caller, or any other list."
+      },
       "name": { "type": "string" },
       "description": { "type": ["string", "null"] },
       "color": { "type": ["string", "null"] },

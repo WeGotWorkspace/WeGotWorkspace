@@ -8,7 +8,9 @@
         "description": "Concrete resource type name (not Resource)."
       },
       "kind": {
-        "type": "string"
+        "type": "string",
+        "enum": ["contact", "calendar", "freeBusy", "directory", "entry", "photo", "logo", "sound"],
+        "description": "Depends on @type; each subtype narrows it."
       },
       "uri": {
         "type": "string",

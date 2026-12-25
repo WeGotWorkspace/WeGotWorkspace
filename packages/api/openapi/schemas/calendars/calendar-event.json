@@ -134,7 +134,11 @@
       "email": { "type": ["string", "null"] },
       "roles": { "type": "array", "items": { "type": "string" } },
       "participationStatus": { "type": "string" },
-      "kind": { "type": "string" },
+      "kind": {
+        "type": "string",
+        "enum": ["individual", "group", "resource", "room", "unknown"],
+        "description": "The iCalendar CUTYPE, lowercased. An unknown CUTYPE is left out."
+      },
       "language": { "type": "string" },
       "expectReply": { "type": "boolean" },
       "delegatedTo": { "type": "string", "format": "email" },

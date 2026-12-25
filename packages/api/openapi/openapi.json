@@ -10498,6 +10498,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Unmodified-Since",
+            "in": "header",
+            "required": false,
+            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -10578,6 +10596,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Unmodified-Since",
+            "in": "header",
+            "required": false,
+            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -10651,6 +10687,24 @@
             "name": "taskId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the delete is refused with 412.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Unmodified-Since",
+            "in": "header",
+            "required": false,
+            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
             "schema": {
               "type": "string"
             }
@@ -11685,6 +11739,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Unmodified-Since",
+            "in": "header",
+            "required": false,
+            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -11755,6 +11827,24 @@
             "name": "noteId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag from the last read. Refused with 412 when the item changed since. Optional: without it the delete is unconditional.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Unmodified-Since",
+            "in": "header",
+            "required": false,
+            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
             "schema": {
               "type": "string"
             }

@@ -196,7 +196,8 @@
         "type": "string"
       },
       "status": {
-        "type": "string"
+        "type": "string",
+        "enum": ["ok", "fail", "unknown"]
       }
     },
     "required": ["ok", "label", "detail"]
