@@ -65,6 +65,7 @@ final class SpecConventionsRulesTest extends TestCase
             'path-parameter' => [],
             'date-time' => [],
             'data-wrapper' => [],
+            'camel-case' => [],
         ], $violations);
     }
 
@@ -86,6 +87,45 @@ final class SpecConventionsRulesTest extends TestCase
         ]);
 
         $this->assertSame(['GET /files/shares/{shareId} 200'], $violations['data-wrapper']);
+    }
+
+    public function test_a_field_name_is_camel_case(): void
+    {
+        $doc = [
+            'paths' => [
+                '/search/results' => ['get' => [
+                    'operationId' => 'listSearchResults',
+                    'parameters' => [
+                        ['name' => 'pathPrefix', 'in' => 'query', 'schema' => ['type' => 'string']],
+                        ['name' => 'path_prefix', 'in' => 'query', 'schema' => ['type' => 'string']],
+                        ['name' => 'modified_from', 'in' => 'query', 'deprecated' => true, 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => ['204' => ['description' => 'Done']],
+                ]],
+            ],
+            'components' => ['schemas' => [
+                'Installer' => ['type' => 'object', 'properties' => [
+                    'dbDriver' => ['type' => 'string'],
+                    'db_driver' => ['type' => 'string', 'deprecated' => true],
+                    'base_uri' => ['type' => 'string'],
+                    'db' => ['type' => 'object', 'properties' => ['mysql_host' => ['type' => 'string']]],
+                ]],
+                'Token' => ['type' => 'object', 'properties' => [
+                    'access_token' => ['type' => 'string'],
+                    'refresh_token' => ['type' => 'string'],
+                    'expires_in' => ['type' => 'integer'],
+                    'refresh_expires_in' => ['type' => 'integer'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame([
+            'GET /search/results query path_prefix',
+            'Installer.base_uri',
+            'Installer.db.mysql_host',
+            'Token.refresh_expires_in',
+        ], (new SpecConventions($doc))->violations()['camel-case']);
     }
 
     public function test_a_time_is_an_iso_string_with_the_date_time_format(): void
