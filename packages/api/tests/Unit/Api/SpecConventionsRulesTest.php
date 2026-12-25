@@ -64,7 +64,28 @@ final class SpecConventionsRulesTest extends TestCase
             'nullable' => ['Task.title'],
             'path-parameter' => [],
             'date-time' => [],
+            'data-wrapper' => [],
         ], $violations);
+    }
+
+    public function test_a_single_resource_comes_back_without_a_data_wrapper(): void
+    {
+        $share = ['type' => 'object', 'properties' => ['id' => ['type' => 'string']]];
+        $violations = $this->check([
+            '/files/shares/{shareId}' => [
+                'get' => ['operationId' => 'getShare', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['data' => $share]])]],
+                'patch' => ['operationId' => 'updateShare', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'id' => ['type' => 'string'],
+                    'data' => $share + ['deprecated' => true],
+                ]])]],
+            ],
+            '/notifications/{notificationId}/ack' => ['post' => ['operationId' => 'ackNotification', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'id' => ['type' => 'string'],
+                'data' => ['type' => ['object', 'null']],
+            ]])]]],
+        ]);
+
+        $this->assertSame(['GET /files/shares/{shareId} 200'], $violations['data-wrapper']);
     }
 
     public function test_a_time_is_an_iso_string_with_the_date_time_format(): void
