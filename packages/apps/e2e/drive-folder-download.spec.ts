@@ -78,6 +78,7 @@ test.describe("Drive folder download (live app)", () => {
       "Rename",
       "Share",
       "Star",
+      "Tags",
       "---",
       "Delete",
     ]);

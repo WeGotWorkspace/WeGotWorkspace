@@ -1,12 +1,16 @@
 // Tags on a Drive file (#2402): add, reload, a second tab, offline, undo.
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME } from "./helpers/notes-live";
-import { putDriveFile } from "./helpers/drive-seed";
+import { seedDriveFolder } from "./helpers/drive-seed";
+import { expectTagsQueued } from "./helpers/drive-upload-live";
 
 const RUN = Date.now().toString(36);
 const NAME = `Tagged ${RUN}.txt`;
 const PLAIN = `Plain ${RUN}.txt`;
-const LIST_URL = "/drive?view=folder&path=My%20Drive";
+// A folder of its own: in the root of My Drive the rows sit among every file other specs left,
+// below what the list mounts.
+const FOLDER = `Tags ${RUN}`;
+const LIST_URL = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${FOLDER}`)}`;
 
 function row(page: Page) {
   return page.locator(".drive-list-row", { hasText: NAME });
@@ -20,7 +24,8 @@ async function openFile(page: Page) {
   await expect(row(page)).toBeVisible({ timeout: 30_000 });
   const details = page.getByRole("button", { name: "Details panel" });
   if ((await details.getAttribute("aria-pressed")) !== "true") await details.click();
-  await row(page).click();
+  // The name cell: a click in the Tags cell opens the row's tag editor, not the details.
+  await row(page).locator(".drive-list-col-name").click();
 }
 
 /** Online, the edit is sent at once: wait for the server's answer, so a reload cannot cut it off. */
@@ -46,9 +51,7 @@ test.describe("Drive tags", () => {
     context,
   }) => {
     test.setTimeout(240_000);
-    await putDriveFile(`/users/${E2E_USERNAME}/${NAME}`, `tags ${RUN}\n`, "text/plain");
-
-    await putDriveFile(`/users/${E2E_USERNAME}/${PLAIN}`, `plain ${RUN}\n`, "text/plain");
+    await seedDriveFolder(`/users/${E2E_USERNAME}/${FOLDER}`, [NAME, PLAIN]);
 
     await openFile(page);
     await addTag(page, "client-a");
@@ -82,6 +85,7 @@ test.describe("Drive tags", () => {
     });
     await openFile(page);
     await addTag(page, "review", false);
+    await expectTagsQueued(page);
     await page.reload();
     await expect(row(page).getByTestId("drive-row-tags")).toContainText("review", {
       timeout: 30_000,
@@ -104,20 +108,33 @@ test.describe("Drive tags", () => {
       .toMatch(/client-a.*review|review.*client-a/);
 
     // The sidebar lists the tags; picking one shows only its files, picking it again goes back.
-    const sidebarTag = page.getByRole("button", { name: "client-a", pressed: false });
+    // Scoped to the sidebar: the rows of earlier runs of the account carry the same tag.
+    const sidebar = page.getByRole("complementary");
+    const sidebarTag = sidebar.getByRole("button", { name: "client-a", pressed: false });
     await sidebarTag.click();
     await expect(page).toHaveURL(/view=tag/);
     await expect(row(page)).toBeVisible();
     await expect(page.locator(".drive-list-row", { hasText: PLAIN })).toHaveCount(0);
-    await page.getByRole("button", { name: "client-a", pressed: true }).click();
+    await sidebar.getByRole("button", { name: "client-a", pressed: true }).click();
     await expect(page).not.toHaveURL(/view=tag/);
     await page.goto(LIST_URL);
     await expect(page.locator(".drive-list-row", { hasText: PLAIN })).toBeVisible();
 
     // Remove then Undo: the tag is back after a reload.
     await openFile(page);
+    // Wait for each answer: a reload must not cut the remove or the undo off.
+    const sentTags = (kind: "tagsRemove" | "tagsAdd") =>
+      page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/v1/jmap") &&
+          (response.request().postData() ?? "").includes(kind),
+      );
+    const removed = sentTags("tagsRemove");
     await page.getByRole("button", { name: "Remove tag client-a" }).click();
+    await removed;
+    const restored = sentTags("tagsAdd");
     await page.getByRole("button", { name: /undo/i }).first().click();
+    await restored;
     await page.reload();
     await expect(row(page).getByTestId("drive-row-tags")).toContainText("client-a", {
       timeout: 30_000,

@@ -1,12 +1,16 @@
 // Tags on several Drive files at once (#2402): the selection bar's Tag action, online and offline.
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME } from "./helpers/notes-live";
-import { putDriveFile } from "./helpers/drive-seed";
+import { seedDriveFolder } from "./helpers/drive-seed";
+import { expectTagsQueued } from "./helpers/drive-upload-live";
 
 const RUN = Date.now().toString(36);
 const NAME_A = `Bulk A ${RUN}.txt`;
 const NAME_B = `Bulk B ${RUN}.txt`;
-const LIST_URL = "/drive?view=folder&path=My%20Drive";
+// A folder of its own: in the root of My Drive the rows sit among every file other specs left,
+// below what the list mounts.
+const FOLDER = `Bulk tags ${RUN}`;
+const LIST_URL = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${FOLDER}`)}`;
 
 function row(page: Page, name: string) {
   return page.locator(".drive-list-row", { hasText: name });
@@ -22,8 +26,11 @@ async function openList(page: Page) {
 }
 
 async function selectBoth(page: Page) {
-  await row(page, NAME_A).click();
-  await row(page, NAME_B).click({ modifiers: ["ControlOrMeta"] });
+  // The name cell: a click in the Tags cell opens the row's tag editor, not a selection.
+  await row(page, NAME_A).locator(".drive-list-col-name").click();
+  await row(page, NAME_B)
+    .locator(".drive-list-col-name")
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".drive-selection-bar")).toBeVisible();
 }
 
@@ -71,8 +78,7 @@ test.describe("Drive bulk tags", () => {
     context,
   }) => {
     test.setTimeout(240_000);
-    await putDriveFile(`/users/${E2E_USERNAME}/${NAME_A}`, `a ${RUN}\n`, "text/plain");
-    await putDriveFile(`/users/${E2E_USERNAME}/${NAME_B}`, `b ${RUN}\n`, "text/plain");
+    await seedDriveFolder(`/users/${E2E_USERNAME}/${FOLDER}`, [NAME_A, NAME_B]);
 
     // (a) Online: both rows get the tag and keep it after a reload.
     await openList(page);
@@ -105,6 +111,7 @@ test.describe("Drive bulk tags", () => {
     await openList(page);
     await selectBoth(page);
     await bulkEdit(page, { remove: "bulk-a", add: "bulk-b" }, false);
+    await expectTagsQueued(page);
     await page.reload();
     await expectTags(page, ["bulk-b"], ["bulk-a"]);
 
@@ -135,7 +142,14 @@ test.describe("Drive bulk tags", () => {
     await selectBoth(page);
     await bulkEdit(page, { add: "bulk-c" });
     await expectTags(page, ["bulk-c"]);
+    // Wait for the answer: a reload must not cut the undo off.
+    const undone = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/v1/jmap") &&
+        (response.request().postData() ?? "").includes("tagsRemove"),
+    );
     await page.getByRole("button", { name: /undo/i }).first().click();
+    await undone;
     await page.reload();
     await expectTags(page, ["bulk-b"], ["bulk-c"]);
   });
