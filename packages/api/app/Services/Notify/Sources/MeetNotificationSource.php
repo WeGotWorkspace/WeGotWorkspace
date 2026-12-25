@@ -16,7 +16,7 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
 /**
  * meet.started from its room (#3034, chunk B1). A row keeps the room, its
- * channel, the reservation event's uid and the starter's username; the
+ * channel, the reservation events' uids and the starter's username; the
  * starter's name and the room's name are read when the row is shown.
  *
  * A reader may read it while they can open the room's channel, hold the
@@ -32,11 +32,9 @@ final class MeetNotificationSource implements NotificationSource
     private const REFERENCES = [
         'actorUsername',
         'channelUri',
-        'groupSlug',
         'kind',
-        'projectId',
         'room',
-        'uid',
+        'uids',
     ];
 
     /** Copied text that rows written before chunk B1 carry. */
@@ -101,8 +99,10 @@ final class MeetNotificationSource implements NotificationSource
 
                 continue;
             }
-            $uid = (string) ($data['uid'] ?? '');
-            $mayRead = ($uid !== '' && isset($heldUids[$uid])) || isset($heldRooms[(string) $data['room']]);
+            $mayRead = isset($heldRooms[(string) $data['room']]);
+            foreach (self::uidsOf($data) as $uid) {
+                $mayRead = $mayRead || isset($heldUids[$uid]);
+            }
             $out[$id] = $mayRead ? $this->facts($data, $channelNames[$channelUri] ?? '', $names) : null;
         }
 
@@ -118,10 +118,7 @@ final class MeetNotificationSource implements NotificationSource
      */
     private function heldUids(string $reader, array $rows): array
     {
-        $uids = array_values(array_unique(array_filter(array_map(
-            static fn (array $data): string => (string) ($data['uid'] ?? ''),
-            $rows,
-        ))));
+        $uids = array_values(array_unique(array_merge([], ...array_map(self::uidsOf(...), $rows))));
         if ($uids === []) {
             return [];
         }
@@ -141,6 +138,20 @@ final class MeetNotificationSource implements NotificationSource
             ->pluck('uid')
             ->map(static fn ($uid): string => (string) $uid)
             ->all(), true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    private static function uidsOf(array $data): array
+    {
+        $uids = is_array($data['uids'] ?? null) ? $data['uids'] : [];
+
+        return array_values(array_filter(
+            array_map(static fn ($uid): string => is_string($uid) ? $uid : '', $uids),
+            static fn (string $uid): bool => $uid !== '',
+        ));
     }
 
     /**

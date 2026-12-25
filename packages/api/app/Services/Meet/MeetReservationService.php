@@ -226,7 +226,7 @@ final class MeetReservationService
                     $channel?->channelUri,
                     $channel !== null ? ($channel->isDm ? 'dm' : 'channel') : null,
                     $actor,
-                    $this->reservationUid($events),
+                    $this->reservationUids($events),
                 ),
                 ...($channel !== null && ! $channel->isDm
                     ? app(NotificationProjects::class)->scopeForChannelUri($channel->channelUri)
@@ -302,18 +302,20 @@ final class MeetReservationService
     }
 
     /**
-     * The reservation event's uid, which a meet.started row keeps so an
-     * attendee off the channel roster can still read it (#3034). iTIP gives
-     * every attendee's copy the same UID; more than one distinct UID leaves
-     * none.
+     * The uids of the events that link this room, which a meet.started row
+     * keeps so an attendee off the channel roster can still read it (#3034).
+     * A room linked from several events keeps every uid.
      *
      * @param  Collection<int, CalendarObject>  $events
+     * @return list<string>
      */
-    private function reservationUid(Collection $events): ?string
+    private function reservationUids(Collection $events): array
     {
-        $uids = $events->pluck('uid')->filter(static fn ($uid): bool => is_string($uid) && $uid !== '')->unique();
-
-        return $uids->count() === 1 ? (string) $uids->first() : null;
+        return $events->pluck('uid')
+            ->filter(static fn ($uid): bool => is_string($uid) && $uid !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**

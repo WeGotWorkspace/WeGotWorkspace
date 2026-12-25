@@ -116,7 +116,7 @@ final class MeetNotificationReferencesTest extends WgwDatabaseTestCase
         $this->start('bob', self::ROOM);
 
         $row = $this->row('carol');
-        $this->assertSame($uid, $row->data['uid'] ?? null);
+        $this->assertSame([$uid], $row->data['uids'] ?? null);
         $this->assertNull($row->data['channelUri'] ?? null);
 
         $item = $this->inbox('carol')[0];
@@ -124,6 +124,22 @@ final class MeetNotificationReferencesTest extends WgwDatabaseTestCase
         // A room in no channel has no name, as before.
         $this->assertNull($item['body']);
         $this->assertSame('Bob', $item['data']['actor']);
+    }
+
+    public function test_attendees_of_two_events_that_link_the_room_both_read_as_before(): void
+    {
+        $standup = $this->calendarMeeting('Standup', 'carol');
+        $retro = $this->calendarMeeting('Retro', 'alice');
+        $this->assertNotSame($standup, $retro);
+        $this->start('bob', self::ROOM);
+
+        $uids = $this->row('carol')->data['uids'] ?? [];
+        sort($uids);
+        $expected = [$standup, $retro];
+        sort($expected);
+        $this->assertSame($expected, $uids);
+        $this->assertSame('Bob started a meeting', $this->inbox('carol')[0]['title']);
+        $this->assertSame('Bob started a meeting', $this->inbox('alice')[0]['title']);
     }
 
     public function test_an_attendee_without_the_event_sees_the_neutral_line(): void
@@ -168,13 +184,13 @@ final class MeetNotificationReferencesTest extends WgwDatabaseTestCase
         return $channelId;
     }
 
-    /** Bob's calendar event with this room as its link, Carol invited; returns its uid. */
-    private function calendarMeeting(): string
+    /** Bob's calendar event with this room as its link, the attendee invited; returns its uid. */
+    private function calendarMeeting(string $title = 'Meet link call', string $attendee = 'carol'): string
     {
         $this->jmapAs('bob', [
             ['CalendarEvent/set', ['accountId' => 'bob', 'create' => ['m' => [
                 'calendarIds' => ['default' => true],
-                'title' => 'Meet link call',
+                'title' => $title,
                 'start' => '2030-03-01T10:00:00Z',
                 'end' => '2030-03-01T10:30:00Z',
                 'links' => ['conf' => [
@@ -186,7 +202,7 @@ final class MeetNotificationReferencesTest extends WgwDatabaseTestCase
                     'org' => ['@type' => 'Participant', 'email' => 'bob@example.test', 'roles' => ['owner']],
                     'att1' => [
                         '@type' => 'Participant',
-                        'email' => 'carol@example.test',
+                        'email' => $attendee.'@example.test',
                         'roles' => ['attendee'],
                         'participationStatus' => 'accepted',
                     ],
