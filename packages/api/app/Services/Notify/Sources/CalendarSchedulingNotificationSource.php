@@ -10,8 +10,10 @@ use App\Services\Notify\CalendarRsvpNotify;
 use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotificationSource;
 use App\Services\Threads\ThreadAuthorNames;
+use DateTimeImmutable;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
+use Sabre\VObject\Property\ICalendar\DateTime;
 
 /**
  * calendar.invite and calendar.rsvp from the event (#3034, chunk B3). A row
@@ -137,11 +139,16 @@ final class CalendarSchedulingNotificationSource implements NotificationSource
     {
         foreach (['DTSTART', 'RECURRENCE-ID'] as $name) {
             $property = $event->{$name} ?? null;
-            if ($property === null || ! method_exists($property, 'getDateTime')) {
+            if (! $property instanceof DateTime) {
                 continue;
             }
-            $allDay = ! $property->hasTime();
-            if (NotificationCopyFormatter::dateFact($property->getDateTime(), $allDay) === $start) {
+            $at = DateTimeImmutable::createFromInterface($property->getDateTime());
+            // All day: the date; else the same instant, whatever its offset.
+            $same = ! $property->hasTime()
+                ? NotificationCopyFormatter::dateFact($at, true) === $start
+                : ! NotificationCopyFormatter::isDateOnly($start)
+                    && NotificationCopyFormatter::parseDate($start)?->getTimestamp() === $at->getTimestamp();
+            if ($same) {
                 return true;
             }
         }

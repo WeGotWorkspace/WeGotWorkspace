@@ -15,6 +15,7 @@ use App\Services\Calendars\CollectionKind;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Notify\ChatMentionedNotify;
+use App\Services\Notify\NotificationInboxService;
 use App\Services\Projects\ProjectKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -237,6 +238,27 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->assertSame($queries([$uids[0]]), $queries($uids));
     }
 
+    /**
+     * #3034: once dave's own copies are gone, the collaborator's events on the
+     * Project calendar are their own, not dave's copy, so the bell shows the
+     * neutral line; and finding that out costs the same for one row as for four.
+     */
+    public function test_invites_left_only_on_the_project_calendar_read_neutral_through_the_bell(): void
+    {
+        Mail::fake();
+        $this->seedDefaultCalendars();
+        $projectCalendar = $this->resources()['calendarId'];
+
+        $this->invite($this->guest, 'dave', $projectCalendar, 'Inside 0');
+        $one = $this->bellQueriesWithoutOwnCopies('dave', 1);
+        for ($n = 1; $n < 4; $n++) {
+            $this->invite($this->guest, 'dave', $projectCalendar, 'Inside '.$n);
+        }
+        $four = $this->bellQueriesWithoutOwnCopies('dave', 4);
+
+        $this->assertSame($one, $four);
+    }
+
     public function test_a_dav_put_with_the_collaborator_as_attendee_is_mailed_on_every_path(): void
     {
         // A guest has no principal row, so DAV never resolves them to a local recipient: the Team's
@@ -260,6 +282,25 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         }
         $this->assertSame([], $this->inboxRows($this->guest));
         $this->assertCount(2, Mail::sent(OutboundMessageMail::class, static fn (OutboundMessageMail $mail): bool => $mail->outbound->calendarMethod === 'REQUEST'));
+    }
+
+    /** Deletes the user's own event copies, reads their bell and returns its query count. */
+    private function bellQueriesWithoutOwnCopies(string $username, int $invites): int
+    {
+        $own = CalendarInstance::query()->where('principaluri', 'principals/'.$username)->pluck('calendarid');
+        CalendarObject::query()->whereIn('calendarid', $own)->where('componenttype', 'VEVENT')->delete();
+        $this->app->forgetScopedInstances();
+
+        DB::connection('wgw')->enableQueryLog();
+        DB::connection('wgw')->flushQueryLog();
+        $list = app(NotificationInboxService::class)->list($username)['list'];
+        $queries = count(DB::connection('wgw')->getQueryLog());
+        DB::connection('wgw')->disableQueryLog();
+
+        $titles = array_column(array_filter($list, static fn (array $item): bool => $item['action'] === 'invite'), 'title');
+        $this->assertSame(array_fill(0, $invites, 'Calendar invitation'), $titles);
+
+        return $queries;
     }
 
     private function seedDefaultCalendars(): void

@@ -163,6 +163,27 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
         $this->assertSame('Alice tentatively accepted Shared planning', $this->inbox('bob')[0]['title']);
     }
 
+    /** The share ends: the organizer's event is out of the reader's reach, so the neutral line. */
+    public function test_an_rsvp_whose_write_share_ended_shows_the_neutral_line(): void
+    {
+        $this->jmapAs('carol', [['Calendar/set', ['accountId' => 'carol', 'create' => ['c' => [
+            'id' => 'carol-team', 'name' => 'carol-team', 'shareWith' => ['bob' => ['mayWriteAll' => true]],
+        ]]], 'c0']])->assertOk();
+        $calendarId = (int) CalendarInstance::query()->where('principaluri', 'principals/carol')
+            ->where('uri', 'carol-team')->value('calendarid');
+        $shared = (string) CalendarInstance::query()->where('principaluri', 'principals/bob')
+            ->where('calendarid', $calendarId)->value('uri');
+        $uid = $this->uidOf('bob', $this->invite('bob', $shared, 'Shared planning', ['alice']));
+        $this->reply('alice', $uid, 'tentative');
+        $this->assertSame('Alice tentatively accepted Shared planning', $this->inbox('bob')[0]['title']);
+
+        CalendarInstance::query()->where('principaluri', 'principals/bob')->where('calendarid', $calendarId)->delete();
+
+        $item = $this->inbox('bob')[0];
+        $this->assertSame('Calendar RSVP update', $item['title']);
+        $this->assertNull($item['data']);
+    }
+
     public function test_an_invite_the_invitee_moved_to_a_team_calendar_still_reads_as_before(): void
     {
         $team = $this->seedWgwGroup('principals/groups/team', 'Team');
