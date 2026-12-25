@@ -326,9 +326,6 @@ final class FilesController
     }
 
     /**
-     * @param  callable(): mixed  $callback
-     */
-    /**
      * A directory listing or search: `list` of entries plus `location`, and the
      * old `data` wrapper for one release (#3120).
      *
@@ -343,6 +340,9 @@ final class FilesController
         });
     }
 
+    /**
+     * @param  callable(): mixed  $callback
+     */
     private function jsonData(callable $callback): JsonResponse
     {
         return $this->driveCall(fn (): JsonResponse => response()->json(['data' => $callback()]));

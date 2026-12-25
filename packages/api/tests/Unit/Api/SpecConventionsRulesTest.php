@@ -109,10 +109,6 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['operation-id' => ['GET /old'], 'enum' => []], $shrunk);
     }
 
-    /**
-     * @param  array<string, mixed>  $paths
-     * @return array<string, list<string>>
-     */
     public function test_a_deprecated_old_key_next_to_list_counts_only_list(): void
     {
         $array = ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Task']];
@@ -170,6 +166,10 @@ final class SpecConventionsRulesTest extends TestCase
         ], $violations['nullable']);
     }
 
+    /**
+     * @param  array<string, mixed>  $paths
+     * @return array<string, list<string>>
+     */
     private function check(array $paths, bool $workflowStatusHasEnum = true, bool $titleNullable = false): array
     {
         return (new SpecConventions([
