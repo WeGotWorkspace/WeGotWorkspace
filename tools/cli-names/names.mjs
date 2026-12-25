@@ -114,7 +114,7 @@ export function restName(url, method, doc) {
   } else if (method === "post") {
     if (hasItemChild || methods.includes("get")) verb = "create";
     else {
-      // A POST to a path nobody GETs is an action: /projects/{project}/archive -> projects archive.
+      // A POST to a path nobody GETs is an action: /projects/{projectId}/archive -> projects archive.
       verb = statics[statics.length - 1];
       noun = statics.slice(0, -1);
     }
