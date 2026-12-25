@@ -63,7 +63,28 @@ final class SpecConventionsRulesTest extends TestCase
             'enum' => ['Task.workflowStatus'],
             'nullable' => ['Task.title'],
             'path-parameter' => [],
+            'date-time' => [],
         ], $violations);
+    }
+
+    public function test_a_time_is_an_iso_string_with_the_date_time_format(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Entry' => ['type' => 'object', 'properties' => [
+                    'createdAt' => ['type' => 'string', 'format' => 'date-time'],
+                    'editedAt' => ['type' => ['string', 'null']],
+                    'modifiedAt' => ['type' => 'integer'],
+                    'time' => ['type' => 'integer', 'deprecated' => true],
+                    'updated' => ['type' => 'string'],
+                    'expiresIn' => ['type' => 'integer'],
+                    'birthday' => ['type' => 'string', 'format' => 'date'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Entry.editedAt', 'Entry.modifiedAt', 'Entry.updated'], (new SpecConventions($doc))->violations()['date-time']);
     }
 
     public function test_a_path_parameter_is_named_after_its_thing(): void
