@@ -132,7 +132,8 @@ final class TaskMentionNotificationSource implements NotificationSource
             if (is_string($ics)) {
                 try {
                     [, $entry] = $journal->read($ics);
-                    $body = isset($entry->DESCRIPTION) ? (string) $entry->DESCRIPTION : '';
+                    // A deleted comment shows no words, as ThreadEntryPresenter decides it.
+                    $body = ! $journal->isTombstoned($entry) && isset($entry->DESCRIPTION) ? (string) $entry->DESCRIPTION : '';
                 } catch (\Throwable) {
                     $body = '';
                 }
