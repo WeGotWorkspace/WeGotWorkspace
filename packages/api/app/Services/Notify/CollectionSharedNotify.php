@@ -47,6 +47,8 @@ final class CollectionSharedNotify
      *     collectionName: string,
      *     collectionId: string,
      *     access: string,
+     *     actorUsername: string|null,
+     *     internalCalendarId: int|null,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string
@@ -59,6 +61,8 @@ final class CollectionSharedNotify
         string $collectionId,
         string $access,
         array $recipients,
+        ?string $actorUsername = null,
+        ?int $internalCalendarId = null,
     ): array {
         $navigate = match ($domain) {
             'notes' => '/notes',
@@ -72,6 +76,9 @@ final class CollectionSharedNotify
             'recipients' => $recipients,
             'actor' => $actorLabel,
             'access' => $access,
+            'actorUsername' => $actorUsername,
+            // The calendar the sharee's own copy points at: the name is read from that copy (#3034).
+            'internalCalendarId' => $internalCalendarId,
             'navigate' => $navigate,
             'tag' => $dedupe,
             'dedupe_key' => $dedupe,

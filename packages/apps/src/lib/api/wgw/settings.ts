@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type { SettingsProfileRequest } from "@wgw/openapi-types/settings-types";
 import type { SettingsAppBootstrap } from "@/lib/api/mock/settings-bootstrap";
@@ -86,8 +87,8 @@ async function requestSettings(
     let message = line;
     let code: string | undefined;
     try {
-      const payload = (await res.json()) as { error?: unknown; code?: unknown };
-      if (typeof payload.error === "string" && payload.error.trim() !== "") message = payload.error;
+      const payload = (await res.json()) as { code?: unknown };
+      message = apiErrorText(payload) ?? message;
       if (typeof payload.code === "string" && payload.code !== "") code = payload.code;
     } catch {
       // Not a JSON body: keep the request line.

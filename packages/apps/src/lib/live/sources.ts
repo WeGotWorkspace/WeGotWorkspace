@@ -158,3 +158,15 @@ export const LIVE_SOURCES = {
 
 export type LiveAdapterSourceName = keyof typeof LIVE_ADAPTER_SOURCES;
 export type LiveSourceName = keyof typeof LIVE_SOURCES;
+
+/**
+ * Wake coverage of this build (#2523 section 8, #2984). `all-ui-writes` when every source passes
+ * the Tier 0 contract: each names the room its UI writes wake, or is personal and woken by name
+ * from the server's `X-Wgw-Notified` (`kind: "none"`). Only then may the doorbell use the
+ * server's slow class; one source without a declaration turns it off for the whole browser.
+ */
+export const LIVE_WAKE_COVERAGE: "all-ui-writes" | "partial" = Object.values(LIVE_SOURCES).every(
+  (declaration) => liveSourceTier0Problem(declaration) === null,
+)
+  ? "all-ui-writes"
+  : "partial";

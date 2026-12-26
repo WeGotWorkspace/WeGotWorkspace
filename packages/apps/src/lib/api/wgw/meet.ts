@@ -1,6 +1,7 @@
 /**
  * Meet app HTTP client (`/api/v1/meetings/rooms`, `/api/v1/rooms/{roomId}/*`).
  */
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import {
   wgwApiBaseUrl,
@@ -24,9 +25,8 @@ import type { MeetAPIOperations, MeetAppBootstrap } from "@/lib/models/meet-type
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
-    const payload = (await res.json()) as { error?: string; message?: string };
-    const message = payload.error ?? payload.message;
-    if (typeof message === "string" && message.trim() !== "") {
+    const message = apiErrorText(await res.json());
+    if (message !== null) {
       return message;
     }
   } catch {
