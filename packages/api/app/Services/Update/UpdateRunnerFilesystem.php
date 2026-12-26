@@ -16,10 +16,13 @@ final class UpdateRunnerFilesystem
 
         $byteGrowth = max(0, $incoming['bytes'] - $existing['bytes']);
         $inodeGrowth = max(0, $incoming['inodes'] - $existing['inodes']);
+        // Each path's new copy is built beside the live one before the swap,
+        // so for a moment the largest path is on disk twice.
+        $staging = $incoming['largest'];
         $byteSafetyBuffer = 128 * 1024 * 1024; // Keep headroom for filesystem metadata and runtime overhead.
         $inodeSafetyBuffer = 2048;
-        $requiredBytes = $byteGrowth + $byteSafetyBuffer;
-        $requiredInodes = $inodeGrowth + $inodeSafetyBuffer;
+        $requiredBytes = $byteGrowth + $staging['bytes'] + $byteSafetyBuffer;
+        $requiredInodes = $inodeGrowth + $staging['inodes'] + $inodeSafetyBuffer;
 
         $filesystemFreeBytes = self::readFilesystemFreeBytes($targetRoot);
         // Applying is rare and must see the current quota.
@@ -60,12 +63,13 @@ final class UpdateRunnerFilesystem
 
     /**
      * @param  list<string>  $paths
-     * @return array{bytes: int, inodes: int}
+     * @return array{bytes: int, inodes: int, largest: array{bytes: int, inodes: int}}
      */
     private function collectPathStats(string $root, array $paths): array
     {
         $bytes = 0;
         $inodes = 0;
+        $largest = ['bytes' => 0, 'inodes' => 0];
         foreach ($paths as $relative) {
             $full = $root.'/'.$relative;
             if (! file_exists($full) && ! is_link($full)) {
@@ -74,9 +78,11 @@ final class UpdateRunnerFilesystem
             $stats = self::pathStats($full);
             $bytes += $stats['bytes'];
             $inodes += $stats['inodes'];
+            $largest['bytes'] = max($largest['bytes'], $stats['bytes']);
+            $largest['inodes'] = max($largest['inodes'], $stats['inodes']);
         }
 
-        return ['bytes' => max(0, $bytes), 'inodes' => max(0, $inodes)];
+        return ['bytes' => max(0, $bytes), 'inodes' => max(0, $inodes), 'largest' => $largest];
     }
 
     /**
