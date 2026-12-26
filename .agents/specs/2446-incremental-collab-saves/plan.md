@@ -85,13 +85,14 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
 
 ## Invariants
 
-- An old client's full-state PUT with If-Match on the base etag still saves, and it keeps every log entry. A wrong change loses edits that sat only in the log. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_markdown_and_yjs_sidecar_round_trip`, extended in chunk A with an old-client save after appends.
+- An old client's load and full-state PUT on an `e0` document with an empty log work as today, with v1 bytes it can apply. In phase 2, the same load or PUT on a document with a non-empty log or past `e0` answers `409 client_outdated`. A wrong change shows an old client a stale base, or lets it replace a base while edits sit only in the log. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_markdown_and_yjs_sidecar_round_trip`, extended in chunk A with an old-client save in phase 1 and, with the setting on, an append followed by an old-style GET and PUT that both answer `409 client_outdated`.
 - A Yjs write without a precondition over an existing base answers `428`. A wrong change lets a save blind-overwrite another browser's fold. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEtagTest.php`.
 - An outside write is still detected and refused without the acknowledgement header. A wrong change merges stale state over outside text. Proof: `path: packages/api/tests/Feature/Collab/DocsCollabExternalWriteTest.php` assertion `test_markdown_changed_outside_sets_the_header_and_leaves_the_sidecar`.
 - A rename, move, trash or directory move keeps the base and the log together. A wrong change splits a document from its history. Proof: `path: packages/api/tests/Feature/Collab/CollabSidecarLifecycleTest.php` assertion `test_rest_directory_move_carries_the_nested_sidecar`, extended in chunk A to load base plus log after the move.
 - The same text seeded by two clients gives byte-identical items. The deterministic epoch rebuild relies on the same property. Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-seed-determinism.test.ts` assertion `produces byte-identical updates for identical markdown`.
 - A remote update a sender may not write never reaches the doc, and with chunk C neither does a foreign-epoch frame. Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.test.ts`.
 - Requests per minute for an open, typing Docs tab do not rise. Proof: `cmd: cd packages/apps && pnpm exec playwright test --config playwright.traffic.config.mjs -g Docs` (the harness, `e2e/traffic-budget.spec.ts`, runs outside CI; the PR posts its report).
+- An existing sidecar-link row (written before this Epic) still flags an outside write with no collab save in between. A wrong change silently drops the #1349 protection on every existing document. Proof: `path: packages/api/tests/Feature/Collab/DocsCollabExternalWriteTest.php` assertion `test_markdown_changed_outside_sets_the_header_and_leaves_the_sidecar`, run unchanged against the new columns.
 - A collab write that carries text is never read back as an outside write, and a real outside write still is. A wrong change rebuilds from text and drops newer log entries. Proof: `path: packages/api/tests/Feature/Collab/DocsCollabExternalWriteTest.php` assertion `test_a_collab_save_records_which_markdown_the_sidecar_belongs_to`, extended in chunk A with an append that carries text followed by a load that sets no `X-Wgw-External-Write`.
 - A directory copy of a document with a log loads at the destination exactly what the source held. A wrong change loads a stale base and the next text write drops edits. Proof: `path: packages/api/tests/Feature/Collab/CollabSidecarLifecycleTest.php`, with a chunk A case `test_directory_copy_carries_the_log_to_the_new_node`.
 - After chunk A, main works without chunk B: browsers still save full state and nothing changes for them. Proof: `cmd: cd packages/api && composer done-gate`.
@@ -112,11 +113,11 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
   - The per-request cap is 256 KiB. The hard base caps are Docs 8 MiB, Sheets 16 MiB and text fields 2 MiB, and they replace `MAX_YJS_BYTES`, `MAX_SHEET_YJS_BYTES` and the Tasks state cap.
   - Retention follows the spec's rule (an archive goes only when it is outside the newest 3 *and* older than 30 days), in nightly maintenance. Purging a node purges its log and archives.
   - The Notes state body moves to the framed binary body. The JSON `number[]` body is still accepted for one release, marked deprecated.
-  - Phase 1 (`mode: fold`, appends and compactions refused with `409 epochs_disabled`): old-client loads and full-state PUTs work exactly as today. In phase 2 an old full-state PUT keeps the log.
+  - Phase 1 (`mode: fold`, appends and compactions refused with `409 epochs_disabled`): old-client loads and full-state PUTs work exactly as today. With the setting on (phase 2), an old GET or PUT on a document with a non-empty log or past `e0` answers `409 client_outdated`.
   - Text parts carry `textMatch`. A stale one skips the text, keeps the update, and answers `textWritten: false` with the current `contentTag`.
-  - Every text-writing collab save links the text to the document tag in the sidecar-link row. A write without text always advances `sidecar_etag` to the new document tag. `isExternalWrite` compares the document tag. Test: collab save with text, outside text write, yjs-only append, load: `X-Wgw-External-Write` is still set.
+  - The sidecar-link row gains nullable `epoch` and `log_seq` (null = `e0`, 0). Every text-writing collab save links the text to (base sha1, epoch, last seq); a write without text always advances that triple. `isExternalWrite`, `recordBeforeExternalWrite` and `savedContentHash` compare the triple. Test: collab save with text, outside text write, yjs-only append, load: `X-Wgw-External-Write` is still set.
   - A COPY that copies a base sidecar also copies the log, archives, epoch row and link row onto the destination node.
-  - The 256 KiB cap is checked on the received body before any write. Archive reads use the same auth and room policy as Load.
+  - The base is stored as v1 (gzip only where the shape gzips today, while in `e0`); entries are v2. The 256 KiB cap is checked on the received body before any write, and the new framed parsers go through the security checklist (a durable cap, a limit before the write, a bypass test). Archive reads use the same auth and room policy as Load.
   - The phase setting (`collab.epochs`, off) exists.
   - OpenAPI declares every new operation, header and error. The done gate passes.
 - **Verify with:** `cd packages/api && composer done-gate`; feature tests per route and refusal, including interleavings: append during compaction, two folds racing, old PUT between appends, move and trash then load.
@@ -165,7 +166,7 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
 - **Done when:**
   - This lands in a release after the one that shipped B and C.
   - The setting defaults to on.
-  - An old-style GET or full-state PUT on a document past `e0` answers `409 client_outdated`, and nothing merges.
+  - An old-style GET or full-state PUT on a document with a non-empty log or past `e0` answers `409 client_outdated`, and nothing merges. A test folds until the log is empty on an `e0` document and checks that the old `format=yjs` GET returns v1 bytes `Y.applyUpdate` accepts.
   - New clients announce the `yjs-epoch` cap and send no frames of a non-`e0` doc to peers without it.
   - The legacy save path and the test flag are removed from the client.
   - The deprecated Notes JSON body is removed.
