@@ -67,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(SubscriptionCalendars::class);
         // Each kind that stores references names its source here (#3034).
         $this->app->tag([AlertDueNotificationSource::class, CalendarSchedulingNotificationSource::class, ChatNotificationSource::class, CollectionSharedNotificationSource::class, DocsNotificationSource::class, MeetNotificationSource::class, TaskMentionNotificationSource::class, TaskNoticeNotificationSource::class], NotificationSource::TAG);
+        // Who is from outside is asked once per request or job: the inbox and its views share it (#3034).
+        $this->app->scoped(ExternalNotifications::class);
         // Resolved sources are kept for one request or job (#3034).
         $this->app->scoped(NotificationViews::class, static fn ($app): NotificationViews => new NotificationViews(
             $app->tagged(NotificationSource::TAG),

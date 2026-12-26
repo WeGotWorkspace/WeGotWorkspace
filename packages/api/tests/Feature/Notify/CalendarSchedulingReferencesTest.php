@@ -223,10 +223,16 @@ final class CalendarSchedulingReferencesTest extends WgwDatabaseTestCase
         $object->update(['calendardata' => $calendar->serialize()]);
         $this->externalRsvpRow($uid, 'carol', '2030-01-16T10:00:00+00:00');
         $this->externalRsvpRow($uid, 'dave', self::START_FACT);
+        // The same instant written with another offset finds the same occurrence.
+        $this->externalRsvpRow($uid, 'erin', '2030-01-16T11:00:00+01:00');
+        // Another instant on the same day does not.
+        $this->externalRsvpRow($uid, 'frank', '2030-01-16T10:00:00+01:00');
 
         $titles = array_column($this->inbox('bob'), 'title');
         $this->assertContains('Carol accepted Renamed occurrence', $titles);
         $this->assertContains('dave accepted Series', $titles);
+        $this->assertContains('erin accepted Renamed occurrence', $titles);
+        $this->assertNotContains('frank accepted Renamed occurrence', $titles);
     }
 
     public function test_an_external_guest_is_named_by_the_events_cn_else_the_email(): void
