@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/wgw/http";
 import type {
   WgwDriveDirectoryEntry,
+  WgwDriveSearchResponse,
   WgwDriveListingResponse,
   WgwDriveRestEntry,
   WgwDriveStarsResponse,
@@ -291,14 +292,23 @@ function createSharedDriveOperations(): Pick<
 > {
   return {
     async search(query, opts) {
-      const params = new URLSearchParams();
-      params.set("search", query.trim());
-      params.set("limit", String(Math.min(100, opts?.limit ?? 100)));
-      const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
-      if (!res.ok)
-        throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
-      const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry);
+      // The server answers at most 100 matches a page; follow `nextCursor` until `limit` is met.
+      const want = Math.max(1, opts?.limit ?? 100);
+      const found: WgwDriveDirectoryEntry[] = [];
+      let cursor: string | null = null;
+      do {
+        const params = new URLSearchParams();
+        params.set("search", query.trim());
+        params.set("limit", String(Math.min(100, want - found.length)));
+        if (cursor) params.set("cursor", cursor);
+        const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
+        if (!res.ok)
+          throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
+        const payload = (await wgwReadJson(res)) as WgwDriveSearchResponse;
+        found.push(...payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry));
+        cursor = payload.nextCursor ?? null;
+      } while (cursor && found.length < want);
+      return found;
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });

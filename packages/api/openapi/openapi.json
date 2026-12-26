@@ -5296,6 +5296,14 @@
             }
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor: the `nextCursor` of the previous page."
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -5309,7 +5317,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DriveListingResponse"
+                  "$ref": "#/components/schemas/DriveSearchResponse"
                 }
               }
             }
@@ -13211,12 +13219,21 @@
             "description": "Return messages after this ULID cursor (exclusive), ascending."
           },
           {
-            "name": "before",
+            "name": "cursor",
             "in": "query",
             "schema": {
               "type": "string"
             },
-            "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+            "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "deprecated": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Old name of `cursor`, kept one release (#3141)."
           },
           {
             "name": "limit",

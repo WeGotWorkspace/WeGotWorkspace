@@ -39,6 +39,7 @@ import type {
   DriveEntryType,
   DriveGetDirRequest,
   DriveListingResponse,
+  DriveSearchResponse,
   DriveMutationResponse,
   DriveMutationResult,
   DriveRenameRequest,
@@ -240,6 +241,7 @@ export type WgwDriveDeleteItemsRequest = DriveDeleteItemsRequest;
 export type WgwDriveUserData = Omit<DriveContextDataResponse, "data">;
 export type WgwDriveUserResponse = DriveContextDataResponse;
 export type WgwDriveListingResponse = DriveListingResponse;
+export type WgwDriveSearchResponse = DriveSearchResponse;
 export type WgwDriveCwdResponse = DriveCwdResponse;
 export type WgwDriveMutationResult = DriveMutationResult;
 export type WgwDriveMutationResponse = DriveMutationResponse;

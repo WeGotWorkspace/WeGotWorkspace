@@ -7861,8 +7861,13 @@ export interface components {
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
-            /** @description True when more messages exist beyond the requested cursor window. */
-            hasMore: boolean;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
+            hasMore?: boolean;
+            /** @description Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end. */
+            nextCursor: string | null;
         };
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
@@ -8204,6 +8209,8 @@ export interface components {
             messages: components["schemas"]["RtcMailboxMessage"][];
             /** @description Roster signature to echo as `?sig=` on the next poll. */
             rosterSig: string;
+            /** @description True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today. */
+            hasMoreChanges: boolean;
             /** @description Signed collaboration ticket, refreshed on every poll. */
             ticket?: string;
         };
@@ -9857,6 +9864,11 @@ export interface components {
         JsContactUidBooleanMap: {
             [key: string]: true;
         };
+        /** @description A file search, paged with cursor and nextCursor. */
+        DriveSearchResponse: components["schemas"]["DriveListingResponse"] & {
+            /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -10943,6 +10955,8 @@ export interface operations {
             query: {
                 search: string;
                 path?: string;
+                /** @description Opaque cursor: the `nextCursor` of the previous page. */
+                cursor?: string;
                 limit?: number;
             };
             header?: never;
@@ -10957,7 +10971,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriveListingResponse"];
+                    "application/json": components["schemas"]["DriveSearchResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -14459,7 +14473,12 @@ export interface operations {
             query?: {
                 /** @description Return messages after this ULID cursor (exclusive), ascending. */
                 since?: string;
-                /** @description Return messages before this ULID cursor (exclusive), for history backfill. */
+                /** @description Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old name of `cursor`, kept one release (#3141).
+                 */
                 before?: string;
                 /** @description Page size cap. */
                 limit?: number;

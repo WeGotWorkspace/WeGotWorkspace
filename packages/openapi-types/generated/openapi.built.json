@@ -11338,7 +11338,7 @@
                 "type": "object",
                 "required": [
                     "list",
-                    "hasMore"
+                    "nextCursor"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -11350,7 +11350,15 @@
                     },
                     "hasMore": {
                         "type": "boolean",
-                        "description": "True when more messages exist beyond the requested cursor window."
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end."
                     }
                 }
             },
@@ -12465,7 +12473,8 @@
                 "required": [
                     "peers",
                     "messages",
-                    "rosterSig"
+                    "rosterSig",
+                    "hasMoreChanges"
                 ],
                 "properties": {
                     "peers": {
@@ -12483,6 +12492,10 @@
                     "rosterSig": {
                         "type": "string",
                         "description": "Roster signature to echo as `?sig=` on the next poll."
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today."
                     },
                     "ticket": {
                         "type": "string",
@@ -17946,6 +17959,29 @@
                 "example": {
                     "urn:uuid:c4cf6038-5da0-41be-9c2d-d8cb9b4af90f": true
                 }
+            },
+            "DriveSearchResponse": {
+                "description": "A file search, paged with cursor and nextCursor.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/DriveListingResponse"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "nextCursor"
+                        ],
+                        "properties": {
+                            "nextCursor": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
+                            }
+                        }
+                    }
+                ]
             }
         },
         "responses": {
@@ -19562,6 +19598,14 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Opaque cursor: the `nextCursor` of the previous page."
+                    },
+                    {
                         "name": "limit",
                         "in": "query",
                         "schema": {
@@ -19575,7 +19619,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/DriveListingResponse"
+                                    "$ref": "#/components/schemas/DriveSearchResponse"
                                 }
                             }
                         }
@@ -25775,12 +25819,21 @@
                         "description": "Return messages after this ULID cursor (exclusive), ascending."
                     },
                     {
-                        "name": "before",
+                        "name": "cursor",
                         "in": "query",
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+                        "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "deprecated": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Old name of `cursor`, kept one release (#3141)."
                     },
                     {
                         "name": "limit",
