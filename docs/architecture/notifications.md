@@ -56,12 +56,14 @@ Later: per-event preferences (inbox on or off, push on or off), already designed
 |                 | Silent                                                                                                                                      | Active                                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | What creates it | any write; the data's own change counter moves                                                                                              | a write or a schedule that `NotifyListener` allow-lists (`meet.started`, `docs.thread_activity`, `calendar.invite`, `tasks.assigned`, …) |
-| Stored as       | nothing new: the per-user JMAP `state` is derived                                                                                           | a `notifications` row per recipient                                                                                                      |
+| Stored as       | nothing new: the per-user JMAP `state` is derived                                                                                           | a `notifications` row per recipient, holding references to its source, not its text                                                     |
 | Who receives it | everyone whose state changes, i.e. who can read the collection                                                                              | recipients chosen by the producer, never the actor                                                                                       |
 | Push type       | `Note`, `Notebook`, `CalendarEvent`, `Calendar`, `ContactCard`, `AddressBook`, `FileNode`, `ChatMessage`, `ChatChannel`, `Task`, `TaskList` | `Notification` (new)                                                                                                                     |
 | Client action   | the app runs its `/changes` sync if it shows that type                                                                                      | fetch the inbox, local-ack, popover, toast or OS notification                                                                            |
 
 Silent news needs no curation: every change to data the user can read moves their state. Active news is curated: only allow-listed `domain.action` pairs create inbox rows, as today.
+
+An inbox row points at its source (ids, usernames, dates) and keeps none of its words (#3034, [spec](../../.agents/specs/3034-notification-references/spec.md)). The bell, the toast and Web Push word it when the row is read or sent, from the source as the recipient may see it then; a source that is gone or no longer readable shows the kind's neutral line. Detail: [suite-notify.md](suite-notify.md#rows-point-at-their-source).
 
 ## Delivery by situation
 

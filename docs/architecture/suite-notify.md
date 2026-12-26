@@ -50,14 +50,36 @@ Drive disk I/O is `WgwStorage::files()`. Observation hooks are **three**: `FileN
 | `meet` | `started` |
 | `security` | `app_password_needed` |
 
-Recipients come from `$event->data['recipients']`. The actor is never notified. Inbox uniqueness is `(principal, dedupe_key)`. Events may set `supersede` to refresh an existing row (title/body/navigate, unread) or `clear` to delete it (CANCEL).
+Recipients come from `$event->data['recipients']`. The actor is never notified. Inbox uniqueness is `(principal, dedupe_key)`. Events may set `supersede` to refresh an existing row (references, navigate, unread) or `clear` to delete it (CANCEL).
 
 ## Storage (`wgw`)
 
-- `notifications` — inbox row per principal: title, body, in-app `navigate`, `tag`, `read_at`.
+- `notifications` — inbox row per principal: references to its source in `data`, the kind's neutral line as `title`, a null `body`, in-app `navigate`, `tag`, `read_at`. The text is built when the row is read or pushed (see [Rows point at their source](#rows-point-at-their-source)).
 - `notification_deliveries` — short-lived delivery state. One `local` row per inbox row (`due_at`, `acked_at`, `sent_at`): due ~20s after create so a visible tab can ack before VAPID (grace must stay longer than the 15s inbox poll). One `vapid` row per inbox row and subscription that got the push (`endpoint_hash`, #1670), so no subscription gets the same push twice. The local row is marked `sent_at` once no receiving subscription is still open; until then the sweep retries only the open ones.
 - **Urgent news (#1670):** `meet.started` skips the grace. `NotifyListener` makes its local row due after a 5 s hold and defers one `UrgentPushService` send per event to after the response: at most 20 subscriptions (round-robin over recipients, newest first), all at once over curl multi, within 1.5 s. What is left stays due for the sweep. Design: [notifications.md](notifications.md) ("Urgent active news").
 - `push_subscriptions` — principal + endpoint; prune when the push service rejects the subscription for good (400 invalid, 403 VAPID key mismatch, 404/410 expired).
+
+## Rows point at their source
+
+A row stores what it is about, never the words of the thing ([#3034](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3034); spec: [.agents/specs/3034-notification-references/](../../.agents/specs/3034-notification-references/spec.md)).
+
+- **What a row holds.** `data` keeps references and facts that nobody typed: ids (`messageId`, `nodeId`, `taskId`, `uid`, `internalCalendarId`, …), usernames (`actorUsername`, `organizerUsername`, an external attendee's email), enums, counts and dates. Each kind's `NotificationSource::references()` is an allow-list: `NotifyListener::upsertInbox` stores only those keys, so a text key a producer adds later never reaches the row. `title` is the kind's neutral line (`NotificationNeutralTitle`, the column is `NOT NULL`), `body` is null, and `navigate` holds ids only (Docs: `/docs?id=<nodeId>`, never `?file=<path>`). A file kind always has a node id: the producer indexes a live file or folder the index has not seen yet (`FileNodeIndexService::liveOrDiscovered`) and skips the notification only when it is gone.
+- **Where the text comes from.** Every serialize path calls `NotificationViews`: the inbox (`NotificationInboxService::list`, and `serialize` for `POST /notifications/{id}/ack`), the VAPID sweep (`VapidPushService::pushPayload`) and the urgent send (`UrgentPushService`). `prime()` groups the rows by source and reader and calls each source's `resolve($reader, $rows)` once; `of()` then returns the row's `data`, `title` and `body` at no further cost. A source reads the source as it is now, as the reader may see it, and returns the same `data` keys the producers used to store (`actor`, `summary`, `snippet`, `channelName`, `fileName`, `path`, `location`, `roomName`, …). `NotificationCopyFormatter`, the client's `formatNotificationCopy` and the service worker word them as before, so the API and the push payload keep their shape. An edited source shows its new text.
+- **Sources.** `app/Services/Notify/Sources/`, tagged `NotificationSource::TAG` in `AppServiceProvider`: chat (`ChatNotificationSource`, channels the reader can open), Meet (`MeetNotificationSource`, the roster, or the reservation event in a calendar the reader owns), Docs and Sheets (`DocsNotificationSource`, `DriveShareAuthorizer::mayViewMany`), calendar invites and RSVPs (`CalendarSchedulingNotificationSource`: the reader's own copy for an invite, `CalendarSchedulingObjects` for the organizer's event), reminders (`AlertDueNotificationSource`, only calendars and lists the reader owns), task notices and mentions (`TaskNoticeNotificationSource`, `TaskMentionNotificationSource`, `TaskLocator::findMany`), collection shares (`CollectionSharedNotificationSource`, the reader's own instance of the shared collection). `security.app_password_needed` has no source: it stores only `deadline`, and `NotificationCopyFormatter` words it at read time.
+- **Gone or hidden.** When the source is deleted (a chat tombstone, a file in the trash, a deleted task or event) or the reader may no longer see it (left the channel, share revoked, calendar unshared), the row is served with `data: null`, the neutral line as `title` and `body: null`. The two cases look the same, so the row never tells whether the source still exists. The bell and the service worker already fall back to `title`/`body` without `data`; `navigate` still opens the app, which shows its own "not found". A source that throws logs `notification_source_failed` and gives the neutral line for that row only (the batch is retried row by row); it never fails the inbox.
+- **Rows from before.** A source handles a row only when it holds the references it needs and none of the kind's old text keys (`handles()`). Any other row is served from its stored facts. A one-way `wgw` migration rewrites existing rows to references, the neutral title and a null body; a row whose reference cannot be recovered keeps only the neutral line.
+- **Query budget.** A source costs a fixed number of queries per batch, never one per row: one query per source type (`uid IN (…)`, `node_id IN (…)`, display names through one `principals` query) and access checks in batch form (the reader's channels, visible roots or reachable lists once). A 100-row inbox of every kind, each row about a different subject, stays within 20 queries (`NotificationInboxQueryBudgetTest`). The VAPID sweep resolves its up to 100 due rows in one batch per run.
+- **Someone from outside.** They only get the kinds in `ExternalNotifications::ACTIONS` (replies and mentions on files they can read, a mention in a channel they are on). Their rows resolve with their own access, like anyone's. `ExternalNotifications::filter` runs on the resolved `data`, so `path` never reaches their bell or push, and `scope()` drops `projectId` and `groupSlug`.
+- **Sweeps.** `NotificationAccessSweep` deletes rows about a revoked file or folder (by `data->nodeId`, for the node at the revoked path and its descendants) whose reader fails `mayView`. `NotificationTeamSweep` (by `group_slug`) and `NotificationRetention` (90 days) are unchanged. Read-time checks already hide such rows; the sweeps remove them.
+
+### Adding a source for a new kind
+
+1. Add the kind to the `NotifyListener` allow-list (and the table above) and its neutral line to `NotificationNeutralTitle`.
+2. Have the producer pass ids, not words: the ids that find the source, the actor's username, and only non-text facts. `navigate` holds ids only.
+3. Implement `NotificationSource` in `app/Services/Notify/Sources/`: `kinds()`; `references()`, the allow-list of keys to store; `handles()`, true only when the references are present and no copied text key is; `resolve($reader, $rows)`, the `data` keys the formatters read, keyed by row id, null when the source is gone or the reader may not see it. Read as the reader with an access-aware read, in batch form: a fixed number of queries per call, whatever the number of rows.
+4. Word it in `NotificationCopyFormatter` and the client's `format-notification-copy.ts` when the kind is new to them.
+5. Tag the class in `AppServiceProvider` (`NotificationSource::TAG`).
+6. Test: a `*ReferencesTest` for the stored keys and for a live, a deleted and a hidden source; add the kind with real rows about distinct subjects to `NotificationInboxQueryBudgetTest`.
 
 ## LAMP scheduler
 
@@ -89,8 +111,8 @@ Chat-push (VAPID + `chat.message_posted`) is the beta closed-tab promise. Calend
 ## Producers
 
 - **VALARM** — `AlertDueScheduler` scans `calendarobjects` with DISPLAY/AUDIO alarms in a ~now−90s…now+30s window. Actor is `system` so owners are not skipped. Dedupe `(principal, uid, occurrence, alarm_id)`.
-- **Doc share** — `DriveShareService::{createShare,updateShare}` notifies **new** member sharees under a single `docs.shared` action (navigate `/docs` vs `/drive` by path). Guest/public-link without a principal skipped.
-- **Docs thread activity** — `DocsThreadEventEmitter` / `DocsThreadRepository` fires `docs.thread_activity` to path ACL owners ∪ thread participants (authors + people mentioned earlier in the thread, who follow it; a person mentioned in the current comment gets `docs.mentioned` instead). Navigate `/docs?file=…`. Reactions / resolve / archive do not notify.
+- **Doc share** — `DriveShareService::{createShare,updateShare}` notifies **new** member sharees under a single `docs.shared` action (navigate `/docs` vs `/drive` by file type). Guest/public-link without a principal skipped.
+- **Docs thread activity** — `DocsThreadEventEmitter` / `DocsThreadRepository` fires `docs.thread_activity` to path ACL owners ∪ thread participants (authors + people mentioned earlier in the thread, who follow it; a person mentioned in the current comment gets `docs.mentioned` instead). Navigate `/docs?id=<nodeId>`. Reactions / resolve / archive do not notify.
 - **Mention rows (`docs|sheets|tasks.mentioned`, #2591)** — a Docs/Sheets comment (`DocsThreadEventEmitter`; `.ycsv`/`.csv` is `sheets`) or a task comment (`ThreadNotifier`) notifies the people it names, only if they may read the item (`mayView`, or the list audience). One superseding row per person per thread, at most 20 people per comment, never the author. See [mentions-data.md](mentions-data.md).
 - **Chat** — `ChatMessageRepository::create` notifies roster via `chat.message_posted`. Mentioned users ∩ roster (− author) get `chat.mentioned` only (no dual row). Mentions persist as `X-WGW-MENTIONS`. In-call ephemeral mesh chat is not on this path.
 - **Calendar invite** — `CalendarSchedulingService::deliverLocal` fans out `calendar.invite` when a local iTIP REQUEST lands in the invitee's schedule-inbox (does not replace that inbox). Invitee only; organizer skipped. Dedupe `calendar.invite:{uid}` with `supersede` on reschedule. CANCEL clears the tray row via the same action + `clear`.
@@ -131,7 +153,7 @@ Product may later override **defaults** (not only user overrides) for noisy acti
 
 ### Where to evaluate (two gates)
 
-Today inbox and push are **coupled**: every inbox create schedules local→VAPID; push payload is built from a `notifications` row. Independent toggles need **two** evaluation points:
+Today inbox and push are **coupled**: every inbox create schedules local→VAPID; the push payload is resolved from a `notifications` row at send time. Independent toggles need **two** evaluation points:
 
 1. **`NotifyListener` (create / clear path)** — resolve `inbox` for `(principal, domain.action)`.
    - `inbox` on → upsert / supersede / clear inbox rows as today.
@@ -139,7 +161,7 @@ Today inbox and push are **coupled**: every inbox create schedules local→VAPID
 2. **`VapidPushService` (send path)** — resolve `push` for `(principal, domain.action)` using the notification’s stored `domain` + `action` (already on the row).
    - `push` off → skip Web Push; mark the due local delivery completed so the sweep does not retry forever.
    - `push` on + `inbox` on → today’s local-ack then VAPID race.
-   - `push` on + `inbox` off → must still deliver a payload (title/body/navigate/tag). That implies loosening today’s assumption that every push rides a tray row — e.g. push-only delivery / ephemeral payload facts, or a non-listed row. **Do not invent that schema now**; document it as the required seam when prefs land.
+   - `push` on + `inbox` off → must still deliver a payload (title/body/navigate/tag). That implies loosening today’s assumption that every push rides a tray row — e.g. a push-only delivery that stores references and resolves them at send time, or a non-listed row. **Do not invent that schema now**; document it as the required seam when prefs land.
 
 Also gate **scheduling** of the local delivery in `NotifyListener` when `push` is off and `inbox` is on (avoid useless cron work). Prefer one small future helper (e.g. `DeliveryPreference::allows($principal, $domain, $action, $channel)`) called from both sites — defaults-only until storage exists.
 
@@ -149,7 +171,7 @@ Also gate **scheduling** of the local delivery in `NotifyListener` when `push` i
 |--------------------|---------------|
 | Prefs table, OpenAPI, settings UI | Stable `domain` + `action` on envelope and inbox rows (already present) |
 | Speculative mute / digest / quiet-hours schema | Strict allow-list curation (`domain.action` stays the prefs grain) |
-| Filtering the inbox GET as a substitute for “inbox off” (hides rows that should never have been written) | Format-at-edge facts on the row so push-only send can format without re-reading producers |
+| Filtering the inbox GET as a substitute for “inbox off” (hides rows that should never have been written) | References on the row, resolved through `NotificationViews` at send time, so a push-only send words it like any push (#3034) |
 | Coupling new producers to a prefs API | Document expansion actions with the same key shape so defaults/overrides drop in later |
 
 See also the expansion plan note: [.agents/plans/suite-notify-inbox-expansion.md](../../.agents/plans/suite-notify-inbox-expansion.md) (Future prefs + optional Chore draft).
