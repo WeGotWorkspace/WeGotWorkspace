@@ -154,6 +154,17 @@ final class TaskListRepository
     }
 
     /**
+     * Brings a dismissed share back when the patch subscribes, so a caller can
+     * load it afterwards ({@see show()} hides dismissed shares).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function restoreWhenSubscribing(string $username, string $taskListId, array $payload): void
+    {
+        $this->collectionAccess->restoreWhenSubscribing($username, CollectionKind::TaskList, $taskListId, $payload);
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array<mixed>
      */

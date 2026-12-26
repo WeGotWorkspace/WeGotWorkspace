@@ -380,7 +380,7 @@ With a working mesh, colleagues' writes arrive through `check-now`, so the regul
 
 1. **Collection metadata:** not a gap in the state. Every rename or recolour, from the app or from a DAV `PROPPATCH`, goes through Sabre's `updateCalendar` / `updateAddressBook`, which move the shared synctoken, so `/changes` and push see it for everyone with access (#1671). What stays per user: when a calendar, notebook or task list is shared with a person, each sharee has their own name and colour for the collection, so the owner's rename wakes the sharee's app but does not change the name the sharee sees. Group collections have one name for every member.
 2. **Docs threads:** they use the Drive ACL; a later slice.
-3. **Tasks:** there is no JMAP type yet. Push uses the REST list state.
+3. **Tasks:** the `TaskList` type is in JMAP and push uses its state. The `Task` type follows in a later chunk of #3170.
 4. **Drive shares from another user:** `FileNode/changes` lists the change, but the offline cache cannot place a node under a share rooted in someone else's tree (`resolveNodePath`). The open folder still refreshes, because it loads the folder from the server; the cache for that share does not follow. The Docs home does not list files inside such a share at all, push or not.
 
 ## Open questions

@@ -10,6 +10,7 @@ use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\JmapSetErrors;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 use App\Services\Tasks\TaskListRepository;
+use Illuminate\Support\Facades\DB;
 
 /**
  * TaskList/set (draft-ietf-jmap-tasks-07 §3.3) over TaskListRepository
@@ -76,6 +77,9 @@ final class TaskListSetMethod implements JmapMethodInterface
         foreach ($update as $taskListId => $patch) {
             $taskListId = (string) $taskListId;
             try {
+                if (is_array($patch) && ($patch['isSubscribed'] ?? null) === true) {
+                    $this->taskLists->restoreWhenSubscribing($username, $taskListId, ['isSubscribed' => true]);
+                }
                 $current = TaskListRightsMapper::toJmap($this->taskLists->show($username, $taskListId));
                 $this->taskLists->update($username, $taskListId, TaskListPayload::forUpdate($patch, $current));
                 $updated[$taskListId] = null;
@@ -121,10 +125,16 @@ final class TaskListSetMethod implements JmapMethodInterface
     private function create(string $username, mixed $payload): array
     {
         [$rest, $shareWith] = TaskListPayload::forCreate($payload);
-        $list = $this->taskLists->create($username, $rest);
-        if ($shareWith !== null) {
-            $list = $this->taskLists->update($username, (string) $list['id'], ['shareWith' => $shareWith]);
-        }
+
+        // One transaction (Sabre uses the same PDO): a refused share leaves no list behind.
+        $list = DB::connection('wgw')->transaction(function () use ($username, $rest, $shareWith): array {
+            $list = $this->taskLists->create($username, $rest);
+            if ($shareWith !== null) {
+                $list = $this->taskLists->update($username, (string) $list['id'], ['shareWith' => $shareWith]);
+            }
+
+            return $list;
+        });
 
         return TaskListRightsMapper::toJmap($list);
     }

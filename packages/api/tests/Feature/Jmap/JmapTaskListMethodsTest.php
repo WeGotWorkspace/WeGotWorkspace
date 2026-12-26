@@ -281,6 +281,34 @@ final class JmapTaskListMethodsTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->call1('bob', 'TaskList/get', ['accountId' => 'bob', 'ids' => [$id]])['notFound']);
     }
 
+    public function test_create_with_a_refused_share_leaves_no_list_behind(): void
+    {
+        $before = $this->call1('bob', 'TaskList/get', ['accountId' => 'bob', 'ids' => []])['state'];
+
+        $set = $this->call1('bob', 'TaskList/set', [
+            'accountId' => 'bob',
+            'create' => ['t1' => ['name' => 'Ghost', 'shareWith' => ['nobody' => ['mayWrite' => true]]]],
+        ]);
+
+        $this->assertSame('invalidProperties', $set['notCreated']['t1']['type']);
+        $this->assertNull($this->findList('bob', 'Ghost'));
+        $this->assertSame($before, $this->call1('bob', 'TaskList/get', ['accountId' => 'bob', 'ids' => []])['state']);
+    }
+
+    public function test_set_is_subscribed_restores_a_dismissed_share(): void
+    {
+        $id = $this->createList('bob', 'Back again');
+        $this->call1('bob', 'TaskList/set', ['accountId' => 'bob', 'update' => [$id => ['shareWith' => ['alice' => ['mayWrite' => true]]]]]);
+        $copy = $this->sharedCopy('alice', 'Back again');
+
+        $this->call1('alice', 'TaskList/set', ['accountId' => 'alice', 'update' => [$copy['id'] => ['isSubscribed' => false]]]);
+        $this->assertNull($this->findList('alice', 'Back again'));
+
+        $set = $this->call1('alice', 'TaskList/set', ['accountId' => 'alice', 'update' => [$copy['id'] => ['isSubscribed' => true]]]);
+        $this->assertArrayHasKey($copy['id'], $set['updated']);
+        $this->assertNotNull($this->findList('alice', 'Back again'));
+    }
+
     public function test_push_state_equals_the_jmap_and_rest_state(): void
     {
         $this->createList('bob', 'Zeta');
