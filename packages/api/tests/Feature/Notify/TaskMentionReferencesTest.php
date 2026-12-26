@@ -72,6 +72,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
         $this->app->forgetScopedInstances();
         $push = app(VapidPushService::class)->pushPayload($this->row('carol'));
         $this->assertSame('Alice mentioned you on Milk', $push['title']);
+        $this->assertSame('carol, still oat?', $push['body']);
     }
 
     public function test_an_edited_comment_and_a_renamed_task_show_as_they_are_now(): void
