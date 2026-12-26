@@ -164,7 +164,7 @@ final class CollabLogExternalWriteTest extends VersionHistoryTestCase
     {
         return $this->withBearer($this->token)
             ->withHeaders($headers)
-            ->get('/api/v1/files/collaboration?path='.rawurlencode('/'.self::KEY).'&format=yjs-log');
+            ->get('/api/v1/files/collaboration?path='.rawurlencode('/'.self::KEY).'&format=yjs_log');
     }
 
     private function seenTextEtag(): string

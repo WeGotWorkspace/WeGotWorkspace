@@ -174,7 +174,8 @@ final class TaskTextCollaboration
             if ($uid === '') {
                 throw new ApiHttpException(404, 'Task not found.', 'not_found');
             }
-            if ($state === null && trim((string) $externalWriteSeen) === '') {
+            // A first base must name the text it was seeded from; an append's text is guarded by textMatch.
+            if ($fold && $state === null && trim((string) $externalWriteSeen) === '') {
                 throw new ApiHttpException(428, 'A first save must name the text it started from in X-Wgw-External-Write.', 'precondition_required');
             }
             $writeText = function (string $description, ?string $title) use ($username, $taskId, $fields, $object): CalendarObject {

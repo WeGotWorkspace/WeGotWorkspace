@@ -74,7 +74,7 @@ final class DocsJmapReplaceGranteeTest extends WgwDatabaseTestCase
         ], $this->token('editor'))->assertOk();
 
         $load = $this->withBearer($this->token('editor'))
-            ->get('/api/v1/files/collaboration?path='.urlencode(self::PLAN).'&format=yjs-log')
+            ->get('/api/v1/files/collaboration?path='.urlencode(self::PLAN).'&format=yjs_log')
             ->assertOk()
             ->assertHeader(CollabExternalWrite::HEADER, '1');
         $frame = self::readLogFrame((string) $load->getContent());
@@ -89,7 +89,7 @@ final class DocsJmapReplaceGranteeTest extends WgwDatabaseTestCase
             'restored.md',
         ));
         $restored = self::readLogFrame((string) $this->withBearer($this->token('owner'))
-            ->get('/api/v1/files/collaboration?path='.urlencode(self::WORKSPACE.'/restored.md').'&format=yjs-log')
+            ->get('/api/v1/files/collaboration?path='.urlencode(self::WORKSPACE.'/restored.md').'&format=yjs_log')
             ->assertOk()
             ->getContent());
         $this->assertSame("\x01base", $restored['base']);

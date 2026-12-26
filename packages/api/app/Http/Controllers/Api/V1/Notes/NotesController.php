@@ -66,7 +66,7 @@ final class NotesController
     public function show(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
-        if ($request->query('format') === 'yjs-log') {
+        if ($request->query('format') === 'yjs_log') {
             return CollabLogHttp::run(function () use ($request, $principal, $noteId): Response {
                 $loaded = $this->collaboration->logLoad($principal['username'], $noteId);
 

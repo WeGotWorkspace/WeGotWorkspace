@@ -52,7 +52,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
     {
         $this->seedDocument("# Log\n", "\x01base");
 
-        $load = $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->assertOk();
+        $load = $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->assertOk();
         $frame = self::readLogFrame((string) $load->getContent());
         $this->assertSame('fold', $frame['header']['mode']);
         $this->assertSame('e0', $frame['header']['epoch']);
@@ -103,7 +103,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'precondition_failed');
         $this->assertSame("\x01old", $this->sidecar());
         $this->assertSame("# Log v3\n", $this->text());
-        $this->assertFalse((bool) $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->headers->get('X-Wgw-External-Write'));
+        $this->assertFalse((bool) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->headers->get('X-Wgw-External-Write'));
     }
 
     public function test_fold_needs_a_precondition(): void
@@ -140,20 +140,20 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
                 ->assertJsonPath('etag', '"'.sha1("\x01base").'.e0.'.($i + 1).'"');
         }
 
-        $load = $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->assertOk();
+        $load = $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->assertOk();
         $frame = self::readLogFrame((string) $load->getContent());
         $this->assertSame('append', $frame['header']['mode']);
         $this->assertSame(["\x02a", "\x02b", "\x02c"], $frame['entries']);
         $this->assertSame(3, $frame['header']['lastSeq']);
         $tag = (string) $load->headers->get('ETag');
-        $this->withBearer($this->token)->get($this->url().'&format=yjs-log', ['If-None-Match' => $tag])->assertStatus(304);
+        $this->withBearer($this->token)->get($this->url().'&format=yjs_log', ['If-None-Match' => $tag])->assertStatus(304);
 
         // A fold through seq 2 keeps entry 3 and lastSeq; the next append takes seq 4.
         $this->withBearer($this->token)
             ->sendLog('PUT', $this->url(), self::logFrame(['epoch' => 'e0', 'foldsThrough' => 2], "\x01ab"), ['If-Match' => '"'.sha1("\x01base").'"'])
             ->assertOk()
             ->assertJsonPath('lastSeq', 3);
-        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->getContent());
+        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->getContent());
         $this->assertSame("\x01ab", $frame['base']);
         $this->assertSame(["\x02c"], $frame['entries']);
         $this->withBearer($this->token)
@@ -180,7 +180,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('epoch', self::EPOCH_1)
             ->assertJsonPath('lastSeq', 0);
 
-        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->getContent());
+        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->getContent());
         $this->assertSame(self::EPOCH_1, $frame['header']['epoch']);
         $this->assertSame('e0', $frame['header']['parent']);
         $this->assertSame(7, $frame['header']['compactedBytes']);
@@ -260,7 +260,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('textWritten', false)
             ->assertJsonPath('contentTag', hash('sha256', "# Log A\n"));
         $this->assertSame("# Log A\n", $this->text());
-        $this->assertFalse($this->withBearer($this->token)->get($this->url().'&format=yjs-log')->headers->has('X-Wgw-External-Write'));
+        $this->assertFalse($this->withBearer($this->token)->get($this->url().'&format=yjs_log')->headers->has('X-Wgw-External-Write'));
     }
 
     public function test_old_clients_are_refused_on_a_document_with_a_log_in_phase_two(): void
@@ -276,7 +276,7 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
             ->putCollaboration($this->url(), "# Old\n", "\x01old", ['If-Match' => '"'.sha1("\x01base").'"'])
             ->assertStatus(409)
             ->assertJsonPath('error', 'client_outdated');
-        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs-log')->getContent());
+        $frame = self::readLogFrame((string) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->getContent());
         $this->assertSame(["\x02a"], $frame['entries']);
         $this->assertSame("\x01base", $frame['base']);
     }

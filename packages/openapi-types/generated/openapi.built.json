@@ -19577,10 +19577,10 @@
                             "enum": [
                                 "markdown",
                                 "yjs",
-                                "yjs-log"
+                                "yjs_log"
                             ]
                         },
-                        "description": "`format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`."
+                        "description": "`format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`."
                     },
                     {
                         "name": "fallback",
@@ -24842,12 +24842,12 @@
                         "name": "format",
                         "in": "query",
                         "required": false,
-                        "description": "Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
+                        "description": "Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
                         "schema": {
                             "type": "string",
                             "enum": [
                                 "yjs",
-                                "yjs-log"
+                                "yjs_log"
                             ]
                         }
                     },
@@ -28570,12 +28570,12 @@
                         "name": "format",
                         "in": "query",
                         "required": false,
-                        "description": "Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
+                        "description": "Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `\"<base sha1>.<epoch>.<lastSeq>\"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`.",
                         "schema": {
                             "type": "string",
                             "enum": [
                                 "yjs",
-                                "yjs-log"
+                                "yjs_log"
                             ]
                         }
                     },
@@ -35636,7 +35636,7 @@
                     "Files"
                 ],
                 "summary": "Load an archived collaboration epoch",
-                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
+                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -35875,7 +35875,7 @@
                     "Tasks"
                 ],
                 "summary": "Load an archived task text collaboration epoch",
-                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
+                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -36114,7 +36114,7 @@
                     "Notes"
                 ],
                 "summary": "Load an archived note collaboration epoch",
-                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
+                "description": "Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.",
                 "security": [
                     {
                         "bearerAuth": []

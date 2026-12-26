@@ -151,7 +151,7 @@ final class FilesController
 
     public function showCollaboration(Request $request): Response
     {
-        if ($request->query('format') === 'yjs-log') {
+        if ($request->query('format') === 'yjs_log') {
             return $this->collabLog->load($request);
         }
         $path = $this->requirePath($request);

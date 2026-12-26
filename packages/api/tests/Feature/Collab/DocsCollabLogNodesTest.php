@@ -169,7 +169,7 @@ final class DocsCollabLogNodesTest extends VersionHistoryTestCase
     private function loadResponse(string $key): TestResponse
     {
         return $this->withBearer($this->token)
-            ->get('/api/v1/files/collaboration?path='.rawurlencode('/'.$key).'&format=yjs-log')
+            ->get('/api/v1/files/collaboration?path='.rawurlencode('/'.$key).'&format=yjs_log')
             ->assertOk();
     }
 }

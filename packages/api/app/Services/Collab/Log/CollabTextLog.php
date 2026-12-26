@@ -93,7 +93,8 @@ final class CollabTextLog
         $text = [];
         if ($frame->text !== null) {
             $current = $this->core->contentTag($app, $object);
-            if (DocCollabLog::sameTag((string) $frame->textMatch, $current)) {
+            // Without a state row the text waits for the first fold, which names the text it seeded from.
+            if ($row !== null && DocCollabLog::sameTag((string) $frame->textMatch, $current)) {
                 $written = $writeText($frame->text, $frame->title);
                 $this->core->store($app, $written, (string) $base);
                 $text = ['textWritten' => true, 'contentTag' => $this->core->contentTag($app, $written)];

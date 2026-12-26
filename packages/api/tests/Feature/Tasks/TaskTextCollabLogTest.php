@@ -72,6 +72,31 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->load()->assertHeaderMissing(CollabExternalWrite::HEADER);
     }
 
+    public function test_an_append_before_the_first_state_holds_its_text_for_the_first_fold(): void
+    {
+        $contentTag = '"'.sha1("First notes\0Plan").'"';
+
+        $this->withBearer($this->bob())
+            ->sendLog('POST', $this->textUrl().'/updates', self::logFrame(['epoch' => 'e0', 'textMatch' => $contentTag], "\x02a", 'Typed'))
+            ->assertCreated()
+            ->assertJsonPath('textWritten', false);
+
+        $this->readText()->assertJsonPath('description', 'First notes');
+        $frame = self::readLogFrame((string) $this->load()->getContent());
+        $this->assertSame('', $frame['base']);
+        $this->assertSame(["\x02a"], $frame['entries']);
+
+        // The first fold still names the text it started from.
+        $fold = self::logFrame(['epoch' => 'e0', 'foldsThrough' => 1, 'textMatch' => $contentTag, 'title' => 'Plan'], "\x01first", 'Typed');
+        $this->withBearer($this->bob())->sendLog('PUT', $this->textUrl(), $fold, ['If-None-Match' => '*'])
+            ->assertStatus(428);
+        $seen = (string) $this->readText()->headers->get('ETag');
+        $this->withBearer($this->bob())->sendLog('PUT', $this->textUrl(), $fold, ['If-None-Match' => '*', CollabExternalWrite::HEADER => $seen])
+            ->assertOk()
+            ->assertJsonPath('textWritten', true);
+        $this->readText()->assertJsonPath('description', 'Typed');
+    }
+
     public function test_old_clients_are_refused_once_the_task_has_a_log(): void
     {
         $this->firstSave('Plan', 'Typed')->assertOk();
@@ -186,7 +211,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
      */
     private function load(array $headers = []): TestResponse
     {
-        return $this->withBearer($this->bob())->withHeaders($headers)->get($this->textUrl().'?format=yjs-log');
+        return $this->withBearer($this->bob())->withHeaders($headers)->get($this->textUrl().'?format=yjs_log');
     }
 
     private function readText(): TestResponse

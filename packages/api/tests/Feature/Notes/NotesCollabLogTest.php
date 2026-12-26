@@ -151,7 +151,7 @@ final class NotesCollabLogTest extends WgwDatabaseTestCase
 
     private function load(string $id): TestResponse
     {
-        return $this->withBearer($this->bob())->get('/api/v1/notes/items/'.$id.'?format=yjs-log');
+        return $this->withBearer($this->bob())->get('/api/v1/notes/items/'.$id.'?format=yjs_log');
     }
 
     private function readNote(string $id): TestResponse

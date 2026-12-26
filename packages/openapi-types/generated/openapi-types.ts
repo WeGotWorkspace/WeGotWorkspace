@@ -3949,7 +3949,7 @@ export interface paths {
         };
         /**
          * Load an archived collaboration epoch
-         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
          */
         get: operations["getFilesCollaborationArchive"];
         put?: never;
@@ -3989,7 +3989,7 @@ export interface paths {
         };
         /**
          * Load an archived task text collaboration epoch
-         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
          */
         get: operations["getTasksItemTextArchive"];
         put?: never;
@@ -4029,7 +4029,7 @@ export interface paths {
         };
         /**
          * Load an archived note collaboration epoch
-         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs-log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
          */
         get: operations["getNotesItemArchive"];
         put?: never;
@@ -10963,8 +10963,8 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
-                /** @description `format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
-                format?: "markdown" | "yjs" | "yjs-log";
+                /** @description `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "markdown" | "yjs" | "yjs_log";
                 /** @description Only with `format=yjs`. `markdown`: when there is no Yjs sidecar, answer 200 with the markdown and `X-Wgw-Collab-Fallback: markdown` instead of 204, so a client needs one request per document. Without it, no sidecar is still 204. */
                 fallback?: "markdown";
             };
@@ -14001,8 +14001,8 @@ export interface operations {
     getNotesItem: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
-                format?: "yjs" | "yjs-log";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description State entity tag from an earlier GET ?format=yjs (sha1 of the Yjs bytes). The JSON note's VJOURNAL ETag is a different representation and does not match here. The server answers 304 when the state tag still matches and the stored state is still an ancestor of the journal. A journal whose SUMMARY or DESCRIPTION changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. A 204 (no stored state) carries no tag. */
@@ -16101,8 +16101,8 @@ export interface operations {
     getTasksItemText: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs-log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
-                format?: "yjs" | "yjs-log";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */

@@ -19,9 +19,9 @@ reference for clients. The OpenAPI contract has the full shapes.
 
 | Document | Load | Append | Fold / compact | Archive |
 | --- | --- | --- | --- | --- |
-| Docs, Sheets | `GET files/collaboration?path=…&format=yjs-log` | `POST files/collaboration/updates?path=…` | `PUT files/collaboration?path=…` | `GET files/collaboration/archive?path=…&epoch=…` |
-| Notes | `GET notes/items/{id}?format=yjs-log` | `POST notes/items/{id}/updates` | `PUT notes/items/{id}` | `GET notes/items/{id}/archive?epoch=…` |
-| Tasks | `GET tasks/items/{id}/text?format=yjs-log` | `POST tasks/items/{id}/text/updates` | `PUT tasks/items/{id}/text` | `GET tasks/items/{id}/text/archive?epoch=…` |
+| Docs, Sheets | `GET files/collaboration?path=…&format=yjs_log` | `POST files/collaboration/updates?path=…` | `PUT files/collaboration?path=…` | `GET files/collaboration/archive?path=…&epoch=…` |
+| Notes | `GET notes/items/{id}?format=yjs_log` | `POST notes/items/{id}/updates` | `PUT notes/items/{id}` | `GET notes/items/{id}/archive?epoch=…` |
+| Tasks | `GET tasks/items/{id}/text?format=yjs_log` | `POST tasks/items/{id}/text/updates` | `PUT tasks/items/{id}/text` | `GET tasks/items/{id}/text/archive?epoch=…` |
 
 A PUT is a log fold only with the `X-Wgw-Collab-Epoch` header; without it the
 PUT is today's full-state save.

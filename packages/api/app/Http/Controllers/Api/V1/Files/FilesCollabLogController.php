@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The Docs and Sheets collab log (#2446): `GET files/collaboration?format=yjs-log`
+ * The Docs and Sheets collab log (#2446): `GET files/collaboration?format=yjs_log`
  * and a `PUT files/collaboration` that names its epoch reach here from
  * {@see FilesController}; appends and archive reads have their own routes.
  */

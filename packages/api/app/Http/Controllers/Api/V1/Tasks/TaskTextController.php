@@ -25,7 +25,7 @@ final class TaskTextController
     {
         /** @var array{username: string, role: string} $principal */
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
-        if ($request->query('format') === 'yjs-log') {
+        if ($request->query('format') === 'yjs_log') {
             return CollabLogHttp::run(function () use ($request, $principal, $taskId): Response {
                 $loaded = $this->text->logLoad($principal['username'], $taskId);
 
