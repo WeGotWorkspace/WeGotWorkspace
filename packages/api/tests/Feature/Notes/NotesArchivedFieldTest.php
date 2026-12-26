@@ -94,6 +94,14 @@ final class NotesArchivedFieldTest extends WgwDatabaseTestCase
         $this->assertEqualsCanonicalizing([$kept, $gone], $this->listIds(''));
     }
 
+    public function test_a_list_filter_that_is_not_a_boolean_is_refused(): void
+    {
+        $this->withBearer($this->issueBearerTokenFor('bob'))
+            ->getJson('/api/v1/notes/items?notebookId='.CalendarCollectionUris::NOTE_GENERAL.'&archived=maybe')
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'bad_request');
+    }
+
     public function test_the_old_list_filter_still_works_for_one_release(): void
     {
         $kept = $this->create(['title' => 'Kept'])->assertCreated()->json('id');

@@ -76,7 +76,7 @@ final class SpecConventionsRulesTest extends TestCase
                     ['name' => 'status', 'in' => 'query', 'deprecated' => true, 'schema' => ['type' => 'string', 'enum' => ['active', 'CANCELLED']]],
                 ],
                 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['list' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                    'method' => ['type' => 'string', 'enum' => ['deleteInvite', 'patch_share_with', 'ice-batch']],
+                    'method' => ['type' => 'string', 'enum' => ['deleteInvite', 'patch_share_with', 'ice-batch', 'read/write']],
                     'itip' => ['type' => 'string', 'enum' => ['REQUEST', 'needs-action', 'image/png', '/drive']],
                     'old' => ['type' => 'string', 'enum' => ['FINAL'], 'deprecated' => true],
                 ]]]]])],
@@ -86,6 +86,7 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame([
             'GET /shares 200.list[].method deleteInvite',
             'GET /shares 200.list[].method ice-batch',
+            'GET /shares 200.list[].method read/write',
             'GET /shares ?kind groupOnly',
         ], $violations['enum-case']);
     }
