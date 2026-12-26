@@ -51,8 +51,10 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
      */
     public function test_task_notice_rows_hold_no_task_title_or_names(): void
     {
-        Principal::query()->whereIn('uri', ['principals/bob', 'principals/alice'])
-            ->update(['displayname' => DB::raw("displayname || ' ".self::SENTINEL."'")]);
+        // Concatenated in PHP: `||` is OR on MySQL.
+        foreach (Principal::query()->whereIn('uri', ['principals/bob', 'principals/alice'])->get() as $principal) {
+            $principal->update(['displayname' => $principal->displayname.' '.self::SENTINEL]);
+        }
         $taskId = $this->assignedTask('Buy milk');
         $this->complete('alice', $taskId);
 
@@ -122,6 +124,24 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
         $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
             'alice' => null,
         ]])->assertOk();
+
+        $item = $this->inbox('alice')[0];
+        $this->assertSame('You were assigned a task', $item['title']);
+        $this->assertNull($item['data']);
+    }
+
+    public function test_a_reader_who_dismissed_the_share_sees_the_neutral_line(): void
+    {
+        // Still reachable but no longer listed: the batched unlisted-list path decides.
+        $this->assignedTask('Buy milk');
+        $aliceListId = null;
+        foreach ((array) $this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list') as $list) {
+            if (($list['name'] ?? null) === 'Groceries') {
+                $aliceListId = (string) $list['id'];
+            }
+        }
+        $this->assertNotNull($aliceListId);
+        $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$aliceListId, ['isSubscribed' => false])->assertOk();
 
         $item = $this->inbox('alice')[0];
         $this->assertSame('You were assigned a task', $item['title']);

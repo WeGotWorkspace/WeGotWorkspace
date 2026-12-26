@@ -25,7 +25,14 @@ final class SpecConventions
         'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
+        'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
     ];
+
+    /**
+     * Path parameters that are not an id or a slug of one thing (#3134).
+     * The last three are the JMAP event source URL template (RFC 8620 section 7.3).
+     */
+    private const NAMED_PATH_PARAMETERS = ['username', 'name', 'token', 'secret', 'subjectType', 'challenge', 'types', 'closeafter', 'ping'];
 
     /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
     private const ERROR_SCHEMA = '#/components/schemas/Error';
@@ -122,6 +129,14 @@ final class SpecConventions
             foreach ($this->resolve($op['requestBody'] ?? null)['content'] ?? [] as $media) {
                 if (is_array($media['schema'] ?? null)) {
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
+                }
+            }
+        }
+        foreach (array_keys($this->doc['paths'] ?? []) as $path) {
+            preg_match_all('/\{([^}]+)\}/', (string) $path, $matches);
+            foreach ($matches[1] as $parameter) {
+                if (! preg_match('/^[a-z][A-Za-z0-9]*(Id|Slug)$/', $parameter) && ! in_array($parameter, self::NAMED_PATH_PARAMETERS, true)) {
+                    $found['path-parameter'][] = "{$path} {$parameter}";
                 }
             }
         }
