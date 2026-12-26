@@ -309,6 +309,18 @@ final class JmapTaskListMethodsTest extends WgwDatabaseTestCase
         $this->assertNotNull($this->findList('alice', 'Back again'));
     }
 
+    public function test_refused_resubscribe_patch_leaves_the_share_dismissed(): void
+    {
+        $id = $this->createList('bob', 'Stay away');
+        $this->call1('bob', 'TaskList/set', ['accountId' => 'bob', 'update' => [$id => ['shareWith' => ['alice' => ['mayWrite' => true]]]]]);
+        $copy = $this->sharedCopy('alice', 'Stay away');
+        $this->call1('alice', 'TaskList/set', ['accountId' => 'alice', 'update' => [$copy['id'] => ['isSubscribed' => false]]]);
+
+        $set = $this->call1('alice', 'TaskList/set', ['accountId' => 'alice', 'update' => [$copy['id'] => ['isSubscribed' => true, 'description' => 'x']]]);
+        $this->assertArrayHasKey($copy['id'], $set['notUpdated']);
+        $this->assertNull($this->findList('alice', 'Stay away'));
+    }
+
     public function test_push_state_equals_the_jmap_and_rest_state(): void
     {
         $this->createList('bob', 'Zeta');

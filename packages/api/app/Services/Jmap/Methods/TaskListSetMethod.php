@@ -77,11 +77,14 @@ final class TaskListSetMethod implements JmapMethodInterface
         foreach ($update as $taskListId => $patch) {
             $taskListId = (string) $taskListId;
             try {
-                if (is_array($patch) && ($patch['isSubscribed'] ?? null) === true) {
-                    $this->taskLists->restoreWhenSubscribing($username, $taskListId, ['isSubscribed' => true]);
-                }
-                $current = TaskListRightsMapper::toJmap($this->taskLists->show($username, $taskListId));
-                $this->taskLists->update($username, $taskListId, TaskListPayload::forUpdate($patch, $current));
+                // One transaction: a refused patch rolls the restore back, as on REST.
+                DB::connection('wgw')->transaction(function () use ($username, $taskListId, $patch): void {
+                    if (is_array($patch) && ($patch['isSubscribed'] ?? null) === true) {
+                        $this->taskLists->restoreWhenSubscribing($username, $taskListId, ['isSubscribed' => true]);
+                    }
+                    $current = TaskListRightsMapper::toJmap($this->taskLists->show($username, $taskListId));
+                    $this->taskLists->update($username, $taskListId, TaskListPayload::forUpdate($patch, $current));
+                });
                 $updated[$taskListId] = null;
             } catch (ApiHttpException $e) {
                 $notUpdated[$taskListId] = JmapSetErrors::fromApiException($e);
