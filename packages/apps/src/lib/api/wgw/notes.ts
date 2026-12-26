@@ -271,7 +271,7 @@ export async function createNoteItem(
       title: body.title !== undefined ? body.title : null,
       body: body.body ?? "",
       categories: body.tags ?? [],
-      status: body.archived ? "CANCELLED" : null,
+      ...(body.archived ? { archived: true } : {}),
       uid: body.id,
     },
     opts,
@@ -307,10 +307,9 @@ function noteMetadataPatch(
   return {
     ...(notebookId ? { notebookId } : {}),
     ...(body.title !== undefined ? { title: body.title } : {}),
-    // Categories stay off the wire unless this write carried tags. Archive
-    // STATUS is never part of this patch: a stale archived:false was PATCHing
-    // FINAL and un-archiving the note. A delta omits categories; the server
-    // applies it to the stored set.
+    // Categories stay off the wire unless this write carried tags. Archive is
+    // never part of this patch: a stale archived:false was un-archiving the
+    // note. A delta omits categories; the server applies it to the stored set.
     ...(delta ?? (body.tags !== undefined ? { categories: body.tags } : {})),
   };
 }
@@ -411,14 +410,14 @@ function isNotePreconditionFailed(error: unknown): boolean {
   return (error as { status?: number } | undefined)?.status === 412;
 }
 
-async function patchNoteArchiveStatus(
+async function patchNoteArchived(
   id: string,
-  status: "CANCELLED" | "FINAL",
+  archived: boolean,
   opts?: { signal?: AbortSignal; groupSlug?: string | null; ifMatch?: string },
 ): Promise<Note> {
   const notebooks = await notebooksForMap();
   const apply = async (ifMatch: string | undefined) => {
-    const patched = await patchNote(id, { status }, { ...opts, ifMatch });
+    const patched = await patchNote(id, { archived }, { ...opts, ifMatch });
     return noteFromVjournal(patched, notebooks);
   };
   const ifMatch = await ifMatchForNote(id, opts?.ifMatch, opts);
@@ -435,14 +434,14 @@ export async function archiveNoteItem(
   id: string,
   opts?: { signal?: AbortSignal; groupSlug?: string | null; ifMatch?: string },
 ): Promise<Note> {
-  return patchNoteArchiveStatus(id, "CANCELLED", opts);
+  return patchNoteArchived(id, true, opts);
 }
 
 export async function restoreNoteItem(
   id: string,
   opts?: { signal?: AbortSignal; groupSlug?: string | null; ifMatch?: string },
 ): Promise<Note> {
-  return patchNoteArchiveStatus(id, "FINAL", opts);
+  return patchNoteArchived(id, false, opts);
 }
 
 export async function createNotebook(

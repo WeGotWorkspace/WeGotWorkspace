@@ -24,9 +24,11 @@ final class SpecConventions
         'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
         'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
+        'enum-case' => 'Write our own enum values in lowercase snake_case, like error codes (#3140). A value a standard fixes (iCalendar, JSContact, JOSE, OAuth) goes in SpecConventions::STANDARD_ENUM_VALUES; an old value kept for one release goes under a schema marked "deprecated": true.',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
         'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
+        'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
     ];
 
     /**
@@ -43,6 +45,16 @@ final class SpecConventions
 
     /** String fields whose values are a fixed set. Start with these; add names as fields are cleaned up. */
     private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
+
+    /** Enum values a standard fixes, so they keep its spelling (#3134 decision 7). */
+    private const STANDARD_ENUM_VALUES = [
+        'needs-action', 'in-process', // iCalendar PARTSTAT / JSCalendar progress
+        'REQUEST', 'REPLY', 'CANCEL', 'ADD', 'REFRESH', 'COUNTER', 'DECLINECOUNTER', 'PUBLISH', // iTIP methods (RFC 5546)
+        'freeBusy', 'postOfficeBox', // JSContact (RFC 9553)
+        'Task', // JSCalendar @type (RFC 8984)
+        'EC', 'ES384', 'P-384', // JOSE (RFC 7517, 7518)
+        'Bearer', // OAuth token_type (RFC 6750)
+    ];
 
     /** GETs that return one resource with an array field, not a list. */
     private const NOT_LISTS = [
@@ -106,6 +118,9 @@ final class SpecConventions
                 if ($status[0] === '2' && $status !== '204' && ! $this->hasSchema($response)) {
                     $found['response-schema'][] = "{$key} {$status}";
                 }
+                if ($status[0] === '2' && $this->isDataWrapper($response)) {
+                    $found['data-wrapper'][] = "{$key} {$status}";
+                }
                 if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
                     $found['error-schema'][] = "{$key} {$status}";
                 }
@@ -131,7 +146,21 @@ final class SpecConventions
             foreach ($this->resolve($op['requestBody'] ?? null)['content'] ?? [] as $media) {
                 if (is_array($media['schema'] ?? null)) {
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
+                    $this->enumCaseBreaks($media['schema'], "{$key} body", $found['enum-case']);
                     $this->dateTimeBreaks($media['schema'], "{$key} body", $found['date-time']);
+                }
+            }
+            foreach ($responses as $status => $response) {
+                foreach ($this->resolve($response)['content'] ?? [] as $media) {
+                    if (is_array($media['schema'] ?? null)) {
+                        $this->enumCaseBreaks($media['schema'], "{$key} {$status}", $found['enum-case']);
+                    }
+                }
+            }
+            foreach ($op['parameters'] ?? [] as $parameter) {
+                $parameter = $this->resolve($parameter);
+                if (($parameter['in'] ?? null) === 'query' && is_array($parameter['schema'] ?? null) && empty($parameter['deprecated'])) {
+                    $this->enumCaseBreaks($parameter['schema'], "{$key} ?{$parameter['name']}", $found['enum-case']);
                 }
             }
         }
@@ -145,6 +174,7 @@ final class SpecConventions
         }
         foreach ($this->doc['components']['schemas'] ?? [] as $name => $schema) {
             if (is_array($schema)) {
+                $this->enumCaseBreaks($schema, (string) $name, $found['enum-case']);
                 $this->enumBreaks($schema, (string) $name, $found['enum']);
                 $this->nullableBreaks($schema, (string) $name, $found['nullable']);
                 $this->dateTimeBreaks($schema, (string) $name, $found['date-time']);
@@ -366,6 +396,43 @@ final class SpecConventions
     }
 
     /**
+     * Own enum values outside snake_case. Paths, media types and schemas
+     * marked deprecated are not ours to rename.
+     *
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function enumCaseBreaks(array $schema, string $at, array &$found): void
+    {
+        if (! empty($schema['deprecated'])) {
+            return;
+        }
+        foreach (is_array($schema['enum'] ?? null) ? $schema['enum'] : [] as $value) {
+            if (is_string($value) && ! str_starts_with($value, '/') && preg_match('#^(application|audio|font|image|message|model|multipart|text|video)/[a-z0-9.+-]+$#', $value) !== 1
+                && ! in_array($value, self::STANDARD_ENUM_VALUES, true)
+                && preg_match('/^[a-z0-9]+(_[a-z0-9]+)*$/', $value) !== 1) {
+                $found[] = "{$at} {$value}";
+            }
+        }
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || in_array($key, ['enum', 'example', 'examples', 'default', '$ref'], true)) {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (is_array($property)) {
+                        $this->enumCaseBreaks($property, "{$at}.{$name}", $found);
+                    }
+                }
+            } elseif ($key === 'items') {
+                $this->enumCaseBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->enumCaseBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
+            }
+        }
+    }
+
+    /**
      * A property named like a time (…At, created, updated, modified, time) that
      * is not an ISO string with a date-time or date format.
      *
@@ -400,6 +467,20 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    /** A 2xx body whose only field is a live (not deprecated) "data". */
+    private function isDataWrapper(array $response): bool
+    {
+        foreach ($response['content'] ?? [] as $media) {
+            $schema = $this->resolve($media['schema'] ?? null);
+            $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+            if (array_keys($properties) === ['data'] && ! ($this->resolve($properties['data'])['deprecated'] ?? $properties['data']['deprecated'] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

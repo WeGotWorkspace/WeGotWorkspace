@@ -71,6 +71,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->deleteJson('/api/v1/files/shares/'.$shareId)
             ->assertOk()
+            ->assertJsonPath('deleted', true)
             ->assertJsonPath('data', 'Deleted');
     }
 
