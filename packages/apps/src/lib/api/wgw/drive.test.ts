@@ -26,6 +26,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
 }));
 
 import {
+  driveEntryFromRest,
   createWgwDriveOperations,
   GUEST_STRUCTURE_UNAVAILABLE,
   GUEST_UPLOAD_UNAVAILABLE,
@@ -863,5 +864,34 @@ describe("Drive REST failures carry the HTTP status", () => {
       status: 503,
       message: "GET /files/children failed (503)",
     });
+  });
+});
+
+describe("driveEntryFromRest", () => {
+  const base = {
+    type: "file" as const,
+    path: "/users/alice/a.md",
+    name: "a.md",
+    size: 1,
+    permissions: 0,
+    myRights: {
+      mayView: true,
+      mayComment: true,
+      mayReview: true,
+      mayEditContent: true,
+      mayManageStructure: true,
+      mayShare: true,
+    },
+  };
+
+  it("reads the time from the ISO modifiedAt", () => {
+    const entry = driveEntryFromRest({ ...base, time: 1, modifiedAt: "2026-12-25T19:13:57Z" });
+    expect(entry.time).toBe(1_798_226_037);
+    expect("modifiedAt" in entry).toBe(false);
+  });
+
+  it("keeps time when a row has no modifiedAt", () => {
+    const row = { ...base, time: 42 } as unknown as Parameters<typeof driveEntryFromRest>[0];
+    expect(driveEntryFromRest(row).time).toBe(42);
   });
 });

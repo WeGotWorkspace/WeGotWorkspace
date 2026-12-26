@@ -96,13 +96,16 @@
       },
       "createdAt": {
         "type": "string",
+        "format": "date-time",
         "description": "Server arrival time, UTC."
       },
       "editedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "deletedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "activity": {
         "type": ["object", "null"],
