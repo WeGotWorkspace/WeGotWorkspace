@@ -139,7 +139,7 @@ A `notifications` row stores what it is about (ids, the kind of event, and a few
 
 ## Decisions
 
-All five were decided by the product lead on 2026-12-24, each as recommended.
+The first five were decided by the product lead on 2026-12-24, each as recommended; the sixth by the product owner on 2026-12-26.
 
 
 1. **Neutral line wording.** Decided: the kind's existing generic title from `NotifyListener::defaultTitle` ("New chat message", "Calendar invitation", "A document was shared with you"), no body, no actor, no place. It is what an older build would show too.
