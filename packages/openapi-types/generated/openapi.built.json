@@ -8838,8 +8838,8 @@
                     "method": {
                         "type": "string",
                         "enum": [
-                            "deleteInvite",
-                            "patchShareWith"
+                            "delete_invite",
+                            "patch_share_with"
                         ]
                     },
                     "shareId": {
@@ -8848,7 +8848,7 @@
                     },
                     "principal": {
                         "type": "string",
-                        "description": "Username or groups/{slug} for patchShareWith removal."
+                        "description": "Username or groups/{slug} for patch_share_with removal."
                     }
                 },
                 "additionalProperties": false
@@ -8885,8 +8885,8 @@
             "DriveShareMemberAccessEditConstraint": {
                 "type": "string",
                 "enum": [
-                    "directGrant",
-                    "groupOnly"
+                    "direct_grant",
+                    "group_only"
                 ]
             },
             "DriveShareMemberAccess": {
@@ -10384,6 +10384,7 @@
                     "title",
                     "body",
                     "categories",
+                    "archived",
                     "status",
                     "etag"
                 ],
@@ -10411,6 +10412,10 @@
                             "type": "string"
                         }
                     },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "An archived note is read-only until it is restored."
+                    },
                     "status": {
                         "type": [
                             "string",
@@ -10420,7 +10425,9 @@
                             "FINAL",
                             "CANCELLED",
                             null
-                        ]
+                        ],
+                        "deprecated": true,
+                        "description": "Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146."
                     },
                     "etag": {
                         "type": "string"
@@ -10479,6 +10486,10 @@
                             "type": "string"
                         }
                     },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
+                    },
                     "status": {
                         "type": [
                             "string",
@@ -10488,7 +10499,9 @@
                             "FINAL",
                             "CANCELLED",
                             null
-                        ]
+                        ],
+                        "deprecated": true,
+                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
                     },
                     "uid": {
                         "type": "string",
@@ -10535,6 +10548,10 @@
                             "maxLength": 255
                         }
                     },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
+                    },
                     "status": {
                         "type": [
                             "string",
@@ -10544,7 +10561,9 @@
                             "FINAL",
                             "CANCELLED",
                             null
-                        ]
+                        ],
+                        "deprecated": true,
+                        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
                     },
                     "yjs": {
                         "type": "array",
@@ -18482,10 +18501,24 @@
                         }
                     },
                     {
+                        "name": "archived",
+                        "in": "query",
+                        "description": "True lists only archived notes, false only the rest. Wins over `status`.",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
                         "name": "status",
                         "in": "query",
+                        "deprecated": true,
+                        "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "active",
+                                "CANCELLED"
+                            ]
                         }
                     }
                 ],
