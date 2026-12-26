@@ -125,16 +125,16 @@ async function fetchAllDirectoryEntries(dir: string, opts?: { signal?: AbortSign
   return payload.list.map(driveEntryFromRest);
 }
 
-/**
- * A REST listing row in the app's shape: `time` comes from the ISO `modifiedAt`
- * (#3137). A row without it (an older server, the mock API) keeps its `time`.
- */
 /** Unix seconds from an ISO `modifiedAt`; the deprecated `time` when it does not parse. */
 export function secondsFromModifiedAt(modifiedAt: unknown, time: number | undefined): number {
   const ms = typeof modifiedAt === "string" ? Date.parse(modifiedAt) : Number.NaN;
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : (time ?? 0);
 }
 
+/**
+ * A REST listing row in the app's shape: `time` comes from the ISO `modifiedAt`
+ * (#3137). A row without it (an older server, the mock API) keeps its `time`.
+ */
 export function driveEntryFromRest(entry: WgwDriveRestEntry): WgwDriveDirectoryEntry {
   const { modifiedAt, ...rest } = entry;
   return { ...rest, time: secondsFromModifiedAt(modifiedAt, rest.time) };
