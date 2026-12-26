@@ -168,24 +168,25 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
         $this->assertSame('Pay rent (late)', $titles['2026-09-20T12:10'] ?? null);
     }
 
-    public function test_an_all_day_occurrence_with_its_own_title_shows_that_title(): void
+    public function test_a_moved_all_day_occurrence_with_its_own_title_shows_that_title(): void
     {
+        // The 14th moves to the 16th, with its own title.
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:Office day\r\n"
-            ."DTSTART;VALUE=DATE:20260913\r\nDTEND;VALUE=DATE:20260914\r\nRRULE:FREQ=DAILY;COUNT=3\r\n"
+            ."DTSTART;VALUE=DATE:20260913\r\nDTEND;VALUE=DATE:20260914\r\nRRULE:FREQ=DAILY;COUNT=2\r\n"
             ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT12H\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
             ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID;VALUE=DATE:20260914\r\nSUMMARY:Offsite\r\n"
-            ."DTSTART;VALUE=DATE:20260914\r\nDTEND;VALUE=DATE:20260915\r\n"
+            ."DTSTART;VALUE=DATE:20260916\r\nDTEND;VALUE=DATE:20260917\r\n"
             ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT12H\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         $this->seedEventViaPdo('bob', 'all-day.ics', $ics);
         $scheduler = app(AlertDueScheduler::class);
         $scheduler->scan(new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC')));
-        $scheduler->scan(new DateTimeImmutable('2026-09-13T12:00:00Z', new DateTimeZone('UTC')));
+        $scheduler->scan(new DateTimeImmutable('2026-09-15T12:00:00Z', new DateTimeZone('UTC')));
 
         $titles = collect($this->inbox())->mapWithKeys(
             static fn (array $item): array => [(string) ($item['data']['start'] ?? '') => $item['title']],
         )->all();
         $this->assertSame('Office day', $titles['2026-09-13'] ?? null);
-        $this->assertSame('Offsite', $titles['2026-09-14'] ?? null);
+        $this->assertSame('Offsite', $titles['2026-09-16'] ?? null);
     }
 
     public function test_an_untitled_override_shows_the_series_title_not_one_moved_onto_it(): void
