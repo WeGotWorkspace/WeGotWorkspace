@@ -55,7 +55,7 @@ final class McpGrantService
                 'clientId' => $clientId,
                 'clientName' => $name,
                 'clientOrigin' => $origin,
-                'connectedAt' => IsoTime::fromValue($token->getAttribute('created_at')) ?? IsoTime::fromValue(now()),
+                'connectedAt' => IsoTime::fromValue($token->getAttribute('created_at')) ?? IsoTime::fromDate(now()),
                 'scopes' => McpScopes::userFacingIds($scopeIds),
                 'lastUsedAt' => $this->lastUsedAt((string) $user->username, $clientId),
             ];

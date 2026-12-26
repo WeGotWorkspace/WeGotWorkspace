@@ -68,7 +68,7 @@ final class McpGrantsController
             $calls[] = [
                 'tool' => $tool,
                 'outcome' => $row->outcome,
-                'createdAt' => IsoTime::fromValue((string) $row->created_at),
+                'createdAt' => IsoTime::fromUtcString((string) $row->created_at),
                 'target' => is_string($target) ? $target : null,
             ];
         }

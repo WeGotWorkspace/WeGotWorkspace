@@ -25,16 +25,24 @@ final class IsoTime
         return $seconds > 0 ? self::fromUnix($seconds) : null;
     }
 
+    public static function fromDate(DateTimeInterface $date): string
+    {
+        return CarbonImmutable::instance($date)->utc()->format(self::FORMAT);
+    }
+
+    /** A UTC database time such as `2026-10-05 12:00:00`. */
+    public static function fromUtcString(string $value): string
+    {
+        return CarbonImmutable::parse($value, 'UTC')->utc()->format(self::FORMAT);
+    }
+
     /** A stored date (a UTC database string or a date object); null when there is none. */
     public static function fromValue(mixed $value): ?string
     {
         if ($value instanceof DateTimeInterface) {
-            return CarbonImmutable::instance($value)->utc()->format(self::FORMAT);
-        }
-        if (! is_string($value) || $value === '') {
-            return null;
+            return self::fromDate($value);
         }
 
-        return CarbonImmutable::parse($value, 'UTC')->utc()->format(self::FORMAT);
+        return is_string($value) && $value !== '' ? self::fromUtcString($value) : null;
     }
 }

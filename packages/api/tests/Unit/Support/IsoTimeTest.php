@@ -29,6 +29,7 @@ final class IsoTimeTest extends TestCase
     {
         $this->assertSame('2026-10-05T12:00:00Z', IsoTime::fromValue('2026-10-05 12:00:00'));
         $this->assertSame('2026-10-05T10:00:00Z', IsoTime::fromValue(new CarbonImmutable('2026-10-05 12:00:00', 'Europe/Amsterdam')));
+        $this->assertSame('2026-10-05T12:00:00Z', IsoTime::fromUtcString('2026-10-05 12:00:00'));
         $this->assertNull(IsoTime::fromValue(null));
         $this->assertNull(IsoTime::fromValue(''));
     }
