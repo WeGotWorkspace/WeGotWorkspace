@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwGuestSessionMissingError } from "@/lib/api/wgw/guest-session-missing-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import {
@@ -261,8 +262,7 @@ async function postJson(path: string, body: object, opts?: { signal?: AbortSigna
   if (res.ok) return;
   if (res.status === 400) {
     try {
-      const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
-      if (isDuplicateItemError(payload.error ?? payload.message)) return;
+      if (isDuplicateItemError(apiErrorText(await wgwReadJson(res)) ?? undefined)) return;
     } catch {
       // fall through
     }
