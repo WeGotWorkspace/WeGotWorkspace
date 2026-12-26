@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwEnsureFreshAccessToken } from "@/lib/api/wgw/http";
 
@@ -46,7 +47,7 @@ export async function fetchWgwAuthToken({
   }
   if (!res.ok || !data.access_token) {
     throw new WgwRequestError(
-      data.error || `Auth token request failed (${res.status})`,
+      apiErrorText(data) ?? `Auth token request failed (${res.status})`,
       res.status,
     );
   }
