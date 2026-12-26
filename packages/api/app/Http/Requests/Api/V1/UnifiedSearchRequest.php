@@ -37,6 +37,20 @@ final class UnifiedSearchRequest extends FormRequest
         ];
     }
 
+    /**
+     * Errors name the field as the web app sends it (#3139).
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'modified_from' => 'modifiedFrom',
+            'modified_to' => 'modifiedTo',
+            'path_prefix' => 'pathPrefix',
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
         // The snake_case names are the old ones, accepted one release (#3139).

@@ -125,7 +125,7 @@ A `notifications` row stores what it is about (ids, the kind of event, and a few
 ## Edge cases
 
 - Source edited after the notification (chat message, comment, task title, event summary, file rename): the bell shows the current text. This is the issue's direction ("from the source as it is then").
-- Source deleted: neutral line. Chat tombstone, file in trash (`deleted_at`), task or event deleted, thread entry deleted, calendar unshared.
+- Source deleted: neutral line. Chat tombstone, file in trash (`deleted_at`), task or event deleted, calendar unshared. A deleted thread entry on a subject the reader can still open (a task comment) keeps the line about the subject, without the entry's text: the subject is still there, only the words are gone.
 - Recipient removed from a chat, a Team, a file share, a task list or a calendar: neutral line until a sweep (Team, file) or retention deletes the row.
 - Superseded rows (`docs.thread_activity`, mentions, invites, RSVP, task notices): the supersede stores the newest `messageId`/`entryId`, so the row shows the latest comment, as today.
 - Recurring events: `alert_due` and `rsvp` keep the occurrence `start`; the summary comes from the occurrence override when it has one, else the master.
