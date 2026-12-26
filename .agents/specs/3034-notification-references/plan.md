@@ -8,7 +8,7 @@ Stop storing source text on `notifications` rows. Rows keep references; a per-ki
 
 ## Budget
 
-Draws from the inbox GET and the VAPID sweep run: at most 30 queries for a 100-row inbox mixing every kind (today 2), and one batched resolve per sweep run. Displaces the stored copies of titles, names, comment and message excerpts and locations in `notifications.title`, `notifications.body` and `notifications.data`.
+Draws from the inbox GET and the VAPID sweep run: at most 20 queries for a 100-row inbox mixing every kind (today 2), and one batched resolve per sweep run. Displaces the stored copies of titles, names, comment and message excerpts and locations in `notifications.title`, `notifications.body` and `notifications.data`.
 
 ## Non-goals
 

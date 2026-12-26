@@ -140,22 +140,64 @@ final class CalendarSchedulingObjects
      */
     public function attendeeCopies(string $username, array $uids): array
     {
+        return $this->forNotifications($username, $uids, [])[0];
+    }
+
+    /**
+     * {@see attendeeCopies} and {@see organizerEvents} for one reader together:
+     * the ORGANIZER addresses of both sets are resolved in one go, so the two
+     * cost no more lookups than one.
+     *
+     * @param  list<string>  $inviteUids
+     * @param  list<string>  $rsvpUids
+     * @return array{0: array<string, array{object: CalendarObject, instance: CalendarInstance}>, 1: array<string, array{object: CalendarObject, instance: CalendarInstance}>}
+     */
+    public function forNotifications(string $username, array $inviteUids, array $rsvpUids): array
+    {
+        $copies = $this->attendeeCandidates($username, $inviteUids);
+        $organized = $this->organizerCandidates($username, $rsvpUids);
+        $memo = [];
+        $this->primeOrganizers([...($copies['parsed'] ?? []), ...($organized['parsed'] ?? [])], $memo);
+
+        return [
+            $copies === null ? [] : $this->pickAttendeeCopies($copies, $username, $memo),
+            $organized === null ? [] : $this->pickOrganizerEvents($organized, $username, $memo),
+        ];
+    }
+
+    /**
+     * The objects {@see attendeeCopies} chooses from, parsed, or null when there is nothing to look up.
+     *
+     * @param  list<string>  $uids
+     * @return array{personal: string, principalUris: list<string>, instances: Collection<int, CalendarInstance>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}|null
+     */
+    private function attendeeCandidates(string $username, array $uids): ?array
+    {
         $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
         if ($uids === [] || $username === '' || str_contains($username, '/')) {
-            return [];
+            return null;
         }
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
         $personal = (string) array_shift($principalUris);
-        $userPrincipal = 'principals/'.$username;
-
         $instances = $this->ownedInstances([$personal, ...$principalUris]);
         $objects = $this->objectsOf($instances, $uids);
         $parsed = [];
         foreach ($objects as $object) {
             $parsed[(int) $object->id] = $this->parse($object);
         }
-        $memo = [];
-        $this->primeOrganizers($parsed, $memo);
+
+        return ['personal' => $personal, 'principalUris' => $principalUris, 'instances' => $instances, 'objects' => $objects, 'parsed' => $parsed];
+    }
+
+    /**
+     * @param  array{personal: string, principalUris: list<string>, instances: Collection<int, CalendarInstance>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}  $candidates
+     * @param  array<string, ?string>  $memo
+     * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
+     */
+    private function pickAttendeeCopies(array $candidates, string $username, array &$memo): array
+    {
+        ['personal' => $personal, 'principalUris' => $principalUris, 'instances' => $instances, 'objects' => $objects, 'parsed' => $parsed] = $candidates;
+        $userPrincipal = 'principals/'.$username;
 
         $out = [];
         $groupCandidates = [];
@@ -209,15 +251,26 @@ final class CalendarSchedulingObjects
      */
     public function organizerEvents(string $username, array $uids): array
     {
+        return $this->forNotifications($username, [], $uids)[1];
+    }
+
+    /**
+     * The objects {@see organizerEvents} chooses from, parsed and placed in their
+     * tiers, or null when there is nothing to look up.
+     *
+     * @param  list<string>  $uids
+     * @return array{tiers: array<int, array{tier: int, instance: CalendarInstance}>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}|null
+     */
+    private function organizerCandidates(string $username, array $uids): ?array
+    {
         $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
         if ($uids === [] || $username === '' || str_contains($username, '/')) {
-            return [];
+            return null;
         }
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
         $personal = (string) array_shift($principalUris);
         $all = [$personal, ...$principalUris];
         $projectOwners = $this->collaborators->ownerPrincipalUrisOf($username);
-        $userPrincipal = 'principals/'.$username;
 
         $instances = CalendarInstance::query()
             ->whereIn('principaluri', array_values(array_unique([...$all, ...$projectOwners])))
@@ -243,20 +296,30 @@ final class CalendarSchedulingObjects
             }
         }
         if ($tiers === []) {
-            return [];
+            return null;
         }
         $objects = CalendarObject::query()
             ->whereIn('uid', $uids)
             ->whereIn('calendarid', array_keys($tiers))
             ->orderBy('id')
             ->get();
-
-        $memo = [];
         $parsed = [];
         foreach ($objects as $object) {
             $parsed[(int) $object->id] = $this->parse($object);
         }
-        $this->primeOrganizers($parsed, $memo);
+
+        return ['tiers' => $tiers, 'objects' => $objects, 'parsed' => $parsed];
+    }
+
+    /**
+     * @param  array{tiers: array<int, array{tier: int, instance: CalendarInstance}>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}  $candidates
+     * @param  array<string, ?string>  $memo
+     * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
+     */
+    private function pickOrganizerEvents(array $candidates, string $username, array &$memo): array
+    {
+        ['tiers' => $tiers, 'objects' => $objects, 'parsed' => $parsed] = $candidates;
+        $userPrincipal = 'principals/'.$username;
         $best = [];
         foreach ($objects as $object) {
             $uid = (string) $object->uid;

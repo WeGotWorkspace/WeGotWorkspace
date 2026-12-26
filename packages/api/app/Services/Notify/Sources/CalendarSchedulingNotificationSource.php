@@ -85,8 +85,7 @@ final class CalendarSchedulingNotificationSource implements NotificationSource
                 $usernames[] = $person;
             }
         }
-        $copies = $this->scheduling->attendeeCopies($reader, $inviteUids);
-        $organized = $this->scheduling->organizerEvents($reader, $rsvpUids);
+        [$copies, $organized] = $this->scheduling->forNotifications($reader, $inviteUids, $rsvpUids);
         $names = ThreadAuthorNames::lookup(array_values(array_unique($usernames)));
 
         $out = [];
