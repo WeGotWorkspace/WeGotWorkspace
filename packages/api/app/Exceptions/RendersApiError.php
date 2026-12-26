@@ -17,7 +17,10 @@ interface RendersApiError
     public function apiErrorStatus(): int;
 
     /**
-     * @return array{error: string, code?: string, message?: string}
+     * Problem details (#2446 collab log refusals) add RFC 9457 members and
+     * extensions beside `error` and `code`.
+     *
+     * @return array{error: string, code?: string, message?: string, ...<string, mixed>}
      */
     public function apiErrorBody(): array;
 

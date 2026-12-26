@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Collab;
 
+use App\Services\Collab\DocCollabDocumentService;
 use App\Services\Collab\FramedPayload;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Versions\WriteKind;
@@ -393,7 +394,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
     {
         $token = $this->issueBearerToken();
         $url = '/api/v1/files/collaboration?path='.urlencode(self::ROOM);
-        $atCap = str_repeat("\xab", 5_242_880);
+        $atCap = str_repeat("\xab", DocCollabDocumentService::MAX_BASE_BYTES);
 
         $this->withBearer($token)
             ->putCollaboration($url, '# cap', $atCap)
@@ -415,14 +416,14 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $sheet = '/api/v1/files/collaboration?path='.urlencode('users/alice/docs/budget.ycsv');
         $csv = '/api/v1/files/collaboration?path='.urlencode('users/alice/docs/export.csv');
         $doc = '/api/v1/files/collaboration?path='.urlencode(self::ROOM);
-        $sheetYjs = str_repeat("\xab", 8_388_608);
+        $sheetYjs = str_repeat("\xab", DocCollabDocumentService::MAX_SHEET_BASE_BYTES);
         $bigText = str_repeat('1,', 2_097_152);
 
         $this->withBearer($token)
             ->putCollaboration($sheet, $bigText, $sheetYjs)
             ->assertOk();
         $this->withBearer($token)
-            ->putCollaboration($csv, $bigText, str_repeat("\xab", 6_000_000))
+            ->putCollaboration($csv, $bigText, str_repeat("\xab", DocCollabDocumentService::MAX_BASE_BYTES + 1))
             ->assertOk();
         $this->withBearer($token)
             ->putCollaboration($sheet, '#', $sheetYjs."\x00")

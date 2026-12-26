@@ -13,6 +13,8 @@ use App\Models\CalendarObject;
 use App\Models\TaskYjsState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\TaskRelatedTo;
@@ -35,6 +37,7 @@ final class TaskRepository
         private readonly TaskTextFields $textFields,
         private readonly TaskAssigneeGuard $assignees,
         private readonly TaskChangeReactions $changeReactions,
+        private readonly CollabTextLog $textLog,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -565,6 +568,8 @@ final class TaskRepository
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
+                        // The file stays, so its cascade does not take this task's log (#2446).
+                        $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
 
                         return;
                     }

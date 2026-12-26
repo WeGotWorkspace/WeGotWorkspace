@@ -8,6 +8,7 @@ use App\Models\FileVersion;
 use App\Models\JmapFileNode;
 use App\Services\Collab\CollabSidecarMover;
 use App\Services\Collab\DocYjsStateStore;
+use App\Services\Collab\Log\CollabLogNodes;
 use App\Services\Search\BestEffortSearchIndexSync;
 use App\Services\Search\SearchIndexerService;
 use App\Services\Versions\VersionRecorder;
@@ -47,6 +48,7 @@ final class FileNodeIndexService
         private readonly FileNodeSequence $seq,
         private readonly FileNodeDepartures $departures,
         private readonly VersionRecorder $versions,
+        private readonly CollabLogNodes $collabLogs,
         private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
@@ -253,6 +255,7 @@ final class FileNodeIndexService
         $this->markers->touch($key);
         $this->syncSearch($key);
         $this->versions->afterWrite($node, $sha256, $actor, $kind);
+        $this->collabLogs->adoptHeld($node);
 
         return $node;
     }
@@ -299,6 +302,7 @@ final class FileNodeIndexService
         $this->markers->touch($key);
         $this->syncSearch($key);
         $this->versions->afterWrite($row, $sha256, $actor, $kind, $content);
+        $this->collabLogs->adoptHeld($row);
 
         return $row;
     }
@@ -382,6 +386,7 @@ final class FileNodeIndexService
             JmapFileNode::query()->insert($chunk);
         }
         $this->tags->copyWithinSpace($fromKey, $toKey, $idMap);
+        $this->collabLogs->afterCopy($source, $idMap, $fromKey, $toKey);
         foreach ($pending as $destKey) {
             $node = $this->liveByKey($destKey);
             if ($node !== null) {
@@ -561,11 +566,13 @@ final class FileNodeIndexService
         if ($existing !== null) {
             $this->versions->holdForReplace($existing, $actor, $sealFirst);
         }
+        $this->collabLogs->holdForReplace($key, $existing);
         $held = $this->sidecarLinks->holdForReplace($key);
         $destroy();
         if ($held !== null) {
             $this->sidecarLinks->restoreAfterReplace($key, $held);
         }
+        $this->collabLogs->adoptHeld($this->liveByKey($key));
     }
 
     /**
@@ -686,7 +693,9 @@ final class FileNodeIndexService
         $this->seq->raisePruned($maxSeq);
         JmapFileNode::query()->whereIn('id', $stale->pluck('id'))->delete();
         // A tombstone keeps its version history until it is pruned (trash emptied or expired).
-        $this->versions->forgetDocuments(array_values(array_map('strval', $stale->pluck('node_id')->all())));
+        $staleIds = array_values(array_map('strval', $stale->pluck('node_id')->all()));
+        $this->versions->forgetDocuments($staleIds);
+        $this->collabLogs->forget($staleIds);
 
         return $stale->count();
     }

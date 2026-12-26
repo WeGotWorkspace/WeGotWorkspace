@@ -6,7 +6,12 @@ namespace App\Services\Tasks;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarObject;
+use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
+use App\Services\Collab\Log\CollabLogFrame;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabTextLog;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,6 +27,8 @@ final class TaskTextCollaboration
         private readonly TaskLocator $locator,
         private readonly TaskTextFields $fields,
         private readonly CollabTextState $core,
+        private readonly CollabTextLog $textLog,
+        private readonly CalendarCollectionAccess $collectionAccess,
     ) {}
 
     /**
@@ -85,6 +92,7 @@ final class TaskTextCollaboration
         ?string $externalWriteSeen,
     ): string {
         $fields = $this->fields->forComponent(IcsJmapTaskConverter::parseTaskId($taskId)['vtodoUid']);
+        $this->assertLegacyClientAllowed($username, $taskId);
         $etag = '';
         $this->tasks->patchText(
             $username,
@@ -108,6 +116,105 @@ final class TaskTextCollaboration
         );
 
         return $etag;
+    }
+
+    /**
+     * #2446: the task's state plus its update log, framed.
+     *
+     * @return array{body: string, etag: string, externalWrite: bool}
+     */
+    public function logLoad(string $username, string $taskId): array
+    {
+        [$object, $fields, $documentId] = $this->locateLog($username, $taskId);
+
+        return $this->textLog->load($fields, $object, $documentId);
+    }
+
+    /** #2446: an archived epoch of the task's text, or `410 epoch_archive_gone`. */
+    public function logArchive(string $username, string $taskId, string $epoch): string
+    {
+        return $this->textLog->archive($this->locateLog($username, $taskId)[2], $epoch);
+    }
+
+    /** #2446 phase 2: an old client never loads or replaces the state of a task with a log or past `e0`. */
+    public function assertLegacyClientAllowed(string $username, string $taskId): void
+    {
+        if (CollabUpdateLog::epochsEnabled()) {
+            $this->textLog->assertLegacyClientAllowed($this->locateLog($username, $taskId)[2]);
+        }
+    }
+
+    /**
+     * #2446: append one update (`$fold` false), or fold or compact the state.
+     * The text rides on the shared task write path, so every rule of a REST
+     * `PATCH` runs for it too.
+     *
+     * @return array<string, mixed>
+     */
+    public function logWrite(
+        string $username,
+        string $taskId,
+        CollabLogFrame $frame,
+        bool $fold,
+        ?string $ifMatch,
+        ?string $ifNoneMatch,
+        ?string $externalWriteSeen,
+    ): array {
+        $located = $this->locator->find($username, $taskId);
+        if ($located === null) {
+            throw new ApiHttpException(404, 'Task not found.', 'not_found');
+        }
+        $this->collectionAccess->assertCollectionWritable($located['instance'], 'This task list is read-only.');
+        $fields = $this->fields->forComponent($located['vtodoUid']);
+
+        return $this->core->locked($fields, $located['object'], 'Task not found.', function (CalendarObject $object, ?Model $state) use (
+            $username, $taskId, $frame, $fold, $ifMatch, $ifNoneMatch, $externalWriteSeen, $fields,
+        ): array {
+            $uid = $fields->text($object)['uid'];
+            if ($uid === '') {
+                throw new ApiHttpException(404, 'Task not found.', 'not_found');
+            }
+            if ($state === null && trim((string) $externalWriteSeen) === '') {
+                throw new ApiHttpException(428, 'A first save must name the text it started from in X-Wgw-External-Write.', 'precondition_required');
+            }
+            $writeText = function (string $description, ?string $title) use ($username, $taskId, $fields, $object): CalendarObject {
+                $title ??= $fields->text($object)['title'];
+                if (trim($title) === '') {
+                    throw new ApiHttpException(422, 'A task needs a title.', 'title_required');
+                }
+                $written = $object;
+                $this->tasks->patchText(
+                    $username,
+                    $taskId,
+                    ['title' => $title, 'description' => $description === '' ? null : $description],
+                    static function (): void {},
+                    static function (CalendarObject $updated) use (&$written): void {
+                        $written = $updated;
+                    },
+                );
+
+                return $written;
+            };
+            $documentId = CollabLogIds::task((int) $object->id, $uid);
+
+            return $fold
+                ? $this->textLog->fold($fields, $object, $state, $documentId, $frame, $ifMatch, $ifNoneMatch, $externalWriteSeen, $writeText)
+                : $this->textLog->append($fields, $object, $state, $documentId, $frame, $externalWriteSeen, $writeText);
+        });
+    }
+
+    /**
+     * @return array{0: CalendarObject, 1: TaskTextFields, 2: string}
+     */
+    private function locateLog(string $username, string $taskId): array
+    {
+        [$object, $fields] = $this->locate($username, $taskId);
+        $uid = $fields->text($object)['uid'];
+        if ($uid === '') {
+            throw new ApiHttpException(404, 'Task not found.', 'not_found');
+        }
+
+        return [$object, $fields, CollabLogIds::task((int) $object->id, $uid)];
     }
 
     /** `task:<calendarid>:<vtodo-uid>`: the calendar row is the same for every sharee. */

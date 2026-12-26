@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\V1\Files\DriveDownloadTicketController;
 use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
 use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
+use App\Http\Controllers\Api\V1\Files\FilesCollabLogController;
 use App\Http\Controllers\Api\V1\Files\FilesController;
 use App\Http\Controllers\Api\V1\Files\FileVersionsController;
 use App\Http\Controllers\Api\V1\Home\StateController as HomeStateController;
@@ -402,6 +403,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             ->where('taskId', '[A-Za-z0-9_.#:-]+');
         Route::put('tasks/items/{taskId}/text', [TaskTextController::class, 'update'])
             ->where('taskId', '[A-Za-z0-9_.#:-]+');
+        // Incremental collab saves (#2446).
+        Route::post('tasks/items/{taskId}/text/updates', [TaskTextController::class, 'append'])
+            ->where('taskId', '[A-Za-z0-9_.#:-]+');
+        Route::get('tasks/items/{taskId}/text/archive', [TaskTextController::class, 'archive'])
+            ->where('taskId', '[A-Za-z0-9_.#:-]+');
     });
 
     Route::get('notes/notebooks/changes', [NotebooksController::class, 'changes']);
@@ -419,6 +425,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('notes/items/{noteId}/star', [NotesController::class, 'star'])
         ->where('noteId', '[^/]+');
     Route::delete('notes/items/{noteId}/star', [NotesController::class, 'unstar'])
+        ->where('noteId', '[^/]+');
+    // Incremental collab saves (#2446).
+    Route::post('notes/items/{noteId}/updates', [NotesController::class, 'appendUpdate'])
+        ->where('noteId', '[^/]+');
+    Route::get('notes/items/{noteId}/archive', [NotesController::class, 'archive'])
         ->where('noteId', '[^/]+');
     Route::get('notes/items/{noteId}', [NotesController::class, 'show'])
         ->where('noteId', '[^/]+');
@@ -523,6 +534,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
         Route::match(['GET', 'HEAD'], 'files/content', [FilesController::class, 'content']);
         Route::get('files/collaboration', [FilesController::class, 'showCollaboration']);
         Route::put('files/collaboration', [FilesController::class, 'updateCollaboration']);
+        // Incremental collab saves (#2446): appends and old-epoch archives.
+        Route::post('files/collaboration/updates', [FilesCollabLogController::class, 'append']);
+        Route::get('files/collaboration/archive', [FilesCollabLogController::class, 'archive']);
         // Version history (Epic #2399). Same auth as files/collaboration so the
         // controller can answer 404, not 401/403, to viewers and guest sessions.
         Route::get('files/versions', [FileVersionsController::class, 'index']);
