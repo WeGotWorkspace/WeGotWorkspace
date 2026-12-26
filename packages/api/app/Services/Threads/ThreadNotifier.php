@@ -13,8 +13,9 @@ use App\Events\EventDispatch;
  * per person per subject, updated in place (`supersede`), so a busy thread
  * never spams. Recipients are only mentions the repository already kept after
  * checking the audience, minus the author, capped at {@see MAX_RECIPIENTS}.
- * The row carries the subject's label and a snippet, which only people in the
- * audience may see: nobody else is ever a recipient.
+ * The row keeps the subject's id, the entry's id and the author's username
+ * (#3034); the label and the snippet are read when the row is shown.
+ * Nobody outside the audience is ever a recipient.
  */
 final class ThreadNotifier
 {
@@ -27,7 +28,7 @@ final class ThreadNotifier
     /**
      * @param  list<array{id: string, displayName: string}>  $mentions  already in the audience
      */
-    public function mentioned(ThreadSubjectType $type, ThreadSubject $subject, string $actor, string $body, array $mentions): void
+    public function mentioned(ThreadSubjectType $type, ThreadSubject $subject, string $actor, string $body, array $mentions, ?string $entryId = null): void
     {
         $recipients = [];
         foreach ($mentions as $mention) {
@@ -53,6 +54,8 @@ final class ThreadNotifier
         $this->events->fireMutation($actor, $domain, $verb, $subject->type.'/'.$subject->id, [
             'recipients' => $recipients,
             'actor' => $names[$actor] ?? $actor,
+            'actorUsername' => $actor,
+            'entryId' => $entryId,
             'summary' => $facts['label'],
             'subjectId' => $subject->id,
             'snippet' => $snippet === '' ? null : $snippet,

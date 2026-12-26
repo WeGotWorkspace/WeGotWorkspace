@@ -174,7 +174,7 @@ final class TaskThreadSubject implements ThreadSubjectType
      * The task UID, or a hash of it when it is too long for the index key
      * (`subject_key` is 320 characters; some imported UIDs are longer).
      */
-    private static function localKey(string $uid): string
+    public static function localKey(string $uid): string
     {
         return strlen($uid) <= 200 ? $uid : 'sha256:'.hash('sha256', $uid);
     }
