@@ -11,10 +11,12 @@ use Illuminate\Support\Carbon;
 /**
  * Notifications leave the bell after 90 days, read or not.
  *
- * A row keeps references to what it was about, not its words (#3034): its
- * text is built from the source when the row is read. Old rows still say
- * who did what and when, long after the message or file itself was gone,
- * and the bell shows the newest 100 anyway.
+ * A row of a kind without a source (Docs, Sheets, calendar invite and RSVP,
+ * the security notice), and every row from before #3034, keeps a copy of what
+ * it was about: an event title, a file name, the first 140 characters of a
+ * comment. Without an end those copies stayed for as long as the workspace,
+ * long after the message or file itself was gone. The bell shows the newest
+ * 100 anyway.
  */
 final class NotificationRetention
 {
