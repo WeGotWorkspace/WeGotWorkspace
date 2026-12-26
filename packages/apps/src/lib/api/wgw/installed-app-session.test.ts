@@ -23,7 +23,7 @@ import {
   wgwRunsAsInstalledApp,
 } from "@/lib/api/wgw/installed-app-session";
 
-const tokens = { access_token: "a.b.c", expires_in: 3600, refresh_expires_in: 1209600 };
+const tokens = { access_token: "a.b.c", expires_in: 3600, refreshExpiresIn: 1209600 };
 
 function setStandalone(standalone: boolean): void {
   vi.stubGlobal(

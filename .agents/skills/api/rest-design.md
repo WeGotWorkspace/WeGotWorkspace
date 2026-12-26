@@ -57,6 +57,7 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 - Version prefix `/api/v1` (breaking replace — no legacy aliases).
 - Prefer query parameters for filters and sub-resource selectors (`?path=`, `?search=`).
 - Name a path parameter after its thing: `{projectId}`, `{taskId}` for an id, `{teamSlug}` for a slug. Values that are not an id keep their own name (`{username}`, `{token}`, `{name}`); the `path-parameter` rule in `tests/Support/Contract/SpecConventions.php` lists them. The name reaches generated clients and CLI options.
+- Name fields and query parameters of our own in camelCase (`dbDriver`, `modifiedFrom`, `recoveryCodes`). OAuth and OpenID Connect fields keep their RFC names (`access_token`, `client_id`, `redirect_uris`); the `camel-case` rule lists them. When renaming, send and accept both names for one release, the old one marked `deprecated`.
 
 ## Conventions (decided in #3085)
 

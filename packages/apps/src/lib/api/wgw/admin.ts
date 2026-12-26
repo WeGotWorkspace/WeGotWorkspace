@@ -89,9 +89,9 @@ export function mapWgwUpdateStateToUI(state: WgwUpdateStateResponse): AdminUpdat
     latest: state.latest
       ? {
           version: state.latest.version,
-          package_url: state.latest.package_url,
-          checksum_sha256: state.latest.checksum_sha256,
-          checksum_signature: state.latest.checksum_signature,
+          packageUrl: state.latest.packageUrl,
+          checksumSha256: state.latest.checksumSha256,
+          checksumSignature: state.latest.checksumSignature,
         }
       : null,
     updateAvailable: state.updateAvailable,
