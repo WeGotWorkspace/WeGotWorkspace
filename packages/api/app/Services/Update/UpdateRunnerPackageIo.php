@@ -416,6 +416,11 @@ final class UpdateRunnerPackageIo
      */
     public function applyPaths(string $sourceRoot, string $targetRoot, array $paths): void
     {
+        // Before the snapshot: a path an interrupted update moved aside has to
+        // be back, or the snapshot would miss packages/api/.env.
+        foreach ($paths as $relative) {
+            $this->recoverInterruptedSwap($targetRoot.'/'.$relative, $relative);
+        }
         $preservation = new ApiPackageLocalPreservation;
         $empty = ['files' => [], 'dirs' => [], 'tempBase' => null];
         // Taken before any path is touched: when .env cannot be put aside the
@@ -452,7 +457,6 @@ final class UpdateRunnerPackageIo
         foreach ($paths as $relative) {
             $src = $sourceRoot.'/'.$relative;
             $dest = $targetRoot.'/'.$relative;
-            $this->recoverInterruptedSwap($dest, $relative);
             if (! file_exists($src)) {
                 continue;
             }
@@ -552,6 +556,10 @@ final class UpdateRunnerPackageIo
             if (@rename($retired, $dest)) {
                 $this->store->appendLog('Put back '.$relative.' that an interrupted update had moved aside.');
                 $retiredExists = false;
+            } else {
+                throw new \RuntimeException(
+                    'Could not put back '.$relative.' that an interrupted update moved aside. The copy is kept at '.$retired.'.'
+                );
             }
         }
         if ($retiredExists) {
