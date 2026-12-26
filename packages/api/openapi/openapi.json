@@ -15,6 +15,10 @@
       "X-Wgw-Notified": {
         "description": "Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662).",
         "schema": { "type": "string", "example": "alice,carol" }
+      },
+      "Deprecation": {
+        "description": "RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it.",
+        "schema": { "type": "string", "example": "@1798243200" }
       }
     },
     "securitySchemes": {
@@ -5838,6 +5842,9 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "The named version",
             "content": {
               "application/json": {
@@ -5909,6 +5916,9 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "The stored version ids, in request order",
             "content": {
               "application/json": {
@@ -6022,6 +6032,9 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "The renamed version",
             "content": {
               "application/json": {
@@ -6176,6 +6189,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Restored",
             "content": {
               "application/json": {
@@ -6932,6 +6948,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "OK",
             "content": {
               "application/json": {
@@ -6985,6 +7004,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "File location",
             "content": {
               "application/json": {
@@ -7280,7 +7302,8 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" },
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
             },
             "description": "Share created",
             "content": {
@@ -7329,6 +7352,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Share overview at path",
             "content": {
               "application/json": {
@@ -7417,6 +7443,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Revoked public shares",
             "content": {
               "application/json": {
@@ -7513,6 +7542,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Share",
             "content": {
               "application/json": {
@@ -7584,7 +7616,8 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" },
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
             },
             "description": "Updated",
             "content": {
@@ -7658,6 +7691,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Deleted",
             "content": {
               "application/json": {
@@ -7791,7 +7827,8 @@
         "responses": {
           "200": {
             "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
+              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" },
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
             },
             "description": "Invite created",
             "content": {
@@ -7883,6 +7920,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Invite revoked",
             "content": {
               "application/json": {
@@ -7954,6 +7994,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Invitation sent again",
             "content": {
               "application/json": {
@@ -8015,6 +8058,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Starred",
             "content": {
               "application/json": {
@@ -8071,6 +8117,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Unstarred",
             "content": {
               "application/json": {
@@ -8116,6 +8165,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
+            },
             "description": "Paths",
             "content": {
               "application/json": {

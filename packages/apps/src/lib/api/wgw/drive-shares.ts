@@ -22,6 +22,7 @@ import type {
   DriveSharedWithMeEntry,
 } from "@wgw/openapi-types/drive-types";
 import type { DriveShareMutationOpts, DriveShareOperations } from "@/lib/files/drive-types";
+import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 
 function pathQuery(path: string): string {
   return `path=${encodeURIComponent(normalizePath(path))}`;
@@ -71,7 +72,7 @@ async function patchShareJson(
     throw new WgwRequestError(`PATCH ${path} failed (${res.status}): ${detail}`, res.status);
   }
   const payload = (await wgwReadJson(res)) as DriveShareDataResponse;
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 async function deleteShareRequest(path: string, opts?: DriveShareMutationOpts): Promise<void> {
@@ -90,7 +91,7 @@ export async function fetchDriveShareAtPath(
     `/files/shares/at-path?${pathQuery(path)}`,
     opts,
   );
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export async function fetchDriveShareByPrincipal(
@@ -154,7 +155,7 @@ export async function createDriveShare(
   opts?: DriveShareMutationOpts,
 ): Promise<DriveShare> {
   const payload = await postShareJson<DriveShareDataResponse>("/files/shares", body, opts);
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export async function patchDriveShare(
@@ -182,7 +183,7 @@ export async function createDriveShareInvite(
     body,
     opts,
   );
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export async function deleteDriveShareInvite(
@@ -206,7 +207,7 @@ export async function resendDriveShareInvite(
     {},
     opts,
   );
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export async function revokeAllDrivePublicShares(
@@ -218,7 +219,7 @@ export async function revokeAllDrivePublicShares(
     {},
     opts,
   );
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export function createWgwDriveShareOperations(): DriveShareOperations {

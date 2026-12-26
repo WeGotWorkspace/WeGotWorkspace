@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\ListResponse;
+use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
 use App\Services\Collab\CollabRoomPolicy;
@@ -40,7 +41,7 @@ final class FilesController
     {
         $principal = $this->principal($request);
 
-        return $this->jsonData(fn () => $this->drive->userContext($principal['username']));
+        return $this->driveCall(fn (): JsonResponse => ResourceResponse::withLegacyData($this->drive->userContext($principal['username'])));
     }
 
     public function children(Request $request): JsonResponse
@@ -278,31 +279,25 @@ final class FilesController
     {
         $path = $this->requireDrivePath($request);
 
-        return $this->jsonData(fn () => $this->drive->updateStar(
-            $this->principal($request),
-            $path,
-            true,
-        ));
+        return $this->starAnswer($request, $path, true);
     }
 
     public function unstar(Request $request): JsonResponse
     {
         $path = $this->requireDrivePath($request);
 
-        return $this->jsonData(fn () => $this->drive->updateStar(
-            $this->principal($request),
-            $path,
-            false,
-        ));
+        return $this->starAnswer($request, $path, false);
     }
 
     public function starred(Request $request): JsonResponse
     {
         $principal = $this->principal($request);
 
-        return $this->jsonData(fn () => [
-            'paths' => $this->drive->listStarredPaths($principal),
-        ]);
+        return $this->driveCall(function () use ($principal): JsonResponse {
+            $paths = $this->drive->listStarredPaths($principal);
+
+            return ResourceResponse::deprecated(ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]));
+        });
     }
 
     /**
@@ -340,12 +335,13 @@ final class FilesController
         });
     }
 
-    /**
-     * @param  callable(): mixed  $callback
-     */
-    private function jsonData(callable $callback): JsonResponse
+    private function starAnswer(Request $request, string $path, bool $starred): JsonResponse
     {
-        return $this->driveCall(fn (): JsonResponse => response()->json(['data' => $callback()]));
+        return $this->driveCall(function () use ($request, $path, $starred): JsonResponse {
+            $legacy = $this->drive->updateStar($this->principal($request), $path, $starred);
+
+            return ResourceResponse::withLegacyData(['starred' => $starred], legacy: $legacy);
+        });
     }
 
     /**

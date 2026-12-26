@@ -78,9 +78,75 @@
   },
   "DriveShareDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": [
+      "id",
+      "path",
+      "kind",
+      "defaultAccess",
+      "hasPassword",
+      "myRights"
+    ],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShare" }
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "path": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "public",
+          "member",
+          "guest"
+        ]
+      },
+      "defaultAccess": {
+        "$ref": "#/components/schemas/DriveShareAccess"
+      },
+      "publicToken": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hasPassword": {
+        "type": "boolean"
+      },
+      "expiresAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "updatedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "shareWith": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DriveShareShareWithMap"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview."
+      },
+      "myRights": {
+        "$ref": "#/components/schemas/DriveRights"
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveShare",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
     },
     "additionalProperties": false
   },
@@ -143,9 +209,15 @@
   },
   "DriveShareDeletedResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["deleted", "data"],
     "properties": {
-      "data": { "type": "string", "const": "Deleted" }
+      "deleted": { "type": "boolean", "const": true },
+      "data": {
+        "type": "string",
+        "const": "Deleted",
+        "deprecated": true,
+        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146."
+      }
     },
     "additionalProperties": false
   },
@@ -197,9 +269,54 @@
   },
   "DriveShareInviteDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": [
+      "id",
+      "email",
+      "access",
+      "expiresAt",
+      "mailed",
+      "inviteLink",
+      "existingAccount"
+    ],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareInvite" }
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "email": {
+        "type": "string",
+        "format": "email"
+      },
+      "access": {
+        "$ref": "#/components/schemas/DriveShareAccess"
+      },
+      "expiresAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "mailed": {
+        "type": "boolean",
+        "description": "The invitation mail was handed to the mail transport."
+      },
+      "inviteLink": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here."
+      },
+      "existingAccount": {
+        "type": "boolean",
+        "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do."
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveShareInvite",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
     },
     "additionalProperties": false
   },
@@ -560,9 +677,74 @@
   },
   "DriveShareAtPathDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": [
+      "path",
+      "directShares",
+      "coveringShares",
+      "nestedShares",
+      "grantSources",
+      "effectiveGrants",
+      "memberAccess",
+      "publicShares",
+      "myRights"
+    ],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareAtPath" }
+      "path": {
+        "type": "string"
+      },
+      "directShares": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareAtPathEntry"
+        }
+      },
+      "coveringShares": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareAtPathEntry"
+        }
+      },
+      "nestedShares": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareAtPathEntry"
+        }
+      },
+      "grantSources": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareGrantSourceEntry"
+        },
+        "description": "Subtree audit rows — all non-revoked grant sources on direct, ancestor, and descendant shares (including expired shares)."
+      },
+      "effectiveGrants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareEffectiveGrant"
+        },
+        "description": "Resolved grants — one row per principal with winning access."
+      },
+      "memberAccess": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveShareMemberAccess"
+        }
+      },
+      "publicShares": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DriveSharePublicSummary"
+        },
+        "description": "Public shares in the audit subtree (direct, ancestor, and descendant), including expired links."
+      },
+      "myRights": {
+        "$ref": "#/components/schemas/DriveRights"
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveShareAtPath",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
     },
     "additionalProperties": false
   },
@@ -580,9 +762,27 @@
   },
   "DriveShareRevokeAllPublicDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": [
+      "revokedCount",
+      "shareIds"
+    ],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult" }
+      "revokedCount": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "shareIds": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
     },
     "additionalProperties": false
   },

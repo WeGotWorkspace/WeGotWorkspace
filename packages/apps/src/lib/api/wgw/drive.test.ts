@@ -264,9 +264,7 @@ function mockSignedInFetch() {
     }
     if (path === "/files/context") {
       return jsonResponse(
-        {
-          data: { username: ACCOUNT_ID, name: "Bob", role: "user", roots: ["/users", "/groups"] },
-        },
+        { username: ACCOUNT_ID, name: "Bob", role: "user", roots: ["/users", "/groups"] },
         filesContextStatus,
       );
     }

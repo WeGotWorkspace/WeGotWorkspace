@@ -164,11 +164,106 @@
   "FileVersionDataResponse": {
     "type": "object",
     "required": [
-      "data"
+      "versionId",
+      "parentVersionIds",
+      "effectiveTime",
+      "sealedAt",
+      "clientTime",
+      "savedBy",
+      "editedBy",
+      "name",
+      "label",
+      "restoredFrom",
+      "sizeBytes",
+      "gapAfter"
     ],
     "properties": {
+      "versionId": {
+        "type": "string",
+        "description": "Public version id (ULID, 26 characters).",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "parentVersionIds": {
+        "type": "array",
+        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 2
+      },
+      "effectiveTime": {
+        "type": "string",
+        "format": "date-time",
+        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
+      },
+      "sealedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "When the version was sealed. Null for the open head."
+      },
+      "clientTime": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
+      },
+      "savedBy": {
+        "type": "array",
+        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
+        "items": {
+          "type": "string"
+        }
+      },
+      "editedBy": {
+        "type": "array",
+        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "User-given name. A named version is never thinned.",
+        "maxLength": 200
+      },
+      "label": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FileVersionLabel"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "restoredFrom": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "With label `restored_from`: the version that was restored. Null otherwise."
+      },
+      "sizeBytes": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Size of the full content in bytes."
+      },
+      "gapAfter": {
+        "type": "boolean",
+        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
+      },
       "data": {
-        "$ref": "#/components/schemas/FileVersion"
+        "$ref": "#/components/schemas/FileVersion",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -236,11 +331,25 @@
   "FileVersionRestoreResponse": {
     "type": "object",
     "required": [
-      "data"
+      "restored",
+      "beforeRestoreVersionId"
     ],
     "properties": {
+      "restored": {
+        "$ref": "#/components/schemas/FileVersion",
+        "description": "The new version with label `restored_from`."
+      },
+      "beforeRestoreVersionId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
+      },
       "data": {
-        "$ref": "#/components/schemas/FileVersionRestoreResult"
+        "$ref": "#/components/schemas/FileVersionRestoreResult",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
@@ -483,11 +592,20 @@
   "FileVersionCheckpointUploadResponse": {
     "type": "object",
     "required": [
-      "data"
+      "versionIds"
     ],
     "properties": {
+      "versionIds": {
+        "type": "array",
+        "description": "The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save.",
+        "items": {
+          "type": "string"
+        }
+      },
       "data": {
-        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult"
+        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
       }
     },
     "additionalProperties": false
