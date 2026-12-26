@@ -230,7 +230,9 @@ function dial(id, rejoin = false) {
     peer.tile = { el: tile, presented: 0, track: event.track, mode: "video", shown: true, clone: null };
     // A track that arrives after the cell was set up takes the cell's mode.
     if (peer.want) {
-      setTile(peer, peer.want.mode, peer.want.shown);
+      // In a grid cell a late tile cannot join the running grid: keep it off the page and log it.
+      rec({ k: "event", what: "tile-late", peer: id, inGrid: peer.want.grid });
+      setTile(peer, peer.want.grid ? "video" : peer.want.mode, peer.want.grid ? false : peer.want.shown);
       if (peer.tile.el) peer.tile.el.style.width = peer.want.css;
     }
     if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
@@ -467,6 +469,8 @@ async function runExperiment(exp, position, total) {
     await sleep(500);
   }
   const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
+  const tilesMissing = byIndex.slice(0, recvCount).filter((peer) => !peer.tile).length;
+  if (tilesMissing) rec({ k: "event", what: "tiles-missing", count: tilesMissing });
   byIndex.forEach((peer, i) => {
     peer.recv = i < recvCount;
     // recv.layout: tile classes in order, e.g. [{ name: "full", count: 4, height: 360, fps: 15,
@@ -478,7 +482,7 @@ async function runExperiment(exp, position, total) {
     const want = spec && spec.name !== "hidden" ? spec : exp.recv ?? {};
     send("sender", peer.id, { back: { on: sending, height: want.height ?? 360, maxBitrate: want.maxBitrate ?? 500_000, fps: want.fps ?? null } });
     peer.tileClass = spec?.name ?? (shown ? "all" : "hidden");
-    peer.want = { mode: exp.recv?.render ?? "video", shown, css: spec?.css ?? "96px" };
+    peer.want = { mode: exp.recv?.render ?? "video", shown, css: spec?.css ?? "96px", grid: exp.recv?.ui === "grid" };
     setTile(peer, exp.recv?.render ?? "video", shown);
     if (peer.tile) peer.tile.el.style.width = spec?.css ?? "96px";
     if (peer.tile) peer.tile.presented = 0;
@@ -524,26 +528,26 @@ async function runExperiment(exp, position, total) {
   if (encoding) capture = startCapture();
   // Frames the encoder side got so far (sum of the worker's framesIn).
   let framesInTotal = 0;
-  let running = true;
+  const cell = { running: true };
   let cloneCycles = 0;
   let cloneDead = 0;
   if (encoding && exp.cycleClone) {
     const [low, high] = exp.cycleClone;
     void (async () => {
-      while (running) {
+      while (cell.running) {
         await sleep(low + Math.random() * (high - low));
-        if (!running) return;
+        if (!cell.running) return;
         worker.postMessage({ type: "stop" });
         capture?.stop();
         await sleep(50);
-        if (!running) return;
+        if (!cell.running) return;
         capture = startCapture();
         cloneCycles += 1;
         const before = framesInTotal;
         const cycle = cloneCycles;
         rec({ k: "event", what: "clone-cycle", cycle, cam: trackState(cam) });
         await sleep(2000);
-        if (running && framesInTotal === before) {
+        if (cell.running && framesInTotal === before) {
           cloneDead += 1;
           rec({ k: "event", what: "clone-dead", cycle, cam: trackState(cam) });
         }
@@ -682,7 +686,7 @@ async function runExperiment(exp, position, total) {
   }, 2000);
 
   await sleep(secs * 1000);
-  running = false;
+  cell.running = false;
   clearInterval(sampler);
   clearInterval(statsTimer);
   clearInterval(recvTimer);

@@ -24,6 +24,20 @@ page where it exists (Chrome), else a track clone read in the worker (Safari). E
 | `encoder-worker.js` | VideoEncoder per rung, encode times, mean luma of the camera frames |
 | `bots.mjs` | Starts headless Chrome (one page with all receiving bots; optional sender or bench) |
 | `summarize.mjs` | Markdown tables from a log |
+| `queue.js` | `?role=queue`: the phone runs experiments one by one from `queues/<device>.json` (RTP, frames, receive tiles, codecs) and posts a summary per cell |
+| `grid.js` | The phone call layout variant (`recv.ui: "grid"`): tile classes by visibility, out-of-view tiles stop their sender |
+| `tile-worker.js`, `stamp-worker.js` | Canvas tiles off the main thread; RTP send-time stamps for latency |
+| `matrix.mjs` | Writes a phone's queue cell by cell (one factor at a time, random order, drift baseline) and reads the results; `--phase receive\|routes\|grid2\|lean\|codec`, `--cool` waits for a cool phone, `--adb` reopens a stuck page |
+| `ramp.mjs` | Peer-count ramp to a phone's break point, then a hold |
+| `codecbits.js` | `?role=codecbits`: bits per codec at equal sharpness (luma PSNR) on the device's own camera clip, plus hardware encode/decode support |
+| `screen.js`, `screen-run.mjs`, `make-screen-queue.mjs` | Screen-share bench on the Mac (Chrome window or Safari via safaridriver) |
+| `a06-thermal.sh` | Phone temperature and thermal status log over adb |
+
+Results of queue cells go to `results.*` in the `--results` folder, screen items to `screen-results.*`,
+codec bits to `codecbits-results.*`. Queue files that `matrix.mjs` writes are gitignored.
+
+The server listens on 127.0.0.1 only. A phone reaches it over `adb reverse tcp:5288 tcp:5288`, or
+over a tunnel; the routes have no auth, so open a tunnel only for the run and stop it after.
 
 ## Roles
 
