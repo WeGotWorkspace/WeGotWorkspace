@@ -686,9 +686,7 @@ final class DriveService
         ?DriveShareListingRightsContext $listingContext = null,
     ): array {
         $path = $this->paths->normalizeVirtualPath($virtualPath);
-        $rights = $listingContext !== null
-            ? $listingContext->rightsFor($path)
-            : $this->authorizer->effectiveRights($path, $principal);
+        $rights = $listingContext?->rightsFor($path) ?? $this->authorizer->effectiveRights($path, $principal);
 
         return [
             'type' => $isDir ? 'dir' : 'file',
