@@ -27,6 +27,7 @@ export type JmapNote = {
   body?: string;
   categories?: string[];
   status?: "FINAL" | "CANCELLED" | null;
+  archived?: boolean;
   etag?: string;
   starred?: boolean;
   updatedAt?: string;
