@@ -12,7 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * GET /files/node?id=fn-… or ?path=/… → `{data: {id, path}}` (#1751).
+ * GET /files/node?id=fn-… or ?path=/… → `{id, path}` (#1751; the deprecated `data` copy is sent beside it for one release).
  * Signed-in users only; guests stay on paths.
  */
 final class FileNodeLocateController
