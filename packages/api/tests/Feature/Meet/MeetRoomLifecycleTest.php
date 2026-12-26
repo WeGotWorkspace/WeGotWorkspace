@@ -21,7 +21,7 @@ final class MeetRoomLifecycleTest extends WgwDatabaseTestCase
     {
         $this->getJson($this->meetStatusPath())
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found', 'message' => 'Meeting room is not reserved.']);
+            ->assertProblem('not_found', 'not_found', 'Meeting room is not reserved.');
     }
 
     public function test_reserved_empty_room_is_not_active(): void

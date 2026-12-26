@@ -27,7 +27,7 @@ final class ApiErrorRenderTest extends TestCase
         $this->getJson('/api/v1/error-probe/http')
             ->assertStatus(429)
             ->assertHeader('Retry-After', '7')
-            ->assertExactJson(['error' => 'Too many requests.', 'code' => 'rate_limited']);
+            ->assertProblem('Too many requests.', 'rate_limited');
     }
 
     public function test_api_http_exception_without_code_sends_error_only(): void
@@ -38,7 +38,7 @@ final class ApiErrorRenderTest extends TestCase
 
         $this->getJson('/api/v1/error-probe/http-no-code')
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'Bad thing.']);
+            ->assertProblem('Bad thing.');
     }
 
     public function test_realtime_error_keeps_code_in_error_and_adds_the_same_code(): void
@@ -49,11 +49,7 @@ final class ApiErrorRenderTest extends TestCase
 
         $this->getJson('/api/v1/error-probe/realtime')
             ->assertUnauthorized()
-            ->assertExactJson([
-                'error' => 'auth_required',
-                'code' => 'auth_required',
-                'message' => 'Sign in first.',
-            ]);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in first.');
     }
 
     public function test_realtime_error_without_sentence_omits_message(): void
@@ -64,7 +60,7 @@ final class ApiErrorRenderTest extends TestCase
 
         $this->getJson('/api/v1/error-probe/realtime-bare')
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'invalid_room', 'code' => 'invalid_room']);
+            ->assertProblem('invalid_room', 'invalid_room');
     }
 
     public function test_signaling_failure_rewraps_status_code_and_sentence(): void
@@ -79,11 +75,7 @@ final class ApiErrorRenderTest extends TestCase
 
         $this->getJson('/api/v1/error-probe/signaling')
             ->assertStatus(409)
-            ->assertExactJson([
-                'error' => 'peer_id_taken',
-                'code' => 'peer_id_taken',
-                'message' => 'That peer id is in use — join again with a new one.',
-            ]);
+            ->assertProblem('peer_id_taken', 'peer_id_taken', 'That peer id is in use — join again with a new one.');
     }
 
     public function test_realtime_errors_are_still_reported_and_api_http_errors_are_not(): void

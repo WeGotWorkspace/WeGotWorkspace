@@ -53,7 +53,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
 
         $this->removeMember('bob');
 
-        $this->poll('bob', $bobPeer)->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->poll('bob', $bobPeer)->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
         $roster = $this->poll('alice', $alicePeer)->assertOk()->json('peers');
         $this->assertNotContains($bobPeer, array_column($roster, 'id'));
     }
@@ -65,7 +65,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
 
         $this->removeMember('bob');
 
-        $this->send('bob', $bobPeer, $alicePeer)->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->send('bob', $bobPeer, $alicePeer)->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
         $this->assertFalse(PrincipalPeer::query()->where('owner_user', 'u:bob')->exists());
     }
 
@@ -76,7 +76,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
 
         $this->removeMember('bob');
 
-        $this->relay('bob', $bobPeer)->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->relay('bob', $bobPeer)->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
     }
 
     public function test_a_removed_member_may_still_leave_with_their_own_peer(): void
@@ -95,11 +95,11 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
     public function test_group_room_configuration_answers_only_to_members(): void
     {
         $this->configuration('alice', self::GROUP_ROOM_ID)->assertOk()->assertJsonStructure(['rtc' => ['stunUrls']]);
-        $this->configuration('carol', self::GROUP_ROOM_ID)->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->configuration('carol', self::GROUP_ROOM_ID)->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
 
         $this->removeMember('bob');
 
-        $this->configuration('bob', self::GROUP_ROOM_ID)->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->configuration('bob', self::GROUP_ROOM_ID)->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
     }
 
     public function test_the_workspace_room_is_refused_to_everyone_admins_included(): void
@@ -138,7 +138,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
 
     public function test_unknown_room_configuration_is_denied(): void
     {
-        $this->configuration('alice', 'p_some-other-room')->assertForbidden()->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this presence room.']);
+        $this->configuration('alice', 'p_some-other-room')->assertForbidden()->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
     }
 
     public function test_a_non_member_gets_the_same_answer_for_a_live_and_an_unknown_peer_id(): void
@@ -159,11 +159,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
     private function assertDenied(TestResponse $response): void
     {
         $response->assertForbidden();
-        $this->assertSame([
-            'error' => 'forbidden',
-            'code' => 'forbidden',
-            'message' => 'You do not have access to this presence room.',
-        ], $response->json());
+        $response->assertProblem('forbidden', 'forbidden', 'You do not have access to this presence room.');
     }
 
     private function join(string $username): string

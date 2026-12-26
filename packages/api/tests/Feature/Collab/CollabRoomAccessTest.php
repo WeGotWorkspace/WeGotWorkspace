@@ -55,7 +55,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
 
         $this->relay($this->carolBearerToken(), $carolPeer)
             ->assertForbidden()
-            ->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this document.']);
+            ->assertProblem('forbidden', 'forbidden', 'You do not have access to this document.');
         $this->assertFalse(CollabPeer::query()->where('owner_user', 'u:carol')->exists());
     }
 
@@ -147,11 +147,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
     private function assertDenied(TestResponse $response): void
     {
         $response->assertForbidden();
-        $this->assertSame([
-            'error' => 'forbidden',
-            'code' => 'forbidden',
-            'message' => 'You do not have access to this document.',
-        ], $response->json());
+        $response->assertProblem('forbidden', 'forbidden', 'You do not have access to this document.');
     }
 
     private function roomId(): string

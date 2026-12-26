@@ -7,6 +7,7 @@ namespace Tests\Feature\Security;
 use Illuminate\Support\Facades\Route;
 use ReflectionProperty;
 use RuntimeException;
+use Tests\Support\ProblemAssertions;
 use Tests\TestCase;
 
 final class ErrorLeakTest extends TestCase
@@ -23,7 +24,7 @@ final class ErrorLeakTest extends TestCase
         $response = $this->getJson('/api/v1/security-probe/trigger-error');
 
         $response->assertStatus(500);
-        $response->assertHeader('content-type', 'application/json');
+        $response->assertHeader('content-type', 'application/problem+json');
 
         $json = $response->json();
         $this->assertIsArray($json);
@@ -31,10 +32,7 @@ final class ErrorLeakTest extends TestCase
         $this->assertArrayNotHasKey('file', $json);
         $this->assertArrayNotHasKey('line', $json);
         $this->assertArrayNotHasKey('exception', $json);
-        $this->assertSame([
-            'error' => 'Internal server error.',
-            'code' => 'server_error',
-        ], $json);
+        $this->assertSame(ProblemAssertions::expected(500, 'Internal server error.', 'server_error'), $json);
 
         $body = (string) $response->getContent();
         $this->assertStringNotContainsString($marker, $body);
@@ -56,10 +54,7 @@ final class ErrorLeakTest extends TestCase
 
         $this->getJson('/api/v1/security-probe/trigger-http-error')
             ->assertNotFound()
-            ->assertExactJson([
-                'error' => 'Not found.',
-                'code' => 'not_found',
-            ]);
+            ->assertProblem('Not found.', 'not_found');
     }
 
     public function test_500_with_debug_disabled_hides_exception_message_on_non_api_routes(): void
