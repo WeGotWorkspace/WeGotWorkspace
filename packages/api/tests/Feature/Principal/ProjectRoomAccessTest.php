@@ -82,17 +82,17 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
 
     public function test_outsiders_get_the_unknown_room_answer(): void
     {
-        $this->joinResponse('carol')->assertForbidden()->assertExactJson(self::REFUSED);
-        $this->joinResponse('alice')->assertForbidden()->assertExactJson(self::REFUSED);
-        $this->configuration('carol', $this->roomId())->assertForbidden()->assertExactJson(self::REFUSED);
-        $this->configuration('carol', 'p_projects.01jz0000000000000000000000')->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->joinResponse('carol')->assertForbidden()->assertProblem(...self::REFUSED);
+        $this->joinResponse('alice')->assertForbidden()->assertProblem(...self::REFUSED);
+        $this->configuration('carol', $this->roomId())->assertForbidden()->assertProblem(...self::REFUSED);
+        $this->configuration('carol', 'p_projects.01jz0000000000000000000000')->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     public function test_a_project_without_collaborators_has_no_room(): void
     {
         $other = $this->createProject('bob', 't1', 'Inside only');
 
-        $this->configuration('dave', 'p_projects.'.$other['id'])->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->configuration('dave', 'p_projects.'.$other['id'])->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     public function test_removing_the_collaborator_drops_their_peer_at_once(): void
@@ -104,7 +104,7 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
 
         $this->assertSame(0, PrincipalPeer::query()->where('owner_user', 'u:'.$this->guest)->count());
         // The last collaborator is gone, so the room is gone for members too.
-        $this->poll('dave', $davePeer)->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->poll('dave', $davePeer)->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     public function test_a_collaborator_of_an_archived_project_is_dropped_at_the_next_poll(): void
@@ -112,7 +112,7 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
         $guestPeer = $this->join($this->guest);
         $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
 
-        $this->poll($this->guest, $guestPeer)->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->poll($this->guest, $guestPeer)->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     public function test_turn_credentials_work_for_a_collaborator_as_for_a_member(): void
