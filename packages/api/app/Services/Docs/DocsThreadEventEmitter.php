@@ -12,6 +12,7 @@ use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\NotificationProjects;
 use App\Services\Notify\ThreadMentionedNotify;
 use App\Services\Threads\ThreadNotifier;
+use App\Storage\StoragePaths;
 
 /**
  * Fires docs.thread_activity and docs|sheets.mentioned into the suite notify pipeline from the thread save-path.
@@ -26,6 +27,7 @@ final class DocsThreadEventEmitter
         private readonly FileNodeIndexService $fileNodes,
         private readonly DriveShareAuthorizer $authorizer,
         private readonly CollabDocFormats $formats,
+        private readonly StoragePaths $paths,
     ) {}
 
     /**
@@ -42,16 +44,22 @@ final class DocsThreadEventEmitter
         bool $isReply = false,
         array $participantUsernames = [],
         array $mentionUsernames = [],
-        ?string $snippet = null,
         array $newMentions = [],
     ): void {
+        // The rows point at the file (#3034): index a live doc the index has not seen yet.
+        // Without a node the file is gone, and nobody is told about it.
+        $node = $this->fileNodes->liveOrDiscovered($this->paths->virtualToStorageKey($path));
+        if ($node === null) {
+            return;
+        }
+        $nodeId = (string) $node->node_id;
         // Only people who may read the file are told anything about it: a title or
         // snippet for an unreadable file would leak (#2591).
         $readableMentions = $this->readableMentions($path, $actor, $newMentions);
         $mentioned = array_slice($readableMentions, 0, self::MAX_MENTION_RECIPIENTS);
         // Readers past the cap still follow the thread: they get the general row.
         $overflow = array_slice($readableMentions, self::MAX_MENTION_RECIPIENTS);
-        $this->mentioned($kind, $path, $threadId, $actor, $mentioned, $snippet);
+        $this->mentioned($kind, $path, $nodeId, $threadId, $messageId, $actor, $mentioned);
         $followers = $this->readable($path, $mentionUsernames);
         // Earlier commenters too: one whose access was taken away hears nothing more (#2840).
         $participants = $this->readable($path, $participantUsernames);
@@ -72,17 +80,7 @@ final class DocsThreadEventEmitter
             DocsThreadActivityNotify::ACTION,
             $path,
             [
-                ...DocsThreadActivityNotify::eventData(
-                    DocsThreadActivityNotify::actorLabel($actor),
-                    $path,
-                    $threadId,
-                    $messageId,
-                    $kind,
-                    $isReply,
-                    $recipients,
-                    $snippet,
-                    $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id,
-                ),
+                ...DocsThreadActivityNotify::eventData($actor, $nodeId, $threadId, $messageId, $kind, $isReply, $recipients),
                 ...app(NotificationProjects::class)->scopeForPath($path),
             ],
         );
@@ -91,25 +89,22 @@ final class DocsThreadEventEmitter
     /**
      * @param  list<string>  $mentioned  readable, not the actor, capped
      */
-    private function mentioned(string $kind, string $path, string $threadId, string $actor, array $mentioned, ?string $snippet): void
+    private function mentioned(string $kind, string $path, string $nodeId, string $threadId, string $messageId, string $actor, array $mentioned): void
     {
         if ($mentioned === []) {
             return;
         }
         $domain = $this->formats->docTypeForPath($path) === 'spreadsheet' ? 'sheets' : 'docs';
-        $nodeId = $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id;
         $dedupe = ThreadMentionedNotify::dedupeKey($domain, $threadId);
-        $preview = $snippet !== null ? mb_substr(trim($snippet), 0, ThreadNotifier::SNIPPET_MAX) : '';
-        $navigate = DocsThreadActivityNotify::navigate($path, $nodeId);
+        $navigate = DocsThreadActivityNotify::navigate($nodeId);
 
         $this->events->fireMutation($actor, $domain, ThreadMentionedNotify::ACTION, $path, [
             'recipients' => $mentioned,
-            'actor' => DocsThreadActivityNotify::actorLabel($actor),
-            'summary' => basename($path) ?: $path,
+            'actorUsername' => strtolower(trim($actor)),
+            'nodeId' => $nodeId,
             'subjectId' => $threadId,
+            'messageId' => $messageId,
             'kind' => $kind,
-            'path' => $path,
-            'snippet' => $preview === '' ? null : $preview,
             'navigate' => $domain === 'sheets' ? preg_replace('#^/docs#', '/sheets', $navigate) : $navigate,
             'tag' => $dedupe,
             'dedupe_key' => $dedupe,
