@@ -758,8 +758,9 @@ final class NotificationReferencesRewrite
 
     /**
      * The attendee from `tag` (`calendar.rsvp:<uid>:<attendee>`); without
-     * that shape, the one attendee on the organizer's event whose CN or
-     * address is the stored actor and whose PARTSTAT is the stored status.
+     * that shape, the one attendee on the organizer's event whose CN, address
+     * or local display name is the stored actor and whose PARTSTAT is the
+     * stored status.
      *
      * @param  list<Notification>  $rows
      * @return array<string, array<string, mixed>|null>
