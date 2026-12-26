@@ -25,7 +25,7 @@ export const DOCS_HOME_LIST_EXTENSIONS = [...DOCS_HOME_EXTENSIONS, "docx", "gdoc
 /** The search index files `.gdoc` under `file`, not `document`. */
 export const DOCS_HOME_LIST_CATEGORIES = [...DOCS_HOME_CATEGORIES, "file"] as const;
 
-/** Page size for offset/limit pagination (matches the Mail `hasMore` pattern). */
+/** Page size for cursor paging (#3141). */
 export const DOCS_HOME_PAGE_SIZE = 50;
 
 /** Sort raw browse results newest-first (client-side safety net over server order). */
