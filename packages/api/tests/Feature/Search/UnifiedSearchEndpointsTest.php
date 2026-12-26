@@ -757,4 +757,46 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $this->assertSame(UnifiedSearchService::MAX_OFFSET, $clamped['offset']);
         $this->assertFalse($clamped['hasMore']);
     }
+
+    public function test_unified_search_takes_the_camel_case_filter_names(): void
+    {
+        // The web app sends only pathPrefix, modifiedFrom and modifiedTo (#3139).
+        $storage = app(WgwStorage::class);
+        $storage->files()->put('users/alice/inside/doc.md', '# Inside');
+        $storage->files()->put('users/alice/other/doc.md', '# Outside');
+        $this->reindexAll();
+        $token = $this->issueBearerToken();
+
+        $response = $this->withBearer($token)
+            ->getJson('/api/v1/search/results?'.http_build_query([
+                'sources' => ['file'],
+                'pathPrefix' => '/users/alice/inside/',
+                'modifiedFrom' => '1970-01-01T00:00:00Z',
+                'modifiedTo' => gmdate('Y-m-d\\TH:i:s\\Z', time() + 10),
+                'limit' => 50,
+            ]));
+        $response->assertOk()
+            ->assertJsonPath('data.filters.pathPrefix', 'users/alice/inside')
+            ->assertJsonPath('data.filters.modifiedFrom', '1970-01-01T00:00:00Z');
+        $this->assertSame(['users/alice/inside/doc.md'], array_column((array) $response->json('data.results'), 'sourceKey'));
+    }
+
+    public function test_unified_search_reports_a_bad_filter_under_the_name_the_client_sent(): void
+    {
+        $token = $this->issueBearerToken();
+
+        foreach ([
+            'pathPrefix' => ['pathPrefix' => str_repeat('a', 513)],
+            'modifiedFrom' => ['modifiedFrom' => 'not a date'],
+            'modifiedTo' => ['modifiedFrom' => '2026-02-01T00:00:00Z', 'modifiedTo' => '2026-01-01T00:00:00Z'],
+        ] as $name => $filter) {
+            $error = (string) $this->withBearer($token)
+                ->getJson('/api/v1/search/results?'.http_build_query(['sources' => ['file'], ...$filter]))
+                ->assertStatus(400)
+                ->json('error');
+
+            $this->assertStringContainsString($name, $error);
+            $this->assertStringNotContainsString(strtolower((string) preg_replace('/([A-Z])/', ' $1', $name)), $error);
+        }
+    }
 }

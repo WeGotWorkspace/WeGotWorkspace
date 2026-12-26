@@ -184,6 +184,7 @@ final class NoteJournalConverter
                 'body' => '',
                 'categories' => [],
                 'status' => null,
+                'archived' => false,
             ];
         }
 
@@ -204,6 +205,7 @@ final class NoteJournalConverter
                 'body' => '',
                 'categories' => [],
                 'status' => null,
+                'archived' => false,
             ];
         }
 
@@ -222,6 +224,7 @@ final class NoteJournalConverter
             'body' => $body,
             'categories' => $categories,
             'status' => $status,
+            'archived' => $status === 'CANCELLED',
         ];
         $updatedAt = $this->journalUpdatedAt($journal);
         if ($updatedAt !== null) {
