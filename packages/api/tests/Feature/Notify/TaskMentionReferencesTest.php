@@ -38,8 +38,10 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
 
     public function test_a_mention_row_holds_no_comment_title_or_names(): void
     {
-        Principal::query()->where('uri', 'principals/alice')
-            ->update(['displayname' => DB::raw("displayname || ' ".self::SENTINEL."'")]);
+        // Concatenated in PHP: `||` is OR on MySQL.
+        foreach (Principal::query()->where('uri', 'principals/alice')->get() as $principal) {
+            $principal->update(['displayname' => $principal->displayname.' '.self::SENTINEL]);
+        }
         $entryId = $this->mention('carol, oat? '.self::SENTINEL);
 
         $row = $this->row('carol');
