@@ -12,6 +12,7 @@ use App\Http\Requests\Api\V1\NotePatchRequest;
 use App\Http\Support\CollabStateResponse;
 use App\Http\Support\JmapResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
+use App\Services\Notes\NoteArchivedField;
 use App\Services\Notes\NoteCollaborativeWrite;
 use App\Services\Notes\NoteRepository;
 use Illuminate\Http\JsonResponse;
@@ -37,7 +38,11 @@ final class NotesController
             $principal['username'],
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
-            is_string($status) ? $status : null,
+            NoteArchivedField::listFilter(
+                // filter_var reads a missing value as false, so only a sent one counts.
+                $request->has('archived') ? filter_var($request->query('archived'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null,
+                is_string($status) ? $status : null,
+            ),
         ));
     }
 

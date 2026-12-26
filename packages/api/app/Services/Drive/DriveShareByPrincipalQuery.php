@@ -244,7 +244,7 @@ final class DriveShareByPrincipalQuery
         if ($grant->grantee_type === 'email' && $grant->status === 'pending') {
             $entry['status'] = 'pending';
             $entry['removal'] = [
-                'method' => 'deleteInvite',
+                'method' => 'delete_invite',
                 'shareId' => (string) $share->id,
             ];
         } else {
@@ -254,13 +254,13 @@ final class DriveShareByPrincipalQuery
                     $entry['invitedEmail'] = (string) $grant->grantee_email;
                 }
                 $entry['removal'] = [
-                    'method' => 'patchShareWith',
+                    'method' => 'patch_share_with',
                     'shareId' => (string) $share->id,
                     'principal' => (string) $grant->grantee_user,
                 ];
             } elseif ($grant->grantee_type === 'group' && $grant->grantee_group !== null) {
                 $entry['removal'] = [
-                    'method' => 'patchShareWith',
+                    'method' => 'patch_share_with',
                     'shareId' => (string) $share->id,
                     'principal' => 'groups/'.$grant->grantee_group,
                 ];

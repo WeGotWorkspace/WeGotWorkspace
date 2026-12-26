@@ -5,5 +5,16 @@
     "precondition-header": [],
     "list-key": [],
     "enum": [],
+    "enum-case": [
+        "RtcMailboxMessage.type relay-hint",
+        "RtcMailboxMessage.type yjs-sv",
+        "RtcNetClass udp-blocked",
+        "RtcPeerCapability ice-batch",
+        "RtcPeerCapability meet-dc",
+        "RtcPeerCapability relay-jit",
+        "RtcPeerCapability since-ack",
+        "RtcPeerCapability yjs-http",
+        "RtcSendEventRequest.type yjs-sv"
+    ],
     "nullable": []
 }
