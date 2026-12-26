@@ -144,7 +144,7 @@ final class DocCollabSignalingService
      * peer timeout, and a downgrade reaches both the peer row and the ticket.
      *
      * @param  array<string, mixed>  $body
-     * @return array{peers: list<array{id: string, name: string}>, messages: list<array<string, mixed>>, rosterSig: string, ticket: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool, ticket: string}|array{unchanged: true, rosterSig: string}
      */
     public function poll(Request $request, array $body): array
     {
@@ -176,7 +176,7 @@ final class DocCollabSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: true, peers: list<array<string, mixed>>, messages: list<array<string, mixed>>, rosterSig: string, ticket: string}
+     * @return array{ok: true, peers: list<array<string, mixed>>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool, ticket: string}
      */
     public function send(Request $request, array $body): array
     {

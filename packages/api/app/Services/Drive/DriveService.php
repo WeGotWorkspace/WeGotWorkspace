@@ -102,6 +102,19 @@ final class DriveService
      */
     public function search(string $username, string $query, int $limit): array
     {
+        $page = $this->searchPage($username, $query, $limit, 0);
+
+        return ['location' => $page['location'], 'files' => $page['files']];
+    }
+
+    /**
+     * One page of a search: `$offset` results are skipped, `hasMore` says whether a
+     * next page exists (#3141).
+     *
+     * @return array{location: string, files: list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>, hasMore: bool}
+     */
+    public function searchPage(string $username, string $query, int $limit, int $offset): array
+    {
         $this->assertFilesEnabled();
         $principal = [
             'username' => $username,
@@ -109,16 +122,16 @@ final class DriveService
         ];
         $query = trim($query);
         if ($query === '' || mb_strlen($query) < 2) {
-            return ['location' => '/', 'files' => []];
+            return ['location' => '/', 'files' => [], 'hasMore' => false];
         }
+
+        $limit = max(1, min(100, $limit));
+        $entries = $this->listEntries('/', $principal, true, $query);
 
         return [
             'location' => '/',
-            'files' => array_slice(
-                $this->listEntries('/', $principal, true, $query),
-                0,
-                max(1, min(100, $limit))
-            ),
+            'files' => array_slice($entries, max(0, $offset), $limit),
+            'hasMore' => count($entries) > max(0, $offset) + $limit,
         ];
     }
 

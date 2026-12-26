@@ -17,6 +17,7 @@ import {
 import type {
   WgwDriveDirectoryEntry,
   WgwDriveListingResponse,
+  WgwDriveSearchResponse,
   WgwDriveRestEntry,
   WgwDriveStarsResponse,
   WgwDriveUserData,
@@ -285,20 +286,31 @@ async function postJson(path: string, body: object, opts?: { signal?: AbortSigna
   throw new WgwRequestError(`POST ${path} failed (${res.status})`, res.status);
 }
 
+/** Pages one search follows; a runaway cursor stops here. */
+const MAX_SEARCH_PAGES = 10;
+
 function createSharedDriveOperations(): Pick<
   DriveAPIOperations,
   "search" | "listStars" | "setStar"
 > {
   return {
     async search(query, opts) {
-      const params = new URLSearchParams();
-      params.set("search", query.trim());
-      params.set("limit", String(Math.min(100, opts?.limit ?? 100)));
-      const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
-      if (!res.ok)
-        throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
-      const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry);
+      const entries: ReturnType<typeof driveEntryFromRest>[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
+        const params = new URLSearchParams();
+        params.set("search", query.trim());
+        params.set("limit", String(Math.min(100, opts?.limit ?? 100)));
+        if (cursor) params.set("cursor", cursor);
+        const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
+        if (!res.ok)
+          throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
+        const payload = (await wgwReadJson(res)) as WgwDriveSearchResponse;
+        entries.push(...payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry));
+        cursor = payload.nextCursor ?? null;
+        if (!cursor) break;
+      }
+      return entries;
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });

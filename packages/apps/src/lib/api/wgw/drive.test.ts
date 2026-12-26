@@ -560,6 +560,34 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     expect(found.map((entry) => entry.name)).toEqual(["found.md"]);
   });
 
+  it("signed-in search follows nextCursor until it is null (#3141)", async () => {
+    const base = wgwFetch.getMockImplementation();
+    const seen: string[] = [];
+    wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.startsWith("/files?") && path.includes("search=")) {
+        const cursor = new URLSearchParams(path.split("?")[1]).get("cursor");
+        seen.push(cursor ?? "");
+        return cursor
+          ? jsonResponse({
+              location: "/",
+              list: [guestFileEntry("/users/bob", "second.md")],
+              nextCursor: null,
+            })
+          : jsonResponse({
+              location: "/",
+              list: [guestFileEntry("/users/bob", "first.md")],
+              nextCursor: "next-page",
+            });
+      }
+      return base!(path, init);
+    });
+
+    const ops = createWgwDriveOperations("/users/bob");
+    const found = await ops.search("found");
+    expect(found.map((entry) => entry.name)).toEqual(["first.md", "second.md"]);
+    expect(seen).toEqual(["", "next-page"]);
+  });
+
   it("downloads a guest file through a guest ticket, never fetching content into a Blob", async () => {
     wgwIsGuestSession.mockReturnValue(true);
     wgwGuestSharePath.mockReturnValue("/users/bob/Test");

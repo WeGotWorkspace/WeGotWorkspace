@@ -58,6 +58,16 @@ final class MeetConditionalPollTest extends WgwDatabaseTestCase
         $this->assertNotSame('', $poll->json('rosterSig'));
     }
 
+    public function test_poll_answers_has_more_changes_false_because_one_poll_drains_the_mailbox(): void
+    {
+        $guest = $this->joinAsGuest('peer-alpha1', 'Guest One');
+
+        $poll = $this->getJson($this->pollUrl($guest['peerId'], $guest['sessionKey']));
+
+        $poll->assertOk();
+        $poll->assertJsonPath('hasMoreChanges', false);
+    }
+
     public function test_poll_with_matching_sig_returns_204(): void
     {
         $guest = $this->joinAsGuest('peer-alpha1', 'Guest One');

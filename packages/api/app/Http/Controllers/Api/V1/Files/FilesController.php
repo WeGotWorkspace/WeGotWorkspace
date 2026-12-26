@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\ListResponse;
+use App\Http\Support\OffsetCursor;
 use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
@@ -59,11 +60,18 @@ final class FilesController
             throw new ApiHttpException(400, 'Missing search query parameter.', 'bad_request');
         }
 
-        return $this->jsonListing(fn () => $this->drive->search(
-            $principal['username'],
-            (string) $request->query('search', ''),
-            max(1, min(100, (int) $request->query('limit', 50))),
-        ));
+        $offset = OffsetCursor::decode($request->query('cursor'));
+        $limit = max(1, min(100, (int) $request->query('limit', 50)));
+
+        return $this->driveCall(function () use ($principal, $request, $offset, $limit): JsonResponse {
+            $page = $this->drive->searchPage($principal['username'], (string) $request->query('search', ''), $limit, $offset);
+            $listing = ['location' => $page['location'], 'files' => $page['files']];
+
+            return ListResponse::json($page['files'], extra: [
+                'location' => $page['location'],
+                'nextCursor' => $page['hasMore'] ? OffsetCursor::encode($offset + count($page['files'])) : null,
+            ], legacy: ['data' => $listing]);
+        });
     }
 
     public function content(Request $request): Response

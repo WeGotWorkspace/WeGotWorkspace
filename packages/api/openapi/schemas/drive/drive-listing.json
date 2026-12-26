@@ -163,5 +163,20 @@
         "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
       }
     }
+  },
+  "DriveSearchResponse": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DriveListingResponse" },
+      {
+        "type": "object",
+        "required": ["nextCursor"],
+        "properties": {
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Send as `cursor` to get the next page; null on the last page."
+          }
+        }
+      }
+    ]
   }
 }

@@ -42,6 +42,7 @@ import type {
   DriveMutationResponse,
   DriveMutationResult,
   DriveRenameRequest,
+  DriveSearchResponse,
   DriveRootPath,
   DriveSearchRequest,
   DriveContextDataResponse,
@@ -240,6 +241,8 @@ export type WgwDriveDeleteItemsRequest = DriveDeleteItemsRequest;
 export type WgwDriveUserData = Omit<DriveContextDataResponse, "data">;
 export type WgwDriveUserResponse = DriveContextDataResponse;
 export type WgwDriveListingResponse = DriveListingResponse;
+/** `GET /files?search=`: one page, `nextCursor` null on the last (#3141). */
+export type WgwDriveSearchResponse = DriveSearchResponse;
 export type WgwDriveCwdResponse = DriveCwdResponse;
 export type WgwDriveMutationResult = DriveMutationResult;
 export type WgwDriveMutationResponse = DriveMutationResponse;

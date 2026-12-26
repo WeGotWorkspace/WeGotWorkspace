@@ -5301,6 +5301,14 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; leave out for the first page.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5309,7 +5317,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DriveListingResponse"
+                  "$ref": "#/components/schemas/DriveSearchResponse"
                 }
               }
             }

@@ -32,6 +32,7 @@ export type DriveRoom = components["schemas"]["DriveRoom"];
 export type DriveRootPath = components["schemas"]["DriveRootPath"];
 export type DriveRootPathList = components["schemas"]["DriveRootPathList"];
 export type DriveSearchRequest = components["schemas"]["DriveSearchRequest"];
+export type DriveSearchResponse = components["schemas"]["DriveSearchResponse"];
 export type DriveShare = components["schemas"]["DriveShare"];
 export type DriveShareAcceptDataResponse = components["schemas"]["DriveShareAcceptDataResponse"];
 export type DriveShareAcceptRequest = components["schemas"]["DriveShareAcceptRequest"];

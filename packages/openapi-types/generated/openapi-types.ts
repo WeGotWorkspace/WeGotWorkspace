@@ -8209,6 +8209,8 @@ export interface components {
             messages: components["schemas"]["RtcMailboxMessage"][];
             /** @description Roster signature to echo as `?sig=` on the next poll. */
             rosterSig: string;
+            /** @description True when more pending rows wait for another poll. One poll returns every pending row, so this is false. */
+            hasMoreChanges: boolean;
             /** @description Signed collaboration ticket, refreshed on every poll. */
             ticket?: string;
         };
@@ -9862,6 +9864,10 @@ export interface components {
         JsContactUidBooleanMap: {
             [key: string]: true;
         };
+        DriveSearchResponse: components["schemas"]["DriveListingResponse"] & {
+            /** @description Send as `cursor` to get the next page; null on the last page. */
+            nextCursor: string | null;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -10949,6 +10955,8 @@ export interface operations {
                 search: string;
                 path?: string;
                 limit?: number;
+                /** @description The `nextCursor` of the previous page; leave out for the first page. */
+                cursor?: string;
             };
             header?: never;
             path?: never;
@@ -10962,7 +10970,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriveListingResponse"];
+                    "application/json": components["schemas"]["DriveSearchResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
