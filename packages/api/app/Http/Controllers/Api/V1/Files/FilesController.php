@@ -279,22 +279,14 @@ final class FilesController
     {
         $path = $this->requireDrivePath($request);
 
-        return $this->jsonData(fn () => $this->drive->updateStar(
-            $this->principal($request),
-            $path,
-            true,
-        ));
+        return $this->starAnswer($request, $path, true);
     }
 
     public function unstar(Request $request): JsonResponse
     {
         $path = $this->requireDrivePath($request);
 
-        return $this->jsonData(fn () => $this->drive->updateStar(
-            $this->principal($request),
-            $path,
-            false,
-        ));
+        return $this->starAnswer($request, $path, false);
     }
 
     public function starred(Request $request): JsonResponse
@@ -343,12 +335,13 @@ final class FilesController
         });
     }
 
-    /**
-     * @param  callable(): mixed  $callback
-     */
-    private function jsonData(callable $callback): JsonResponse
+    private function starAnswer(Request $request, string $path, bool $starred): JsonResponse
     {
-        return $this->driveCall(fn (): JsonResponse => ResourceResponse::deprecated(response()->json(['data' => $callback()])));
+        return $this->driveCall(function () use ($request, $path, $starred): JsonResponse {
+            $legacy = $this->drive->updateStar($this->principal($request), $path, $starred);
+
+            return ResourceResponse::withLegacyData(['starred' => $starred], legacy: $legacy);
+        });
     }
 
     /**

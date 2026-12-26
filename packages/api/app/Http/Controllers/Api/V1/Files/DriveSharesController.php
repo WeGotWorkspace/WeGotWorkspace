@@ -59,7 +59,7 @@ final class DriveSharesController
         $principal = $this->managingPrincipal($request, $shareId);
         $this->shares->revokeShare($principal['username'], $shareId);
 
-        return ResourceResponse::deprecated(response()->json(['data' => 'Deleted']));
+        return ResourceResponse::withLegacyData(['deleted' => true], legacy: 'Deleted');
     }
 
     public function sharedWithMe(Request $request): JsonResponse
@@ -152,7 +152,7 @@ final class DriveSharesController
         $principal = $this->managingPrincipal($request, $shareId);
         $this->shares->revokeInvite($principal['username'], $shareId, $inviteId);
 
-        return ResourceResponse::deprecated(response()->json(['data' => 'Deleted']));
+        return ResourceResponse::withLegacyData(['deleted' => true], legacy: 'Deleted');
     }
 
     /**

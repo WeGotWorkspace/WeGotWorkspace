@@ -6810,6 +6810,8 @@ export interface components {
             shareWith?: components["schemas"]["DriveShareShareWithMap"] | null;
         };
         DriveShareDeletedResponse: {
+            /** @constant */
+            deleted: true;
             /**
              * @deprecated
              * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146.
@@ -9561,6 +9563,8 @@ export interface components {
             };
         };
         DriveUpdatedResponse: {
+            /** @description Whether the path is starred now. */
+            starred: boolean;
             /**
              * @deprecated
              * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.

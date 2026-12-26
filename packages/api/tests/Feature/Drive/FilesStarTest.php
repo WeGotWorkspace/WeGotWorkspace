@@ -34,6 +34,7 @@ final class FilesStarTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->postJson('/api/v1/files/star?path='.$path)
             ->assertOk()
+            ->assertJsonPath('starred', true)
             ->assertJsonPath('data', 'Updated');
 
         $starred = $this->withBearer($token)->getJson('/api/v1/files/starred');
@@ -47,7 +48,8 @@ final class FilesStarTest extends WgwDatabaseTestCase
         );
 
         $this->withBearer($token)->deleteJson('/api/v1/files/star?path='.$path)
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('starred', false);
 
         $this->withBearer($token)->getJson('/api/v1/files/starred')
             ->assertOk()

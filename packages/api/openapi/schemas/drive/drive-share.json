@@ -209,8 +209,9 @@
   },
   "DriveShareDeletedResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": ["deleted", "data"],
     "properties": {
+      "deleted": { "type": "boolean", "const": true },
       "data": {
         "type": "string",
         "const": "Deleted",

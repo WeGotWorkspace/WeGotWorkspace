@@ -115,9 +115,11 @@
   "DriveUpdatedResponse": {
     "type": "object",
     "required": [
+      "starred",
       "data"
     ],
     "properties": {
+      "starred": { "type": "boolean", "description": "Whether the path is starred now." },
       "data": {
         "type": "string",
         "const": "Updated",

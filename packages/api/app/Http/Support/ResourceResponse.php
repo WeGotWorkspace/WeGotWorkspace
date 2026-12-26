@@ -28,9 +28,10 @@ final class ResourceResponse
 
     /**
      * @param  array<string, mixed>  $resource
+     * @param  mixed  $legacy  What the old `data` field held, when that is not the resource itself.
      */
-    public static function withLegacyData(array $resource, int $status = 200): JsonResponse
+    public static function withLegacyData(array $resource, int $status = 200, mixed $legacy = null): JsonResponse
     {
-        return self::deprecated(new JsonResponse($resource + ['data' => $resource], $status));
+        return self::deprecated(new JsonResponse($resource + ['data' => $legacy ?? $resource], $status));
     }
 }
