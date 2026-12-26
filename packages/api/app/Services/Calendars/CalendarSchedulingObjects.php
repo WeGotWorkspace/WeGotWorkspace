@@ -144,7 +144,7 @@ final class CalendarSchedulingObjects
     }
 
     /**
-     * {@see attendeeCopies} and {@see organizerEvents} for one reader together:
+     * {@see attendeeCopies} and the organizer's events ({@see organizerEvent}) for one reader together:
      * the ORGANIZER addresses of both sets are resolved in one go, so the two
      * cost no more lookups than one.
      *
@@ -154,39 +154,51 @@ final class CalendarSchedulingObjects
      */
     public function forNotifications(string $username, array $inviteUids, array $rsvpUids): array
     {
-        $copies = $this->attendeeCandidates($username, $inviteUids);
-        $organized = $this->organizerCandidates($username, $rsvpUids);
-        $memo = [];
-        $this->primeOrganizers([...($copies['parsed'] ?? []), ...($organized['parsed'] ?? [])], $memo);
-
-        return [
-            $copies === null ? [] : $this->pickAttendeeCopies($copies, $username, $memo),
-            $organized === null ? [] : $this->pickOrganizerEvents($organized, $username, $memo),
-        ];
-    }
-
-    /**
-     * The objects {@see attendeeCopies} chooses from, parsed, or null when there is nothing to look up.
-     *
-     * @param  list<string>  $uids
-     * @return array{personal: string, principalUris: list<string>, instances: Collection<int, CalendarInstance>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}|null
-     */
-    private function attendeeCandidates(string $username, array $uids): ?array
-    {
-        $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
-        if ($uids === [] || $username === '' || str_contains($username, '/')) {
-            return null;
+        $clean = static fn (array $uids): array => array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
+        $inviteUids = $clean($inviteUids);
+        $rsvpUids = $clean($rsvpUids);
+        if (($inviteUids === [] && $rsvpUids === []) || $username === '' || str_contains($username, '/')) {
+            return [[], []];
         }
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
         $personal = (string) array_shift($principalUris);
-        $instances = $this->ownedInstances([$personal, ...$principalUris]);
-        $objects = $this->objectsOf($instances, $uids);
+        $all = [$personal, ...$principalUris];
+        $projectOwners = $rsvpUids === [] ? [] : $this->collaborators->ownerPrincipalUrisOf($username);
+
+        // One read of the calendars both sides choose from, and one of their objects.
+        $instances = CalendarInstance::query()
+            ->whereIn('principaluri', array_values(array_unique([...$all, ...$projectOwners])))
+            ->get();
+        $owned = $inviteUids === [] ? collect() : $instances
+            ->filter(fn (CalendarInstance $instance): bool => $this->isOwned($instance) && in_array((string) $instance->principaluri, $all, true))
+            ->keyBy(static fn (CalendarInstance $instance): int => (int) $instance->calendarid);
+        $tiers = $rsvpUids === [] ? [] : $this->organizerTiers($username, $instances, $personal, $principalUris, $projectOwners);
+        $calendarIds = array_values(array_unique([...$owned->keys()->all(), ...array_keys($tiers)]));
+        $objects = $calendarIds === [] ? collect() : CalendarObject::query()
+            ->whereIn('uid', array_values(array_unique([...$inviteUids, ...$rsvpUids])))
+            ->whereIn('calendarid', $calendarIds)
+            ->orderBy('id')
+            ->get();
         $parsed = [];
         foreach ($objects as $object) {
             $parsed[(int) $object->id] = $this->parse($object);
         }
+        $memo = [];
+        $this->primeOrganizers($parsed, $memo);
 
-        return ['personal' => $personal, 'principalUris' => $principalUris, 'instances' => $instances, 'objects' => $objects, 'parsed' => $parsed];
+        $copies = $objects->filter(static fn (CalendarObject $object): bool => in_array((string) $object->uid, $inviteUids, true)
+            && $owned->has((int) $object->calendarid))->values();
+        $organized = $objects->filter(static fn (CalendarObject $object): bool => in_array((string) $object->uid, $rsvpUids, true)
+            && isset($tiers[(int) $object->calendarid]))->values();
+
+        return [
+            $copies->isEmpty() ? [] : $this->pickAttendeeCopies(
+                ['personal' => $personal, 'principalUris' => $principalUris, 'instances' => $owned, 'objects' => $copies, 'parsed' => $parsed],
+                $username,
+                $memo,
+            ),
+            $organized->isEmpty() ? [] : $this->pickOrganizerEvents(['tiers' => $tiers, 'objects' => $organized, 'parsed' => $parsed], $username, $memo),
+        ];
     }
 
     /**
@@ -242,40 +254,17 @@ final class CalendarSchedulingObjects
     }
 
     /**
-     * {@see organizerEvent} for many uids at once: the candidate calendars are
-     * read once, their objects in one query, and each ORGANIZER address is
-     * resolved once. The tiers and their order are the same.
+     * Per calendar the lowest tier any of its instances falls in, for
+     * the organizer's events of {@see forNotifications}.
      *
-     * @param  list<string>  $uids
-     * @return array<string, array{object: CalendarObject, instance: CalendarInstance}>
+     * @param  Collection<int, CalendarInstance>  $instances
+     * @param  list<string>  $principalUris  the reader's group principals
+     * @param  list<string>  $projectOwners
+     * @return array<int, array{tier: int, instance: CalendarInstance}>
      */
-    public function organizerEvents(string $username, array $uids): array
+    private function organizerTiers(string $username, Collection $instances, string $personal, array $principalUris, array $projectOwners): array
     {
-        return $this->forNotifications($username, [], $uids)[1];
-    }
-
-    /**
-     * The objects {@see organizerEvents} chooses from, parsed and placed in their
-     * tiers, or null when there is nothing to look up.
-     *
-     * @param  list<string>  $uids
-     * @return array{tiers: array<int, array{tier: int, instance: CalendarInstance}>, objects: Collection<int, CalendarObject>, parsed: array<int, ?VCalendar>}|null
-     */
-    private function organizerCandidates(string $username, array $uids): ?array
-    {
-        $uids = array_values(array_unique(array_filter($uids, static fn (string $uid): bool => $uid !== '')));
-        if ($uids === [] || $username === '' || str_contains($username, '/')) {
-            return null;
-        }
-        $principalUris = $this->calendars->accessiblePrincipalUris($username);
-        $personal = (string) array_shift($principalUris);
         $all = [$personal, ...$principalUris];
-        $projectOwners = $this->collaborators->ownerPrincipalUrisOf($username);
-
-        $instances = CalendarInstance::query()
-            ->whereIn('principaluri', array_values(array_unique([...$all, ...$projectOwners])))
-            ->get();
-        // Per calendar the lowest tier any of its instances falls in.
         $tiers = [];
         foreach ($instances as $instance) {
             $owned = $this->isOwned($instance);
@@ -295,20 +284,8 @@ final class CalendarSchedulingObjects
                 }
             }
         }
-        if ($tiers === []) {
-            return null;
-        }
-        $objects = CalendarObject::query()
-            ->whereIn('uid', $uids)
-            ->whereIn('calendarid', array_keys($tiers))
-            ->orderBy('id')
-            ->get();
-        $parsed = [];
-        foreach ($objects as $object) {
-            $parsed[(int) $object->id] = $this->parse($object);
-        }
 
-        return ['tiers' => $tiers, 'objects' => $objects, 'parsed' => $parsed];
+        return $tiers;
     }
 
     /**
@@ -360,41 +337,6 @@ final class CalendarSchedulingObjects
         $access = $instance->getRawOriginal('access');
 
         return $access === null || (int) $access === SharingPlugin::ACCESS_SHAREDOWNER;
-    }
-
-    /**
-     * The instances in $principalUris the principal owns, by calendar id.
-     *
-     * @param  list<string>  $principalUris
-     * @return Collection<int, CalendarInstance>
-     */
-    private function ownedInstances(array $principalUris): Collection
-    {
-        return CalendarInstance::query()
-            ->whereIn('principaluri', $principalUris)
-            ->where(function ($query): void {
-                $query->where('access', SharingPlugin::ACCESS_SHAREDOWNER)->orWhereNull('access');
-            })
-            ->get()
-            ->keyBy(static fn (CalendarInstance $instance): int => (int) $instance->calendarid);
-    }
-
-    /**
-     * @param  Collection<int, CalendarInstance>  $instances
-     * @param  list<string>  $uids
-     * @return Collection<int, CalendarObject>
-     */
-    private function objectsOf(Collection $instances, array $uids): Collection
-    {
-        if ($instances->isEmpty()) {
-            return collect();
-        }
-
-        return CalendarObject::query()
-            ->whereIn('uid', $uids)
-            ->whereIn('calendarid', $instances->keys()->all())
-            ->orderBy('id')
-            ->get();
     }
 
     /**
