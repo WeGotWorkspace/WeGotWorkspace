@@ -71,6 +71,35 @@ describe("HttpSignalingClient", () => {
     expect(collabErrorStatus(error)).toBe(403);
   });
 
+  it("keeps the code as the message when the refusal is problem details (#3142)", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Conflict",
+            status: 409,
+            detail: "That peer is not in the room.",
+            code: "unknown_peer",
+            error: "unknown_peer",
+          }),
+          { status: 409, headers: { "Content-Type": "application/problem+json" } },
+        ),
+    );
+    const client = new HttpSignalingClient({
+      channel: "collab",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+      getAuth: () => ({ bearerToken: "token-1" }),
+    });
+
+    const error = await client
+      .poll({ room: "room-a", peerId: "p1", since: 0 })
+      .catch((e: unknown) => e);
+
+    expect((error as HttpSignalingError).message).toBe("unknown_peer");
+  });
+
   it("sends the roster signature and maps 204 to an unchanged poll response", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
       expect(url).toContain("sig=sig-abc");

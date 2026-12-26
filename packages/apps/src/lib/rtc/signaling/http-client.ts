@@ -207,15 +207,18 @@ export class HttpSignalingClient {
     if (text.startsWith("<?php") || text.trimStart().startsWith("<!")) {
       throw new Error("Signaling endpoint returned HTML instead of JSON.");
     }
-    let data: { error?: string; message?: string };
+    let data: { code?: string; error?: string; message?: string };
     try {
-      data = JSON.parse(text) as { error?: string; message?: string };
+      data = JSON.parse(text) as { code?: string; error?: string; message?: string };
     } catch {
       throw new Error(`Invalid signaling response (${res.status}): ${text.slice(0, 80)}`);
     }
     if (!res.ok) {
       throw new HttpSignalingError(
-        apiErrorText(data) ?? `${res.status} ${res.statusText}`,
+        // The realtime callers classify on the code in the message (`unknown_peer`,
+        // `relay_denied`), so the code comes first, then the sentence (#3142).
+        (typeof data.code === "string" && data.code) ||
+          (apiErrorText(data) ?? `${res.status} ${res.statusText}`),
         res.status,
       );
     }
