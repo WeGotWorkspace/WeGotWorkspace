@@ -249,7 +249,7 @@ We write that reader ourselves, about a hundred lines with tests, instead of dep
 Behaviour:
 
 - `types=*`, `closeafter=state`, `ping=0`. The URL comes from the session's `eventSourceUrl`; a guest share session has no push.
-- After the response ends, reconnect after the server's `retry` while a tab is visible or in a live Meet call (6 s instead of 3 s while nobody touched any tab for 2 minutes, #2294), or after 30 s when every tab is hidden and none is in a call. A hidden tab in a call local-acks (#1605), so it has to see a new inbox row within the 20 s local-ack grace; at 30 s it often missed it and push alerted during the call (#2129). While this browser's presence mesh has held a link for 30 s, the visible interval is `retry` × 5/3: 5 s instead of 3 s ([below](#interval-by-mesh-state)).
+- After the response ends, reconnect after the server's `retry` while a tab is visible or in a live Meet call (6 s instead of 3 s while nobody touched any tab for 2 minutes, #2294), or after 30 s when every tab is hidden and none is in a call. A hidden tab in a call local-acks (#1605), so it has to see a new inbox row within the 20 s local-ack grace; at 30 s it often missed it and push alerted during the call (#2129). While this browser's presence mesh has held a link to every other user in its rooms for 30 s, the visible interval is the server's slow class: 15 s on the `shared` traffic profile (#2984), `retry` × 5/3 (5 s) on a server that announces none ([below](#interval-by-mesh-state)).
 - A wake reconnects at once, also right after a regular reconnect. Two early reconnects start at least 2 s apart (`wakeGapMs`).
 - Offline: stop. Online again: reconnect at once. The reconnect flush already syncs the apps.
 - `401`: refresh the token through the shared auth path, then reconnect.
@@ -344,7 +344,7 @@ Epic #2980 moves wakes from named users to rooms (`.agents/specs/2980-live-wake/
   | Docs/Sheets thread (comment, reply, reaction, resolve) | the document's collab room + its folder's room                  |
   | Project create, edit, archive, delete                  | Project room + Team room                                        |
 
-  The collab mesh of an open document registers as a port (`text-editor-core/docs-collab/docs-collab-room-wake.ts`): its room token is `doc:{room key}`, the wake goes out as the collab message `{ type: "wake", v: 1, kind: "check-now" }` from the tab that holds the mesh (another tab of the document asks it over the tab channel), and the sender is the roster's user for the peer. So a guest with the document open is woken like a member. A document link does not yet count as "linked" for the interval below; that comes with the slow class (#2984).
+  The collab mesh of an open document registers as a port (`text-editor-core/docs-collab/docs-collab-room-wake.ts`): its room token is `doc:{room key}`, the wake goes out as the collab message `{ type: "wake", v: 1, kind: "check-now" }` from the tab that holds the mesh (another tab of the document asks it over the tab channel), and the sender is the roster's user for the peer. So a guest with the document open is woken like a member. A document link does not count as "linked" for the interval below: the slow class needs the presence mesh to reach every colleague in its rooms (#2984).
 
 - Without a mesh (WebRTC blocked, room full at 32 peers), nothing changes: the event source still delivers within `retry`.
 - The server names who a request notified in the `X-Wgw-Notified` response header (`NotifiedRecipients`), filtered to names the writer may already see (`NotifiedAudience`, #2978: Team mates and collaborators of their live Projects; nothing for a guest or federated writer); the client sends `check-now` to exactly them (`lib/api/wgw/notified-header.ts`). The app write paths add the cached `shareWith` users of the collection.
@@ -353,16 +353,18 @@ Epic #2980 moves wakes from named users to rooms (`.agents/specs/2980-live-wake/
 
 With a working mesh, colleagues' writes arrive through `check-now`, so the regular reconnect is only the safety net for what the mesh does not carry: external DAV edits, peers without a mesh, your own other devices (they send no `check-now`), and what `check-now` leaves to push on purpose (a sharee who writes, group grants, silent Drive changes). So the visible interval depends on the mesh (#1943):
 
-| This browser's presence mesh                                                       | Visible reconnect interval            |
-| ---------------------------------------------------------------------------------- | ------------------------------------- |
-| An open data channel to another user's peer, held for 30 s                         | `retry` × 5/3: 5 s at the default 3 s |
-| None (WebRTC blocked, room full, no peers linked yet), or a link younger than 30 s | `retry`: 3 s                          |
+| This browser's presence mesh                                                                                          | Visible reconnect interval                                                                  |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Linked to another user's peer and to every other user's peer in its rooms, held for 30 s                              | the slow class from `X-WGW-Bell-Cadence` (15 s on `shared`); without it `retry` × 5/3 (5 s) |
+| None (WebRTC blocked, room full, no peers linked yet), a colleague online but not linked, or a link younger than 30 s | `retry`: 3 s                                                                                |
 
+- **Slow class (#2984, #2523 section 8).** A push answer may carry `X-WGW-Bell-Cadence: v=1; mesh=<ms>` (`App\Support\BellCadence`). Only the `shared` traffic profile sends it, with 15 s, which brings an 8-person call and an office of 10 under a shared host's 60 requests a minute per address; `standard` and `off` send nothing and keep `retry` × 5/3. `WGW_BELL_MESH_MS` overrides it on any profile; the server clamps it between `retry` and 45 s, the client clamps it again (`lib/jmap-client/push/bell-cadence.ts`) and reads it only from a good stream answer, so an answer without it ends the slow class. The client uses it only while every live source is covered by a wake (`LIVE_WAKE_COVERAGE` in `lib/live/sources.ts`, true when every source declares its Tier 0 wake). A change made outside the UI (DAV, MCP, a job) then shows within one slow interval plus a pull (`e2e/bell-slow-class.spec.ts`).
+- **Complete, not just linked.** The slow class needs a link to every other user's peer in the mesh's rooms (`PresenceStore.meshComplete`, `meshSlowClassReady` in `mesh-check-now.ts`). One colleague who is online but not linked (still dialling, WebRTC blocked) keeps this browser at `retry`, so their writes are never one slow interval late. A room with no other peer online is complete. A Team room at the 32-peer cap (its roster plus this browser's own peer), or one that refused this browser with `room_full`, is not complete: the colleague who could not join is missing from the roster, so no wake reaches them. `PresenceMeshSession.roomFull()` reports it (`TeamPresenceSession`, relayed to follower tabs as `roomFull` in the roster snapshot), and `presenceMeshLinks` then returns `complete: false` until the room has space again or the join succeeds.
 - The server stays the source of the base: the client scales whatever `retry` it sends, so `WGW_JMAP_PUSH_RETRY_MS` still slows every browser on a slow host.
 - "Linked" comes from the presence store (`PresenceStore.meshLinked`). The tab that dials the mesh relays its open peer ids with the roster, so a follower tab that holds the push stream knows it too. The port is `meshLinked` / `subscribeMeshLinked` in `lib/jmap-client/push/mesh-check-now.ts`; the choice is `MeshRetryInterval` (`mesh-retry-interval.ts`).
-- No thrash: a lost link counts at once, and shortens a running 5 s wait to 3 s from its start. A new link counts only after it has held for 30 s, and never lengthens a running wait. A mesh that flaps stays at 3 s.
+- No thrash: a lost link (or a colleague who joins unlinked) counts at once, and shortens a running 5 s or 15 s wait to 3 s from its start. A new link counts only after it has held for 30 s, and never lengthens a running wait. A mesh that flaps stays at 3 s.
 - Unchanged: 30 s while every tab is hidden, `Retry-After` on `429`, the failure back-off (doubling from `retry`, not from 5 s), and the 2 s wake gap.
-- Local ack: a visible tab still acks within one interval plus a fetch, about 5.5 s at most, well inside the 20 s grace ([notifications.md](notifications.md#active-news-on-the-client)).
+- Local ack: a visible tab still acks within one interval plus a fetch, about 16.5 s at most with the 15 s slow class, inside the 20 s grace ([notifications.md](notifications.md#active-news-on-the-client)).
 
 ## Security
 
@@ -383,6 +385,6 @@ With a working mesh, colleagues' writes arrive through `check-now`, so the regul
 
 ## Open questions
 
-1. **Retry values:** the default stays 3 s; the visible interval is 5 s while the mesh is linked (#1943, [measured](../realtime-capacity.md#jmap-push-event-source)); hidden stays 30 s. Still open: the default for a real shared host, measured there.
+1. **Retry values:** the default stays 3 s; the visible interval is 5 s while the mesh is linked (#1943, [measured](../realtime-capacity.md#jmap-push-event-source)), 15 s on `shared` once every colleague in the rooms is linked (#2984); hidden stays 30 s. Still open: the default for a real shared host, measured there.
 2. **Slower per-app polls once push works:** measure first.
 3. **Body edits:** confirm with k6 that the collab-room rule keeps `/changes` traffic from typing low.

@@ -53,13 +53,13 @@ Later: per-event preferences (inbox on or off, push on or off), already designed
                                        every tab is hidden
 ```
 
-|                 | Silent                                                                                                                                      | Active                                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+|                 | Silent                                                                                                                                      | Active                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | What creates it | any write; the data's own change counter moves                                                                                              | a write or a schedule that `NotifyListener` allow-lists (`meet.started`, `docs.thread_activity`, `calendar.invite`, `tasks.assigned`, …) |
-| Stored as       | nothing new: the per-user JMAP `state` is derived                                                                                           | a `notifications` row per recipient                                                                                    |
-| Who receives it | everyone whose state changes, i.e. who can read the collection                                                                              | recipients chosen by the producer, never the actor                                                                     |
-| Push type       | `Note`, `Notebook`, `CalendarEvent`, `Calendar`, `ContactCard`, `AddressBook`, `FileNode`, `ChatMessage`, `ChatChannel`, `Task`, `TaskList` | `Notification` (new)                                                                                                   |
-| Client action   | the app runs its `/changes` sync if it shows that type                                                                                      | fetch the inbox, local-ack, popover, toast or OS notification                                                          |
+| Stored as       | nothing new: the per-user JMAP `state` is derived                                                                                           | a `notifications` row per recipient                                                                                                      |
+| Who receives it | everyone whose state changes, i.e. who can read the collection                                                                              | recipients chosen by the producer, never the actor                                                                                       |
+| Push type       | `Note`, `Notebook`, `CalendarEvent`, `Calendar`, `ContactCard`, `AddressBook`, `FileNode`, `ChatMessage`, `ChatChannel`, `Task`, `TaskList` | `Notification` (new)                                                                                                                     |
+| Client action   | the app runs its `/changes` sync if it shows that type                                                                                      | fetch the inbox, local-ack, popover, toast or OS notification                                                                            |
 
 Silent news needs no curation: every change to data the user can read moves their state. Active news is curated: only allow-listed `domain.action` pairs create inbox rows, as today.
 
@@ -73,13 +73,13 @@ Silent news needs no curation: every change to data the user can read moves thei
 
 Latency on shared hosting:
 
-| Path                                                                                                | Typical                                                       |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Writer is a WGW tab sharing a collection with you, mesh linked                                      | about 0.2–0.4 s (mesh "check now" → event source → fetch)     |
-| Writer is outside the mesh or outside the suite (a DAV client, your other device), your mesh linked | within the event-source interval, about 5 s                   |
-| Same, your mesh not linked (WebRTC blocked, room full)                                              | within the event-source `retry`, about 3 s                    |
-| Web Push, urgent news (meeting started), app closed                                                 | a few seconds: sent right after the write's response          |
-| Web Push, other active news, app closed                                                             | 20–80 s (20 s local-ack grace, then up to one 60 s cron tick) |
+| Path                                                                                                | Typical                                                                                                                 |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Writer is a WGW tab sharing a collection with you, mesh linked                                      | about 0.2–0.4 s (mesh "check now" → event source → fetch)                                                               |
+| Writer is outside the mesh or outside the suite (a DAV client, your other device), your mesh linked | within the event-source interval: 15 s on `shared` once every colleague in your rooms is linked (#2984), else about 5 s |
+| Same, your mesh not linked (WebRTC blocked, room full)                                              | within the event-source `retry`, about 3 s                                                                              |
+| Web Push, urgent news (meeting started), app closed                                                 | a few seconds: sent right after the write's response                                                                    |
+| Web Push, other active news, app closed                                                             | 20–80 s (20 s local-ack grace, then up to one 60 s cron tick)                                                           |
 
 ### Urgent active news
 
@@ -152,7 +152,7 @@ With the mesh up, a change no longer waits for the next `retry`.
 
 The other user's event-source requests started 3.05 s apart, then 5.05 s apart once the link had held 30 s, and 3.05 s apart again right after the writer's side dropped the link.
 
-**Local-ack grace:** stays at 20 s. While push is connected a visible tab acks within one reconnect interval plus a fetch: about 3 s without a mesh link, about 5 s with one ([jmap-push.md](jmap-push.md#interval-by-mesh-state)), and well under a second when the writer's `check-now` reaches it. So 10 s would do. But while push is down (rate-limited, `501`, offline) the ack waits for the 15 s poll, and the server cannot tell which case a browser is in, so a shorter grace would send phone pushes for news already on screen. Revisit once push uptime is measured: either poll faster while push is down, or give a shorter grace only to a user whose browser made an event-source request in the last few seconds.
+**Local-ack grace:** stays at 20 s. While push is connected a visible tab acks within one reconnect interval plus a fetch: about 3 s without a mesh link, about 5 s with one, and about 16.5 s in the slow class on `shared` (#2984), still inside the grace ([jmap-push.md](jmap-push.md#interval-by-mesh-state)), and well under a second when the writer's `check-now` reaches it. So 10 s would do. But while push is down (rate-limited, `501`, offline) the ack waits for the 15 s poll, and the server cannot tell which case a browser is in, so a shorter grace would send phone pushes for news already on screen. Revisit once push uptime is measured: either poll faster while push is down, or give a shorter grace only to a user whose browser made an event-source request in the last few seconds.
 
 ## The mesh as messenger
 

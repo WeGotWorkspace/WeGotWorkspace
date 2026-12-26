@@ -45,7 +45,8 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * the pause, `WGW_MEET_STALL_LIMIT_S` (default 20) how long the links may take to
  * come back after the resume, `WGW_MEET_STALL_BASELINE=1` records a main build
  * without asserting, `WGW_MEET_STALL_OUT` the JSON result, `WGW_MEET_STALL_LOGS`
- * a folder for each tab's `[rtc]` console log.
+ * a folder for each tab's `[rtc]` console log. With a pause under 60 s the paused
+ * person stays in the roster: the others must give up dialling it fast first (#2985).
  */
 
 const BASELINE = process.env.WGW_MEET_STALL_BASELINE === "1";
@@ -57,6 +58,8 @@ const WATCH_MS = Math.max(LIMIT_MS, 60_000);
 const OUT =
   process.env.WGW_MEET_STALL_OUT ?? path.join("test-results", "meet-reconnect-after-stall.json");
 const LOGS = process.env.WGW_MEET_STALL_LOGS;
+/** The server drops a silent person from the roster after 60 s; a shorter pause keeps it. */
+const STAYS_IN_ROSTER = PAUSE_MS < 60_000;
 const MODE = process.env.WGW_MEET_STALL_MODE === "browser" ? "browser" : "network";
 const VIEWPORT = { width: 1280, height: 800 };
 const MEDIA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
@@ -96,6 +99,15 @@ async function allUp(tabs: readonly CallTab[]): Promise<{ up: boolean; per: Link
   return { up, per };
 }
 
+/** When this tab first logged that it gave up dialling a peer fast (#2985). */
+function watchGiveUp(tab: CallTab): { at: number | null } {
+  const seen = { at: null as number | null };
+  tab.page.on("console", (message) => {
+    if (seen.at === null && message.text().includes("][peer-given-up]")) seen.at = Date.now();
+  });
+  return seen;
+}
+
 function keepRtcLog(tab: CallTab, name: string, started: number): void {
   if (!LOGS) return;
   fs.mkdirSync(LOGS, { recursive: true });
@@ -130,6 +142,7 @@ test("every link comes back after one person's network stalls for a minute (#293
       tabs.push(tab);
     }
     const victim = tabs[1] as CallTab;
+    const giveUps = tabs.filter((tab) => tab !== victim).map(watchGiveUp);
     await startCall(tabs);
     // Two cameras stay on (one of them the victim's); links matter here, not video load.
     for (const [index, tab] of tabs.entries()) if (index > 1) await cameraOff(tab.page);
@@ -180,6 +193,7 @@ test("every link comes back after one person's network stalls for a minute (#293
       othersDropped: othersDown,
       backAfterS: backAfterMs === null ? null : Math.round(backAfterMs / 100) / 10,
       stable10s: stable,
+      gaveUpBeforeResume: giveUps.filter((seen) => seen.at !== null && seen.at < resumedAt).length,
       reloads: 0,
       last: samples.at(-1),
       samples: samples.filter((_, index) => index % 5 === 0),
@@ -192,6 +206,10 @@ test("every link comes back after one person's network stalls for a minute (#293
     expect(backAfterMs, "every link is back without a reload").not.toBeNull();
     expect(backAfterMs ?? Infinity).toBeLessThanOrEqual(LIMIT_MS);
     expect(stable, "the links stay up").toBe(true);
+    if (STAYS_IN_ROSTER) {
+      // The others stopped dialling the paused person fast before it came back (#2985).
+      expect(result.gaveUpBeforeResume, "a survivor gave up before the resume").toBeGreaterThan(0);
+    }
   } finally {
     signal(processTree(server.process().pid ?? 0), "SIGCONT");
     for (const tab of tabs) await tab.context.close().catch(() => {});

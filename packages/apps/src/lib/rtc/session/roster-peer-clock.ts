@@ -1,3 +1,4 @@
+import { GIVE_UP_AFTER_FAILED_DIALS } from "@/lib/rtc/session/ice-recovery";
 import type { MeshPollCadenceSnapshot } from "@/lib/rtc/session/poll-cadence";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
@@ -27,6 +28,9 @@ export class RosterPeerClock {
 
   private readonly linked = new Set<string>();
 
+  /** Failed dials per peer since it was last connected (`IceRecovery`, #2985). */
+  private readonly failedDials = new Map<string, number>();
+
   constructor(private readonly now: () => number = Date.now) {}
 
   /** The roster a poll or join returned, without this peer itself. */
@@ -40,7 +44,44 @@ export class RosterPeerClock {
       if (next.has(id)) continue;
       this.pendingSince.delete(id);
       this.linked.delete(id);
+      this.failedDials.delete(id);
     }
+  }
+
+  /**
+   * A dial of this peer failed while signaling worked. After the second the
+   * peer has likely vanished (a lid closed for good): it stops holding the room
+   * at the fast poll and on the signaling lane until it connects again or
+   * leaves the roster (#2985).
+   */
+  noteFailedDial(peerId: string, count: number): void {
+    this.failedDials.set(peerId, count);
+  }
+
+  /** The peer connected again. */
+  noteDialOk(peerId: string): void {
+    this.failedDials.delete(peerId);
+  }
+
+  /** This clock as `IceRecovery`'s dial port, also telling a caller with its own clock. */
+  withListener(listener: {
+    onDialFailed?: (peerId: string, count: number) => void;
+    onDialOk?: (peerId: string) => void;
+  }): Pick<RosterPeerClock, "noteFailedDial" | "noteDialOk"> {
+    return {
+      noteFailedDial: (peerId, count) => {
+        this.noteFailedDial(peerId, count);
+        listener.onDialFailed?.(peerId, count);
+      },
+      noteDialOk: (peerId) => {
+        this.noteDialOk(peerId);
+        listener.onDialOk?.(peerId);
+      },
+    };
+  }
+
+  private givenUp(peerId: string): boolean {
+    return (this.failedDials.get(peerId) ?? 0) >= GIVE_UP_AFTER_FAILED_DIALS;
   }
 
   /**
@@ -65,7 +106,8 @@ export class RosterPeerClock {
       this.unlinkedForMs(peerId, true);
       return false;
     }
-    return this.unlinkedForMs(peerId, false) < UNLINKED_PEER_FAST_WINDOW_MS;
+    const waited = this.unlinkedForMs(peerId, false);
+    return !this.givenUp(peerId) && waited < UNLINKED_PEER_FAST_WINDOW_MS;
   }
 
   /**
@@ -79,7 +121,7 @@ export class RosterPeerClock {
       return false;
     }
     const waited = this.unlinkedForMs(peerId, false);
-    if (state === "failed" || state === "closed") return false;
+    if (state === "failed" || state === "closed" || this.givenUp(peerId)) return false;
     return waited < LANE_DIAL_MS;
   }
 
@@ -108,5 +150,6 @@ export class RosterPeerClock {
   reset(): void {
     this.pendingSince.clear();
     this.linked.clear();
+    this.failedDials.clear();
   }
 }

@@ -17,6 +17,7 @@ import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-account";
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 
 export { WgwSessionRenewalError, WgwSignInRequiredError };
 
@@ -239,8 +240,7 @@ async function readTokenResponse(res: Response): Promise<TokenResponse> {
     throw new UnexpectedApiResponseError(`Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      j && typeof j === "object" && "error" in j ? String((j as { error: unknown }).error) : text;
+    const err = apiErrorText(j) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
   return tokenResponseFromBody(j);
@@ -544,10 +544,7 @@ async function assertOkResponse(res: Response): Promise<void> {
     throw new AuthHttpError(res.status, `Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error: unknown }).error)
-        : text;
+    const err = apiErrorText(payload) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
 }
@@ -744,9 +741,14 @@ export function wgwLooksLikeHtml(body: string): boolean {
 
 export function parseApiErrorJson(
   body: string,
-): { error?: unknown; message?: unknown; code?: unknown } | null {
+): { detail?: unknown; error?: unknown; message?: unknown; code?: unknown } | null {
   try {
-    return JSON.parse(body) as { error?: unknown; message?: unknown; code?: unknown };
+    return JSON.parse(body) as {
+      detail?: unknown;
+      error?: unknown;
+      message?: unknown;
+      code?: unknown;
+    };
   } catch {
     const start = body.indexOf("{");
     const end = body.lastIndexOf("}");
@@ -755,6 +757,7 @@ export function parseApiErrorJson(
     }
     try {
       return JSON.parse(body.slice(start, end + 1)) as {
+        detail?: unknown;
         error?: unknown;
         message?: unknown;
         code?: unknown;
@@ -773,16 +776,9 @@ export function wgwErrorMessageFromBody(body: string, status: number, statusText
   }
   const json = parseApiErrorJson(trimmed);
   if (json) {
-    const candidate =
-      typeof json.error === "string"
-        ? json.error
-        : typeof json.message === "string"
-          ? json.message
-          : typeof json.code === "string"
-            ? json.code
-            : null;
-    if (candidate?.trim()) {
-      return candidate.trim();
+    const candidate = apiErrorText(json) ?? (typeof json.code === "string" ? json.code.trim() : "");
+    if (candidate) {
+      return candidate;
     }
   }
   return fallback;

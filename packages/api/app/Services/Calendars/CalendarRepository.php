@@ -563,6 +563,8 @@ final class CalendarRepository
                         $id,
                         $access,
                         [$sharee],
+                        $username,
+                        (int) $instance->calendarid,
                     ),
                     ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
                 ],

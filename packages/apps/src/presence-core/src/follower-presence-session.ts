@@ -20,6 +20,8 @@ export class FollowerPresenceSession implements PresenceMeshSession {
 
   private targetPeerIds: Record<string, string[]> | null = null;
 
+  private full = false;
+
   private readonly listeners = new Set<(event: PresenceMeshEvent) => void>();
 
   constructor(
@@ -38,6 +40,7 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     this.peers = [];
     this.selfPeerId = null;
     this.linkedPeerIds = new Set();
+    this.full = false;
   }
 
   broadcast(envelope: PresenceEnvelope): void {
@@ -69,6 +72,11 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     );
   }
 
+  /** As the leader's rooms last reported it. */
+  roomFull(): boolean {
+    return this.full;
+  }
+
   /** As the leader's mesh last reported it. */
   isLinked(peerId: string): boolean {
     return this.linkedPeerIds.has(peerId);
@@ -86,6 +94,7 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     this.selfPeerId = snapshot.selfPeerId;
     this.linkedPeerIds = new Set(snapshot.linkedPeerIds ?? []);
     this.targetPeerIds = snapshot.targetPeerIds ?? null;
+    this.full = snapshot.roomFull === true;
     this.emit({ type: "roster" });
   }
 

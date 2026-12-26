@@ -20,7 +20,7 @@ import { collaboratorWorld, openGuest } from "./helpers/project-collaborators";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
-/** An early read lands well inside this; the regular read with a held link is 5 s apart. */
+/** An early read lands well inside this; the regular read with a held link is 5 s apart or more (15 s in the slow class, #2984). */
 const EARLY_BOUND_MS = 1_500;
 
 type World = {
@@ -160,7 +160,7 @@ async function oneEarlyRead(guestTab: Tab, mateReads: number[]): Promise<void> {
     .toBeGreaterThan(before);
   const early = mateReads[before]!;
   expect(early - sentAt).toBeLessThan(EARLY_BOUND_MS);
-  // The regular read is 5 s out: a read in this window is the duplicate from a second tab.
+  // The regular read is at least 5 s out: a read in this window is the duplicate from a second tab.
   await guestTab.waitForTimeout(3_000);
   const extra = mateReads.filter((at, i) => i > before && at >= early + 100 && at <= early + 3_000);
   expect(extra, "reads after the early one").toEqual([]);
@@ -264,7 +264,7 @@ test("a member makes at most 20 early reads a minute however long the wakes go o
       await guestTab.waitForTimeout(500);
     }
     const reads = mateReads.filter((at) => at >= start).map((at) => at - start);
-    // A read under 2.5 s after the one before it is early (the regular wait is 5 s).
+    // A read under 2.5 s after the one before it is early (the regular wait is 5 s or more).
     const early = reads.filter((at, i) => i > 0 && at - reads[i - 1]! < 2_500);
     let worstMinute = 0;
     for (const first of reads) {

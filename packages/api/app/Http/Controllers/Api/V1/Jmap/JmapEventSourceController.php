@@ -10,6 +10,7 @@ use App\Services\Jmap\Push\JmapPushEventId;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Native\NativeDevices;
 use App\Services\Rtc\Signaling\RtcPushHeartbeat;
+use App\Support\BellCadence;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -68,7 +69,8 @@ final class JmapEventSourceController
             }
         }
 
-        $retry = 'retry: '.$this->retryMs($request)."\n";
+        $retryMs = $this->retryMs($request);
+        $retry = 'retry: '.$retryMs."\n";
         $body = $changed === []
             ? $retry."\n"
             : "event: state\n"
@@ -84,6 +86,11 @@ final class JmapEventSourceController
             'Cache-Control' => 'no-cache, no-store, private',
             'X-Accel-Buffering' => 'no',
         ]);
+        // The slow class a linked browser may use (#2984); a native client ignores it.
+        $cadence = BellCadence::header($retryMs);
+        if ($cadence !== null) {
+            $response->headers->set(BellCadence::HEADER, $cadence);
+        }
         if ((bool) config('wgw.jmap_push.server_timing', false)) {
             $response->headers->set('Server-Timing', $this->serverTiming($resolved['timings']));
         }

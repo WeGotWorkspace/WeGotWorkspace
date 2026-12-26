@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError } from "@/lib/api/api-error";
 import { rtcLog } from "@/lib/rtc/log";
 import type { NetClass } from "@/lib/rtc/net-probe";
@@ -14,11 +15,11 @@ import type {
 /**
  * A refused signaling request. `status` is the HTTP status, so a caller can
  * tell a lost room (403) from a peer the server no longer knows (404); the
- * message stays the server's error code.
+ * message is the server's sentence and `code` its machine code.
  */
 export class HttpSignalingError extends ApiError {
-  constructor(message: string, status: number) {
-    super(message, status);
+  constructor(message: string, status: number, code?: string) {
+    super(message, status, code || undefined);
     this.name = "HttpSignalingError";
   }
 }
@@ -206,16 +207,17 @@ export class HttpSignalingClient {
     if (text.startsWith("<?php") || text.trimStart().startsWith("<!")) {
       throw new Error("Signaling endpoint returned HTML instead of JSON.");
     }
-    let data: { error?: string; message?: string };
+    let data: { code?: string; error?: string; message?: string };
     try {
-      data = JSON.parse(text) as { error?: string; message?: string };
+      data = JSON.parse(text) as { code?: string; error?: string; message?: string };
     } catch {
       throw new Error(`Invalid signaling response (${res.status}): ${text.slice(0, 80)}`);
     }
     if (!res.ok) {
       throw new HttpSignalingError(
-        data.error || data.message || `${res.status} ${res.statusText}`,
+        apiErrorText(data) ?? `${res.status} ${res.statusText}`,
         res.status,
+        typeof data.code === "string" ? data.code : undefined,
       );
     }
     return data as T;
