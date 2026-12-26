@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notify;
 
+use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Models\Principal;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
@@ -91,6 +92,13 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         $this->assertNotSame([], $titleOf('Event budget-invite-63'), 'invite copy moved to the Team calendar');
         $this->assertSame([], $titleOf('Event budget-invite-80'), 'the organizer\'s own Team event is not a copy');
         $this->assertNotSame([], $titleOf('Event budget-rsvp-13'), 'reply to an event on the Team calendar');
+
+        // Docs rows are resolved (bob has an account here: his display name names him) from their own file, not served from stored text.
+        $shared = array_values(array_filter($list, static fn (array $item): bool => $item['domain'] === 'docs' && $item['action'] === 'shared'));
+        $this->assertNotEmpty($shared);
+        foreach ($shared as $item) {
+            $this->assertMatchesRegularExpression('/^Bob shared doc-\d+\.md with you$/', $item['title']);
+        }
     }
 
     /**
@@ -100,6 +108,9 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
     {
         if ($action === 'alert_due') {
             return ['uid' => "uid-{$n}", 'start' => '2026-09-12T12:15:00+00:00', 'end' => null];
+        }
+        if (in_array($domain, ['docs', 'sheets'], true)) {
+            return $this->docsData($action, $n);
         }
         if ($domain !== 'calendar' || ! in_array($action, ['invite', 'rsvp'], true)) {
             return ['actor' => 'Bob', 'summary' => "Item {$n}"];
@@ -139,5 +150,31 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{$uid}\r\nSUMMARY:Event {$uid}\r\n"
             ."DTSTART:20300115T100000Z\r\nDTEND:20300115T103000Z\r\nORGANIZER:mailto:{$organizer}\r\n"
             ."ATTENDEE:mailto:bob\r\nATTENDEE:mailto:alice\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    }
+
+    /**
+     * A docs row that points at a real file node.
+     *
+     * @return array<string, mixed>
+     */
+    private function docsData(string $action, int $n): array
+    {
+        $nodeId = 'fn-'.str_pad(dechex($n), 32, '0', STR_PAD_LEFT);
+        JmapFileNode::query()->create([
+            'node_id' => $nodeId,
+            'storage_key' => "users/alice/docs/doc-{$n}.md",
+            'name' => "doc-{$n}.md",
+            'is_dir' => false,
+            'hash_pending' => false,
+            'created_seq' => $n + 1,
+            'change_seq' => $n + 1,
+        ]);
+        $messageId = (string) Str::ulid();
+
+        return match ($action) {
+            'shared' => ['actorUsername' => 'bob', 'shareId' => (string) $n, 'nodeId' => $nodeId],
+            'mentioned' => ['actorUsername' => 'bob', 'nodeId' => $nodeId, 'subjectId' => $messageId, 'messageId' => $messageId, 'kind' => 'comment'],
+            default => ['actorUsername' => 'bob', 'nodeId' => $nodeId, 'threadId' => $messageId, 'messageId' => $messageId, 'kind' => 'comment', 'isReply' => false],
+        };
     }
 }
