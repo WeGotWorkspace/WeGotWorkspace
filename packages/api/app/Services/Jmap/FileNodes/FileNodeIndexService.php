@@ -143,6 +143,31 @@ final class FileNodeIndexService
     }
 
     /**
+     * {@see liveByKey()} for many storage keys in one query: files and folders.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, string> storage key → node id; keys without a live node are left out
+     */
+    public function liveNodeIdsByKey(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $ids = [];
+        $rows = JmapFileNode::query()
+            ->whereIn('storage_key', array_values(array_unique($keys)))
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->get(['storage_key', 'node_id']);
+        foreach ($rows as $row) {
+            $ids[(string) $row->storage_key] ??= (string) $row->node_id;
+        }
+
+        return $ids;
+    }
+
+    /**
      * @return list<JmapFileNode>
      */
     public function liveChildren(string $parentNodeId): array
