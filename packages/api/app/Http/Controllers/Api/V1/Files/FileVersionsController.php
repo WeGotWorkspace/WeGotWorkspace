@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
+use App\Http\Support\ApiProblem;
 use App\Http\Support\ListResponse;
 use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabActorResolver;
@@ -120,7 +121,7 @@ final class FileVersionsController
         try {
             $ids = $this->checkpoints->upload($node, $principal['username'], $batch);
         } catch (CheckpointRebase $e) {
-            return response()->json($e->body(), 409);
+            return ApiProblem::json($e->body(), 409);
         }
 
         return ResourceResponse::withLegacyData(['versionIds' => $ids]);
