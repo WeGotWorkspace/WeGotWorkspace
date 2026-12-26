@@ -68,7 +68,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 ## Open decisions
 
-- [ ] **Chunk A: tags.** Today a task's tags are shared on the list (VTODO `CATEGORIES`). -07 §4.2 says `keywords` must be stored per user. The proposal is to keep tags shared, expose them as `keywords`, and note the deviation in the capability docs. The alternative is per-user `keywords`, which would mean personal tags: a product change, and invisible to CalDAV clients. Wouter decides.
+- [x] **Chunk A: tags.** Decided 2026-12-26: tags stay shared on the list (VTODO `CATEGORIES`) and are exposed as `keywords`. -07 §4.2 stores `keywords` per user; we deviate and note it in the capability docs. Rejected: per-user `keywords` (personal tags, a product change, invisible to CalDAV clients).
 
 ## Invariants
 
@@ -89,7 +89,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-a-task-wire-shape`
 - **Skill:** api
 - **Inputs:** REST body fields — path: packages/api/app/Services/Tasks/Conversion/IcsToJmapTaskConverter.php:130-183; status map — path: packages/api/app/Services/Tasks/Conversion/TaskConversionSupport.php:28-43; mapper — path: packages/api/app/Services/Tasks/TaskMapper.php; -07 §4 Task properties.
-- **Done when:** a `JmapTaskMapper` turns stored VTODO into the -07 Task shape (`taskListIds`, `progress` string, `percentComplete`, `sortOrder`, `useDefaultAlerts: false`, tags per the open decision; no `etag`, `icsProps` or `workflowStatus`), and back for writes. Unit tests cover each RT-T* case in `TaskRoundTripLossTest` for the new fields. The REST mapper output is byte-identical.
+- **Done when:** a `JmapTaskMapper` turns stored VTODO into the -07 Task shape (`taskListIds`, `progress` string, `percentComplete`, `sortOrder`, `useDefaultAlerts: false`, shared tags as `keywords`; no `etag`, `icsProps` or `workflowStatus`), and back for writes. Unit tests cover each RT-T* case in `TaskRoundTripLossTest` for the new fields. The REST mapper output is byte-identical.
 - **Verify with:** `cmd: pnpm test:api-done-gate`
 - **Parallel with:** chunk-b-tasklist-methods
 
@@ -143,7 +143,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-g-docs`
 - **Skill:** document
 - **Inputs:** stale lines — path: docs/architecture/jmap-push.md:383, path: docs/architecture/jscalendar-conformance.md:107.
-- **Done when:** `docs/architecture/tasks.md`, `jmap-push.md` (tasks has an adapter and a JMAP state), `jscalendar-conformance.md` (B6 closed; tags deviation if chosen) and `packages/apps/docs/offline-platform.md` describe the JMAP path. `packages/api/docs/tasks/jmap-tasks-summary.md` points at -07.
+- **Done when:** `docs/architecture/tasks.md`, `jmap-push.md` (tasks has an adapter and a JMAP state), `jscalendar-conformance.md` (B6 closed; shared-`keywords` deviation) and `packages/apps/docs/offline-platform.md` describe the JMAP path. `packages/api/docs/tasks/jmap-tasks-summary.md` points at -07.
 - **Verify with:** `cmd: pnpm run check:agent-docs`
 - **Parallel with:** chunk-f-rest-gone
 

@@ -1,4 +1,4 @@
-Source: #3170 (body-hash: b859fde1)
+Source: #3170 (body-hash: 51951fd0)
 Goal: WeGotWorkspace/Product#180
 
 # Tasks app speaks JMAP (draft-ietf-jmap-tasks-07)
@@ -54,7 +54,7 @@ The Tasks app and its client consumers read and write tasks over `POST /jmap` (`
    - `participants` stays as today (`u:`/`e:` ids, organizer pinned by the server, `TaskAssigneeGuard`).
    - `relatedTo` stays as today (subtasks).
    - `useDefaultAlerts: false` is always returned, because there are no default alerts yet.
-   - Tags: see Open decision in plan.md.
+   - Tags stay shared on the list (VTODO `CATEGORIES`) and are exposed as `keywords`. This deviates from -07 §4.2, which stores `keywords` per user; the deviation is documented in the capability docs and `jscalendar-conformance.md` (decided 2026-12-26).
    - `etag` and `icsProps` are not sent over JMAP. Concurrency uses `ifInState` and state rows, as on Calendar.
 4. **TaskList wire shape.** The -07 §3 properties: `name`, `description`, `color`, `sortOrder` (= calendarorder), `isSubscribed`, `isVisible` (always true until per-user visibility exists), `isDefault` (the Inbox), `timeZone: null`, `defaultAlertsWithTime/WithoutTime: null`, `shareWith`, `myRights`. `myRights` uses the five -07 rights (`mayReadItems`, `mayWrite`, `mayUpdatePrivate`, `mayShare`, `mayDelete`), mapped from the REST rights by a `TaskListRightsMapper` next to `CalendarRightsMapper`. Vendor fields the app needs and -07 lacks (`role`, `scope`, `groupSlug`, `projectId`, `isSharee`) are kept with a `wgw:` prefix (`wgw:role`, ...). They are documented in the capability note.
 5. **TaskList/set.** `onDestroyRemoveTasks` replaces `onDestroyRemoveContents`. The SetError is `taskListHasTask`, replacing `taskListHasContents`. A sharee may set only `name` and `color`, as today. `shareWith` keeps sending `CollectionSharedNotify`. A `wgw:groupSlug` change moves the owner, as today.
