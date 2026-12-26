@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Installer;
 
 use App\Http\Requests\Api\V1\InstallerActionRequest;
+use App\Services\Installer\InstallerResponse;
 use App\Services\Installer\InstallerWebBase;
 use App\Services\Installer\InstallerWizardService;
 use Illuminate\Http\JsonResponse;
@@ -17,10 +18,10 @@ final class ActionController
     {
         $validated = $request->validated();
 
-        return response()->json($this->wizard->applyAction(
+        return response()->json(InstallerResponse::present($this->wizard->applyAction(
             InstallerWebBase::detect(),
             (string) $validated['action'],
-            is_array($validated['payload'] ?? null) ? $validated['payload'] : [],
-        ));
+            InstallerResponse::payload(is_array($validated['payload'] ?? null) ? $validated['payload'] : []),
+        )));
     }
 }

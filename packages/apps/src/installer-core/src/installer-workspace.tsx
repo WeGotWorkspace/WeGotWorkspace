@@ -63,17 +63,17 @@ export function InstallerWorkspace({
       <InstallerDatabasePage
         initialEngine={controller.defaultEngine}
         initialMysql={{
-          host: controller.installerState?.db.mysql_host,
+          host: controller.installerState?.db.mysqlHost,
           port:
-            controller.installerState?.db.mysql_port != null
-              ? String(controller.installerState.db.mysql_port)
+            controller.installerState?.db.mysqlPort != null
+              ? String(controller.installerState.db.mysqlPort)
               : undefined,
-          database: controller.installerState?.db.mysql_db,
-          username: controller.installerState?.db.mysql_user,
+          database: controller.installerState?.db.mysqlDb,
+          username: controller.installerState?.db.mysqlUser,
         }}
-        dataDirPath={controller.installerState?.data_dir?.path}
-        dataDirReason={controller.installerState?.data_dir?.reason}
-        dataDirInsideWebRoot={controller.installerState?.data_dir?.inside_web_root}
+        dataDirPath={controller.installerState?.dataDir?.path}
+        dataDirReason={controller.installerState?.dataDir?.reason}
+        dataDirInsideWebRoot={controller.installerState?.dataDir?.insideWebRoot}
         connectionError={controller.databaseError}
         connectionErrorCode={controller.databaseErrorCode}
         onContinue={(values) => void controller.continueDatabase(values)}
@@ -85,8 +85,8 @@ export function InstallerWorkspace({
     return (
       <InstallerAccountPage
         includeDatabaseStep={controller.includeDatabaseStep}
-        initialUsername={controller.installerState?.admin_username}
-        initialEmail={controller.installerState?.admin_email}
+        initialUsername={controller.installerState?.adminUsername}
+        initialEmail={controller.installerState?.adminEmail}
         usernameTaken={controller.usernameTaken}
         installing={controller.installing}
         onCreateWorkspace={(values) => void controller.createWorkspace(values)}

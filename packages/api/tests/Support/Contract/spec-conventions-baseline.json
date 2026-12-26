@@ -9,25 +9,5 @@
     "path-parameter": [],
     "date-time": [],
     "data-wrapper": [],
-    "camel-case": [
-        "InstallerActionResponse.error_code",
-        "InstallerDataDir.inside_web_root",
-        "InstallerDbState.mysql_db",
-        "InstallerDbState.mysql_host",
-        "InstallerDbState.mysql_port",
-        "InstallerDbState.mysql_user",
-        "InstallerDbState.sqlite_path",
-        "InstallerRuntimeState.admin_display_name",
-        "InstallerRuntimeState.admin_email",
-        "InstallerRuntimeState.admin_updates_url",
-        "InstallerRuntimeState.admin_username",
-        "InstallerRuntimeState.already_installed",
-        "InstallerRuntimeState.base_uri",
-        "InstallerRuntimeState.data_dir",
-        "InstallerRuntimeState.db_driver",
-        "InstallerRuntimeState.enable_calendars",
-        "InstallerRuntimeState.enable_contacts",
-        "InstallerRuntimeState.enable_files",
-        "InstallerRuntimeState.show_browser_ui"
-    ]
+    "camel-case": []
 }
