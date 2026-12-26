@@ -6,6 +6,7 @@ namespace Tests\Feature\Notify;
 
 use App\Models\DriveShareGrant;
 use App\Models\GuestIdentity;
+use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\ExternalNotifications;
@@ -98,6 +99,43 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(0, $this->rowsFor('alice'));
     }
 
+    public function test_revoking_a_folder_share_clears_the_rows_about_files_inside(): void
+    {
+        $shareId = (string) $this->asBob()->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/docs',
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['alice' => ['access' => 'comment']],
+        ])->assertOk()->json('data.id');
+        $rootId = $this->ulid('GA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'GB', 'answer');
+        $this->assertSame(1, $this->rowsFor('alice'));
+        $this->assertSame(1, Notification::query()->where('principal', 'alice')->where('action', 'shared')->count());
+
+        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+
+        $this->assertSame(0, $this->rowsFor('alice'));
+        $this->assertSame(0, Notification::query()->where('principal', 'alice')->count());
+        $this->assertSame(1, Notification::query()->where('principal', 'bob')->count(), 'the owner keeps his');
+    }
+
+    public function test_revoking_the_share_clears_rows_written_before_references(): void
+    {
+        $shareId = $this->shareWithAliceComment();
+        $rootId = $this->ulid('HA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'HB', 'answer');
+        // A row as it was stored before #3034: the path and the text, no node.
+        Notification::query()->where('principal', 'alice')->update(['data' => json_encode([
+            'actor' => 'Bob', 'path' => self::PATH, 'fileName' => 'plan.md', 'snippet' => 'answer', 'threadId' => $rootId,
+        ], JSON_THROW_ON_ERROR)]);
+
+        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+
+        $this->assertSame(0, $this->rowsFor('alice'));
+    }
+
     public function test_a_guest_reply_row_carries_no_path(): void
     {
         $guest = $this->guestOnShare();
@@ -117,9 +155,11 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('bob', (string) $row['navigate']);
         $this->assertStringNotContainsString('file=', (string) $row['navigate']);
 
-        // The stored row keeps the path, so revoking still finds it.
+        // The stored row keeps the file's node, so revoking still finds it.
         $stored = Notification::query()->where('principal', $guest->username)->firstOrFail();
-        $this->assertSame(self::PATH, $stored->data['path'] ?? null);
+        $this->assertArrayNotHasKey('path', $stored->data ?? []);
+        $node = JmapFileNode::query()->where('storage_key', ltrim(self::PATH, '/'))->whereNull('deleted_at')->firstOrFail();
+        $this->assertSame($node->node_id, $stored->data['nodeId'] ?? null);
     }
 
     public function test_a_colleague_row_keeps_its_path(): void

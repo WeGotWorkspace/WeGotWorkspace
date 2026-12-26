@@ -121,7 +121,6 @@ final class DocsThreadRepository
                     false,
                     [$principal['username']],
                     [],
-                    $body,
                     $mentions,
                 );
             }
@@ -175,7 +174,6 @@ final class DocsThreadRepository
                 true,
                 $participants,
                 $this->threadMentionUsernames($instance, $path, $rootUid),
-                $body,
                 DocsThreadActivityNotify::mentionUsernamesFromBody($body),
             );
         }

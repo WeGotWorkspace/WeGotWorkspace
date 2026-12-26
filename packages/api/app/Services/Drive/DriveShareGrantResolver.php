@@ -131,11 +131,20 @@ final class DriveShareGrantResolver
      */
     public function resolveMemberGrant(string $username, string $virtualPath, ?array $groupSlugs = null): ?array
     {
-        $requestedPath = $this->scope->normalize($virtualPath);
-        $now = Carbon::now();
-        $user = strtolower(trim($username));
-        $groupSlugs = $groupSlugs ?? [];
+        return $this->winningMemberGrant($this->activeMemberGrants($username, $groupSlugs ?? []), $virtualPath);
+    }
 
+    /**
+     * The user's active member grants (direct, then via member groups), each with its grant
+     * kind, for {@see winningMemberGrant()}: one read for many paths.
+     *
+     * @param  list<string>  $groupSlugs
+     * @return list<array{0: DriveShareGrant, 1: 'user'|'group'}>
+     */
+    public function activeMemberGrants(string $username, array $groupSlugs): array
+    {
+        $user = strtolower(trim($username));
+        $out = [];
         /** @var Collection<int, DriveShareGrant> $userGrants */
         $userGrants = DriveShareGrant::query()
             ->with('share')
@@ -143,13 +152,8 @@ final class DriveShareGrantResolver
             ->where('grantee_user', $user)
             ->where('status', 'active')
             ->get();
-
-        $candidates = [];
         foreach ($userGrants as $grant) {
-            $candidate = $this->candidateFromGrant($grant, $requestedPath, $now, 'user');
-            if ($candidate !== null) {
-                $candidates[] = $candidate;
-            }
+            $out[] = [$grant, 'user'];
         }
 
         if ($groupSlugs !== []) {
@@ -160,12 +164,39 @@ final class DriveShareGrantResolver
                 ->whereIn('grantee_group', $groupSlugs)
                 ->where('status', 'active')
                 ->get();
-
             foreach ($groupGrants as $grant) {
-                $candidate = $this->candidateFromGrant($grant, $requestedPath, $now, 'group');
-                if ($candidate !== null) {
-                    $candidates[] = $candidate;
-                }
+                $out[] = [$grant, 'group'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The grant that decides access to the path among {@see activeMemberGrants()}.
+     *
+     * @param  list<array{0: DriveShareGrant, 1: 'user'|'group'}>  $grants
+     * @return array{
+     *   shareId: string,
+     *   rootPath: string,
+     *   access: string,
+     *   kind: string,
+     *   ownerUsername: string,
+     *   grantKind: string,
+     *   grantId: string,
+     *   granteeGroup: string|null,
+     *   granteeEmail: string|null
+     * }|null
+     */
+    public function winningMemberGrant(array $grants, string $virtualPath): ?array
+    {
+        $requestedPath = $this->scope->normalize($virtualPath);
+        $now = Carbon::now();
+        $candidates = [];
+        foreach ($grants as [$grant, $kind]) {
+            $candidate = $this->candidateFromGrant($grant, $requestedPath, $now, $kind);
+            if ($candidate !== null) {
+                $candidates[] = $candidate;
             }
         }
 

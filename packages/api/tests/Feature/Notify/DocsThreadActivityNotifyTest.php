@@ -60,11 +60,13 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
         $bob = Notification::query()->where('principal', 'bob')->first();
         $this->assertNotNull($bob);
         $this->assertSame('docs', $bob->domain);
-        $this->assertSame('Alice left a comment on plan.md', $bob->title);
-        $this->assertSame('please clarify', $bob->body);
-        $this->assertSame(DocsThreadActivityNotify::navigate(self::PATH), $bob->navigate);
         $this->assertSame($rootId, $bob->data['threadId'] ?? null);
         $this->assertFalse($bob->data['isReply'] ?? true);
+        $item = $this->inbox('bob')[0];
+        $this->assertSame('Alice left a comment on plan.md', $item['title']);
+        $this->assertSame('please clarify', $item['body']);
+        $this->assertSame(DocsThreadActivityNotify::navigate((string) $bob->data['nodeId']), $item['navigate']);
+        $this->assertStringStartsWith('/docs?id=fn-', $item['navigate']);
     }
 
     public function test_comment_notification_links_to_the_doc_by_node_id(): void
@@ -115,8 +117,10 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 
         $alice = Notification::query()->where('principal', 'alice')->first();
         $this->assertNotNull($alice);
-        $this->assertSame('Bob replied on plan.md', $alice->title);
         $this->assertTrue($alice->data['isReply'] ?? false);
+        $item = $this->inbox('alice')[0];
+        $this->assertSame('Bob replied on plan.md', $item['title']);
+        $this->assertSame('from owner', $item['body']);
     }
 
     public function test_mention_in_body_auto_subscribes_to_subsequent_activity(): void
@@ -166,6 +170,17 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
             ->where('principal', 'alice')
             ->where('action', DocsThreadActivityNotify::ACTION)
             ->count());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function inbox(string $username): array
+    {
+        $this->app->forgetScopedInstances();
+        $token = $username === 'bob' ? $this->userBearerToken() : $this->issueBearerTokenFor($username);
+
+        return $this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json('list');
     }
 
     private function shareWithAliceComment(): void

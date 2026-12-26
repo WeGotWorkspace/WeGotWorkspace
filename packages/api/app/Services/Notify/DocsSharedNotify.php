@@ -4,31 +4,31 @@ declare(strict_types=1);
 
 namespace App\Services\Notify;
 
-use App\Models\Principal;
-
 /**
- * Structured facts + copy for docs.shared: who shared which file, optional path.
+ * docs.shared: who shared which file or folder. A row keeps the sharer's
+ * username, the share and the node (#3034); the file's name and path are
+ * read when the row is shown.
  */
 final class DocsSharedNotify
 {
     /**
+     * @param  string  $path  the shared path, only to pick the app the link opens
      * @return array{
-     *     actor: string,
-     *     path: string,
-     *     fileName: string,
+     *     actorUsername: string,
+     *     shareId: string,
+     *     nodeId: string,
      *     navigate: string,
      *     tag: string
      * }
      */
-    public static function eventData(string $actorLabel, string $path, string $shareId): array
+    public static function eventData(string $actorUsername, string $path, string $nodeId, string $shareId): array
     {
-        $name = basename($path) ?: $path;
         $isDoc = str_ends_with(strtolower($path), '.md');
 
         return [
-            'actor' => $actorLabel,
-            'path' => $path,
-            'fileName' => $name,
+            'actorUsername' => strtolower(trim($actorUsername)),
+            'shareId' => $shareId,
+            'nodeId' => $nodeId,
             'navigate' => $isDoc ? '/docs' : '/drive',
             'tag' => 'docs.shared:'.$shareId,
         ];
@@ -54,18 +54,6 @@ final class DocsSharedNotify
             'title' => $actor.' shared '.$fileName.' with you',
             'body' => self::pathSubtitle($path !== '' ? $path : $fileName, $fileName),
         ];
-    }
-
-    public static function actorLabel(string $username): string
-    {
-        $trimmed = trim($username);
-        if ($trimmed === '') {
-            return 'Someone';
-        }
-        $principal = Principal::forUsername($trimmed);
-        $name = trim((string) ($principal->displayname ?? ''));
-
-        return $name !== '' ? $name : $trimmed;
     }
 
     public static function pathSubtitle(string $path, string $name): ?string

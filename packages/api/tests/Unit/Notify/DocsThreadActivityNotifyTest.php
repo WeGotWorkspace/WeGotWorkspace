@@ -9,33 +9,29 @@ use PHPUnit\Framework\TestCase;
 
 final class DocsThreadActivityNotifyTest extends TestCase
 {
-    public function test_event_data_and_format_copy_for_comment_and_reply(): void
+    public function test_event_data_holds_references_and_copy_formats_from_resolved_facts(): void
     {
-        $data = DocsThreadActivityNotify::eventData(
-            'Alice',
-            '/users/bob/docs/plan.md',
-            'thread-1',
-            'msg-1',
-            'comment',
-            false,
-            ['bob'],
-            'please clarify',
-        );
+        $id = 'fn-'.str_repeat('a', 32);
+        $data = DocsThreadActivityNotify::eventData('Alice', $id, 'thread-1', 'msg-1', 'comment', false, ['bob']);
 
-        $this->assertSame('Alice', $data['actor']);
-        $this->assertSame('plan.md', $data['fileName']);
+        $this->assertSame('alice', $data['actorUsername']);
+        $this->assertSame($id, $data['nodeId']);
+        $this->assertSame('msg-1', $data['messageId']);
         $this->assertSame('comment', $data['kind']);
         $this->assertFalse($data['isReply']);
-        $this->assertSame('/docs?file=users%2Fbob%2Fdocs%2Fplan.md', $data['navigate']);
+        $this->assertSame('/docs?id='.$id, $data['navigate']);
         $this->assertSame('docs.thread_activity:thread-1', $data['dedupe_key']);
-        $this->assertTrue($data['supersede']);
+        foreach (['actor', 'path', 'fileName', 'snippet'] as $text) {
+            $this->assertArrayNotHasKey($text, $data);
+        }
 
-        $copy = DocsThreadActivityNotify::formatCopy($data);
+        $facts = [...$data, 'actor' => 'Alice', 'fileName' => 'plan.md', 'snippet' => 'please clarify'];
+        $copy = DocsThreadActivityNotify::formatCopy($facts);
         $this->assertSame('Alice left a comment on plan.md', $copy['title']);
         $this->assertSame('please clarify', $copy['body']);
 
         $reply = DocsThreadActivityNotify::formatCopy([
-            ...$data,
+            ...$facts,
             'isReply' => true,
             'snippet' => 'working on it',
         ]);
@@ -43,29 +39,11 @@ final class DocsThreadActivityNotifyTest extends TestCase
         $this->assertSame('working on it', $reply['body']);
     }
 
-    public function test_navigate_links_by_node_id_when_known(): void
+    public function test_navigate_links_by_node_id_never_by_path(): void
     {
         $id = 'fn-'.str_repeat('a', 32);
-        $this->assertSame('/docs?id='.$id, DocsThreadActivityNotify::navigate('/users/bob/docs/plan.md', $id));
-        $this->assertSame(
-            '/docs?file=users%2Fbob%2Fdocs%2Fplan.md',
-            DocsThreadActivityNotify::navigate('/users/bob/docs/plan.md', 'not-a-node'),
-        );
-        $this->assertSame('/docs?file=users%2Fbob%2Fdocs%2Fplan.md', DocsThreadActivityNotify::navigate('/users/bob/docs/plan.md'));
-
-        $data = DocsThreadActivityNotify::eventData(
-            'Alice',
-            '/users/bob/docs/plan.md',
-            'thread-1',
-            'msg-1',
-            'comment',
-            false,
-            ['bob'],
-            null,
-            $id,
-        );
-        $this->assertSame('/docs?id='.$id, $data['navigate']);
-        $this->assertSame('/users/bob/docs/plan.md', $data['path']);
+        $this->assertSame('/docs?id='.$id, DocsThreadActivityNotify::navigate($id));
+        $this->assertSame('/docs', DocsThreadActivityNotify::navigate('not-a-node'));
     }
 
     public function test_suggestion_copy_and_path_owners(): void

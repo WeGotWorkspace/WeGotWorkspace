@@ -6,9 +6,11 @@ namespace Tests\Feature\Notify;
 
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
+use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
 use App\Models\PushSubscription;
+use App\Services\Notify\DocsSharedNotify;
 use App\Services\Notify\VapidPushService;
 use App\Services\Notify\WebPushSender;
 use Illuminate\Support\Carbon;
@@ -152,24 +154,31 @@ final class VapidPushTest extends WgwDatabaseTestCase
     public function test_vapid_payload_formats_from_structured_data(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-09-13T12:00:00Z'));
+        // A live file alice may view: the push words it from the file as it is now (#3034).
+        $nodeId = 'fn-'.str_repeat('b', 32);
+        JmapFileNode::query()->create([
+            'node_id' => $nodeId,
+            'storage_key' => 'users/alice/notes.md',
+            'name' => 'notes.md',
+            'is_dir' => false,
+            'hash_pending' => false,
+            'created_seq' => 1,
+            'change_seq' => 1,
+        ]);
         app(EventDispatch::class)->fire(WorkspaceEvent::make(
             actor: 'bob',
             domain: 'docs',
             action: 'shared',
-            target: '/users/bob/notes.md',
+            target: '/users/alice/notes.md',
             data: [
                 'recipients' => ['alice'],
-                'actor' => 'Bob',
-                'path' => '/users/bob/notes.md',
-                'fileName' => 'notes.md',
-                'navigate' => '/docs',
-                'tag' => 'docs.shared:fmt',
+                ...DocsSharedNotify::eventData('bob', '/users/alice/notes.md', $nodeId, 'fmt'),
             ],
         ));
         $row = Notification::query()->where('principal', 'alice')->first();
         $this->assertNotNull($row);
         $this->assertIsArray($row->data);
-        $this->assertSame('Bob', $row->data['actor'] ?? null);
+        $this->assertSame($nodeId, $row->data['nodeId'] ?? null);
         NotificationDelivery::query()->where('notification_id', $row->id)->update([
             'due_at' => Carbon::now()->subMinute(),
         ]);
@@ -190,11 +199,12 @@ final class VapidPushTest extends WgwDatabaseTestCase
         $this->assertCount(1, $sender->sent);
         $decoded = json_decode($sender->sent[0]['payload'], true);
         $this->assertSame('Bob shared notes.md with you', $decoded['title']);
-        $this->assertSame('/users/bob/notes.md', $decoded['body']);
+        $this->assertSame('/users/alice/notes.md', $decoded['body']);
         $this->assertSame('Bob shared notes.md with you', $decoded['notification']['title']);
         // The device renders times in its own zone from the facts, so they travel with the push.
         $this->assertSame('Bob', $decoded['data']['actor'] ?? null);
-        $this->assertSame('/users/bob/notes.md', $decoded['data']['path'] ?? null);
+        $this->assertSame('/users/alice/notes.md', $decoded['data']['path'] ?? null);
+        $this->assertSame('notes.md', $decoded['data']['fileName'] ?? null);
         Carbon::setTestNow();
     }
 

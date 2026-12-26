@@ -52,9 +52,10 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         $this->assertNotNull($row);
         $this->assertSame('docs', $row->domain);
         $this->assertSame('mentioned', $row->action);
-        $this->assertSame('Bob mentioned you on plan.md', $row->title);
-        $this->assertStringContainsString('please look', (string) $row->body);
-        $this->assertStringStartsWith('/docs', $row->navigate);
+        $this->assertStringStartsWith('/docs?id=fn-', $row->navigate);
+        $item = $this->inbox('alice')[0];
+        $this->assertSame('Bob mentioned you on plan.md', $item['title']);
+        $this->assertStringContainsString('please look', (string) $item['body']);
         $this->assertSame(1, $this->mentionRows('alice')->count());
         $this->assertSame(0, Notification::query()->where('principal', 'alice')->where('action', 'thread_activity')->count());
         $this->assertSame(0, Notification::query()->where('principal', 'bob')->count());
@@ -67,7 +68,8 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         $row = $this->mentionRows('alice')->firstOrFail();
         $this->assertSame('sheets', $row->domain);
         $this->assertSame('mentioned', $row->action);
-        $this->assertStringStartsWith('/sheets', $row->navigate);
+        $this->assertStringStartsWith('/sheets?id=fn-', $row->navigate);
+        $this->assertSame('Bob mentioned you on budget.ycsv', $this->inbox('alice')[0]['title']);
     }
 
     public function test_someone_who_cannot_read_the_file_gets_nothing_at_all(): void
@@ -87,8 +89,8 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
 
         $rows = $this->mentionRows('alice')->get();
         $this->assertCount(1, $rows);
-        $this->assertStringContainsString('again', (string) $rows[0]->body);
         $this->assertNull($rows[0]->read_at);
+        $this->assertStringContainsString('again', (string) $this->inbox('alice')[0]['body']);
     }
 
     public function test_the_actor_is_never_told_about_their_own_mention(): void
@@ -96,6 +98,16 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         $this->comment('plan.md', 'AF', 'bob', 'note to self @bob')->assertCreated();
 
         $this->assertSame(0, Notification::query()->where('principal', 'bob')->count());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function inbox(string $username): array
+    {
+        $this->app->forgetScopedInstances();
+
+        return $this->asUser($username)->getJson('/api/v1/notifications')->assertOk()->json('list');
     }
 
     private function mentionRows(string $principal)

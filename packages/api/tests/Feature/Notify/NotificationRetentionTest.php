@@ -42,8 +42,8 @@ final class NotificationRetentionTest extends WgwDatabaseTestCase
         $this->assertSame(0, Artisan::call('wgw:notify:prune'));
         $this->assertStringContainsString('Deleted 1 notification(s) older than 90 days.', Artisan::output());
 
-        $left = Notification::query()->pluck('title')->all();
-        $this->assertSame(['recent was shared with you'], $left);
+        $left = Notification::query()->pluck('tag')->all();
+        $this->assertSame(['docs.shared:recent'], $left);
         $this->assertSame(1, NotificationDelivery::query()->count());
         $this->assertSame(0, NotificationDelivery::query()->whereNotIn('notification_id', Notification::query()->pluck('id'))->count());
     }

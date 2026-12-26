@@ -6,6 +6,7 @@ namespace App\Services\Drive;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\DriveShare;
+use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
 use App\Services\Chat\ChatAttachmentFolders;
 use App\Services\Chat\ChatChannelRepository;
@@ -51,6 +52,38 @@ class DriveShareAuthorizer
     public function mayView(string $virtualPath, array $principal): bool
     {
         return $this->rightsOrNone($virtualPath, $principal)['mayView'];
+    }
+
+    /**
+     * {@see mayView()} for many paths of one caller, reading the caller's Teams and member
+     * grants once instead of once per path.
+     *
+     * @param  list<string>  $virtualPaths
+     * @param  array{username: string, role: string}  $principal
+     * @return array<string, bool> by path as given
+     */
+    public function mayViewMany(array $virtualPaths, array $principal): array
+    {
+        $known = null;
+        if ($virtualPaths !== [] && strtolower(trim((string) $principal['role'])) !== 'guest') {
+            $username = strtolower(trim((string) $principal['username']));
+            $slugs = $this->groups->allowedGroupSlugs($username);
+            $grants = null;
+            // Read only when a path is not the caller's own: own and Team files need no grant.
+            $known = ['slugs' => $slugs, 'grants' => function () use (&$grants, $username, $slugs): array {
+                return $grants ??= $this->grantResolver->activeMemberGrants($username, $slugs);
+            }];
+        }
+        $out = [];
+        foreach ($virtualPaths as $path) {
+            try {
+                $out[$path] ??= $this->pathContext($path, $principal, $known)['rights']['mayView'];
+            } catch (\InvalidArgumentException) {
+                $out[$path] = false;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -254,12 +287,35 @@ class DriveShareAuthorizer
      */
     public function resolvePathContext(string $virtualPath, array $principal): array
     {
+        return $this->pathContext($virtualPath, $principal, null);
+    }
+
+    /**
+     * {@see resolvePathContext()}, with the caller's Teams and member grants when already read.
+     *
+     * @param  array{username: string, role: string}  $principal
+     * @param  array{slugs: list<string>, grants: \Closure(): list<array{0: DriveShareGrant, 1: 'user'|'group'}>}|null  $known
+     * @return array{
+     *   scopeRoot: string|null,
+     *   access: string,
+     *   rights: array{
+     *     mayView: bool,
+     *     mayComment: bool,
+     *     mayReview: bool,
+     *     mayEditContent: bool,
+     *     mayManageStructure: bool,
+     *     mayShare: bool
+     *   }
+     * }
+     */
+    private function pathContext(string $virtualPath, array $principal, ?array $known): array
+    {
         $path = $this->scope->normalize($virtualPath);
         $username = strtolower(trim((string) $principal['username']));
         $role = strtolower(trim((string) $principal['role']));
 
         if ($role !== 'guest') {
-            $groupSlugs = $this->groups->allowedGroupSlugs($username);
+            $groupSlugs = $known['slugs'] ?? $this->groups->allowedGroupSlugs($username);
             if (in_array($path, ['/', '/users', '/groups'], true) && ! GuestUsername::isGuest($username)) {
                 // The drive roots are a directory to browse: nobody writes or shares there.
                 // An invited guest (Epic #2840) browses no directory of members.
@@ -289,7 +345,9 @@ class DriveShareAuthorizer
             // A collaborator's Project folder grant (#2841) is full, so it goes before any share the
             // same person holds inside it: an earlier view share must not cap them.
             $grant = $this->collaboratorFolderGrant($username, $path)
-                ?? $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs);
+                ?? ($known !== null
+                    ? $this->grantResolver->winningMemberGrant($known['grants'](), $path)
+                    : $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs));
             if ($grant !== null) {
                 $isCollabDoc = $this->collabDocFormats->isCollabDocPath($path);
                 $isNotePath = $this->paths->isNotePath($path);

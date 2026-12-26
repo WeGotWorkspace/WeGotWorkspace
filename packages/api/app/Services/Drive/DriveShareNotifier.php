@@ -9,8 +9,10 @@ use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Models\GroupMember;
 use App\Services\Admin\AdminConstants;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Notify\DocsSharedNotify;
 use App\Services\Notify\NotificationProjects;
+use App\Storage\StoragePaths;
 
 /**
  * Notifies new member sharees after a share is created or its grants change.
@@ -18,6 +20,8 @@ use App\Services\Notify\NotificationProjects;
 final class DriveShareNotifier
 {
     public function __construct(
+        private FileNodeIndexService $fileNodes,
+        private StoragePaths $paths,
         private EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -38,6 +42,11 @@ final class DriveShareNotifier
         if ($recipients === []) {
             return;
         }
+        // The row points at the node (#3034): index a file or folder the index has not seen yet.
+        $node = $this->fileNodes->liveOrDiscovered($this->paths->virtualToStorageKey($path));
+        if ($node === null) {
+            return;
+        }
         $this->eventDispatch->fireMutation(
             $actor,
             'docs',
@@ -45,12 +54,7 @@ final class DriveShareNotifier
             $path,
             [
                 'recipients' => $recipients,
-                ...DocsSharedNotify::eventData(
-                    DocsSharedNotify::actorLabel($actor),
-                    $path,
-                    (string) $share->id,
-                ),
-                'path' => $path,
+                ...DocsSharedNotify::eventData($actor, $path, (string) $node->node_id, (string) $share->id),
                 ...app(NotificationProjects::class)->scopeForPath($path),
             ],
         );
