@@ -94,7 +94,9 @@ describe("noteFromVjournal", () => {
       etag: '"4"',
     };
     expect(noteFromVjournal({ ...row, archived: true }, notebooks).archived).toBe(true);
-    expect(noteFromVjournal({ ...row, status: "CANCELLED", archived: false }, notebooks).archived).toBe(false);
+    expect(
+      noteFromVjournal({ ...row, status: "CANCELLED", archived: false }, notebooks).archived,
+    ).toBe(false);
   });
 
   it("lists the stored SUMMARY instead of a heading in the body", () => {
