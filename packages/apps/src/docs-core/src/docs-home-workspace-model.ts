@@ -75,18 +75,30 @@ export function docsHomeEmptyIconKind(view: DocsHomeView): DocsHomeEmptyIconKind
 }
 
 /**
- * Row ids whose bodies are still hydrating.
- * Only pending body sync counts — never the green "available offline" set.
+ * Row ids whose bodies the body sync is fetching right now: only Docs its run
+ * still has queued, so never a Doc outside the lean window or above the size
+ * limit (#2063 measurement 2), and never offline, where nothing is fetched.
+ * Until the first availability pass settled the device's copies are unknown:
+ * marking then would badge every queued Doc on a cold start, stored or not.
  */
 export function docsHomeOfflineSyncingIds(
   files: readonly DriveFile[],
-  bodySyncRunning: boolean,
-  offlineAvailableIds: ReadonlySet<string>,
+  input: {
+    isQueued: (file: DriveFile) => boolean;
+    offlineAvailableIds: ReadonlySet<string>;
+    availabilityResolved: boolean;
+    online: boolean;
+  },
 ): Set<string> {
-  if (!bodySyncRunning) return new Set();
+  if (!input.online || !input.availabilityResolved) return new Set();
   return new Set(
     files
-      .filter((file) => !offlineAvailableIds.has(file.id) && !isSaveAsMarkdownOnlyFile(file))
+      .filter(
+        (file) =>
+          !input.offlineAvailableIds.has(file.id) &&
+          !isSaveAsMarkdownOnlyFile(file) &&
+          input.isQueued(file),
+      )
       .map((file) => file.id),
   );
 }

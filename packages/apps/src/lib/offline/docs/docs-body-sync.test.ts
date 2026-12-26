@@ -2,6 +2,10 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import { listingModifiedAtMs, syncDocsBodiesFromTree } from "@/lib/offline/docs/docs-body-sync";
+import {
+  isDocsBodyQueued,
+  resetDocsBodyRunStateForTests,
+} from "@/lib/offline/docs/docs-body-run-state";
 
 const { makeDocsOfflineAvailable, withCrossTabLockIfFree, queryFileTreeView } = vi.hoisted(() => ({
   makeDocsOfflineAvailable: vi.fn(),
@@ -48,6 +52,7 @@ function treeRows(rows: WgwDriveDirectoryEntry[]): void {
 
 describe("syncDocsBodiesFromTree", () => {
   beforeEach(() => {
+    resetDocsBodyRunStateForTests();
     makeDocsOfflineAvailable.mockReset();
     makeDocsOfflineAvailable.mockResolvedValue(undefined);
     queryFileTreeView.mockReset();
@@ -108,6 +113,39 @@ describe("syncDocsBodiesFromTree", () => {
       "My Drive",
       { beforeRequest: expect.any(Function), modifiedAtMs: 10_000 },
     );
+  });
+
+  it("queues only the Docs it will fetch, and drops each one once it is done", async () => {
+    treeRows([
+      entry("/users/alice/todo.md", 10),
+      entry("/users/alice/next.md", 20),
+      entry("/users/alice/huge.md", 30, 64 * 1024 * 1024),
+    ]);
+    const seen: Record<string, boolean>[] = [];
+    makeDocsOfflineAvailable.mockImplementation(async (_user: string, path: string) => {
+      seen.push({
+        [path]: isDocsBodyQueued("alice", path),
+        other: isDocsBodyQueued("alice", "/users/alice/todo.md"),
+        huge: isDocsBodyQueued("alice", "/users/alice/huge.md"),
+      });
+    });
+
+    await syncDocsBodiesFromTree("alice");
+
+    // next.md (newest) first: todo.md still waits, huge.md never queued.
+    expect(seen[0]).toEqual({ "/users/alice/next.md": true, other: true, huge: false });
+    expect(isDocsBodyQueued("alice", "/users/alice/todo.md")).toBe(false);
+    expect(isDocsBodyQueued("alice", "/users/alice/next.md")).toBe(false);
+  });
+
+  it("drops a Doc whose fetch failed, and the whole queue once the run ends", async () => {
+    treeRows([entry("/users/alice/broken.md", 10)]);
+    makeDocsOfflineAvailable.mockRejectedValue(new Error("500"));
+
+    const result = await syncDocsBodiesFromTree("alice");
+
+    expect(result.failed).toBe(1);
+    expect(isDocsBodyQueued("alice", "/users/alice/broken.md")).toBe(false);
   });
 
   it("fetches a document whose row has no modification time", async () => {
