@@ -51,8 +51,10 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
      */
     public function test_task_notice_rows_hold_no_task_title_or_names(): void
     {
-        Principal::query()->whereIn('uri', ['principals/bob', 'principals/alice'])
-            ->update(['displayname' => DB::raw("displayname || ' ".self::SENTINEL."'")]);
+        // Concatenated in PHP: `||` is OR on MySQL.
+        foreach (Principal::query()->whereIn('uri', ['principals/bob', 'principals/alice'])->get() as $principal) {
+            $principal->update(['displayname' => $principal->displayname.' '.self::SENTINEL]);
+        }
         $taskId = $this->assignedTask('Buy milk');
         $this->complete('alice', $taskId);
 
