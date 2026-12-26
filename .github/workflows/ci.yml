@@ -497,7 +497,7 @@ jobs:
   # requests labeled run-full-ci) only; on pushes to main edge.yml runs the
   # same cell.
   install-zip-sqlite:
-    name: install-zip-sqlite${{ needs.gate.outputs.run != 'true' && ' (waits for the review loop)' || '' }}
+    name: install-zip-sqlite
     needs: gate
     if: >-
       needs.gate.outputs.run == 'true' && github.event_name != 'push' &&
@@ -710,7 +710,7 @@ jobs:
   # file with php-code-coverage's own merge, so coverage-ratchet reads the same
   # report as before.
   api-coverage-shard:
-    name: api-coverage (shard ${{ matrix.shard }}/4)
+    name: api-coverage
     needs: coverage-scope
     if: needs.coverage-scope.outputs.api == 'true'
     runs-on: ubuntu-latest
