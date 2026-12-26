@@ -165,7 +165,11 @@ export WGW_E2E_ADMIN_USER="${WGW_E2E_ADMIN_USER:-admin}"
 export WGW_E2E_ADMIN_PASS="${WGW_E2E_ADMIN_PASS:-longpassword99}"
 export WGW_E2E_ADMIN_EMAIL="${WGW_E2E_ADMIN_EMAIL:-admin@e2e.test}"
 cd "$ROOT/tools/api-e2e"
+if [[ "$MODE" == "release" ]]; then
+  export WGW_E2E_INSTALL_RELEASE=1
+fi
 pnpm exec playwright test e2e/install.fresh.spec.ts --retries=0
+unset WGW_E2E_INSTALL_RELEASE
 
 # Point the installed site at the test feed. The installer put .env outside
 # the document root; packages/api/.env.path names it.
