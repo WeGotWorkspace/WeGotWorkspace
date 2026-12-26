@@ -5,6 +5,7 @@ import {
   isDisplayCaptureUserCancel,
 } from "@/meet-core/src/meet-display-capture";
 import { readMeetLowData, subscribeMeetLowData } from "@/lib/meet-low-data";
+import { sendLiveMeetCamera } from "@/meet-core/src/meet-camera-reopen";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   applyScreenOptimize,
@@ -19,10 +20,19 @@ import {
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
-  meetLocalMediaGumConstraints,
 } from "@/meet-core/src/meet-media-constraints";
+import {
+  openMeetLocalStream,
+  openMissingMeetMic,
+  useMeetMicToggle,
+} from "@/meet-core/src/meet-local-mic";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
+import {
+  queueMeetCameraSwitch,
+  settleMeetCameraSwitch,
+  switchMeetCamera,
+} from "@/meet-core/src/meet-camera-switch";
 
 /** Screen share is always optimized for detail. There is no user choice. */
 const SCREEN_MODE: ScreenOptimize = "text";
@@ -122,11 +132,17 @@ export function useMeetLocalMedia({
     [cameraAllowed, micOnRef, videoOnRef],
   );
 
+  const cameraSwitchRef = useRef<Promise<void> | null>(null);
+
   const ensureLocalMedia = useCallback(async () => {
+    if (cameraSwitchRef.current) await settleMeetCameraSwitch(cameraSwitchRef);
     const mic = micOnRef.current;
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
     if (current) {
+      if (mic && current.getAudioTracks().length === 0) {
+        await openMissingMeetMic(current, { localStreamRef, micOnRef, selectedMicId, meetRtc });
+      }
       if (video && current.getVideoTracks().length === 0) {
         const updated = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -151,14 +167,7 @@ export function useMeetLocalMedia({
       syncMeetLocalTrackEnabled(current, currentMediaWanted());
       return current;
     }
-    const stream = await navigator.mediaDevices.getUserMedia(
-      meetLocalMediaGumConstraints({
-        micOn: mic,
-        videoOn: video,
-        micId: selectedMicId,
-        camId: selectedCamId,
-      }),
-    );
+    const stream = await openMeetLocalStream(mic, video, selectedMicId, selectedCamId);
     if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
@@ -191,16 +200,16 @@ export function useMeetLocalMedia({
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
   }, [cameraTrackRef, localStreamRef, screenStreamRef]);
 
-  const toggleMic = useCallback(() => {
-    setMicOn((prev) => {
-      const next = !prev;
-      localStreamRef.current?.getAudioTracks().forEach((track) => {
-        track.enabled = next;
-      });
-      void announceMediaPresence(next, videoOnRef.current);
-      return next;
-    });
-  }, [announceMediaPresence, localStreamRef, setMicOn, videoOnRef]);
+  const toggleMic = useMeetMicToggle({
+    micOnRef,
+    videoOnRef,
+    localStreamRef,
+    setMicOn,
+    setError,
+    ensureLocalMedia,
+    currentMediaWanted,
+    announceMediaPresence,
+  });
 
   /** Host remote-mute: force the local mic off. No-op when already muted. */
   const muteMic = useCallback((): boolean => {
@@ -269,14 +278,14 @@ export function useMeetLocalMedia({
   const stopScreenShare = useCallback(async () => {
     stopAllScreenTracks();
     setScreenPreviewStream(null);
-    const cameraTrack = cameraTrackRef.current;
-    if (cameraTrack) await meetRtc.replaceVideoTrack(cameraTrack);
+    await sendLiveMeetCamera(cameraTrackRef, localStreamRef.current, meetRtc.replaceVideoTrack);
     setScreenOn(false);
     publishScreen(null);
     void announceMediaPresence(micOnRef.current, videoOnRef.current, false);
   }, [
     announceMediaPresence,
     cameraTrackRef,
+    localStreamRef,
     micOnRef,
     publishScreen,
     meetRtc,
@@ -378,45 +387,42 @@ export function useMeetLocalMedia({
     [localStreamRef, micOnRef, refreshDeviceList, meetRtc, setError, setSelectedMicId],
   );
 
+  // Old camera off first (#3018); quick taps run one after the other.
   const switchCamera = useCallback(
-    async (deviceId: string) => {
-      setSelectedCamId(deviceId);
-      const stream = localStreamRef.current;
-      if (!stream) return;
-      try {
-        const updated = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: buildMeetVideoConstraints(deviceId),
-        });
-        const track = updated.getVideoTracks()[0];
-        if (!track) return;
-        if (!currentMediaWanted().video) return track.stop(); // off during the prompt (#2779)
-        track.contentHint = CAMERA_CONTENT_HINT;
-        const previous = stream.getVideoTracks()[0];
-        if (previous && previous.id !== track.id) {
-          stream.removeTrack(previous);
-          previous.stop();
-        }
-        if (!stream.getVideoTracks().includes(track)) stream.addTrack(track);
-        cameraTrackRef.current = track;
-        if (!screenOn) {
-          await meetRtc.replaceVideoTrack(track);
-          if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-        }
-        void refreshDeviceList();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not switch camera.");
-      }
-    },
+    (deviceId: string) =>
+      queueMeetCameraSwitch(cameraSwitchRef, () =>
+        switchMeetCamera(deviceId, {
+          stream: () => localStreamRef.current,
+          selectedId: selectedCamId,
+          wanted: () => currentMediaWanted().video,
+          sharing: () => screenStreamRef.current !== null,
+          cameraTrack: cameraTrackRef,
+          replaceVideoTrack: meetRtc.replaceVideoTrack,
+          preview: (stream) => {
+            if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+          },
+          select: setSelectedCamId,
+          error: setError,
+          cameraLost: () => {
+            setVideoOn(false);
+            void announceMediaPresence(micOnRef.current, false);
+          },
+          switched: () => void refreshDeviceList(),
+        }),
+      ),
     [
+      announceMediaPresence,
       cameraTrackRef,
       currentMediaWanted,
       localStreamRef,
-      refreshDeviceList,
       meetRtc,
-      screenOn,
+      micOnRef,
+      refreshDeviceList,
+      screenStreamRef,
+      selectedCamId,
       setError,
       setSelectedCamId,
+      setVideoOn,
     ],
   );
 

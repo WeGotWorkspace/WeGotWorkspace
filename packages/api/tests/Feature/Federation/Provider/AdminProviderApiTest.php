@@ -92,7 +92,7 @@ final class AdminProviderApiTest extends ProviderTestCase
         $list = $this->admin()->getJson('/api/v1/admin/federation/clients')->assertOk();
         $this->assertStringNotContainsString($secret, (string) $list->getContent());
         $this->assertStringNotContainsString('secret_hash', (string) $list->getContent());
-        $list->assertJsonPath('clients.0.confidential', true);
+        $list->assertJsonPath('list.0.confidential', true);
     }
 
     public function test_client_registration_rejects_unsafe_uris(): void

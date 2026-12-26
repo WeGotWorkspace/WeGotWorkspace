@@ -1,0 +1,42 @@
+@import "../../styles.css" reference;
+
+.mcp-consent-access__head {
+  @apply flex items-center justify-between gap-3 py-3;
+}
+
+.mcp-consent-access__title {
+  @apply text-sm;
+  color: var(--workspace-label-color);
+}
+
+/* The ghost trigger hugs the end edge: its hover wash gets room, the text stays on the line. */
+.mcp-consent-access .mcp-consent-access__trigger {
+  margin-inline: 0 -0.625rem;
+  color: var(--workspace-foreground);
+  @apply ml-auto;
+}
+
+.mcp-consent-access__app-icon {
+  @apply inline-flex size-6 shrink-0 overflow-hidden rounded-md;
+}
+
+.mcp-consent-access__app-icon svg {
+  @apply block size-full;
+}
+
+.mcp-consent-access .field-label-row--inline {
+  @apply py-2;
+}
+
+.mcp-consent-access .field-label-row__control {
+  @apply flex justify-end;
+}
+
+.mcp-consent-access__option {
+  @apply flex flex-col;
+}
+
+.mcp-consent-access__option-hint {
+  @apply text-xs;
+  color: var(--workspace-label-color);
+}

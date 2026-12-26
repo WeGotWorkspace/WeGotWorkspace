@@ -16,7 +16,7 @@ use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
 
-final class DriveShareAuthorizer
+class DriveShareAuthorizer
 {
     public function __construct(
         private StoragePaths $paths,

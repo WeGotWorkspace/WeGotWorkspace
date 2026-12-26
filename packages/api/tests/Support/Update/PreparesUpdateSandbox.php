@@ -137,7 +137,10 @@ trait PreparesUpdateSandbox
         ];
     }
 
-    protected function publishRelease(string $version, string $zipBytes, ?string $checksum = null, ?string $signature = null): void
+    /**
+     * @param  array<string, string>  $manifestExtra  more manifest fields, e.g. min_php
+     */
+    protected function publishRelease(string $version, string $zipBytes, ?string $checksum = null, ?string $signature = null, array $manifestExtra = []): void
     {
         if (! $this->releaseFixture instanceof UpdateReleaseFixture) {
             throw new \RuntimeException('Update sandbox is not booted.');
@@ -151,6 +154,7 @@ trait PreparesUpdateSandbox
             'checksum_sha256' => $checksum,
             'checksum_signature' => $signature,
             'notes_url' => 'https://updates.test/notes',
+            ...$manifestExtra,
         ], JSON_UNESCAPED_SLASHES);
         config(['wgw.update_feed_url' => self::FEED_URL]);
     }

@@ -61,6 +61,11 @@ export type MeetFramesOwnSenderHost = {
   share?: () => MeetFramesShareSource | null;
   /** Frames left or came back, or the stream changed kind: the tree plans again. */
   linksChanged: () => void;
+  /**
+   * The camera watchdog found `track` stalled (#2959): open the camera again.
+   * A new track from `camera()` brings frames back.
+   */
+  cameraStalled?: (track: MediaStreamTrack) => void;
   link: (id: string) => FramesLink | undefined;
   /** `frames-cap.dec` of a remote that said ok. */
   dec: (id: string) => readonly FramesCodecId[] | undefined;
@@ -81,6 +86,54 @@ export const MEET_FRAMES_CAMERA_STALL_MS = 5000;
 
 /** Fewer frames than this in one window (under 1 fps against a 15 fps cap) leave frames for the call. */
 export const MEET_FRAMES_CAMERA_MIN_FRAMES = 5;
+
+/**
+ * A stalled encoder whose camera still gives frames (#2959) is replaced by a
+ * new one on a fresh capture this many times per call. After that the camera
+ * is opened again, as for a stalled camera.
+ */
+export const MEET_FRAMES_ENCODER_RESTARTS = 2;
+
+/**
+ * After a stall the camera is opened again (#2959): frames come back on the
+ * new track this many times per call. After that the new track goes on RTP.
+ */
+export const MEET_FRAMES_CAMERA_RETURNS = 2;
+
+/** What the camera watchdog last found (#2959), for the dev stats beacon. */
+export type MeetFramesStall = {
+  /** "encoder": camera frames reached the encoder but few came out. "camera": few reached it. */
+  kind: "encoder" | "camera";
+  /** Camera frames that reached the encoder in the window; null where the encoder cannot tell. */
+  framesIn: number | null;
+  framesOut: number;
+  /** Camera frames the encoder dropped in the window (it was behind); null where it cannot tell. */
+  dropped: number | null;
+  /** "restart": a new encoder. "camera": the camera is opened again. "rtp": frames ended. */
+  action: "restart" | "camera" | "rtp";
+  at: number;
+};
+
+/**
+ * Development builds only, for the weak-phone e2e (#2959): encode time added
+ * to each of this tab's own frames before the cost gate hears it, in ms per
+ * megapixel coded. A Galaxy A06 pays about 6 ms at 320×180 and 15 ms at
+ * 960×540; a Mac with 20 here pays about the same over its own few ms.
+ * Unset in every other build.
+ */
+export const MEET_FRAMES_DEV_COST_KEY = "wgw.dev.meetFramesCostMsPerMpx";
+
+export function meetFramesDevCostMsPerMpx(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const raw = globalThis.localStorage?.getItem(MEET_FRAMES_DEV_COST_KEY)?.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 && value <= 1000 ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The page's `visibilitychange`, where there is a document; a no-op elsewhere. */
 function listenPageVisibility(onChange: () => void): () => void {
@@ -151,7 +204,20 @@ export class MeetFramesOwnSender {
    * tabs, so a window across that says nothing about the camera.
    */
   private visibilityChanged = false;
+  /** Bumped per window, so a late answer of the encoder's input count is dropped. */
+  private windowGen = 0;
+  /** Camera frames that had reached the encoder when the window started; null until it answered. */
+  private windowIn: { framesIn: number; dropped: number } | null = null;
+  /** The watchdog waits for the encoder's input count. */
+  private judging = false;
+  private encoderRestarts = 0;
+  private cameraReturns = 0;
+  /** The camera track that stalled: a new one brings frames back (#2959). */
+  private stalledTrack: MediaStreamTrack | null = null;
+  private lastStall: MeetFramesStall | null = null;
   private readonly unlistenVisibility: () => void;
+  /** Development builds: encode ms added per megapixel coded (`meetFramesDevCostMsPerMpx`). */
+  private readonly devCostMsPerMpx = meetFramesDevCostMsPerMpx();
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -174,9 +240,11 @@ export class MeetFramesOwnSender {
     this.codec = codecs.openSender({
       switchTo: (step) => this.switchStep("camera", step),
       reopen: (step) => {
+        if (step) this.syncScaled(step);
         if (this.kind === "camera") this.reopenEncoder(step);
       },
     });
+    this.syncScaled();
     this.syncSource();
     this.receiversChanged();
   }
@@ -228,10 +296,21 @@ export class MeetFramesOwnSender {
     this.relayRung = rung;
     // Priced as one stream per relay: no small rung beside a lower relay rung.
     this.rungs.blockSmall(rung !== null);
+    this.syncScaled();
     if (this.kind !== "camera" || !this.encoder) return;
     const choice = this.codec?.current();
     if (!choice || choice.carrier !== "frames") return;
     void this.encoder.setStep(this.cameraStep(choice));
+  }
+
+  /**
+   * Encode times stay out of the cost gate only while the camera encodes below
+   * the step's size (#2959): a rung as big as the step is the step's own cost.
+   */
+  private syncScaled(step: FramesSendStep | null | undefined = this.codec?.startStep()): void {
+    if (!step) return;
+    const fitted = this.cameraStep(step);
+    this.codec?.setScaled?.(fitted.width < step.width || fitted.height < step.height);
   }
 
   /** The relay rung in force (#2936), for tests and the e2e. */
@@ -323,6 +402,7 @@ export class MeetFramesOwnSender {
       small: this.small,
       failed: [...this.failed],
       lastStop: this.lastStop,
+      stall: this.lastStall,
     };
   }
 
@@ -369,6 +449,7 @@ export class MeetFramesOwnSender {
 
   /** A codec choice switches the encoder only while its kind is the one encoding. */
   private switchStep(kind: MeetFramesKind, step: FramesSendStep): Promise<boolean> {
+    if (kind === "camera") this.syncScaled(step);
     if (this.kind !== kind) return Promise.resolve(false);
     const next = kind === "camera" ? this.cameraStep(step) : step;
     return this.encoder?.setStep(next) ?? Promise.resolve(false);
@@ -400,6 +481,9 @@ export class MeetFramesOwnSender {
       if (this.encoder && this.track !== this.ownTrack()) {
         this.closeOwnStream();
         this.ensureEncoder();
+      } else if (this.cameraCameBack()) {
+        this.ensureEncoder();
+        this.host.linksChanged();
       }
       return;
     }
@@ -503,22 +587,54 @@ export class MeetFramesOwnSender {
   private restartWindow(now: number): void {
     this.windowStartAt = now;
     this.windowFrames = 0;
+    this.windowGen += 1;
+    this.windowIn = null;
+    const encoder = this.encoder;
+    const gen = this.windowGen;
+    void encoder?.input?.().then(
+      (input) => {
+        if (this.encoder === encoder && this.windowGen === gen) this.windowIn = input;
+      },
+      () => {},
+    );
+  }
+
+  /**
+   * A new camera track replaced the one that stalled (#2959): frames come back
+   * for the camera, at most `MEET_FRAMES_CAMERA_RETURNS` times per call.
+   */
+  private cameraCameBack(): boolean {
+    const stalled = this.stalledTrack;
+    if (this.kind !== "camera" || !stalled || !this.failed.has("camera")) return false;
+    const track = this.host.camera();
+    if (!track || track === stalled || track.readyState === "ended") return false;
+    this.stalledTrack = null;
+    if (this.cameraReturns >= MEET_FRAMES_CAMERA_RETURNS) return false;
+    this.cameraReturns += 1;
+    this.failed.delete("camera");
+    return true;
   }
 
   /**
    * The camera watchdog (#2822): a live camera (not muted, not disabled) whose
    * encoder gave fewer than `MEET_FRAMES_CAMERA_MIN_FRAMES` frames in a window
-   * of at least `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for this call, like
-   * an encode error; the tree takes the RTP carrier. A late tick judges the
-   * whole elapsed window: a busy phone whose ticks come late is the case this
-   * is for. A muted or disabled camera sends nothing on purpose, and a page
-   * that was hidden or shown may have paused: then the window starts over.
+   * of at least `MEET_FRAMES_CAMERA_STALL_MS` is stalled. A late tick judges
+   * the whole elapsed window: a busy phone whose ticks come late is the case
+   * this is for. A muted or disabled camera sends nothing on purpose, and a
+   * page that was hidden or shown may have paused: then the window starts over.
+   *
+   * What stalled decides what happens (#2959). The encoder says how many
+   * camera frames reached it in the window. Enough came in: the encoder is
+   * stuck, and a new one starts on a fresh capture. Too few came in, or the
+   * encoder cannot tell, or new encoders stalled too: the camera is opened
+   * again (`cameraStalled`) and frames end until its new track is there.
    */
   private watchCamera(now: number): void {
     const visibilityChanged = this.visibilityChanged;
     this.visibilityChanged = false;
     const track = this.track;
-    if (!this.encoder || this.kind !== "camera" || !track) return;
+    const encoder = this.encoder;
+    if (!encoder || this.kind !== "camera" || !track || this.judging) return;
     if (track.readyState === "ended") return;
     if (track.muted || !track.enabled || visibilityChanged) {
       this.restartWindow(now);
@@ -530,12 +646,70 @@ export class MeetFramesOwnSender {
       this.restartWindow(now);
       return;
     }
+    const out = this.windowFrames;
+    const base = this.windowIn;
+    const gen = this.windowGen;
+    if (!encoder.input || base === null) {
+      this.stalled(track, { framesIn: null, framesOut: out, dropped: null }, windowMs);
+      return;
+    }
+    this.judging = true;
+    void encoder
+      .input()
+      .then(
+        (input) => input,
+        () => null,
+      )
+      .then((input) => {
+        this.judging = false;
+        if (this.stopped || this.encoder !== encoder || this.windowGen !== gen) return;
+        this.stalled(
+          track,
+          {
+            framesIn: input ? input.framesIn - base.framesIn : null,
+            framesOut: out,
+            dropped: input ? input.dropped - base.dropped : null,
+          },
+          windowMs,
+        );
+      });
+  }
+
+  private stalled(
+    track: MediaStreamTrack,
+    counts: Pick<MeetFramesStall, "framesIn" | "framesOut" | "dropped">,
+    windowMs: number,
+  ): void {
+    const fed = counts.framesIn !== null && counts.framesIn >= MEET_FRAMES_CAMERA_MIN_FRAMES;
+    const restart = fed && this.encoderRestarts < MEET_FRAMES_ENCODER_RESTARTS;
+    const action: MeetFramesStall["action"] = restart
+      ? "restart"
+      : this.host.cameraStalled
+        ? "camera"
+        : "rtp";
+    this.lastStall = { kind: fed ? "encoder" : "camera", ...counts, action, at: Date.now() };
+    const what = fed ? "encoder" : "camera";
+    const next = { restart: "new encoder", camera: "reopening the camera", rtp: "direct video" };
     console.warn(
-      `[meet] frames: camera stalled (${this.windowFrames} frames in ${Math.round(windowMs)} ms), direct video`,
+      `[meet] frames: ${what} stalled (${counts.framesIn ?? "?"} camera frames in, ${counts.framesOut} out in ${Math.round(windowMs)} ms), ${next[action]}`,
     );
     this.closeOwnStream();
+    if (restart) {
+      this.encoderRestarts += 1;
+      this.ensureEncoder();
+      return;
+    }
     this.failed.add("camera");
+    this.stalledTrack = track;
     this.host.linksChanged();
+    this.host.cameraStalled?.(track);
+  }
+
+  /** The frame as the cost gate hears it: a dev build may add a weak phone's cost (#2959). */
+  private devCost(frame: FramesEncodedFrame): FramesEncodedFrame {
+    const perMpx = this.devCostMsPerMpx;
+    if (!perMpx || frame.encodeMs === null) return frame;
+    return { ...frame, encodeMs: frame.encodeMs + (perMpx * frame.width * frame.height) / 1e6 };
   }
 
   private ownFrame(frame: FramesEncodedFrame): void {
@@ -550,7 +724,7 @@ export class MeetFramesOwnSender {
       w: frame.width,
       h: frame.height,
     };
-    this.activeCodec()?.onFrame(frame);
+    this.activeCodec()?.onFrame(this.devCost(frame));
     this.rungs.push(frame, announce, this.targets);
   }
 }

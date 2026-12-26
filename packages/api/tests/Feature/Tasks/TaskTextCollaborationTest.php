@@ -94,8 +94,8 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     {
         $this->firstSave('Searchable new title', 'Typed together')->assertOk();
 
-        // Re-indexed like a REST PATCH; the task ETag and status are untouched otherwise.
-        $this->assertSame(1, SearchDocument::query()->where('object_id', (int) $this->object()->id)->where('title', 'Searchable new title')->count());
+        // Like a REST PATCH, the task is not copied into search (#3035); its status is untouched.
+        $this->assertSame(0, SearchDocument::query()->where('object_id', (int) $this->object()->id)->count());
         $this->showTask()->assertJsonPath('title', 'Searchable new title')->assertJsonPath('workflowStatus', 'needs-action');
     }
 

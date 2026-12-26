@@ -7,16 +7,20 @@ namespace App\Services\Auth;
 use App\Models\AuthChallenge;
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\Services\Native\NativeDeviceSessions;
 use Laravel\Passport\Passport;
 
 /**
- * Drops bearer refresh tokens, Passport grants, and push subscriptions for one user.
+ * Drops bearer refresh tokens (those of native devices too), Passport grants, and push subscriptions for one user.
  *
  * revokeAll() bumps ui_session_epoch and access_token_epoch; bumpEpoch() bumps only ui_session_epoch.
  */
 final class UserSessionRevoker
 {
-    public function __construct(private RefreshTokenRepository $refreshTokens) {}
+    public function __construct(
+        private RefreshTokenRepository $refreshTokens,
+        private NativeDeviceSessions $devices,
+    ) {}
 
     public function revokeAll(string $username): void
     {
@@ -32,6 +36,7 @@ final class UserSessionRevoker
         User::query()->getConnection()->transaction(function () use ($username): void {
             User::query()->where('username', $username)->increment('access_token_epoch');
             $this->refreshTokens->revokeAllForUsername($username);
+            $this->devices->forgetUser($username);
             AuthChallenge::query()->where('username', $username)->delete();
         });
 

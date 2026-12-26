@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request, type Response } from "@playwright/test";
 
 const installBaseURL = process.env.WGW_INSTALL_BASE_URL ?? process.env.WGW_API_BASE_URL ?? "http://127.0.0.1:9080";
 const adminUser = process.env.WGW_E2E_ADMIN_USER ?? "admin";
@@ -18,6 +18,44 @@ async function assertInstallerNotInstalled(page: Page): Promise<void> {
     false,
   );
   expect(body.state?.step).not.toBe("installed");
+}
+
+function isInstallerAction(request: Request, action?: string): boolean {
+  if (request.method() !== "POST" || !request.url().includes("/api/v1/installer/action")) return false;
+  return action === undefined || (request.postData() ?? "").includes(`"action":"${action}"`);
+}
+
+async function installerActionSucceeded(response: Response): Promise<boolean> {
+  if (!response.ok()) return false;
+  try {
+    return ((await response.json()) as { ok?: boolean }).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Clicks "Create workspace" until the installer sends a request (#3115). A click
+ * that lands while the previous step is still settling can be ignored, and the
+ * test then waited two minutes for a page that never came. A click that sends
+ * nothing is noted and repeated, up to three times.
+ */
+async function createWorkspace(page: Page): Promise<void> {
+  const button = page.getByRole("button", { name: "Create workspace" });
+  for (let attempt = 1; ; attempt++) {
+    await expect(button).toBeEnabled();
+    const sent = page
+      .waitForRequest((request) => isInstallerAction(request), { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    await button.click();
+    if (await sent) return;
+    if (attempt === 3) throw new Error("Create workspace sent no installer request after three clicks (#3115)");
+    test.info().annotations.push({
+      type: "flaky",
+      description: `Create workspace click ${attempt} sent no request (#3115); clicking again`,
+    });
+  }
 }
 
 test.describe("Fresh install", () => {
@@ -52,7 +90,24 @@ test.describe("Fresh install", () => {
     await page.getByLabel("Username", { exact: true }).fill(adminUser);
     await page.getByLabel("Email", { exact: true }).fill(adminEmail);
     await page.getByLabel("Password", { exact: true }).fill(adminPass);
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    // The installer answers a failed action with HTTP 200 and `ok: false`, and the controller
+    // then sends no further request. Settle on the install answer or the first failure.
+    const settled = page.waitForResponse(
+      async (response) => {
+        if (!isInstallerAction(response.request())) return false;
+        if (isInstallerAction(response.request(), "install")) return true;
+        return !(await installerActionSucceeded(response));
+      },
+      { timeout: 120_000 },
+    );
+    settled.catch(() => {}); // awaited below; this only keeps an early failure from going unhandled.
+    await createWorkspace(page);
+    const answer = await settled;
+    const action = (answer.request().postDataJSON() as { action?: string } | null)?.action ?? "installer action";
+    expect(
+      await installerActionSucceeded(answer),
+      `${action} answered ${answer.status()}: ${await answer.text().catch(() => "")}`,
+    ).toBe(true);
 
     await expect(page.getByText("Your workspace is ready.")).toBeVisible({ timeout: 120_000 });
     await page.getByRole("button", { name: "Open workspace" }).click();

@@ -119,7 +119,7 @@ function collabJwkFromPublication(
 ): DocsCollabTicketJwk | null {
   if (!published) return null;
   const { jwk, kid } = published;
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || jwk.kid !== kid || jwk.x === "" || jwk.y === "") {
+  if (jwk.kty !== "EC" || jwk.crv !== "P-384" || jwk.kid !== kid || jwk.x === "" || jwk.y === "") {
     return null;
   }
   return {
@@ -289,7 +289,10 @@ export class DocsRtcSession {
       room: options.room,
       rtcSettings: applyRtcDebugOverrides(this.options.rtcSettings),
       binding,
-      iceCandidatePoolSize: 2,
+      // No candidate pool, as presence and Meet: Chrome sometimes emits pooled
+      // candidates with a ufrag no description carries, and a pair that gets
+      // only those never completes DTLS (#2981).
+      iceCandidatePoolSize: 0,
       pollIntervals: this.pollIntervals,
       signaling: {
         apiBase: options.apiBase,

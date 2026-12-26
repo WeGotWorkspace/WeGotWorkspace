@@ -4,19 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Contacts;
 
-use App\Models\Card;
-use App\Services\Contacts\Conversion\VCardJsContactConverter;
-use Illuminate\Database\Eloquent\Builder;
-
 /**
  * The RFC 9610 `kind` filter condition for ContactCard/query.
  *
- * A card's kind is what VCardJsContactConverter reads: a KIND or
- * X-ADDRESSBOOKSERVER-KIND line, member lines (a group), or X-ABSHOWAS
- * (an org). A vCard with none of those reads as "individual", so SQL picks
- * only the cards that mention one (the same LIKE match as
- * GroupMemberUriBackfill) and only those are parsed. The Contacts list asks
- * for the group ids in its first request to count contacts before they load.
+ * Kinds come from CardKindIndex, filled from the parsed vCard, so the query
+ * never searches raw `carddata` (#3036). A card without a kind, or one the
+ * converter refuses, reads as "individual". The Contacts list asks for the
+ * group ids in its first request to count contacts before they load.
  */
 final class ContactCardKindFilter
 {
@@ -25,10 +19,8 @@ final class ContactCardKindFilter
 
     private const DEFAULT_KIND = 'individual';
 
-    private const MARKERS = ['KIND', 'MEMBER', 'X-ABSHOWAS', 'kind', 'member', 'x-abshowas'];
-
     public function __construct(
-        private readonly VCardJsContactConverter $converter,
+        private readonly CardKindIndex $index,
     ) {}
 
     /**
@@ -46,34 +38,13 @@ final class ContactCardKindFilter
     }
 
     /**
-     * @return array<string, string> card id => kind, for readable cards that name a kind
+     * @return array<string, string> card id => kind, for cards that name a kind
      */
     private function kindsOfMarkedCards(int $addressBookId): array
     {
-        $cards = Card::query()
-            ->where('addressbookid', $addressBookId)
-            ->where(static function (Builder $query): void {
-                foreach (self::MARKERS as $marker) {
-                    $query->orWhere('carddata', 'like', '%'.$marker.'%');
-                }
-            })
-            ->get(['uri', 'carddata']);
-
         $kinds = [];
-        foreach ($cards as $card) {
-            $raw = is_string($card->carddata) ? $card->carddata : (string) $card->carddata;
-            try {
-                $kind = $this->converter->cardFromVCard($raw, 'debug')['kind'] ?? null;
-            } catch (\Throwable) {
-                // CardDAV can store a blob the guard rejects (too large, too
-                // complex, not a vCard). Skip it like an unmarked card instead
-                // of failing the query for the whole book; ContactCard/get
-                // reports it in notFound.
-                continue;
-            }
-            if (is_string($kind) && $kind !== '') {
-                $kinds[ContactCardMapper::cardIdFromUri((string) $card->uri)] = $kind;
-            }
+        foreach ($this->index->kindsByUri($addressBookId) as $uri => $kind) {
+            $kinds[ContactCardMapper::cardIdFromUri((string) $uri)] = $kind;
         }
 
         return $kinds;

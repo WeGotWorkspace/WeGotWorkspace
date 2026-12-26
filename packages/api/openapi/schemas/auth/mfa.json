@@ -1,15 +1,17 @@
 {
   "AuthLoginResponse": {
-    "description": "Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie.",
+    "description": "Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie.",
     "oneOf": [
       { "$ref": "#/components/schemas/AuthTokenResponse" },
-      { "$ref": "#/components/schemas/MfaRequiredResponse" }
+      { "$ref": "#/components/schemas/MfaRequiredResponse" },
+      { "$ref": "#/components/schemas/MfaSetupRequiredResponse" }
     ],
     "discriminator": {
       "propertyName": "status",
       "mapping": {
         "ok": "#/components/schemas/AuthTokenResponse",
-        "mfa_required": "#/components/schemas/MfaRequiredResponse"
+        "mfa_required": "#/components/schemas/MfaRequiredResponse",
+        "mfa_setup_required": "#/components/schemas/MfaSetupRequiredResponse"
       }
     }
   },
@@ -40,6 +42,24 @@
       "client": { "type": "string", "enum": ["spa", "oauth"] },
       "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
       "otpauth_uri": { "type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it." }
+    }
+  },
+  "MfaSetupRequiredResponse": {
+    "type": "object",
+    "description": "The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`.",
+    "required": ["status", "challenge", "client", "secret", "otpauth_uri", "skippable", "deadline"],
+    "properties": {
+      "status": { "type": "string", "enum": ["mfa_setup_required"] },
+      "challenge": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+      "client": { "type": "string", "enum": ["spa", "oauth"] },
+      "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
+      "otpauth_uri": { "type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it." },
+      "skippable": { "type": "boolean", "description": "Whether the step can still be skipped: true until the policy's deadline." },
+      "deadline": {
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When skipping ends, for every user the policy covers."
+      }
     }
   },
   "MfaChallengeVerifyRequest": {

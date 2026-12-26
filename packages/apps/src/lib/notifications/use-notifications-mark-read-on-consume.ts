@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import type { NotificationInboxItem } from "@/lib/models/notifications-types";
+import type { NotificationCarrier } from "@/lib/notifications/notification-consumers";
 import {
   useNotificationsInbox,
   type NotificationsInboxValue,
@@ -18,22 +20,35 @@ export type UseNotificationsMarkReadOnConsumeArgs = {
    * fully-caught-up Meet callers mark immediately.
    */
   caughtUp?: boolean;
+  /**
+   * Carries matched rows with the surface's own request instead of
+   * `POST /notifications/ack` (#2986): Meet passes its read-marker post.
+   */
+  carry?: NotificationCarrier;
 };
 
-function markIfVisible(
-  markReadWhere: NotificationsInboxValue["markReadWhere"] | undefined,
+function matcher(
   navigate: string | null | undefined,
   docsApiPath: string | null | undefined,
   caughtUp: boolean,
-): void {
-  if (!caughtUp || !markReadWhere) return;
-  if (!navigate && !docsApiPath) return;
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-  void markReadWhere((item) => {
+): ((item: NotificationInboxItem) => boolean) | null {
+  if (!caughtUp) return null;
+  if (!navigate && !docsApiPath) return null;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return null;
+  return (item) => {
     if (navigate && notificationMatchesNavigate(item, navigate)) return true;
     if (docsApiPath && notificationMatchesDocsSharedPath(item, docsApiPath)) return true;
     return false;
-  });
+  };
+}
+
+function markIfVisible(
+  markReadWhere: NotificationsInboxValue["markReadWhere"] | undefined,
+  match: ((item: NotificationInboxItem) => boolean) | null,
+  carry: NotificationCarrier | undefined,
+): void {
+  if (!match || !markReadWhere) return;
+  void markReadWhere(match, carry);
 }
 
 /**
@@ -45,9 +60,11 @@ export function useNotificationsMarkReadOnConsume({
   navigate = null,
   docsApiPath = null,
   caughtUp = true,
+  carry,
 }: UseNotificationsMarkReadOnConsumeArgs): void {
   const inbox = useNotificationsInbox();
   const markReadWhere = inbox?.markReadWhere;
+  const registerConsumer = inbox?.registerConsumer;
   const items = inbox?.items;
   const markRef = useRef(markReadWhere);
   markRef.current = markReadWhere;
@@ -57,16 +74,37 @@ export function useNotificationsMarkReadOnConsume({
   docsRef.current = docsApiPath;
   const caughtUpRef = useRef(caughtUp);
   caughtUpRef.current = caughtUp;
+  const carryRef = useRef(carry);
+  carryRef.current = carry;
 
+  // Rows already in the tray when the surface opens or catches up.
   useEffect(() => {
-    markIfVisible(markRef.current, navigate, docsApiPath, caughtUp);
+    markIfVisible(markRef.current, matcher(navigate, docsApiPath, caughtUp), carryRef.current);
   }, [markReadWhere, navigate, docsApiPath, caughtUp, items]);
+
+  // Rows that arrive while the user looks: read before the tray and the local-ack see them.
+  useEffect(() => {
+    if (!registerConsumer) return;
+    return registerConsumer({
+      match: (item) =>
+        matcher(navigateRef.current, docsRef.current, caughtUpRef.current)?.(item) ?? false,
+      // Without a carrier (Docs) the rows go straight to the ack queue.
+      get carry() {
+        const carry = carryRef.current;
+        return carry ? (ids: string[]) => carry(ids) : undefined;
+      },
+    });
+  }, [registerConsumer]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
-      markIfVisible(markRef.current, navigateRef.current, docsRef.current, caughtUpRef.current);
+      markIfVisible(
+        markRef.current,
+        matcher(navigateRef.current, docsRef.current, caughtUpRef.current),
+        carryRef.current,
+      );
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);

@@ -9,7 +9,7 @@ import {
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
   shareWithAudience,
 } from "@/lib/offline/core/collection-check-now";
 import {
@@ -53,14 +53,47 @@ describe("collection check-now audience", () => {
   });
 
   it("knows the audience of a cached collection, and of the collection of an item", async () => {
-    expect(await cachedCollectionAudience("tasks", ["list-shared"])).toEqual(["alice"]);
-    expect(await cachedItemAudience("tasks", "task-1")).toEqual(["alice"]);
+    const audience = { usernames: ["alice"], targets: [{ room: "team", teamSlug: "eng" }] };
+    expect(await cachedCollectionAudience("tasks", ["list-shared"])).toEqual(audience);
+    expect(await cachedItemAudience("tasks", "task-1")).toEqual(audience);
   });
 
   it("knows nobody for an unshared, unknown or sharee-side collection", async () => {
-    expect(await cachedCollectionAudience("tasks", ["list-own"])).toEqual([]);
-    expect(await cachedCollectionAudience("tasks", ["missing", null, undefined])).toEqual([]);
-    expect(await cachedItemAudience("tasks", "missing")).toEqual([]);
+    const nobody = { usernames: [], targets: [] };
+    expect(await cachedCollectionAudience("tasks", ["list-own"])).toEqual(nobody);
+    expect(await cachedCollectionAudience("tasks", ["missing", null, undefined])).toEqual(nobody);
+    expect(await cachedItemAudience("tasks", "missing")).toEqual(nobody);
+  });
+
+  it("wakes the Team room of a Team list and the Project and Team rooms of a Project list", async () => {
+    await upsertTaskListInCache(username, {
+      id: "list-team",
+      scope: "group",
+      groupSlug: "sales",
+    } as unknown as TaskList);
+    await upsertTaskListInCache(username, {
+      id: "list-project",
+      scope: "group",
+      groupSlug: "sales",
+      projectId: "p1",
+    } as unknown as TaskList);
+    await upsertTaskInCache(username, {
+      id: "task-p",
+      taskListId: "list-project",
+    } as unknown as Task);
+    expect((await cachedCollectionAudience("tasks", ["list-team"])).targets).toEqual([
+      { room: "team", teamSlug: "sales" },
+    ]);
+    expect((await cachedItemAudience("tasks", "task-p")).targets).toEqual([
+      { room: "project", projectId: "p1", teamSlug: "sales" },
+    ]);
+  });
+
+  it("wakes the Team room of a Team address book by its id", async () => {
+    expect((await cachedCollectionAudience("contacts", ["group-sales"])).targets).toEqual([
+      { room: "team", teamSlug: "sales" },
+    ]);
+    expect((await cachedCollectionAudience("contacts", ["default"])).targets).toEqual([]);
   });
 
   it("reads calendars and events the same way", async () => {
@@ -73,23 +106,27 @@ describe("collection check-now audience", () => {
       id: "ev-1",
       calendarIds: { "cal-1": true },
     } as unknown as JmapCalendarEvent);
-    expect(await cachedCollectionAudience("calendars", ["cal-1"])).toEqual(["dave"]);
-    expect(await cachedItemAudience("calendars", "ev-1")).toEqual(["dave"]);
+    expect((await cachedCollectionAudience("calendars", ["cal-1"])).usernames).toEqual(["dave"]);
+    expect((await cachedItemAudience("calendars", "ev-1")).usernames).toEqual(["dave"]);
   });
 
-  it("nudges the cached audience plus the share list a response returned", async () => {
+  it("nudges the cached audience plus the collection a response returned", async () => {
     const sent: string[][] = [];
+    const rooms: string[] = [];
     unregister = registerMeshCheckNowPort({
       sendCheckNow: (usernames) => sent.push([...usernames]),
       subscribeCheckNow: () => () => undefined,
+      holdsRoom: () => true,
+      sendRoomWake: (room) => rooms.push(room),
       meshLinked: () => false,
       subscribeMeshLinked: () => () => undefined,
     });
-    checkNowAfterWrite(
+    wakeAfterCollectionWrite(
       [cachedCollectionAudience("tasks", ["list-shared"]), Promise.reject(new Error("x"))],
-      { erin: { mayRead: true } },
+      { scope: "group", groupSlug: "ops", shareWith: { erin: { mayRead: true } } },
     );
     // The cached audience comes from IndexedDB, which can take more than one tick.
     await vi.waitFor(() => expect(sent).toEqual([["alice", "erin"]]));
+    expect(rooms).toEqual(["groups.eng", "groups.ops"]);
   });
 });

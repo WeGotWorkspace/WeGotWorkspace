@@ -16,7 +16,7 @@ fi
 mkdir -p "$KEY_DIR"
 chmod 700 "$KEY_DIR"
 
-openssl genrsa -out "$PRIVATE" 2048
+openssl genrsa -out "$PRIVATE" 3072
 openssl rsa -in "$PRIVATE" -pubout -out "$PUBLIC"
 chmod 600 "$PRIVATE"
 chmod 644 "$PUBLIC"

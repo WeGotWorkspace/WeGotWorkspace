@@ -7,6 +7,7 @@ namespace Tests\Feature\Chat;
 use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Notify\NotificationViews;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -316,8 +317,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $this->postWithImages('bob', $channelId, [$one]);
         $this->postWithImages('bob', $channelId, [$one, $two]);
 
-        $bodies = Notification::query()->where('principal', 'carol')->where('action', 'message_posted')
-            ->orderBy('id')->pluck('body')->all();
+        $bodies = $this->notificationBodies('carol');
         $this->assertSame(['sent a photo', 'sent 2 photos'], $bodies);
     }
 
@@ -343,5 +343,20 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     private function content(string $username, string $nodeId): TestResponse
     {
         return $this->asUser($username)->get('/api/v1/files/content?id='.rawurlencode($nodeId));
+    }
+
+    /**
+     * What the bell shows as each chat row's body, oldest first: rows keep
+     * references and are worded when read (#3034).
+     *
+     * @return list<string|null>
+     */
+    private function notificationBodies(string $principal): array
+    {
+        $rows = Notification::query()->where('principal', $principal)->where('action', 'message_posted')->orderBy('id')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+
+        return array_values($rows->map(fn (Notification $row): ?string => $views->of($row)->body)->all());
     }
 }

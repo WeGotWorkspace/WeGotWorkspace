@@ -11,8 +11,6 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Calendars\RecurrenceRuleGuard;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use App\Services\Tasks\Conversion\TaskConversionSupport;
 use App\Services\VObject\ICalendarUidGroupSplitter;
 use App\Services\VObject\VObjectPayloadGuard;
@@ -37,8 +35,6 @@ final class TaskImportService
         private readonly TaskMapper $mapper,
         private readonly TaskListRepository $taskLists,
         private readonly CalendarCollectionAccess $collectionAccess,
-        private readonly SearchIndexerService $searchIndexer,
-        private readonly BestEffortSearchIndexSync $searchIndexSync = new BestEffortSearchIndexSync,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -118,13 +114,6 @@ final class TaskImportService
                     [$calendarId, (int) $instance->id],
                     $objectUri,
                     $group['ics'],
-                );
-                $davPath = $this->davPath($username, $instance, $objectUri);
-                $this->searchIndexSync->sync(
-                    self::DOMAIN,
-                    fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-                    $davPath,
-                    $username,
                 );
 
                 $object = $this->findObject($calendarId, $objectUri);

@@ -38,7 +38,7 @@ final class OAuthSessionController
         $intent = $this->intent->issue('_login', 'session');
         $request->session()->put('mcp_login_intent', $intent);
 
-        return redirect(McpOAuthLoginRedirect::spaLoginUrl($intent));
+        return redirect(McpOAuthLoginRedirect::spaLoginUrl($request, $intent));
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
@@ -71,9 +71,10 @@ final class OAuthSessionController
 
         $this->limiter->reset($username, $ip);
 
-        // Two-factor on (#2273): no web session yet. The code step comes back
-        // here with the challenge; it is JSON only, like the SPA login.
-        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_OAUTH);
+        // Two-factor on (#2273), or the policy asks to set it up (#3049): no web
+        // session yet. The code step comes back here with the challenge; it is
+        // JSON only, like the SPA login.
+        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_OAUTH, $request->getHost());
         if ($challenge !== null) {
             if (! $request->expectsJson()) {
                 return $this->failed($request, 'Enter the code from your authenticator app.', 401);
@@ -88,7 +89,9 @@ final class OAuthSessionController
 
     /**
      * `{challenge, code}` or `{challenge, recovery_code}` on a `login`
-     * challenge, then `{challenge, code}` on a `replace` one. JSON only.
+     * challenge, then `{challenge, code}` on a `replace` one. On a `setup`
+     * challenge `{challenge, code}` turns two-factor on and `{challenge, skip:
+     * true}` skips it before the policy's deadline. JSON only.
      */
     private function codeStep(Request $request): RedirectResponse|JsonResponse
     {
@@ -98,7 +101,11 @@ final class OAuthSessionController
 
         $id = $this->stringInput($request, 'challenge') ?? '';
         $ip = (string) $request->ip();
-        if ($this->mfa->kindOf($id, AuthChallenge::CLIENT_OAUTH) === AuthChallenge::KIND_REPLACE) {
+        $kind = $this->mfa->kindOf($id, AuthChallenge::CLIENT_OAUTH);
+        if ($kind === AuthChallenge::KIND_SETUP) {
+            return $this->setupStep($request, $id, $ip);
+        }
+        if ($kind === AuthChallenge::KIND_REPLACE) {
             $code = $this->stringInput($request, 'code');
             if ($code === null || trim($code) === '') {
                 return response()->json(['error' => 'Send the code from your authenticator app.', 'code' => 'bad_request'], 400);
@@ -125,18 +132,34 @@ final class OAuthSessionController
             throw new ApiHttpException(401, 'Invalid credentials.', 'unauthorized');
         }
 
-        return $this->signIn($request, $this->user($result['username']), null, ['pwd', 'mfa']);
+        return $this->signIn($request, $this->user($result['username']), null, ['pwd', 'mfa'], $result['epoch']);
+    }
+
+    private function setupStep(Request $request, string $id, string $ip): RedirectResponse|JsonResponse
+    {
+        if ($request->boolean('skip')) {
+            $result = $this->mfa->skip($id, AuthChallenge::CLIENT_OAUTH, $ip);
+
+            return $this->signIn($request, $this->user($result['username']), null, ['pwd'], $result['epoch']);
+        }
+        $code = $this->stringInput($request, 'code');
+        if ($code === null || trim($code) === '') {
+            return response()->json(['error' => 'Send the code from your authenticator app.', 'code' => 'bad_request'], 400);
+        }
+        $result = $this->mfa->setUp($id, AuthChallenge::CLIENT_OAUTH, $code, $ip);
+
+        return $this->signIn($request, $this->user($result['username']), $result['recovery_codes'], ['pwd', 'mfa']);
     }
 
     /**
      * @param  list<string>|null  $recoveryCodes
      * @param  list<string>  $amr  How the person proved who they are (RFC 8176), for an id-token.
      */
-    private function signIn(Request $request, User $user, ?array $recoveryCodes = null, array $amr = ['pwd']): RedirectResponse|JsonResponse
+    private function signIn(Request $request, User $user, ?array $recoveryCodes = null, array $amr = ['pwd'], ?int $epoch = null): RedirectResponse|JsonResponse
     {
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
-        WebSignInRecord::record($request, $amr);
+        WebSignInRecord::record($request, $amr, $epoch ?? (int) $user->getAttribute('access_token_epoch'));
         $request->session()->forget('mcp_login_intent');
 
         $target = McpOAuthLoginRedirect::relativeAuthorize($request);
@@ -185,6 +208,6 @@ final class OAuthSessionController
             $request->session()->put('mcp_login_intent', $intent);
         }
 
-        return redirect(McpOAuthLoginRedirect::spaLoginUrl($intent, $code));
+        return redirect(McpOAuthLoginRedirect::spaLoginUrl($request, $intent, $code));
     }
 }

@@ -11,9 +11,7 @@ use App\Models\CalendarSubscription;
 use App\Models\Principal;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Jmap\JmapCapabilities;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -102,7 +100,7 @@ final class CalendarSubscriptionEventWriteTest extends WgwDatabaseTestCase
     private function seedObject(string $principalUri, string $id, string $summary): void
     {
         $calendarId = (int) CalendarInstance::query()->where('principaluri', $principalUri)->where('uri', 'villa')->value('calendarid');
-        (new CalPDO(DB::connection('wgw')->getPdo()))->createCalendarObject(
+        (app(WgwCalendarBackendFactory::class)->calBackend())->createCalendarObject(
             [$calendarId, (int) CalendarInstance::query()->where('principaluri', $principalUri)->where('uri', 'villa')->value('id')],
             $id.'.ics',
             $this->sampleIcs($summary, $id.'@example.test'),

@@ -170,6 +170,25 @@ final class JmapMethodDispatcher
     }
 
     /**
+     * Every registered method with the capability URN it needs in `using`,
+     * e.g. ["CalendarEvent/get" => "urn:ietf:params:jmap:calendars"]. Read by
+     * the session's method list, so clients (the CLI) learn the server's
+     * methods from the server instead of keeping their own list.
+     *
+     * @return array<string, string>
+     */
+    public function methodCapabilities(): array
+    {
+        $out = [];
+        foreach ($this->methods as $name => $method) {
+            $out[$name] = $method::capability();
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
      * Capability URNs with at least one registered method. The supported
      * `using` set is derived from this (via JmapCapabilitySet), so route
      * wiring and capability advertisement cannot drift apart.

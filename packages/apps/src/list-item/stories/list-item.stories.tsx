@@ -161,7 +161,13 @@ export const MultiSelectDark: Story = {
   play: async ({ canvasElement }) => {
     await expectSelectionBar(canvasElement);
     const row = canvasElement.querySelector<HTMLElement>(".list-item__button")!;
-    const chroma = (color: string) => Number(/oklch\([\d.]+ ([\d.]+)/.exec(color)?.[1] ?? "0");
+    // Chrome serializes the color-mix tokens as oklab(), plain tokens as oklch().
+    const chroma = (color: string) => {
+      const lch = /oklch\([\d.]+ ([\d.]+)/.exec(color);
+      if (lch) return Number(lch[1]);
+      const lab = /oklab\([\d.]+ (-?[\d.]+) (-?[\d.]+)/.exec(color);
+      return lab ? Math.hypot(Number(lab[1]), Number(lab[2])) : 0;
+    };
     await expect(chroma(selectionBar(row).backgroundColor)).toBeGreaterThan(
       chroma(getComputedStyle(row).backgroundColor),
     );

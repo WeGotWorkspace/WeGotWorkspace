@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type MutableRefObject,
   type ReactNode,
@@ -105,5 +106,20 @@ export function useSheetsFindHost({
       <SheetsFindBar find={find} labels={labels} focus={focus} onClose={closeBar} />
     </>
   ) : null;
-  return { bar, openFind: () => ask(true) };
+  // From the ⋮ menu: open the bar once the menu has closed. Radix hands focus back to the
+  // menu's trigger on close, which took it from the Replace field the bar had just focused.
+  const fromMenuRef = useRef(false);
+  const openFindFromMenu = useCallback(() => {
+    fromMenuRef.current = true;
+  }, []);
+  const onMenuCloseAutoFocus = useCallback(
+    (event: Event) => {
+      if (!fromMenuRef.current) return;
+      fromMenuRef.current = false;
+      event.preventDefault();
+      ask(true);
+    },
+    [ask],
+  );
+  return { bar, openFindFromMenu, onMenuCloseAutoFocus };
 }

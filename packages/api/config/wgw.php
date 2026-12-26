@@ -73,15 +73,22 @@ return [
         'background_per_minute' => env('WGW_TRAFFIC_BACKGROUND_PER_MINUTE'),
         'bulk_per_minute' => env('WGW_TRAFFIC_BULK_PER_MINUTE'),
         'burst' => env('WGW_TRAFFIC_BURST'),
+        // All native clients behind one address together, for the doorbell and for what follows it.
+        'native_doorbell_per_minute' => env('WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE'),
+        'native_work_per_minute' => env('WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE'),
     ],
     /**
      * JMAP event source (RFC 8620 §7.3, #1660), short-burst only: every
      * response ends at once. `retry_ms` is the reconnect interval sent to the
-     * client; raise it on a slow host. `server_timing` adds a `Server-Timing`
+     * client; raise it on a slow host. `mesh_ms` is the slow class a linked
+     * browser uses (#2984). `server_timing` adds a `Server-Timing`
      * header with the time per state source (for load tests, off by default).
      */
     'jmap_push' => [
         'retry_ms' => (int) env('WGW_JMAP_PUSH_RETRY_MS', 3000),
+        // Slow class while a browser is linked to its rooms (#2984, App\Support\BellCadence):
+        // unset = 15 s on the `shared` traffic profile, none on the others. Clamped to retry..45 s.
+        'mesh_ms' => env('WGW_BELL_MESH_MS'),
         'server_timing' => (bool) env('WGW_JMAP_PUSH_SERVER_TIMING', false),
     ],
     /**

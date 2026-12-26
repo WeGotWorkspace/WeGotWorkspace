@@ -15,6 +15,8 @@ export const MEMORY_TAB_ID: string =
     : `tab-${Math.random().toString(36).slice(2)}`;
 
 let announced = false;
+/** The responders' on-demand loads, once started; settles when both are in place. */
+let responders: Promise<unknown> | null = null;
 
 /** Called when this tab starts keeping data in memory. Safe to call on every write. */
 export function announceMemoryTab(): void {
@@ -23,12 +25,23 @@ export function announceMemoryTab(): void {
   holdCrossTabLock(`${PRESENCE_PREFIX}${MEMORY_TAB_ID}`);
   // Loaded on demand: the responder pulls in the copy code, which needs the databases that
   // call this function.
-  void import("@/lib/offline/core/storage-mode-change").then((module) =>
-    module.ensureStorageModeResponder(),
-  );
-  void import("@/lib/offline/core/memory-wipe-broadcast").then((module) =>
-    module.ensureMemoryWipeResponder(),
-  );
+  responders = Promise.allSettled([
+    import("@/lib/offline/core/storage-mode-change").then((module) =>
+      module.ensureStorageModeResponder(),
+    ),
+    import("@/lib/offline/core/memory-wipe-broadcast").then((module) =>
+      module.ensureMemoryWipeResponder(),
+    ),
+  ]);
+}
+
+/**
+ * Resolves once the responders `announceMemoryTab` loads are in place (at once when it was
+ * never called). The test setup waits for it: a test file that ends while they still load
+ * fails the run, because Vitest cannot load a module after the file's environment is gone.
+ */
+export async function memoryTabRespondersLoaded(): Promise<void> {
+  await responders;
 }
 
 /** Ids of the other tabs that hold memory data. Empty without Web Locks. */

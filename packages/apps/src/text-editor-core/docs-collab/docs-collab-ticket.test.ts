@@ -19,11 +19,11 @@ import {
  */
 const fixtureJwk: DocsCollabTicketJwk = {
   kty: "EC",
-  crv: "P-256",
-  x: ["Shen9FuVEi4uEZOwN", "_gXee_dF-TT-1Jmcru", "VQTwDvpk"].join(""),
-  y: ["qPkchjmUxXNXxVBcf", "_qWy58_YKBpjubRAQX", "RzJ7fyPM"].join(""),
+  crv: "P-384",
+  x: ["85_nENmSegG2XFreuHdwVS", "sD4y7q-AgBqmi1HEJ45wcb", "3YmMAGQkrFke6xaOLwDj"].join(""),
+  y: ["ZOg-PmHU3oh0ioJ5GfHbNl", "I5HTYjnaQ7hFWcblw_eVTK", "rnZixzsL2l12P6RMp41b"].join(""),
   kid: "fixturekid01",
-  alg: "ES256",
+  alg: "ES384",
   use: "sig",
 };
 
@@ -34,9 +34,10 @@ const phpSignedTicket = [
   "ZXIiOiJjYXJvbCIsInBlZXIiOiIwMTIzNDU2",
   "Nzg5YWJjZGVmIiwiYWNjZXNzIjoiY29tbWVu",
   "dCIsImlhdCI6MTY5OTk5OTgwMCwiZXhwIjox",
-  "NzAwMDAwNzAwfQ.LjCifN7Y8McSugaz6l2K",
-  "lhMAfAWaIjWejtCDlSau4cP8l1V4JPqusFOB",
-  "aKqXgGgHok0TcKsSLltD9v2oQNghHg",
+  "NzAwMDAwNzAwfQ.sRcpFdQafJpWQo7v78AVC",
+  "NhvoAhXz1gWULP4KJD_7TtObimjVUebBNNUQ",
+  "Ti2BtPJ9PnCYfhmK4vMLgD6RVkgWyhdz8mW7",
+  "4j4ltezQGNlDdpQOiIiTJK9Un16WXYNw6Ml",
 ].join("");
 
 const ROOM = "users/bob/workspace/plan.md";
@@ -73,12 +74,12 @@ async function forge(payload: Record<string, unknown>): Promise<string> {
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, false, [
     "sign",
     "verify",
   ]);
   const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
+    { name: "ECDSA", hash: "SHA-384" },
     pair.privateKey,
     new TextEncoder().encode(encoded),
   );

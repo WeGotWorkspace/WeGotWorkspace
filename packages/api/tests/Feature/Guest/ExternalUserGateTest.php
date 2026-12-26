@@ -205,6 +205,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $this->asGuest()->getJson('/api/v1/settings/app-passwords')->assertForbidden();
         $this->asGuest()->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/settings/devices')->assertForbidden();
         $this->asMember()->getJson('/api/v1/settings/app-passwords')->assertOk();
     }
 

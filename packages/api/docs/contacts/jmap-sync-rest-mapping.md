@@ -46,7 +46,8 @@ CalDAV calendar collections expose synctoken on `calendarinstances`; REST collec
 |------------------------|--------------|
 | `inAddressBook` | **Required** on `POST /contacts/cards/query` and `GET /contacts/cards?addressBookId=` |
 | `uid` | **Supported** on query POST body and `GET ?uid=` |
-| `text`, `name`, `email`, … | **Deferred** — use unified search or full list + client filter |
+| `text` | **JMAP only** (#3087): `ContactCard/query` matches name, nickname, email, phone and organisation, ignoring case and accents. Not on the REST query |
+| `name`, `email`, … | **Deferred** — use `text`, unified search or full list + client filter |
 
 ### Contact/set (batch writes)
 
@@ -133,7 +134,7 @@ Per-event `state` tokens live in `jmap_calendar_event_states` (same pattern as `
 
 - `ContactCard/queryChanges` (query result pagination sync)
 - `ContactCard/copy`
-- Full RFC 9610 filter matrix (`text`, `hasMember`, date ranges, …)
+- Full RFC 9610 filter matrix (`hasMember`, date ranges, …)
 - Cross-account shared collection sync (RFC 9670 — see collection CRUD docs)
 
 ## Related

@@ -28,7 +28,7 @@ export const MCP_CONSENT_GROUP_APP_ID: Record<string, WorkspaceAppId | undefined
   Docs: "docs",
   Drive: "drive",
   Meet: "meet",
-  Profile: "settings",
+  Settings: "settings",
 };
 
 export const MCP_SCOPE_CATALOG: Record<string, string> = {
@@ -57,15 +57,16 @@ export const MCP_SCOPE_CATALOG: Record<string, string> = {
   docs: "Read and write Docs and Notes (legacy grant)",
 };
 
+/** Same order as the app rail: product apps A–Z, then Settings. */
 const GROUP_IDS: { label: string; ids: string[]; legacyId?: string }[] = [
   { label: "Calendar", ids: ["calendar.read", "calendar.write"], legacyId: "calendar" },
-  { label: "Notes", ids: ["notes.read", "notes.write"] },
   { label: "Contacts", ids: ["contacts.read", "contacts.write"], legacyId: "contacts" },
-  { label: "Tasks", ids: ["tasks.read", "tasks.write"], legacyId: "tasks" },
   { label: "Docs", ids: ["docs.read", "docs.write"], legacyId: "docs" },
   { label: "Drive", ids: ["drive.read", "drive.write", "drive.share"], legacyId: "drive" },
   { label: "Meet", ids: ["meet.read", "meet.write"] },
-  { label: "Profile", ids: ["settings"] },
+  { label: "Notes", ids: ["notes.read", "notes.write"] },
+  { label: "Tasks", ids: ["tasks.read", "tasks.write"], legacyId: "tasks" },
+  { label: "Settings", ids: ["settings"] },
 ];
 
 export function mcpScopeActionLabel(id: string): string {
@@ -155,4 +156,60 @@ export function formatGrantDate(value: string | null | undefined, empty = "Never
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+}
+
+export type McpAccessLevel = "none" | "read" | "write" | "share";
+
+export const MCP_ACCESS_LEVEL_LABEL: Record<McpAccessLevel, string> = {
+  none: "None",
+  read: "Read",
+  write: "Read & write",
+  share: "Read & write + share",
+};
+
+const ACCESS_ORDER: McpAccessLevel[] = ["none", "read", "write", "share"];
+
+type AccessKind = "read" | "write" | "share";
+
+/** Which access a scope id stands for. Legacy aliases carry read and write in one id. */
+function accessKindOf(id: string): AccessKind {
+  if (id.endsWith(".share")) return "share";
+  if (id.endsWith(".read") || id === "settings") return "read";
+  return "write";
+}
+
+function idsOfKind(group: McpConsentGroup, kind: AccessKind): string[] {
+  return group.scopes.filter((scope) => accessKindOf(scope.id) === kind).map((scope) => scope.id);
+}
+
+/** The levels an app offers in the consent dropdown, least to most access. */
+export function mcpAccessLevelsFor(group: McpConsentGroup): McpAccessLevel[] {
+  const levels: McpAccessLevel[] = ["none"];
+  if (idsOfKind(group, "read").length > 0) levels.push("read");
+  if (idsOfKind(group, "write").length > 0) levels.push("write");
+  if (idsOfKind(group, "share").length > 0) levels.push("share");
+  return levels;
+}
+
+/** Read & write where offered, else Read, else None. Sharing is always opt-in. */
+export function mcpDefaultAccessLevel(group: McpConsentGroup): McpAccessLevel {
+  const levels = mcpAccessLevelsFor(group);
+  if (levels.includes("write")) return "write";
+  return levels.includes("read") ? "read" : "none";
+}
+
+/** The scope ids a level grants: each level includes the ones below it. */
+export function mcpScopeIdsForAccess(group: McpConsentGroup, level: McpAccessLevel): string[] {
+  const rank = ACCESS_ORDER.indexOf(level);
+  const kinds: AccessKind[] = ["read", "write", "share"];
+  return kinds.flatMap((kind, index) => (rank > index ? idsOfKind(group, kind) : []));
+}
+
+/** "Set all": the most an app offers that is not above the chosen level. */
+export function mcpClampAccessLevel(group: McpConsentGroup, level: McpAccessLevel): McpAccessLevel {
+  const offered = mcpAccessLevelsFor(group);
+  const rank = ACCESS_ORDER.indexOf(level);
+  return (
+    [...offered].reverse().find((candidate) => ACCESS_ORDER.indexOf(candidate) <= rank) ?? "none"
+  );
 }

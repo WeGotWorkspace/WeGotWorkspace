@@ -1,0 +1,87 @@
+@import "../../styles.css" reference;
+
+/* Under the task's fields, above its comments: a section like the comments one (#1415). */
+.tasks-subtasks {
+  @apply flex min-w-0 flex-col gap-2 pt-10;
+}
+
+.tasks-subtasks__header {
+  @apply mb-1 flex items-center gap-2;
+}
+
+.tasks-subtasks__heading {
+  @apply m-0 text-lg font-semibold text-foreground;
+}
+
+.tasks-subtasks__count {
+  @apply tabular-nums;
+}
+
+.tasks-subtasks__list {
+  @apply m-0 flex list-none flex-col p-0;
+}
+
+.tasks-subtasks__row {
+  @apply flex min-h-9 min-w-0 items-center gap-3 rounded-md px-1;
+}
+
+.tasks-subtasks__row:hover {
+  background: var(--workspace-row-hover-bg, var(--color-muted));
+}
+
+/* The title opens the subtask: a plain text button, the full width of the row. */
+.tasks-subtasks__title {
+  @apply min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 py-1.5 text-start text-sm text-foreground;
+}
+
+.tasks-subtasks__title:hover {
+  @apply underline underline-offset-2;
+}
+
+.tasks-subtasks__title:focus-visible {
+  @apply rounded-sm outline-2 outline-offset-2;
+  outline-color: var(--color-ring);
+}
+
+.tasks-subtasks__row[data-completed="true"] .tasks-subtasks__title {
+  @apply line-through;
+  color: var(--workspace-label-color);
+}
+
+/* Delete shows on hover and focus on a pointer device; always on touch. */
+@media (hover: hover) {
+  .tasks-subtasks__row:not(:hover, :focus-within) .tasks-subtasks__delete {
+    @apply opacity-0;
+  }
+}
+
+/* Lined up with the rows: the dashed circle of "Create a task" where a row has its done box. */
+.tasks-subtasks__add {
+  @apply flex min-w-0 items-center ps-1;
+}
+
+.tasks-subtasks__add-icon {
+  @apply size-5 shrink-0;
+  color: color-mix(in oklab, var(--workspace-foreground) 45%, transparent);
+}
+
+/* No box at rest, like "Create a task": the wash comes with hover and focus only. */
+.tasks-subtasks__add-input.input,
+.tasks-subtasks__add-input {
+  @apply min-w-0 flex-1;
+  border-color: transparent;
+  --control-border-color: transparent;
+  --input-border-focus: transparent;
+  --input-shadow: none;
+  --input-background: transparent;
+  --input-background-hover: var(--workspace-ghost-hover-background);
+  --input-background-focus: var(--workspace-ghost-hover-background);
+}
+
+.tasks-subtasks__add-input.input:hover:not(:disabled),
+.tasks-subtasks__add-input.input:focus,
+.tasks-subtasks__add-input.input:focus-visible {
+  background-color: var(--workspace-ghost-hover-background);
+  border-color: transparent;
+  box-shadow: none;
+}

@@ -55,7 +55,7 @@ runs:
     # checks off because no PHP code runs. A failure only costs the agent that
     # reference, so none of these steps fails the job. With e2e, the API runs,
     # so Composer runs its scripts and the live tier's extensions are there.
-    - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       if: inputs.php-vendor == 'true' || inputs.e2e == 'true'
       continue-on-error: true
       with:

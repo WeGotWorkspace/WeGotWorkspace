@@ -17,11 +17,15 @@ function renderLayer(ui: ReactElement) {
   return render(<TooltipProvider delayDuration={0}>{ui}</TooltipProvider>);
 }
 
+/** Every editor a test made, destroyed in `afterEach` also when an assertion failed. */
+const editors: Editor[] = [];
+
 function mountEditor(content: string, options?: { withFormatBar?: boolean }) {
   const editor = new Editor({
     extensions: [StarterKit.configure({ undoRedo: false }), CommentMark],
     content,
   });
+  editors.push(editor);
 
   const editorRoot = document.createElement("div");
   editorRoot.className = "text-editor";
@@ -122,6 +126,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  for (const editor of editors.splice(0)) if (!editor.isDestroyed) editor.destroy();
   document.body.innerHTML = "";
   document.getElementById(DOCS_COMMENT_VIEW_TIMELINE_STYLE_ID)?.remove();
   vi.unstubAllGlobals();
@@ -405,12 +410,17 @@ describe("DocsCommentsFloatingLayer", () => {
     });
 
     const card = container.querySelector(".docs-comments-floating-layer__card") as HTMLElement;
-    expect(card.getAttribute("data-in-view")).toBe("true");
+    // The mode lands in one commit; the observer is wired by an effect after it, which a
+    // busy CI runner can run a moment later.
+    await waitFor(() => {
+      expect(instances.length).toBeGreaterThan(0);
+      expect(card.getAttribute("data-in-view")).toBe("true");
+    });
 
-    instances[0]?.trigger(false);
+    instances.at(-1)?.trigger(false);
     expect(card.getAttribute("data-in-view")).toBe("false");
 
-    instances[0]?.trigger(true);
+    instances.at(-1)?.trigger(true);
     expect(card.getAttribute("data-in-view")).toBe("true");
 
     editor.destroy();

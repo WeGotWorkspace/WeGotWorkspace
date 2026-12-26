@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwApiBaseUrl, wgwReadJson } from "@/lib/api/wgw/http";
 import type {
@@ -66,9 +67,8 @@ async function installerRequest(path: string, init?: RequestInit): Promise<Respo
 
 async function readInstallerError(res: Response, fallback: string): Promise<string> {
   try {
-    const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
-    const detail = payload.error ?? payload.message;
-    if (typeof detail === "string" && detail.trim() !== "") {
+    const detail = apiErrorText(await wgwReadJson(res));
+    if (detail !== null) {
       return detail;
     }
   } catch {

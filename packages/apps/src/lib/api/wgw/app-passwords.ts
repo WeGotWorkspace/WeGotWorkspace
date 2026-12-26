@@ -89,7 +89,7 @@ export function createWgwAppPasswordOperations(): AppPasswordOperations {
       const res = await wgwFetch(PATH);
       if (!res.ok) throw await settingsRequestFailure(res, "GET", PATH);
       const body = (await wgwReadJson(res)) as Partial<SettingsAppPasswordList>;
-      return Array.isArray(body.appPasswords) ? body.appPasswords : [];
+      return Array.isArray(body.list) ? body.list : [];
     },
     create: async (input) => {
       const res = await wgwFetch(PATH, {

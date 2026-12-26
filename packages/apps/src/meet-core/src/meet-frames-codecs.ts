@@ -97,6 +97,12 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
               requestKey: (rung) => stream.requestKey(rung),
               setStep: (next) => stream.setStep(next),
               setSmall: (on) => stream.setSmall(on),
+              input: () =>
+                stream
+                  .stats()
+                  .then((stats) =>
+                    stats ? { framesIn: stats.framesIn, dropped: stats.dropped } : null,
+                  ),
               stop: () => stream.stop(),
             };
           }

@@ -9,6 +9,8 @@ use App\Models\AppSetting;
 use App\Models\AuthChallenge;
 use App\Models\User;
 use App\Services\Auth\Mfa\MfaSignIn;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Native\NativeDeviceSessions;
 
 final class AuthTokenService
 {
@@ -23,11 +25,13 @@ final class AuthTokenService
         private UserEnabledGuard $enabled,
         private MfaSignIn $mfa,
         private LoginIdentifierResolver $identifiers,
+        private NativeDeviceSessions $devices,
     ) {}
 
     /**
      * Tokens for a user without two-factor; for a user with it on, the
-     * `mfa_required` challenge and no tokens.
+     * `mfa_required` challenge and no tokens; for a user the admin policy asks
+     * to set it up (#3049), the `mfa_setup_required` challenge and no tokens.
      *
      * @return array{
      *   access_token: string,
@@ -37,9 +41,9 @@ final class AuthTokenService
      *   refresh_expires_in: int,
      *   role: 'guest'|'user'|'admin',
      *   username: string
-     * }|array{status: 'mfa_required', challenge: string, client: string}
+     * }|array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}
      */
-    public function issueFromCredentials(string $identifier, string $password, string $ip): array
+    public function issueFromCredentials(string $identifier, string $password, string $ip, string $host = ''): array
     {
         $typed = strtolower(trim($identifier));
         if ($typed === '' || $password === '') {
@@ -71,7 +75,7 @@ final class AuthTokenService
 
         $this->rateLimiter->reset($username, $ip);
 
-        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA);
+        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA, $host);
         if ($challenge !== null) {
             return $challenge;
         }
@@ -100,6 +104,8 @@ final class AuthTokenService
             throw new ApiHttpException(503, 'JWT key configuration missing.', 'config_error');
         }
 
+        $this->refuseDeviceToken($refreshToken);
+
         // The successor keeps the epoch its parent was minted under (see tokenResponse).
         $rotated = $this->refreshTokens->consume(
             $refreshToken,
@@ -111,6 +117,11 @@ final class AuthTokenService
 
         $username = $rotated['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            // End this session: the next sign-in asks for the setup the policy requires.
+            $this->refreshTokens->revoke($rotated['refresh_token']);
+            $this->refuseUntilTwoFactor();
+        }
 
         return $this->tokenResponse($username, $this->roleFor($username), $rotated['refresh_token']);
     }
@@ -138,16 +149,72 @@ final class AuthTokenService
             throw new ApiHttpException(503, 'JWT key configuration missing.', 'config_error');
         }
 
+        $this->refuseDeviceToken($refreshToken);
+
         $parent = $this->refreshTokens->forkable($refreshToken);
         if ($parent === null) {
             throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
         }
         $username = $parent['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            $this->refuseUntilTwoFactor();
+        }
         $role = $this->roleFor($username);
         $forked = $this->refreshTokens->issueForked($username, $role, $parent['family_id'], $parent['epoch']);
 
         return $this->tokenResponse($username, $role, $forked);
+    }
+
+    /**
+     * The first tokens of a native device. $deviceId names their refresh family. A device
+     * never gets the admin role: it holds its tokens for weeks and has no admin screens.
+     *
+     * @return array{
+     *   access_token: string,
+     *   refresh_token: string,
+     *   token_type: string,
+     *   expires_in: int,
+     *   refresh_expires_in: int,
+     *   role: 'guest'|'user'|'admin',
+     *   username: string
+     * }
+     */
+    public function issueForDevice(string $username, string $deviceId, int $epoch): array
+    {
+        $this->requireSigningKey();
+        $this->requireEnabled($username);
+
+        return $this->tokenResponse($username, 'user', $this->refreshTokens->issue($username, 'user', $deviceId, $epoch), true);
+    }
+
+    /**
+     * The caller checked that a device holds this token.
+     *
+     * @return array{
+     *   access_token: string,
+     *   refresh_token: string,
+     *   token_type: string,
+     *   expires_in: int,
+     *   refresh_expires_in: int,
+     *   role: 'guest'|'user'|'admin',
+     *   username: string
+     * }
+     */
+    public function refreshForDevice(string $refreshToken): array
+    {
+        $this->requireSigningKey();
+        $rotated = $this->refreshTokens->consume($refreshToken, function (string $username, string $familyId, int $epoch): string {
+            $this->requireEnabled($username);
+
+            return $this->refreshTokens->issueRotated($username, 'user', $familyId, $epoch);
+        });
+        if ($rotated === null) {
+            throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
+        }
+        $this->requireEnabled($rotated['username']);
+
+        return $this->tokenResponse($rotated['username'], 'user', $rotated['refresh_token'], true);
     }
 
     /**
@@ -213,6 +280,32 @@ final class AuthTokenService
         return $this->refreshTokens->issueRotated($username, $this->roleFor($username), $familyId, $epoch);
     }
 
+    private function requireSigningKey(): void
+    {
+        if ($this->jwtConfig->signingConfig() === null) {
+            throw new ApiHttpException(503, 'JWT key configuration missing.', 'config_error');
+        }
+    }
+
+    /** The refresh cookie carries browser sessions only. A device token in it is refused and stays as it was. */
+    private function refuseDeviceToken(string $refreshToken): void
+    {
+        if ($this->devices->deviceOf($refreshToken) !== null) {
+            throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
+        }
+    }
+
+    /** Past the two-factor policy's deadline without it on (#3049): no more refreshes. */
+    private function mustSetUpTwoFactor(string $username): bool
+    {
+        return app(SecurityPolicy::class)->requiresSetupNow($username);
+    }
+
+    private function refuseUntilTwoFactor(): never
+    {
+        throw new ApiHttpException(401, 'Sign in again to set up two-factor sign-in.', 'mfa_setup_required');
+    }
+
     private function requireEnabled(string $username): void
     {
         $user = User::query()->where('username', $username)->first();
@@ -274,7 +367,7 @@ final class AuthTokenService
      *   username: string
      * }
      */
-    private function tokenResponse(string $username, string $role, string $refreshToken): array
+    private function tokenResponse(string $username, string $role, string $refreshToken, bool $device = false): array
     {
         $ttl = $this->jwtConfig->accessTtl();
         $uid = 0;
@@ -306,6 +399,9 @@ final class AuthTokenService
         $sid = $this->refreshTokens->familyIdFor($refreshToken);
         if ($sid !== null) {
             $claims['sid'] = $sid;
+        }
+        if ($device) {
+            $claims['dev'] = true;
         }
         $access = $this->jwtTokens->issue($claims);
 

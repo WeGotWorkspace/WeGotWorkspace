@@ -179,6 +179,14 @@ export function bridgePortalThemeFromOpenTrigger(
 ): void {
   const trigger = findTriggerForPortaledContent(content);
   if (!trigger) return;
+  // A trigger inside a dark part of the page (the call screen sets
+  // data-theme="dark"): the menu takes the same scheme and derives its own
+  // tokens from it, instead of copying the light page around that part.
+  const darkPart = trigger.closest('[data-theme="dark"]');
+  if (darkPart && darkPart !== document.documentElement) {
+    content.setAttribute("data-theme", "dark");
+    return;
+  }
   bridgePortalThemeVars(trigger, content);
   if (options?.paintSurface === false) return;
   applyPortaledSurfaceBackground(trigger, content, { frost: options?.frost });

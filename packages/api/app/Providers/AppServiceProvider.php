@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Database\WgwSqliteConnection;
 use App\Database\WgwSqliteConnector;
 use App\Dav\Server\SubscriptionCalendars;
+use App\Dav\Storage\DavPayloadCodec;
+use App\Dav\Storage\PlainDavPayloadCodec;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
 use App\Events\ProjectCollaboratorRemoved;
@@ -19,8 +21,17 @@ use App\Services\Mcp\McpOAuthSubscriber;
 use App\Services\Mcp\McpRedirectUris;
 use App\Services\Mcp\McpScopes;
 use App\Services\Mcp\PassportKeyStore;
+use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\MinishlinkWebPushSender;
+use App\Services\Notify\NotificationSource;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
+use App\Services\Notify\Sources\AlertDueNotificationSource;
+use App\Services\Notify\Sources\ChatNotificationSource;
+use App\Services\Notify\Sources\CollectionSharedNotificationSource;
+use App\Services\Notify\Sources\MeetNotificationSource;
+use App\Services\Notify\Sources\TaskMentionNotificationSource;
+use App\Services\Notify\Sources\TaskNoticeNotificationSource;
 use App\Services\Notify\WebPushSender;
 use App\Services\Principal\PrincipalSignalingService;
 use App\Services\Rtc\MeetVideoFramesGate;
@@ -29,6 +40,8 @@ use App\Support\AppVersion;
 use App\Support\CspFormActions;
 use App\Support\CspNonce;
 use App\Support\SqliteTextLobStatement;
+use App\Support\WindowedRateLimiter;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -50,6 +63,14 @@ class AppServiceProvider extends ServiceProvider
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
+        // Each kind that stores references names its source here (#3034).
+        $this->app->tag([AlertDueNotificationSource::class, ChatNotificationSource::class, CollectionSharedNotificationSource::class, MeetNotificationSource::class, TaskMentionNotificationSource::class, TaskNoticeNotificationSource::class], NotificationSource::TAG);
+        // Resolved sources are kept for one request or job (#3034).
+        $this->app->scoped(NotificationViews::class, static fn ($app): NotificationViews => new NotificationViews(
+            $app->tagged(NotificationSource::TAG),
+            $app->make(ExternalNotifications::class),
+        ));
+        $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(CspFormActions::class);
         $this->app->singleton(EventDispatch::class, function ($app): EventDispatch {
@@ -57,6 +78,8 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(NotifyListener::class),
             ]);
         });
+        // Every rate limit counts per window, so a counter that lost its expiry cannot stick (#2975).
+        $this->app->extend(RateLimiter::class, static fn (RateLimiter $limiter): WindowedRateLimiter => WindowedRateLimiter::replacing($limiter));
         $this->app->singleton(WebPushSender::class, MinishlinkWebPushSender::class);
         $this->app->singleton(NotifiedRecipients::class);
         $this->app->bind(MeetVideoFramesGate::class, static fn ($app): MeetVideoFramesGate => new MeetVideoFramesGate(

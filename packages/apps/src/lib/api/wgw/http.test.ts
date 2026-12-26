@@ -802,6 +802,20 @@ describe("password recovery helpers", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/auth/password-resets/abc");
   });
 
+  it("reads the sentence from a problem details body on a failed reset (#3142)", async () => {
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ title: "Gone", status: 410, detail: "This link has expired." }),
+          { status: 410, headers: { "Content-Type": "application/problem+json" } },
+        ),
+    ) as typeof fetch;
+
+    await expect(wgwResetPasswordWithToken("abc", "newpassword12")).rejects.toMatchObject({
+      message: "This link has expired.",
+    });
+  });
+
   it("rejects short passwords before calling the API", async () => {
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as typeof fetch;

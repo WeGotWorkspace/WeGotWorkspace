@@ -51,6 +51,11 @@ import {
 import { useNotificationsInboxPush } from "@/notifications-core/src/use-notifications-inbox-push";
 import { useNotificationsLocalAck } from "@/notifications-core/src/use-notifications-local-ack";
 import { useNotificationsReadAck } from "@/notifications-core/src/use-notifications-read-ack";
+import {
+  consumeRows,
+  type NotificationCarrier,
+  type NotificationConsumer,
+} from "@/lib/notifications/notification-consumers";
 import { useNotificationToasts } from "@/notifications-core/src/use-notification-toasts";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
 
@@ -122,6 +127,19 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   const signedIn = signedInMember();
   const trackUnreadForLocalAck = useNotificationsLocalAck();
   const readAck = useNotificationsReadAck();
+  /** Surfaces the user is looking at; their rows are read on arrival (#2986). */
+  const consumersRef = useRef(new Set<NotificationConsumer>());
+  const registerConsumer = useCallback((consumer: NotificationConsumer) => {
+    consumersRef.current.add(consumer);
+    return () => {
+      consumersRef.current.delete(consumer);
+    };
+  }, []);
+  const readTaken = useCallback(
+    (ids: string[], carry: NotificationCarrier | undefined) =>
+      carry ? readAck.markReadVia(ids, carry) : readAck.markRead(ids),
+    [readAck],
+  );
 
   /** A popover row or toast click: mark the row read, then open it. */
   const onOpenItem = useCallback(
@@ -152,9 +170,17 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       pushedRef.current = merged.pending;
       // Rows marked read here stay out until the server has them as read.
       const payload = readAck.hideMarkedRead(merged.payload);
-      setItems(payload.list);
-      setUnreadCount(payload.unreadCount);
-      trackUnreadForLocalAck(payload.list);
+      // Rows for what the user is looking at are read now: no tray, no local-ack.
+      const { kept, taken } = consumeRows(payload.list, consumersRef.current);
+      let takenCount = 0;
+      for (const [consumer, ids] of taken) {
+        takenCount += ids.length;
+        pushedRef.current = dropPushedItems(pushedRef.current, ids);
+        void readTaken(ids, consumer.carry);
+      }
+      setItems(kept);
+      setUnreadCount(Math.max(0, payload.unreadCount - takenCount));
+      trackUnreadForLocalAck(kept);
       const fresh: NotificationInboxItem[] = [];
       for (const item of payload.list) {
         if (seenRef.current.has(item.id)) continue;
@@ -184,7 +210,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
         }
       }
     },
-    [trackUnreadForLocalAck, offerToasts, readAck],
+    [trackUnreadForLocalAck, offerToasts, readAck, readTaken],
   );
 
   const show = useCallback(
@@ -389,16 +415,16 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   }, [items, readAck]);
 
   const markReadWhere = useCallback(
-    async (match: (item: NotificationInboxItem) => boolean) => {
+    async (match: (item: NotificationInboxItem) => boolean, carry?: NotificationCarrier) => {
       const matched = items.filter(match);
       if (matched.length === 0) return;
       const ids = new Set(matched.map((item) => item.id));
       pushedRef.current = dropPushedItems(pushedRef.current, ids);
       setItems((prev) => prev.filter((row) => !ids.has(row.id)));
       setUnreadCount((prev) => Math.max(0, prev - matched.length));
-      await readAck.markRead(ids);
+      await readTaken([...ids], carry);
     },
-    [items, readAck],
+    [items, readTaken],
   );
 
   return useMemo((): NotificationsInboxValue | null => {
@@ -409,6 +435,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       onOpenItem,
       onMarkAllRead,
       markReadWhere,
+      registerConsumer,
       onEnablePush,
       pushEnabled,
       soundMuted,
@@ -422,6 +449,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     onOpenItem,
     onMarkAllRead,
     markReadWhere,
+    registerConsumer,
     onEnablePush,
     pushEnabled,
     soundMuted,

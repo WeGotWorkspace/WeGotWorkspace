@@ -290,39 +290,6 @@ final class DriveSearchParityTest extends WgwDatabaseTestCase
         $this->assertSearchDocumentExists($key);
     }
 
-    public function test_reindex_keeps_a_calendar_object_whose_uri_contains_percent_encoding(): void
-    {
-        DB::connection('wgw')->table('calendars')->insert([
-            'id' => 1,
-            'synctoken' => 1,
-            'components' => 'VEVENT',
-        ]);
-        DB::connection('wgw')->table('calendarinstances')->insert([
-            'id' => 1,
-            'calendarid' => 1,
-            'principaluri' => 'principals/bob',
-            'access' => 1,
-            'uri' => 'default',
-            'displayname' => 'Default',
-        ]);
-        DB::connection('wgw')->table('calendarobjects')->insert([
-            'calendardata' => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:meet-1\r\nSUMMARY:Meet ing\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-            'uri' => 'meet%20ing.ics',
-            'calendarid' => 1,
-            'lastmodified' => time(),
-            'etag' => '"m1"',
-            'size' => 120,
-            'componenttype' => 'VEVENT',
-            'firstoccurence' => time(),
-            'lastoccurence' => time(),
-            'uid' => 'meet-1',
-        ]);
-
-        app(SearchReindexRunner::class)->run();
-
-        $this->assertNotNull($this->searchDocument('caldav', 'bob|default|meet ing.ics'));
-    }
-
     public function test_backfill_writes_a_search_row_when_it_mints_a_node(): void
     {
         app(WgwStorage::class)->files()->put('users/bob/minted.md', "# Minted\n");

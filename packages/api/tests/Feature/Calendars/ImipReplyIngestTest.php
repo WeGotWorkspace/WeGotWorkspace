@@ -10,7 +10,7 @@ use App\Services\Calendars\Imip\ImipReplyIngest;
 use App\Services\Calendars\Imip\ImipReplyOutcome;
 use App\Services\Calendars\Imip\ImipReplyRateLimiter;
 use App\Services\Calendars\Imip\ImipSenderAuthentication;
-use App\Services\Calendars\Imip\MailHeaders;
+use App\Services\Imap\MailHeaders;
 use Illuminate\Support\Facades\Cache;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;

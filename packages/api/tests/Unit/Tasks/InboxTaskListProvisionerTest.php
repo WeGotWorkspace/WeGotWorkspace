@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Tasks;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\User;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Installer\InstallerSeeder;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -30,7 +29,7 @@ final class InboxTaskListProvisionerTest extends WgwDatabaseTestCase
             false,
         );
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendars = $caldav->getCalendarsForUser('principals/fresh-user');
         $byUri = [];
         foreach ($calendars as $calendar) {
@@ -64,7 +63,7 @@ final class InboxTaskListProvisionerTest extends WgwDatabaseTestCase
         $this->seedWgwUser('legacy-user', password: 'longpassword');
         $principalUri = 'principals/legacy-user';
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VTODO', 'VJOURNAL']),
@@ -113,7 +112,7 @@ final class InboxTaskListProvisionerTest extends WgwDatabaseTestCase
         $this->seedWgwUser('legacy-inbox', password: 'longpassword');
         $principalUri = 'principals/legacy-inbox';
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, InboxTaskListProvisioner::LEGACY_URI, [
             '{DAV:}displayname' => InboxTaskListProvisioner::DISPLAY_NAME,
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VTODO']),
@@ -150,7 +149,7 @@ final class InboxTaskListProvisionerTest extends WgwDatabaseTestCase
         $provisioner = app(InboxTaskListProvisioner::class);
         $this->assertTrue($provisioner->ensureForPrincipal($principalUri));
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, InboxTaskListProvisioner::LEGACY_URI, [
             '{DAV:}displayname' => 'Legacy leftover',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VTODO']),
@@ -178,7 +177,7 @@ final class InboxTaskListProvisionerTest extends WgwDatabaseTestCase
      */
     private function findCalendarByUri(string $principalUri, string $uri): ?array
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ($caldav->getCalendarsForUser($principalUri) as $calendar) {
             if (($calendar['uri'] ?? '') === $uri) {
                 return $calendar;

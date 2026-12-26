@@ -688,11 +688,13 @@ export class MeetRelayTree {
   private adopt(next: RelayPlan, framesMode: boolean): void {
     const now = this.host.clock.now();
     this.planFrames = framesMode && next.relays.size > 0;
-    // The camera encoder runs the rung the plan priced a relay at (#2936).
-    const rung = this.planFrames
-      ? (FRAMES_TUNING.relayRungs.find((step) => step.bitrate === next.relayBps) ?? null)
-      : null;
-    this.frames?.setRelayRung(rung === FRAMES_TUNING.relayRungs[0] ? null : rung);
+    // The camera encoder runs the rung the plan priced a relay at (#2936). A
+    // plan without a tree keeps the rung: frames go on for the tail at that
+    // size, not at the main rung a weak device cannot afford (#2959).
+    if (this.planFrames) {
+      const rung = FRAMES_TUNING.relayRungs.find((step) => step.bitrate === next.relayBps) ?? null;
+      this.frames?.setRelayRung(rung === FRAMES_TUNING.relayRungs[0] ? null : rung);
+    }
     for (const dropped of next.drops) {
       this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
       this.health.delete(dropped);

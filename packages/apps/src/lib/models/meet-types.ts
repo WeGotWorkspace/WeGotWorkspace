@@ -218,6 +218,12 @@ export type MeetChatOperations = {
   openDm?: (principalId: string) => Promise<MeetChannel>;
   /** Advance the server read marker and zero local unread for this UI channel id. */
   markChannelRead?: (channelId: string) => Promise<void>;
+  /**
+   * Mark these inbox rows read with the channel's next read-marker post
+   * instead of separate acks (#2986). Resolves true when the server took
+   * them; false means the caller acks them itself.
+   */
+  clearChannelNotifications?: (channelId: string, notificationIds: string[]) => Promise<boolean>;
   startCall?: (channelId: string, options?: { video?: boolean }) => Promise<void>;
   leaveCall?: (channelId: string) => Promise<void>;
   searchSharePrincipals?: (query: string) => Promise<CollectionSharePrincipal[]>;

@@ -78,20 +78,20 @@ final class CollabTicketTest extends WgwDatabaseTestCase
         $this->assertSame('read', $payload['access']);
     }
 
-    public function test_the_signature_is_sixty_four_p1363_bytes_the_published_jwk_verifies(): void
+    public function test_the_signature_is_ninety_six_p1363_bytes_the_published_jwk_verifies(): void
     {
         $ticket = (string) $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('ticket');
         [$encodedPayload, $encodedSignature] = explode('.', $ticket);
         $signature = CollabTicketCodec::base64UrlDecode($encodedSignature);
 
-        $this->assertSame(64, strlen($signature));
+        $this->assertSame(96, strlen($signature));
         $this->assertSame(
             1,
             openssl_verify(
                 $encodedPayload,
                 CollabTicketCodec::p1363ToDer($signature),
                 $this->publicKeyFromJwk($this->publishedJwk()),
-                OPENSSL_ALGO_SHA256,
+                OPENSSL_ALGO_SHA384,
             ),
         );
     }
@@ -112,9 +112,36 @@ final class CollabTicketTest extends WgwDatabaseTestCase
                 $encodedPayload,
                 CollabTicketCodec::p1363ToDer(CollabTicketCodec::base64UrlDecode($encodedSignature)),
                 $this->publicKeyFromJwk($staleJwk),
-                OPENSSL_ALGO_SHA256,
+                OPENSSL_ALGO_SHA384,
             ),
         );
+    }
+
+    public function test_a_p256_key_from_an_older_install_is_replaced_by_a_p384_key(): void
+    {
+        $legacy = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+        $this->assertNotFalse($legacy);
+        $this->assertTrue(openssl_pkey_export($legacy, $pem));
+        AppSetting::query()->insert([
+            ['name' => CollabTicketKeyring::KID_SETTING, 'value' => 'legacy-kid'],
+            ['name' => CollabTicketKeyring::PRIVATE_PEM_SETTING, 'value' => Crypt::encryptString($pem)],
+        ]);
+
+        $jwk = $this->publishedJwk();
+
+        $this->assertSame('P-384', $jwk['crv']);
+        $this->assertNotSame('legacy-kid', $jwk['kid']);
+    }
+
+    /** A request that lost the race holds the stale sealed key; it must leave the winner's pair alone. */
+    public function test_retiring_a_stale_key_keeps_the_pair_another_request_published(): void
+    {
+        $keyring = app(CollabTicketKeyring::class);
+        $published = $keyring->current();
+
+        (new \ReflectionMethod($keyring, 'retire'))->invoke($keyring, Crypt::encryptString('stale'));
+
+        $this->assertSame($published, $keyring->current());
     }
 
     public function test_the_room_configuration_publishes_the_public_jwk_with_its_kid(): void
@@ -122,10 +149,10 @@ final class CollabTicketTest extends WgwDatabaseTestCase
         $jwk = $this->publishedJwk();
 
         $this->assertSame('EC', $jwk['kty']);
-        $this->assertSame('P-256', $jwk['crv']);
-        $this->assertSame('ES256', $jwk['alg']);
-        $this->assertSame(32, strlen(CollabTicketCodec::base64UrlDecode($jwk['x'])));
-        $this->assertSame(32, strlen(CollabTicketCodec::base64UrlDecode($jwk['y'])));
+        $this->assertSame('P-384', $jwk['crv']);
+        $this->assertSame('ES384', $jwk['alg']);
+        $this->assertSame(48, strlen(CollabTicketCodec::base64UrlDecode($jwk['x'])));
+        $this->assertSame(48, strlen(CollabTicketCodec::base64UrlDecode($jwk['y'])));
         $this->assertNotSame('', $jwk['kid']);
         $this->assertArrayNotHasKey('d', $jwk);
     }
@@ -272,7 +299,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
      */
     private function publicKeyFromJwk(array $jwk): \OpenSSLAsymmetricKey
     {
-        $spki = hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200')
+        $spki = hex2bin('3076301006072a8648ce3d020106052b81040022036200')
             ."\x04"
             .CollabTicketCodec::base64UrlDecode($jwk['x'])
             .CollabTicketCodec::base64UrlDecode($jwk['y']);

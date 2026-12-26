@@ -7,6 +7,7 @@ namespace Tests\Feature\Notify;
 use App\Models\Notification;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Support\WgwSettings;
@@ -69,8 +70,12 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
         $this->assertNotNull($row);
         $this->assertSame($navigate, $row->navigate);
         $this->assertIsArray($row->data);
-        $this->assertSame('Bob', $row->data['actor'] ?? null);
-        $this->assertStringContainsString('shared', (string) $row->title);
+        // The row keeps references (#3034); the bell words it from the sharee's copy.
+        $this->assertSame('bob', $row->data['actorUsername'] ?? null);
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+        $this->assertSame('Bob', $views->of($row)->data['actor'] ?? null);
+        $this->assertStringContainsString('shared', $views->of($row)->title);
     }
 
     #[DataProvider('domainProvider')]

@@ -136,7 +136,7 @@ export function createBrandingStoryMeta<TComponent extends ComponentType>(
   const meta = {
     title,
     component,
-    // Include Themes/* in CI Storybook Vitest smoke (`STORYBOOK_VITEST_SMOKE=1`).
+    // Themes/* is held to the a11y gate in CI (`STORYBOOK_A11Y_GATE=1`).
     tags: ["vitest-ci"],
     parameters: {
       layout: "fullscreen" as const,

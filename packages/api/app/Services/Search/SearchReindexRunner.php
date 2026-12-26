@@ -80,7 +80,7 @@ final class SearchReindexRunner
                 throw new \RuntimeException('Search reindex cancelled by user.');
             }
 
-            $phaseMap = ['files' => 'indexing_files', 'caldav' => 'indexing_caldav', 'carddav' => 'indexing_carddav'];
+            $phaseMap = ['files' => 'indexing_files', 'carddav' => 'indexing_carddav'];
             $this->indexer->reindexAllFromFileNodes(function (int $done, int $total, string $phase) use ($phaseMap): void {
                 if ($this->store->isCancelRequested()) {
                     throw new \RuntimeException('Search reindex cancelled by user.');

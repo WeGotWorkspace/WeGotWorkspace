@@ -212,7 +212,11 @@ export function ThreadPanel({ client, adapter, presence, className }: ThreadPane
               </p>
             ) : null}
             {thread.roots.length === 0 ? (
-              <p className="thread-panel__state">{threadUiLabels.empty}</p>
+              // With the composer under it no empty line: the heading and field say it.
+              // A reader without one still learns there is nothing yet.
+              thread.canPost ? null : (
+                <p className="thread-panel__state">{threadUiLabels.empty}</p>
+              )
             ) : (
               <ol className="thread-panel__list">
                 {thread.roots.map(({ entry, replies }, index, roots) => (

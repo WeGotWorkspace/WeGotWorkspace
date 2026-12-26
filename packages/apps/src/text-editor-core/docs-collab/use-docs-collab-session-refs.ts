@@ -45,6 +45,7 @@ export function useDocsCollabSessionRefs(
   const sessionRef = useRef<DocsCollabSession | null>(null);
   const tabSyncRef = useRef<import("./docs-collab-types").DocsCollabTabSyncApi | null>(null);
   const rereadServerRef = useRef<DocsCollabSessionRefs["rereadServerRef"]["current"]>(null);
+  const roomWakeRef = useRef<DocsCollabSessionRefs["roomWakeRef"]["current"]>(null);
 
   const refsBag = useRef<DocsCollabSessionRefs | null>(null);
   if (!refsBag.current) {
@@ -81,6 +82,7 @@ export function useDocsCollabSessionRefs(
       sessionRef,
       tabSyncRef,
       rereadServerRef,
+      roomWakeRef,
     };
   }
 

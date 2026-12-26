@@ -14,7 +14,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
 vi.mock("@/lib/offline/core/collection-check-now", () => ({
   cachedCollectionAudience: vi.fn(() => null),
   cachedItemAudience: vi.fn(() => null),
-  checkNowAfterWrite: vi.fn(),
+  wakeAfterCollectionWrite: vi.fn(),
 }));
 
 const message = "Only a team admin can add a collection to a team.";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -244,4 +244,108 @@ test("release workflow never makes a prerelease Latest", () => {
   assert.match(workflow, /prerelease: \$\{\{ contains\(github\.ref_name, '-'\) \}\}/);
   assert.match(workflow, /make_latest: \$\{\{ !contains\(github\.ref_name, '-'\) \}\}/);
   assert.match(workflow, /publish-release-channel\.mjs beta dist\/releases/);
+});
+
+/** A temp install dir with a .env, removed after `fn`. */
+function withInstallDir(envBody, fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), "wgw-install-dir-"));
+  writeFileSync(path.join(dir, ".env"), envBody);
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the health URL follows WGW_HTTP_BIND (#2754)", () => {
+  const cases = [
+    ["", "http://127.0.0.1:8080"],
+    ["WGW_HTTP_BIND=127.0.0.1\n", "http://127.0.0.1:8080"],
+    ["WGW_HTTP_BIND=0.0.0.0\n", "http://127.0.0.1:8080"],
+    [
+      "WGW_HTTP_BIND=192.168.1.20\nWGW_HTTP_PORT=9090\n",
+      "http://192.168.1.20:9090",
+    ],
+    ["WGW_HTTP_BIND=fd00::5\n", "http://[fd00::5]:8080"],
+    ["WGW_HTTP_BIND=::\n", "http://127.0.0.1:8080"],
+  ];
+  for (const [envBody, expected] of cases) {
+    withInstallDir(envBody, (dir) => {
+      const result = runLib("http_base_url", {
+        WGW_INSTALL_DIR: dir,
+        WGW_HTTP_BIND: "",
+        WGW_HTTP_PORT: "",
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, expected, JSON.stringify(envBody));
+    });
+  }
+});
+
+test("save_setup_script writes an executable setup.sh into the install dir (#2753)", () => {
+  withInstallDir("", (dir) => {
+    const result = runLib(
+      `fetch_asset() { cp "$SETUP_SRC" "$2"; }; save_setup_script`,
+      {
+        WGW_INSTALL_DIR: dir,
+        SETUP_SRC: setupScript,
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const saved = path.join(dir, "setup.sh");
+    assert.equal(
+      readFileSync(saved, "utf8"),
+      readFileSync(setupScript, "utf8"),
+    );
+    assert.equal(statSync(saved).mode & 0o111, 0o111);
+    assert.deepEqual(
+      readdirSync(dir).filter((name) => name.includes(".download.")),
+      [],
+    );
+  });
+});
+
+test("save_setup_script keeps the old copy when the download fails", () => {
+  withInstallDir("", (dir) => {
+    writeFileSync(path.join(dir, "setup.sh"), "#!/bin/sh\n# old\n");
+    const failed = runLib(`fetch_asset() { return 22; }; save_setup_script`, {
+      WGW_INSTALL_DIR: dir,
+    });
+    assert.equal(failed.status, 0, failed.stderr);
+    assert.match(failed.stderr + failed.stdout, /could not download setup\.sh/);
+    const html = runLib(
+      `fetch_asset() { printf '<html>404</html>' >"$2"; }; save_setup_script`,
+      {
+        WGW_INSTALL_DIR: dir,
+      },
+    );
+    assert.equal(html.status, 0, html.stderr);
+    assert.equal(
+      readFileSync(path.join(dir, "setup.sh"), "utf8"),
+      "#!/bin/sh\n# old\n",
+    );
+  });
+});
+
+test("install and upgrade both save setup.sh", () => {
+  const body = readFileSync(setupScript, "utf8");
+  const fn = (name) =>
+    body.slice(
+      body.indexOf(`${name}() {`),
+      body.indexOf("\n}\n", body.indexOf(`${name}() {`)),
+    );
+  assert.match(fn("cmd_install"), /save_setup_script/);
+  assert.match(fn("cmd_upgrade"), /save_setup_script/);
+});
+
+test("restart recreates the containers so .env changes apply (#2755)", () => {
+  withInstallDir("", (dir) => {
+    writeFileSync(path.join(dir, "docker-compose.yml"), "services: {}\n");
+    const result = runLib(
+      `check_docker() { :; }; wait_for_health() { :; }; print_success() { :; }; compose() { printf 'compose %s\\n' "$*"; }; cmd_restart`,
+      { WGW_INSTALL_DIR: dir },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "compose up -d --force-recreate");
+  });
 });

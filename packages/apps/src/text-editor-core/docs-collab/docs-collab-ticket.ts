@@ -2,8 +2,8 @@
  * Contract C2 collaboration ticket, receiving half.
  *
  * The server mints `base64url(JSON payload) . "." . base64url(signature)` and
- * signs the first segment with ECDSA P-256 / SHA-256. The signature is IEEE
- * P1363 (r‖s, 64 bytes) because that is the only encoding
+ * signs the first segment with ECDSA P-384 / SHA-384. The signature is IEEE
+ * P1363 (r‖s, 96 bytes) because that is the only encoding
  * `crypto.subtle.verify` accepts.
  *
  * A ticket is the only thing that makes a peer on the principal mesh
@@ -164,14 +164,14 @@ export async function verifyCollabTicket(input: {
   if (cached) return cached;
 
   const signature = base64UrlToBytes(input.ticket.split(".")[1]!);
-  if (!signature || signature.length !== 64) return null;
+  if (!signature || signature.length !== 96) return null;
 
   const subtle = input.subtle ?? crypto.subtle;
   const signingInput = new TextEncoder().encode(input.ticket.split(".")[0]!);
   let valid = false;
   try {
     valid = await subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" },
+      { name: "ECDSA", hash: "SHA-384" },
       key,
       signature as unknown as BufferSource,
       signingInput as unknown as BufferSource,
@@ -200,12 +200,12 @@ export function createCollabTicketKeyCache(
     if (cached) return cached;
     const pending = (async (): Promise<CryptoKey | null> => {
       const jwk = await fetchJwk(kid);
-      if (!jwk || jwk.kid !== kid || jwk.kty !== "EC" || jwk.crv !== "P-256") return null;
+      if (!jwk || jwk.kid !== kid || jwk.kty !== "EC" || jwk.crv !== "P-384") return null;
       try {
         return await subtle.importKey(
           "jwk",
           { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true },
-          { name: "ECDSA", namedCurve: "P-256" },
+          { name: "ECDSA", namedCurve: "P-384" },
           false,
           ["verify"],
         );

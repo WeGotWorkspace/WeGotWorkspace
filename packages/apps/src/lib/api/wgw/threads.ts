@@ -1,5 +1,10 @@
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import {
+  cachedCollectionAudience,
+  cachedItemAudience,
+  wakeAfterCollectionWrite,
+} from "@/lib/offline/core/collection-check-now";
+import {
   ThreadRequestError,
   type ThreadChanges,
   type ThreadClient,
@@ -7,6 +12,20 @@ import {
   type ThreadPage,
   type ThreadSubjectRef,
 } from "@/lib/models/thread-types";
+
+/**
+ * After a thread write, wake the rooms of the thing the thread is about (#2983): a task's
+ * comments wake its list's Team or Project room. The list is the post's scope, or the cached
+ * task's list for an edit, removal or reaction.
+ */
+function wakeAfterThreadWrite(subject: ThreadSubjectRef, scopeId?: string | null): void {
+  if (subject.type !== "task") return;
+  wakeAfterCollectionWrite([
+    scopeId
+      ? cachedCollectionAudience("tasks", [scopeId])
+      : cachedItemAudience("tasks", subject.id),
+  ]);
+}
 
 /** The shared thread API (#2173): `/api/v1/threads/{subjectType}/{subjectId}`. */
 function base(subject: ThreadSubjectRef): string {
@@ -51,25 +70,35 @@ export const liveThreadClient: ThreadClient = {
     )) as ThreadPage;
   },
   async post(subject, post) {
-    return (await request(`${base(subject)}/entries`, "POST", post)) as ThreadEntry;
+    const entry = (await request(`${base(subject)}/entries`, "POST", post)) as ThreadEntry;
+    wakeAfterThreadWrite(subject, post.scopeId);
+    return entry;
   },
   async edit(subject, entryId, body) {
-    return (await request(`${base(subject)}/entries/${encodeURIComponent(entryId)}`, "PATCH", {
-      body,
-    })) as ThreadEntry;
+    const entry = (await request(
+      `${base(subject)}/entries/${encodeURIComponent(entryId)}`,
+      "PATCH",
+      { body },
+    )) as ThreadEntry;
+    wakeAfterThreadWrite(subject);
+    return entry;
   },
   async remove(subject, entryId) {
-    return (await request(
+    const entry = (await request(
       `${base(subject)}/entries/${encodeURIComponent(entryId)}`,
       "DELETE",
     )) as ThreadEntry;
+    wakeAfterThreadWrite(subject);
+    return entry;
   },
   async react(subject, entryId, emoji) {
-    return (await request(
+    const entry = (await request(
       `${base(subject)}/entries/${encodeURIComponent(entryId)}/reactions`,
       "POST",
       { emoji },
     )) as ThreadEntry;
+    wakeAfterThreadWrite(subject);
+    return entry;
   },
   async changes(subject, since, signal) {
     return (await request(

@@ -151,10 +151,10 @@ describe("buildAvailabilityOffHours", () => {
     timeZone: "UTC",
     days: [1, 2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" })),
   };
-  const member = (id: string, workingHours: typeof hours | null) => ({
+  const member = (id: string, workingHours: typeof hours | null, isSelf = false) => ({
     id,
     name: id,
-    isSelf: false,
+    isSelf,
     version: "1",
     workingHours,
   });
@@ -173,6 +173,16 @@ describe("buildAvailabilityOffHours", () => {
     expect(backdrops).toHaveLength(6);
     expect(backdrops[0]!.start.toString()).toBe("2030-01-07T00:00:00Z");
     expect(backdrops.at(-1)!.end.toString()).toBe("2030-01-14T00:00:00Z");
+  });
+
+  it("never shades your own row, even when you tick yourself", () => {
+    const backdrops = buildAvailabilityOffHours(
+      [member("me", hours, true), member("ann", hours)],
+      ["me", "ann"],
+      ["2030-01-07"],
+    );
+    expect(backdrops.some((backdrop) => backdrop.key.startsWith("me#"))).toBe(false);
+    expect(backdrops).toHaveLength(6);
   });
 
   it("is empty with nobody shown, no weeks or no member list", () => {

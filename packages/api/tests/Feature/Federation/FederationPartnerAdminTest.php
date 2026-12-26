@@ -220,7 +220,7 @@ final class FederationPartnerAdminTest extends WgwDatabaseTestCase
         $token = $this->adminBearerToken();
         $this->withBearer($token)->postJson(self::BASE."/partners/{$partner->id}/invitations", ['username' => 'Bert'])->assertCreated();
 
-        $people = $this->withBearer($token)->getJson(self::BASE."/partners/{$partner->id}/people")->assertOk()->json('people');
+        $people = $this->withBearer($token)->getJson(self::BASE."/partners/{$partner->id}/people")->assertOk()->json('list');
         $this->assertCount(2, $people);
         $this->assertSame(['identity', 'invitation'], array_column($people, 'kind'));
         $this->assertSame(['active', 'invited'], array_column($people, 'state'));

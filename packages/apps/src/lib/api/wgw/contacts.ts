@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
 import { ApiError } from "@/lib/api/api-error";
 import type {
@@ -32,7 +33,7 @@ import {
 } from "@/lib/jmap-client";
 import {
   cachedCollectionAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 export class ContactsRequestError extends ApiError {}
@@ -121,7 +122,7 @@ export async function patchAddressBook(
     update: { [addressBookId]: patch },
   });
   const book = await getAddressBook(addressBookId);
-  checkNowAfterWrite([before], book.shareWith);
+  wakeAfterCollectionWrite([before], { shareWith: book.shareWith });
   return book;
 }
 
@@ -277,7 +278,9 @@ async function importVcardsOnce(
       body,
       signal: opts.signal,
     });
-    return await readContactCardImportResponse(res);
+    const result = await readContactCardImportResponse(res);
+    wakeAfterCollectionWrite([cachedCollectionAudience("contacts", [opts.addressBookId])]);
+    return result;
   } catch (error) {
     if (error instanceof ContactsRequestError) throw error;
     if (isFetchNetworkError(error)) {
@@ -320,13 +323,8 @@ export async function readContactCardImportResponse(
   const errorMessage =
     parsed == null
       ? null
-      : typeof parsed.error === "string" && parsed.error.trim()
-        ? parsed.error.trim()
-        : typeof parsed.message === "string" && parsed.message.trim()
-          ? parsed.message.trim()
-          : typeof parsed.code === "string" && parsed.code.trim()
-            ? parsed.code.trim()
-            : null;
+      : (apiErrorText(parsed) ??
+        (typeof parsed.code === "string" && parsed.code.trim() ? parsed.code.trim() : null));
   if (errorMessage) {
     const status = parsed?.code === "post_too_large" && res.status < 400 ? 413 : res.status;
     throw new ContactsRequestError(errorMessage, status);

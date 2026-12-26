@@ -227,6 +227,43 @@ describe("docs-collab-tab-sync coordinator", () => {
     tabB.stop();
   });
 
+  it("sends a room wake a tab without the mesh asks for, from the leader only (#2983)", () => {
+    const handlers = (onWakeRequest: () => void) => ({
+      onSyncFromTab: vi.fn(),
+      onAwarenessFromTab: vi.fn(),
+      onMeshStateFromLeader: vi.fn(),
+      onBecomeLeader: vi.fn(),
+      onResignLeader: vi.fn(),
+      onWakeRequest,
+    });
+    const wakeA = vi.fn();
+    const wakeB = vi.fn();
+    const tabA = new DocsCollabTabCoordinator(
+      "docs/test.md",
+      handlers(wakeA),
+      "tab-a",
+      SYNC_CHANNEL,
+    );
+    const tabB = new DocsCollabTabCoordinator(
+      "docs/test.md",
+      handlers(wakeB),
+      "tab-b",
+      SYNC_CHANNEL,
+    );
+    tabA.start();
+    tabB.start();
+
+    tabB.requestWake();
+    expect(wakeA).toHaveBeenCalledOnce();
+    // The leader sends itself; it never asks another tab.
+    tabA.requestWake();
+    expect(wakeB).not.toHaveBeenCalled();
+    expect(wakeA).toHaveBeenCalledOnce();
+
+    tabA.stop();
+    tabB.stop();
+  });
+
   it("hands off leadership when the leader tab leaves", () => {
     const onBecomeLeaderB = vi.fn();
 

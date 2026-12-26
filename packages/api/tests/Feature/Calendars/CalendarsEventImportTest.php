@@ -50,6 +50,18 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->importIcs($this->vtodoOnlyIcs())->assertStatus(400)->assertJsonPath('code', 'bad_request');
     }
 
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:twice-import\r\nSUMMARY:Twice\r\nDTSTART:20260701T090000Z\r\nDTEND:20260701T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->importIcs($ics)->assertCreated();
+
+        $response = $this->importIcs($ics)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('list', []);
+        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('error'));
+    }
+
     public function test_import_body_over_max_ics_bytes_returns_payload_too_large(): void
     {
         $body = str_repeat('A', VObjectPayloadGuard::MAX_ICS_BYTES + 1);
@@ -253,7 +265,7 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
     }
 
-    public function test_imported_event_is_search_indexed(): void
+    public function test_imported_event_is_not_search_indexed(): void
     {
         $event = $this->importIcs($this->sampleIcs('Searchable Import'))
             ->assertCreated()
@@ -262,15 +274,14 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $stored = $this->findBobEvent((string) $event['id']);
         $this->assertNotNull($stored);
 
-        $sourceKey = 'bob|default|'.(string) $stored->uri;
-        $row = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', $sourceKey)
-            ->first();
-
-        $this->assertNotNull($row);
-        $this->assertSame('calendar', $row->category);
-        $this->assertStringContainsString('Searchable Import', (string) $row->title);
+        $this->assertSame(
+            0,
+            DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count(),
+            'An imported event is not copied into search (#3035).',
+        );
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query(['q' => 'Searchable Import', 'sources' => ['caldav']]))
+            ->assertStatus(400);
     }
 
     public function test_import_bumps_synctoken_and_changes_lists_created_ids(): void

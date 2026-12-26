@@ -34,9 +34,9 @@ const steps = [
   { label: "Vitest (unit)", cmd: turbo("test:unit"), ciOnly: true },
   { label: "Vitest (jsdom)", cmd: turbo("test:jsdom"), ciOnly: true },
   {
-    label: "Storybook Vitest smoke (vitest-ci + a11y gate)",
+    label: "Storybook Vitest (every play function; a11y gate on vitest-ci)",
     cmd: turbo("test:storybook:ci"),
-    env: { STORYBOOK_VITEST_SMOKE: "1", STORYBOOK_A11Y_GATE: "1" },
+    env: { STORYBOOK_VITEST_CI: "1", STORYBOOK_A11Y_GATE: "1" },
     // Retry only when output contains BROWSER_CONNECTION_CLOSED (see runStep).
     retries: 2,
   },

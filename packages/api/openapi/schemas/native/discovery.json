@@ -1,0 +1,75 @@
+{
+  "NativeDiscoveryResponse": {
+    "type": "object",
+    "required": [
+      "product",
+      "name",
+      "contractVersion",
+      "oldestContractVersion",
+      "minimumClientVersion",
+      "jmapSessionEndpoint",
+      "signIn"
+    ],
+    "properties": {
+      "product": {
+        "type": "string",
+        "enum": ["wegotworkspace"]
+      },
+      "name": {
+        "type": "string",
+        "description": "Name to show for this workspace: its host."
+      },
+      "contractVersion": {
+        "type": "integer",
+        "description": "Version of the calls a native client may make. Raised by a change that breaks one."
+      },
+      "oldestContractVersion": {
+        "type": "integer",
+        "description": "Oldest contract version this server still answers."
+      },
+      "minimumClientVersion": {
+        "type": "string",
+        "description": "An older app has to update before it signs in."
+      },
+      "jmapSessionEndpoint": {
+        "type": "string"
+      },
+      "signIn": {
+        "type": ["object", "null"],
+        "description": "Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it.",
+        "required": [
+          "issuer",
+          "authorizationEndpoint",
+          "tokenEndpoint",
+          "revocationEndpoint",
+          "clientId",
+          "redirectUri",
+          "codeChallengeMethod"
+        ],
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "authorizationEndpoint": {
+            "type": "string"
+          },
+          "tokenEndpoint": {
+            "type": "string"
+          },
+          "revocationEndpoint": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          },
+          "codeChallengeMethod": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -33,6 +33,7 @@ final class TasksCapabilitiesService
                 'priority',
                 'categories',
                 'privacy',
+                'relatedTo',
             ],
         ];
     }

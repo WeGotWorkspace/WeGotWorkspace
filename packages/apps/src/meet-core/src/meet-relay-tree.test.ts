@@ -1182,6 +1182,20 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     expect(fake.refreshEncodings).toHaveBeenCalled();
   });
 
+  it("keeps the relay rung when the tree ends, so the tail runs small (#2959)", async () => {
+    const fake = await pinnedPhone(430_000);
+    expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(FRAMES_TUNING.relayRungs[2]);
+    // Every viewer unpins and hides the phone: no tree, frames go on for the tail.
+    for (const [id, hint] of fake.hints) {
+      fake.hints.set(id, { ...hint, view: { ...hint.view, on: false } });
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toHaveLength(0);
+    // Not back to the main rung, which a weak phone pays two to three times for.
+    expect(fake.fc.mock.setRelayRung).not.toHaveBeenLastCalledWith(null);
+    expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(FRAMES_TUNING.relayRungs[2]);
+  });
+
   it("prices a live share at its profile bitrate, not the small tile's camera rung", async () => {
     const ids = Array.from({ length: 9 }, (_, i) => `v${i + 1}`);
     const fake = setup(ids, { fixedBudgetBps: () => 1_700_000, weakDevice: () => true });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   linkRow,
+  meetCameraTrackState,
   namedPlan,
   receiverReport,
   type StatEntry,
@@ -116,10 +117,33 @@ describe("trimFramesState", () => {
         kind: null,
         failed: [],
         lastStop: null,
+        stall: null,
       },
       recv: { s1: ["r1", "main", 0, 1] },
     });
     expect(trimFramesState(null)).toBe(null);
+  });
+
+  it("keeps what the camera watchdog last found (#2959)", () => {
+    const stall = { kind: "encoder", framesIn: 150, framesOut: 0, action: "restart" };
+    expect(trimFramesState({ sending: { stall } })).toMatchObject({ send: { stall } });
+  });
+});
+
+describe("meetCameraTrackState (#2959)", () => {
+  it("tells readyState, muted and enabled of the local camera, or null without one", () => {
+    expect(meetCameraTrackState({ readyState: "live", muted: false, enabled: true })).toEqual([
+      "live",
+      false,
+      true,
+    ]);
+    expect(meetCameraTrackState({ readyState: "ended", muted: true, enabled: false })).toEqual([
+      "ended",
+      true,
+      false,
+    ]);
+    expect(meetCameraTrackState(null)).toBeNull();
+    expect(meetCameraTrackState(undefined)).toBeNull();
   });
 });
 

@@ -51,6 +51,10 @@ final class UpdateRunner
         $hasRequiredMetadata = self::hasRequiredReleaseMetadata($latest);
         $driver = $this->packages->wgwDriver();
         $checks = $this->envChecker->checkAll($driver === 'mysql' ? 'mysql' : 'sqlite');
+        $releasePhp = ReleaseRequirements::phpCheck($latest);
+        if ($releasePhp !== null) {
+            $checks[] = $releasePhp;
+        }
         $compatible = $this->envChecker->allPassed($checks);
         $checks = array_merge($checks, $this->files->capacityChecks($this->install->installRoot(), readQuota: $installChannel !== 'docker'));
         $progress = $this->progressFields($state);
@@ -264,7 +268,7 @@ final class UpdateRunner
             if (! is_array($latest)) {
                 throw new \InvalidArgumentException('No valid release metadata found. Point WGW_UPDATE_FEED_URL to manifest.json or GitHub releases/latest API URL.');
             }
-            $state['latest'] = self::normalizeRequiredReleaseMetadata($latest);
+            $state['latest'] = ReleaseRequirements::withMinPhp(self::normalizeRequiredReleaseMetadata($latest), $latest);
             $state['last_check_error'] = null;
         } catch (\Throwable $e) {
             $state['last_check_error'] = $e->getMessage();
@@ -285,6 +289,8 @@ final class UpdateRunner
     {
         self::assertWebUpdaterAllowed();
         self::ensureRateLimit('apply', 30);
+        ReleaseRequirements::assertHostMeetsPhp($this->store->read()['latest'] ?? null);
+        ReleaseRequirements::letRequestFinish();
         // The stored check can be from another channel: never install a
         // release that does not move this install forward.
         $checkedVersion = $this->packages->latestFromState()['version'];
@@ -360,6 +366,7 @@ final class UpdateRunner
             self::writeStatus('extracting', $beforeVersion, $targetVersion);
             $this->packages->extractPackage($this->store->absolutePath($this->store->packageKey()), $this->store->absolutePath($this->store->stagingKey()), $beforeVersion, $targetVersion);
             $releaseRoot = $this->packages->resolveReleaseRoot($this->store->absolutePath($this->store->stagingKey()));
+            $replacePaths = [...$replacePaths, ...ReleaseRequirements::rootServedPaths($releaseRoot)];
 
             self::writeStatus('backing_up', $beforeVersion, $targetVersion);
             @mkdir($backupDir, 0775, true);
@@ -372,7 +379,9 @@ final class UpdateRunner
             self::writeStatus('applying_files', $beforeVersion, $targetVersion);
             $this->packages->applyPaths($releaseRoot, $this->install->installRoot(), $replacePaths);
             $this->packages->removeLegacySourceTrees($this->install->installRoot());
+            $this->packages->removeStaleWorkboxFiles($releaseRoot, $this->install->installRoot());
             file_put_contents($this->install->installRoot().'/VERSION', $targetVersion."\n", LOCK_EX);
+            ReleaseRequirements::dropCompiledCode();
 
             self::writeStatus('running_migrations', $beforeVersion, $targetVersion);
             $this->configMigrator->migrateIfNeeded();
