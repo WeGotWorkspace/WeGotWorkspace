@@ -53,6 +53,8 @@ export type PrincipalRosterSnapshot = {
   linkedPeerIds?: string[];
   /** Per lower-cased username: the peer ids the leader sends a targeted envelope to. */
   targetPeerIds?: Record<string, string[]>;
+  /** A Team room is at its peer cap, or refused this browser (`roomFull`). Missing on an older build. */
+  roomFull?: boolean;
 };
 
 /**
@@ -554,6 +556,7 @@ export class PrincipalTabCoordinator {
             ? data.linkedPeerIds.filter((id): id is string => typeof id === "string")
             : undefined,
           targetPeerIds: sanitizeTargetPeerIds(data.targetPeerIds),
+          roomFull: data.roomFull === true ? true : undefined,
         });
       }
     }

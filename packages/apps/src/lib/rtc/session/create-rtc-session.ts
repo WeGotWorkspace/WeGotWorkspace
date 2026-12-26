@@ -49,6 +49,8 @@ export type CreateRtcSessionOptions = {
   onRelayOutcome?: RtcPeerMeshOptions["onRelayOutcome"];
   onUnknownPeer?: RtcPeerMeshOptions["onUnknownPeer"];
   onSendFailed?: RtcPeerMeshOptions["onSendFailed"];
+  onDialFailed?: RtcPeerMeshOptions["onDialFailed"];
+  onDialOk?: RtcPeerMeshOptions["onDialOk"];
   onMeetData?: RtcPeerMeshOptions["onMeetData"];
   onMeetDataOpen?: RtcPeerMeshOptions["onMeetDataOpen"];
   /**
@@ -105,6 +107,8 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
     onRelayOutcome: options.onRelayOutcome,
     onUnknownPeer: options.onUnknownPeer,
     onSendFailed: options.onSendFailed,
+    onDialFailed: options.onDialFailed,
+    onDialOk: options.onDialOk,
     onMeetData: options.onMeetData,
     onMeetDataOpen: options.onMeetDataOpen,
     peerLinks: options.peerLinks && {

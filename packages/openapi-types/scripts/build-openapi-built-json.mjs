@@ -60,26 +60,39 @@ function loadModularSchemas() {
   return merged;
 }
 
-function mergePathsFromSource(baseDoc, sourceDoc) {
+/**
+ * Paths typegen keeps although `openapi.json` does not define them yet: operations
+ * the web app already calls on an integration branch before they ship. Keep this
+ * list short and remove a path once it lands in the contract. Everything else that
+ * is only in the built file is a retired operation and is dropped on the next build.
+ */
+export const UNSHIPPED_PATHS = new Set([]);
+
+export function mergePathsFromSource(baseDoc, sourceDoc) {
   const sourcePaths = sourceDoc.paths;
   if (!sourcePaths || typeof sourcePaths !== "object" || Array.isArray(sourcePaths)) {
     return;
   }
 
-  baseDoc.paths ??= {};
-  for (const [pathKey, pathItem] of Object.entries(sourcePaths)) {
-    if (!pathItem || typeof pathItem !== "object" || Array.isArray(pathItem)) {
-      continue;
+  const isPathItem = (item) => Boolean(item) && typeof item === "object" && !Array.isArray(item);
+  const builtPaths = baseDoc.paths ?? {};
+  baseDoc.paths = {};
+  // Keep the built order so a regenerated file only shows real changes.
+  for (const [pathKey, pathItem] of Object.entries(builtPaths)) {
+    if (Object.hasOwn(sourcePaths, pathKey)) {
+      if (isPathItem(sourcePaths[pathKey])) {
+        // The contract source wins for every path it defines (requestBody, responses, etc.).
+        baseDoc.paths[pathKey] = sourcePaths[pathKey];
+      }
+    } else if (UNSHIPPED_PATHS.has(pathKey)) {
+      baseDoc.paths[pathKey] = pathItem;
     }
-
-    // Contract source wins for every path it defines (requestBody, responses, etc.).
-    baseDoc.paths[pathKey] = pathItem;
   }
-
-  // Paths that exist only in the built file are kept. openapi.json omits unshipped
-  // and retired operations (mail, legacy drive/meet) that typegen still emits.
-  // Deleting every built path absent from the source would drop those on the next run.
-  // When an operation leaves both contracts, delete its built path by hand, then typegen.
+  for (const [pathKey, pathItem] of Object.entries(sourcePaths)) {
+    if (isPathItem(pathItem) && !Object.hasOwn(baseDoc.paths, pathKey)) {
+      baseDoc.paths[pathKey] = pathItem;
+    }
+  }
 }
 
 function mergeComponentsFromSource(baseDoc, sourceDoc) {
@@ -112,8 +125,7 @@ function mergeComponentsFromSource(baseDoc, sourceDoc) {
  * `components.schemas` on each build so domain types stay maintainable without
  * editing the monolithic built file by hand.
  *
- * New path entries from `openapi/openapi.json` are merged into `paths` when
- * missing from the built spec. Laravel merges `openapi.json` and `openapi/schemas/**` the same way (OpenApiSpecSource); this file
+ * `paths` mirror `openapi/openapi.json`, plus `UNSHIPPED_PATHS`. Laravel merges `openapi.json` and `openapi/schemas/**` the same way (OpenApiSpecSource); this file
  * is the typegen input.
  */
 export function buildOpenApiBuiltJson() {

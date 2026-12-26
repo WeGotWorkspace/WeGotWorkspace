@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIVE_ADAPTER_SOURCES, LIVE_SOURCES } from "./sources";
+import { LIVE_ADAPTER_SOURCES, LIVE_SOURCES, LIVE_WAKE_COVERAGE } from "./sources";
 
 describe("LIVE_SOURCES", () => {
   it("keeps the backup cadences the Epic decided", () => {
@@ -14,5 +14,9 @@ describe("LIVE_SOURCES", () => {
       expect(source.pushTypes.length).toBeGreaterThan(0);
     }
     expect(LIVE_SOURCES.ThreadEntry.coalesce.minGapMs).toBe(2_000);
+  });
+
+  it("covers every UI write with a wake, so the bell may use its slow class (#2984)", () => {
+    expect(LIVE_WAKE_COVERAGE).toBe("all-ui-writes");
   });
 });

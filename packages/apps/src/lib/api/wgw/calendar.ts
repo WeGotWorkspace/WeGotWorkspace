@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
 import {
   wgwApiBaseUrl,
@@ -297,10 +298,7 @@ export async function importEventsLive(
   if (!res.ok) {
     let message = `POST /calendars/events/import failed (${res.status})`;
     try {
-      const body = (await wgwReadJson(res)) as { error?: string };
-      if (typeof body.error === "string" && body.error.trim() !== "") {
-        message = body.error;
-      }
+      message = apiErrorText(await wgwReadJson(res)) ?? message;
     } catch {
       // Keep the status fallback when the body is not JSON.
     }

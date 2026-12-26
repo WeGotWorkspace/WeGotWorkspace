@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { rememberAccountOrigin } from "@/lib/api/wgw/external-account";
 import {
   parseApiErrorJson,
@@ -59,7 +60,7 @@ async function postGuest(path: string, body: unknown): Promise<unknown> {
   const parsed = text ? parseApiErrorJson(text) : null;
   if (!res.ok) {
     const code = typeof parsed?.code === "string" ? parsed.code : undefined;
-    const message = typeof parsed?.error === "string" ? parsed.error : `HTTP ${res.status}`;
+    const message = apiErrorText(parsed) ?? `HTTP ${res.status}`;
     throw new GuestAuthError(failureFor(res.status, code), message);
   }
   return parsed ?? {};

@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError } from "@/lib/api/api-error";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
@@ -84,9 +85,9 @@ async function requestChatJson(
     let code: string | undefined;
     let detail: string | undefined;
     try {
-      const errorBody = (await res.json()) as { code?: unknown; error?: unknown };
+      const errorBody = (await res.json()) as { code?: unknown };
       if (typeof errorBody.code === "string") code = errorBody.code;
-      if (typeof errorBody.error === "string") detail = errorBody.error;
+      detail = apiErrorText(errorBody) ?? undefined;
     } catch {
       // Status alone is enough when the body is not JSON.
     }

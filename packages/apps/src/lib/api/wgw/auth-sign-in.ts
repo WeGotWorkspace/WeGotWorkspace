@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import {
   parseApiErrorJson,
   wgwApiBaseUrl,
@@ -187,7 +188,7 @@ async function post(
   if (!res.ok) {
     const code = parseApiErrorJson(text.trim())?.code;
     const codeString = typeof code === "string" ? code : undefined;
-    const message = typeof record(parsed).error === "string" ? String(record(parsed).error) : "";
+    const message = apiErrorText(parsed) ?? "";
     const retry = Number(res.headers.get("Retry-After"));
     throw new SignInError(
       message || `Sign-in failed (${res.status})`,
