@@ -2895,7 +2895,7 @@ export interface paths {
         get: operations["getAdminFederationProvider"];
         /**
          * Set the workspace sign-in switch and/or the allowed host origins
-         * @description Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
+         * @description Send `enabled`, `allowedOrigins` or both (`allowed_origins` is the old name, accepted one release). An empty `allowedOrigins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
          */
         put: operations["updateAdminFederationProvider"];
         post?: never;
