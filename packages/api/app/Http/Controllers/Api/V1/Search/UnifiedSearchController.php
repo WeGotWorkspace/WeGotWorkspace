@@ -55,7 +55,7 @@ final class UnifiedSearchController
             );
             $fields = $found;
             unset($fields['results']);
-            $fields['nextCursor'] = ($found['hasMore'] ?? false) === true
+            $fields['nextCursor'] = $found['hasMore']
                 ? OffsetCursor::encode((int) $found['offset'] + count($found['results']))
                 : null;
 
