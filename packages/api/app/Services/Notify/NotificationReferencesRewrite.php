@@ -800,29 +800,37 @@ final class NotificationReferencesRewrite
         return $out;
     }
 
-    /** The one attendee whose CN or address is $actor and whose PARTSTAT is $status: a username, else the address. */
+    /** The one attendee whose CN, address or local display name is $actor and whose PARTSTAT is $status: a username, else the address. */
     private function attendeeOf(VEvent $event, string $actor, string $status): ?string
     {
         if ($actor === '' || ! isset($event->ATTENDEE)) {
             return null;
         }
-        $matches = [];
+        $candidates = [];
         foreach ($event->ATTENDEE as $line) {
             $address = strtolower(trim((string) $line));
-            $cn = trim((string) ($line['CN'] ?? ''));
-            $bare = str_starts_with($address, 'mailto:') ? substr($address, strlen('mailto:')) : $address;
             $partstat = strtolower(trim((string) ($line['PARTSTAT'] ?? '')));
-            if (($cn === $actor || $bare === strtolower($actor)) && $partstat === $status) {
-                $matches[$address] = $bare;
+            if ($partstat !== $status) {
+                continue;
+            }
+            $bare = str_starts_with($address, 'mailto:') ? substr($address, strlen('mailto:')) : $address;
+            $candidates[$address] = ['bare' => $bare, 'cn' => trim((string) ($line['CN'] ?? ''))];
+        }
+        $usernames = $this->usernamesForAddresses(array_map('strval', array_keys($candidates)));
+        $matches = [];
+        foreach ($candidates as $address => $candidate) {
+            $username = $usernames[(string) $address] ?? null;
+            if ($candidate['cn'] === $actor
+                || $candidate['bare'] === strtolower($actor)
+                || ($username !== null && CalendarRsvpNotify::actorLabel($username) === $actor)) {
+                $matches[(string) $address] = $username ?? $candidate['bare'];
             }
         }
         if (count($matches) !== 1) {
             return null;
         }
-        $address = (string) array_key_first($matches);
-        $username = $this->usernamesForAddresses([$address])[$address] ?? null;
 
-        return $username ?? $matches[$address];
+        return (string) reset($matches);
     }
 
     /**
