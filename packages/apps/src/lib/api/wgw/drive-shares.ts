@@ -1,3 +1,4 @@
+import { secondsFromModifiedAt } from "@/lib/api/wgw/drive";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwErrorMessageFromBody, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
@@ -134,7 +135,18 @@ export async function fetchDriveSharedWithMe(opts?: {
   signal?: AbortSignal;
 }): Promise<DriveSharedWithMeEntry[]> {
   const payload = await getShareJson<DriveSharedWithMeDataResponse>("/files/shared-with-me", opts);
-  return payload.list;
+  // Each entry's time comes from the ISO `modifiedAt`, like /files listings (#3137).
+  return payload.list.map((item) =>
+    item.entry
+      ? {
+          ...item,
+          entry: {
+            ...item.entry,
+            time: secondsFromModifiedAt(item.entry.modifiedAt, item.entry.time),
+          },
+        }
+      : item,
+  );
 }
 
 export async function createDriveShare(

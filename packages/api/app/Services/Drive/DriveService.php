@@ -15,6 +15,7 @@ use App\Services\Versions\WriteActor;
 use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
+use App\Support\IsoTime;
 use App\Support\WgwSettings;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\Request;
@@ -675,7 +676,7 @@ final class DriveService
 
     /**
      * @param  array{username: string, role: string}  $principal
-     * @return array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}
+     * @return array{type: string, path: string, name: string, size: int, time: int, modifiedAt: string, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}}
      */
     private function serializeEntry(
         string $virtualPath,
@@ -694,7 +695,7 @@ final class DriveService
             'name' => basename($path),
             'size' => max(0, $size),
             'time' => max(0, $time),
-            'modifiedAt' => gmdate('Y-m-d\TH:i:s\Z', max(0, $time)),
+            'modifiedAt' => IsoTime::fromUnix(max(0, $time)),
             'permissions' => 0,
             'myRights' => $rights,
         ];

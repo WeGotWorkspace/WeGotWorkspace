@@ -38,9 +38,7 @@ describe("drive-shares client", () => {
     const entry = { path: "/a", time: 1_791_201_600, modifiedAt: "2026-10-05T12:00:00Z" };
     const row = { share: { path: "/users/alice/a" }, fileNodeId: "n1", entry };
     mockOkJson({ list: [row] });
-    await expect(fetchDriveSharedWithMe()).resolves.toEqual([
-      { ...row, entry: { path: "/a", time: 1_791_201_600 } },
-    ]);
+    await expect(fetchDriveSharedWithMe()).resolves.toEqual([row]);
     expect(wgwFetch).toHaveBeenCalledWith("/files/shared-with-me", { signal: undefined });
   });
 
@@ -48,7 +46,7 @@ describe("drive-shares client", () => {
     const entry = { path: "/a", time: 1, modifiedAt: "2026-10-05T12:00:00Z" };
     mockOkJson({ list: [{ share: { path: "/users/alice/a" }, fileNodeId: "n1", entry }] });
     const [row] = await fetchDriveSharedWithMe();
-    expect(row?.entry.time).toBe(1_791_201_600);
+    expect(row?.entry?.time).toBe(1_791_201_600);
   });
 
   it("GET at-path encodes the normalized virtual path", async () => {

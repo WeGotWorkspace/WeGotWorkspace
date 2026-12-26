@@ -6648,6 +6648,11 @@ export interface components {
              * @description When the source last changed, UTC; null when unknown.
              */
             modifiedAt: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146.
+             */
+            modifiedTime: number;
             snippet?: string | null;
             tokenScore: number;
             /** @description FileNode id (fn-…) for a file result with a live FileNode; omitted otherwise. */

@@ -8,6 +8,7 @@ use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
+use App\Support\IsoTime;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -133,7 +134,7 @@ final class DriveSharePresenter
             'name' => basename($path),
             'size' => $isDir ? 0 : max(0, $disk->size($key)),
             'time' => $time,
-            'modifiedAt' => gmdate('Y-m-d\TH:i:s\Z', $time),
+            'modifiedAt' => IsoTime::fromUnix($time),
             'permissions' => 0,
             'myRights' => $rights,
         ];

@@ -48,7 +48,8 @@
       "path",
       "name",
       "size",
-      "time", "modifiedAt",
+      "time",
+      "modifiedAt",
       "permissions",
       "myRights"
     ]

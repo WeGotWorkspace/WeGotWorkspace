@@ -8,7 +8,7 @@ use App\Models\Principal;
 use App\Models\User;
 use App\Models\UserMfa;
 use App\Services\Settings\GroupDirectoryService;
-use Illuminate\Support\Carbon;
+use App\Support\IsoTime;
 
 final class AdminUserDirectoryService
 {
@@ -47,7 +47,8 @@ final class AdminUserDirectoryService
                 'email' => (string) ($principalRow->email ?? ''),
                 'displayName' => trim((string) ($principalRow->displayname ?? '')) ?: $username,
                 'groups' => $memberOf,
-                'createdAt' => self::isoTime($user->getAttribute('created_at')),
+                // The users table keeps no creation time today, so this is null.
+                'createdAt' => IsoTime::fromValue($user->getAttribute('created_at')),
                 'enabled' => $user->isEnabled(),
                 'isAdmin' => $user->is_admin === true,
                 'mfaEnabled' => isset($mfaOn[strtolower($username)]),
@@ -55,15 +56,5 @@ final class AdminUserDirectoryService
         }
 
         return $users;
-    }
-
-    /** The row's creation time as ISO 8601 UTC; null when the row has none. */
-    private static function isoTime(mixed $value): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        return Carbon::parse($value)->utc()->toIso8601ZuluString();
     }
 }

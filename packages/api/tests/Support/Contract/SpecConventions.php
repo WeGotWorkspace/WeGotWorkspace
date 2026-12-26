@@ -366,10 +366,6 @@ final class SpecConventions
     }
 
     /**
-     * @param  array<mixed>  $schema
-     * @param  list<string>  $found
-     */
-    /**
      * A property named like a time (…At, created, updated, modified, time) that
      * is not an ISO string with a date-time or date format.
      *
@@ -406,6 +402,10 @@ final class SpecConventions
         }
     }
 
+    /**
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
     private function nullableBreaks(array $schema, string $at, array &$found): void
     {
         if (array_key_exists('nullable', $schema)) {

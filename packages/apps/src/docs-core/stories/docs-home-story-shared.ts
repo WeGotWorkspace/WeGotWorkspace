@@ -33,7 +33,8 @@ function fixture(
     category: "document",
     contentType: extension === "txt" ? "text/plain" : "text/markdown",
     size: 1024 + id * 37,
-    modifiedAt: NOW - ageDays * DAY,
+    // The search API sends ISO 8601 UTC (#3137).
+    modifiedAt: new Date((NOW - ageDays * DAY) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     snippet: `Preview of ${title}…`,
     metadata: {
       path: `/${sourceKey}`,

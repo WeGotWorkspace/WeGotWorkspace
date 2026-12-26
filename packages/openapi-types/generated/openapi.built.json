@@ -7492,6 +7492,7 @@
                     "title",
                     "size",
                     "modifiedAt",
+                    "modifiedTime",
                     "tokenScore",
                     "metadata"
                 ],
@@ -7542,6 +7543,11 @@
                         ],
                         "format": "date-time",
                         "description": "When the source last changed, UTC; null when unknown."
+                    },
+                    "modifiedTime": {
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146."
                     },
                     "snippet": {
                         "type": [
