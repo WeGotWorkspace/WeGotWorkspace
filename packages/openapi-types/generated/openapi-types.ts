@@ -2895,7 +2895,7 @@ export interface paths {
         get: operations["getAdminFederationProvider"];
         /**
          * Set the workspace sign-in switch and/or the allowed host origins
-         * @description Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
+         * @description Send `enabled`, `allowedOrigins` or both (`allowed_origins` is the old name, accepted one release). An empty `allowedOrigins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
          */
         put: operations["updateAdminFederationProvider"];
         post?: never;
@@ -7158,10 +7158,10 @@ export interface components {
         };
         DriveShareGrantRemoval: {
             /** @enum {string} */
-            method: "deleteInvite" | "patchShareWith";
+            method: "delete_invite" | "patch_share_with";
             /** Format: uuid */
             shareId: string;
-            /** @description Username or groups/{slug} for patchShareWith removal. */
+            /** @description Username or groups/{slug} for patch_share_with removal. */
             principal?: string;
         };
         /** @description Raw grant row before resolver merge — one entry per overlapping grant source in the audit subtree (direct, ancestor, and descendant shares). */
@@ -7174,7 +7174,7 @@ export interface components {
             source: components["schemas"]["DriveShareGrantSource"];
         };
         /** @enum {string} */
-        DriveShareMemberAccessEditConstraint: "directGrant" | "groupOnly";
+        DriveShareMemberAccessEditConstraint: "direct_grant" | "group_only";
         /** @description Per-user resolved access for the team panel, with group expansion and editability hints. */
         DriveShareMemberAccess: {
             username: string;
@@ -7641,7 +7641,13 @@ export interface components {
             title: string | null;
             body: string;
             categories: string[];
-            /** @enum {string|null} */
+            /** @description An archived note is read-only until it is restored. */
+            archived: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146.
+             * @enum {string|null}
+             */
             status: "FINAL" | "CANCELLED" | null;
             etag: string;
             starred?: boolean;
@@ -7661,7 +7667,13 @@ export interface components {
             title?: string | null;
             body?: string;
             categories?: string[];
-            /** @enum {string|null} */
+            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            archived?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
+             * @enum {string|null}
+             */
             status?: "FINAL" | "CANCELLED" | null;
             /** @description Optional client-chosen UUID for the note id. Kept when free. A UID of a note the caller can see is a 409 (a retry into the same notebook returns that note). Any other taken UID, or a value that is not a UUID, is replaced by a server-minted UUID: the response id is authoritative. */
             uid?: string;
@@ -7676,7 +7688,13 @@ export interface components {
             categoriesAdd?: string[];
             /** @description Tags to remove from the set stored in the journal, before categoriesAdd. An invalid or stale tag is allowed so it can always be removed. Do not send with categories. */
             categoriesRemove?: string[];
-            /** @enum {string|null} */
+            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            archived?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
+             * @enum {string|null}
+             */
             status?: "FINAL" | "CANCELLED" | null;
             /** @description Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB. */
             yjs?: number[];
@@ -10345,7 +10363,13 @@ export interface operations {
             query?: {
                 notebookId?: string;
                 starred?: boolean;
-                status?: string;
+                /** @description True lists only archived notes, false only the rest. Wins over `status`. */
+                archived?: boolean;
+                /**
+                 * @deprecated
+                 * @description Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.
+                 */
+                status?: "active" | "CANCELLED";
             };
             header?: never;
             path?: never;

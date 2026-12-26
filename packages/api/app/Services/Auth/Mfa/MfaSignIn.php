@@ -45,7 +45,7 @@ final class MfaSignIn
      * `mfa_setup_required` answer for a user the policy covers without it, or
      * null.
      *
-     * @return array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}|null
+     * @return array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauthUri: string, otpauth_uri: string, skippable: bool, deadline: string|null}|null
      */
     public function challengeAfterPassword(string $username, string $client, string $host = ''): ?array
     {
@@ -78,7 +78,7 @@ final class MfaSignIn
     /**
      * A code or a recovery code on a `login` challenge.
      *
-     * @return array{status: 'ok', username: string, epoch: int|null}|array{status: 'mfa_replace_required', challenge: string, client: string, secret: string, otpauth_uri: string}
+     * @return array{status: 'ok', username: string, epoch: int|null}|array{status: 'mfa_replace_required', challenge: string, client: string, secret: string, otpauthUri: string, otpauth_uri: string}
      */
     public function verify(string $id, string $client, ?string $code, ?string $recoveryCode, string $ip, string $host): array
     {

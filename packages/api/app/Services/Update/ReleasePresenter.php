@@ -15,6 +15,7 @@ final class ReleasePresenter
         'package_url' => 'packageUrl',
         'checksum_sha256' => 'checksumSha256',
         'checksum_signature' => 'checksumSignature',
+        'min_php' => 'minPhp',
     ];
 
     /**
