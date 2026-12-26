@@ -11,9 +11,9 @@ use App\Models\User;
 use App\Services\Mcp\McpAuditLogger;
 use App\Services\Mcp\McpGrantService;
 use App\Services\Mcp\McpScopes;
+use App\Support\IsoTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 final class McpGrantsController
 {
@@ -68,7 +68,7 @@ final class McpGrantsController
             $calls[] = [
                 'tool' => $tool,
                 'outcome' => $row->outcome,
-                'createdAt' => Carbon::parse((string) $row->created_at)->toIso8601String(),
+                'createdAt' => IsoTime::fromUtcString((string) $row->created_at),
                 'target' => is_string($target) ? $target : null,
             ];
         }

@@ -1,7 +1,7 @@
 {
   "Note": {
     "type": "object",
-    "required": ["id", "notebookId", "title", "body", "categories", "status", "etag"],
+    "required": ["id", "notebookId", "title", "body", "categories", "archived", "status", "etag"],
     "additionalProperties": false,
     "properties": {
       "id": {
@@ -23,9 +23,15 @@
           "type": "string"
         }
       },
+      "archived": {
+        "type": "boolean",
+        "description": "An archived note is read-only until it is restored."
+      },
       "status": {
         "type": ["string", "null"],
-        "enum": ["FINAL", "CANCELLED", null]
+        "enum": ["FINAL", "CANCELLED", null],
+        "deprecated": true,
+        "description": "Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146."
       },
       "etag": {
         "type": "string"
@@ -77,9 +83,15 @@
           "type": "string"
         }
       },
+      "archived": {
+        "type": "boolean",
+        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
+      },
       "status": {
         "type": ["string", "null"],
-        "enum": ["FINAL", "CANCELLED", null]
+        "enum": ["FINAL", "CANCELLED", null],
+        "deprecated": true,
+        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
       },
       "uid": {
         "type": "string",
@@ -123,9 +135,15 @@
           "maxLength": 255
         }
       },
+      "archived": {
+        "type": "boolean",
+        "description": "True archives the note, false restores it. Wins over `status` when both are sent."
+      },
       "status": {
         "type": ["string", "null"],
-        "enum": ["FINAL", "CANCELLED", null]
+        "enum": ["FINAL", "CANCELLED", null],
+        "deprecated": true,
+        "description": "Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146."
       },
       "yjs": {
         "type": "array",

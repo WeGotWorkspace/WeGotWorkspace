@@ -44,8 +44,7 @@ import type {
   DriveRenameRequest,
   DriveRootPath,
   DriveSearchRequest,
-  DriveUserData,
-  DriveUserResponse,
+  DriveContextDataResponse,
 } from "@wgw/openapi-types/drive-types";
 import type {
   MeetChatRequest,
@@ -207,7 +206,12 @@ export type WgwDriveUploadPlaceholder = {
  * Signed-in listings add `nodeId` from JMAP. The guest REST listing leaves it
  * unset: guests have no offline cache, so the id is not backfilled there.
  */
-export type WgwDriveDirectoryEntry = DriveDirectoryEntry & {
+export type WgwDriveDirectoryEntry = Omit<DriveDirectoryEntry, "time" | "modifiedAt"> & {
+  /**
+   * Last change in Unix seconds: the app's own field. The REST listing sends
+   * `modifiedAt` (ISO 8601); `driveEntryFromRest` converts it (#3137).
+   */
+  time: number;
   nodeId?: string;
   /**
    * The file's version as the listing saw it (signed-in JMAP listings only).
@@ -220,6 +224,8 @@ export type WgwDriveDirectoryEntry = DriveDirectoryEntry & {
   tags?: string[];
   upload?: WgwDriveUploadPlaceholder;
 };
+/** A REST listing row (`GET /files`, `/files/children`) as the server sends it. */
+export type WgwDriveRestEntry = DriveDirectoryEntry;
 /** Listing rows may carry the UI-only FileNode id. The OpenAPI schema does not. */
 export type WgwDriveDirectoryData = Omit<DriveDirectoryData, "files"> & {
   files: WgwDriveDirectoryEntry[];
@@ -231,17 +237,15 @@ export type WgwDriveCreateRequest = DriveCreateRequest;
 export type WgwDriveRenameRequest = DriveRenameRequest;
 export type WgwDriveDeleteItem = DriveDeleteItem;
 export type WgwDriveDeleteItemsRequest = DriveDeleteItemsRequest;
-export type WgwDriveUserData = DriveUserData;
-export type WgwDriveUserResponse = DriveUserResponse;
+export type WgwDriveUserData = Omit<DriveContextDataResponse, "data">;
+export type WgwDriveUserResponse = DriveContextDataResponse;
 export type WgwDriveListingResponse = DriveListingResponse;
 export type WgwDriveCwdResponse = DriveCwdResponse;
 export type WgwDriveMutationResult = DriveMutationResult;
 export type WgwDriveMutationResponse = DriveMutationResponse;
-export type WgwDriveStarsData = {
-  paths: string[];
-};
+/** `GET /files/starred`: the starred paths under `list` (#3138). */
 export type WgwDriveStarsResponse = {
-  data: WgwDriveStarsData;
+  list: string[];
 };
 export type WgwDriveStarUpdateRequest = {
   path: string;

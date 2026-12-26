@@ -4199,7 +4199,11 @@ export interface components {
             email: string;
             displayName: string;
             groups: components["schemas"]["AdminUserGroupList"];
-            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the account was created, UTC; null when the install did not record it.
+             */
+            createdAt: string | null;
             enabled: boolean;
             /** @description Whether the user has the admin role. */
             isAdmin: boolean;
@@ -4273,6 +4277,7 @@ export interface components {
         UpdateBackupItem: {
             name: string;
             sizeBytes: number;
+            /** Format: date-time */
             modifiedAt: string | null;
             fromVersion: string | null;
             toVersion: string | null;
@@ -4295,18 +4300,21 @@ export interface components {
             downloadedBytes: number;
             totalBytes: number | null;
             percent: number | null;
+            /** Format: date-time */
             updatedAt: string;
         };
         UpdatePhaseProgress: {
             completed: number;
             total: number;
             percent: number;
+            /** Format: date-time */
             updatedAt: string;
         };
         UpdateApplyResult: {
             ok: boolean;
             version: string;
             message: string;
+            /** Format: date-time */
             finishedAt: string | null;
         };
         UpdateStateResponse: {
@@ -4324,6 +4332,7 @@ export interface components {
             phaseProgress: components["schemas"]["UpdatePhaseProgress"] | null;
             cancelRequested: boolean;
             cancelAllowed: boolean;
+            /** Format: date-time */
             lastCheckedAt: string | null;
             lastCheckError: string | null;
             lastResult: components["schemas"]["UpdateApplyResult"] | null;
@@ -4450,7 +4459,16 @@ export interface components {
             path: string;
             name: string;
             size: number;
+            /**
+             * @deprecated
+             * @description Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146).
+             */
             time: number;
+            /**
+             * Format: date-time
+             * @description When the file or folder last changed, UTC.
+             */
+            modifiedAt: string;
             permissions: number;
             myRights: components["schemas"]["DriveRights"];
             /** @description True when this path has direct outgoing share grants (member, guest, or public). */
@@ -6365,7 +6383,9 @@ export interface components {
             sortOrder: number;
             categories?: string[];
             privacy?: string | null;
+            /** Format: date-time */
             created?: string | null;
+            /** Format: date-time */
             updated?: string | null;
             etag?: components["schemas"]["DavEtag"];
             /** @description RRULE-only; clients expand instances per JMAP Tasks draft. */
@@ -6623,7 +6643,16 @@ export interface components {
             category?: string | null;
             contentType?: string | null;
             size: number;
-            modifiedAt: number;
+            /**
+             * Format: date-time
+             * @description When the source last changed, UTC; null when unknown.
+             */
+            modifiedAt: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146.
+             */
+            modifiedTime: number;
             snippet?: string | null;
             tokenScore: number;
             /** @description FileNode id (fn-…) for a file result with a live FileNode; omitted otherwise. */
@@ -6732,7 +6761,26 @@ export interface components {
             myRights: components["schemas"]["DriveRights"];
         };
         DriveShareDataResponse: {
-            data: components["schemas"]["DriveShare"];
+            /** Format: uuid */
+            id: string;
+            path: string;
+            /** @enum {string} */
+            kind: "public" | "member" | "guest";
+            defaultAccess: components["schemas"]["DriveShareAccess"];
+            publicToken?: string | null;
+            hasPassword: boolean;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            /** @description Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview. */
+            shareWith?: components["schemas"]["DriveShareShareWithMap"] | null;
+            myRights: components["schemas"]["DriveRights"];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShare"];
         };
         DriveShareListDataResponse: {
             list: components["schemas"]["DriveShare"][];
@@ -6763,6 +6811,12 @@ export interface components {
         };
         DriveShareDeletedResponse: {
             /** @constant */
+            deleted: true;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146.
+             * @constant
+             */
             data: "Deleted";
         };
         /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
@@ -6782,7 +6836,24 @@ export interface components {
             existingAccount: boolean;
         };
         DriveShareInviteDataResponse: {
-            data: components["schemas"]["DriveShareInvite"];
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            access: components["schemas"]["DriveShareAccess"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** @description The invitation mail was handed to the mail transport. */
+            mailed: boolean;
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here. */
+            inviteLink: string | null;
+            /** @description No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do. */
+            existingAccount: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareInvite"];
         };
         DriveShareInviteCreateRequest: {
             /** Format: email */
@@ -6916,14 +6987,30 @@ export interface components {
             myRights: components["schemas"]["DriveRights"];
         };
         DriveShareAtPathDataResponse: {
-            data: components["schemas"]["DriveShareAtPath"];
+            path: string;
+            directShares: components["schemas"]["DriveShareAtPathEntry"][];
+            coveringShares: components["schemas"]["DriveShareAtPathEntry"][];
+            nestedShares: components["schemas"]["DriveShareAtPathEntry"][];
+            /** @description Subtree audit rows — all non-revoked grant sources on direct, ancestor, and descendant shares (including expired shares). */
+            grantSources: components["schemas"]["DriveShareGrantSourceEntry"][];
+            /** @description Resolved grants — one row per principal with winning access. */
+            effectiveGrants: components["schemas"]["DriveShareEffectiveGrant"][];
+            memberAccess: components["schemas"]["DriveShareMemberAccess"][];
+            /** @description Public shares in the audit subtree (direct, ancestor, and descendant), including expired links. */
+            publicShares: components["schemas"]["DriveSharePublicSummary"][];
+            myRights: components["schemas"]["DriveRights"];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareAtPath"];
         };
         DriveShareGrantRemoval: {
             /** @enum {string} */
-            method: "deleteInvite" | "patchShareWith";
+            method: "delete_invite" | "patch_share_with";
             /** Format: uuid */
             shareId: string;
-            /** @description Username or groups/{slug} for patchShareWith removal. */
+            /** @description Username or groups/{slug} for patch_share_with removal. */
             principal?: string;
         };
         /** @description Raw grant row before resolver merge — one entry per overlapping grant source in the audit subtree (direct, ancestor, and descendant shares). */
@@ -6936,7 +7023,7 @@ export interface components {
             source: components["schemas"]["DriveShareGrantSource"];
         };
         /** @enum {string} */
-        DriveShareMemberAccessEditConstraint: "directGrant" | "groupOnly";
+        DriveShareMemberAccessEditConstraint: "direct_grant" | "group_only";
         /** @description Per-user resolved access for the team panel, with group expansion and editability hints. */
         DriveShareMemberAccess: {
             username: string;
@@ -6972,7 +7059,13 @@ export interface components {
             shareIds: string[];
         };
         DriveShareRevokeAllPublicDataResponse: {
-            data: components["schemas"]["DriveShareRevokeAllPublicResult"];
+            revokedCount: number;
+            shareIds: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareRevokeAllPublicResult"];
         };
         /** @enum {string} */
         DriveShareByPrincipalRelationship: "direct" | "ancestor" | "descendant";
@@ -7397,7 +7490,13 @@ export interface components {
             title: string | null;
             body: string;
             categories: string[];
-            /** @enum {string|null} */
+            /** @description An archived note is read-only until it is restored. */
+            archived: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: read `archived`. The stored VJOURNAL STATUS; removed in #3146.
+             * @enum {string|null}
+             */
             status: "FINAL" | "CANCELLED" | null;
             etag: string;
             starred?: boolean;
@@ -7417,7 +7516,13 @@ export interface components {
             title?: string | null;
             body?: string;
             categories?: string[];
-            /** @enum {string|null} */
+            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            archived?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
+             * @enum {string|null}
+             */
             status?: "FINAL" | "CANCELLED" | null;
             /** @description Optional client-chosen UUID for the note id. Kept when free. A UID of a note the caller can see is a 409 (a retry into the same notebook returns that note). Any other taken UID, or a value that is not a UUID, is replaced by a server-minted UUID: the response id is authoritative. */
             uid?: string;
@@ -7432,7 +7537,13 @@ export interface components {
             categoriesAdd?: string[];
             /** @description Tags to remove from the set stored in the journal, before categoriesAdd. An invalid or stale tag is allowed so it can always be removed. Do not send with categories. */
             categoriesRemove?: string[];
-            /** @enum {string|null} */
+            /** @description True archives the note, false restores it. Wins over `status` when both are sent. */
+            archived?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: send `archived`. CANCELLED archives, FINAL restores; removed in #3146.
+             * @enum {string|null}
+             */
             status?: "FINAL" | "CANCELLED" | null;
             /** @description Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB. */
             yjs?: number[];
@@ -7657,8 +7768,10 @@ export interface components {
             clientId: string;
             clientName: string;
             clientOrigin: string;
+            /** Format: date-time */
             connectedAt: string;
             scopes: string[];
+            /** Format: date-time */
             lastUsedAt?: string | null;
             /** @description Last 20 MCP audit rows for this client on drive_share, docs_share, calendar_share, addressbook_share, notebook_share, or tasklist_share, newest first. */
             shareCalls: components["schemas"]["SettingsMcpShareCall"][];
@@ -7980,6 +8093,7 @@ export interface components {
         SettingsMcpShareCall: {
             tool: string;
             outcome: string;
+            /** Format: date-time */
             createdAt: string;
             target?: string | null;
         };
@@ -8035,7 +8149,15 @@ export interface components {
             path: string;
         };
         DriveFileNodeLocationDataResponse: {
-            data: components["schemas"]["DriveFileNodeLocation"];
+            /** @description FileNode id (`fn-` + 32 hex). Stable across rename and move. */
+            id: string;
+            /** @description Current virtual drive path, with a leading slash. */
+            path: string;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveFileNodeLocation"];
         };
         /** @description A Team that can see the owner's availability while the switch is on. */
         CalendarAvailabilityTeam: {
@@ -8298,9 +8420,14 @@ export interface components {
             body: string | null;
             mentions: components["schemas"]["ThreadEntryMention"][];
             reactions: components["schemas"]["ThreadEntryReaction"][];
-            /** @description Server arrival time, UTC. */
+            /**
+             * Format: date-time
+             * @description Server arrival time, UTC.
+             */
             createdAt: string;
+            /** Format: date-time */
             editedAt: string | null;
+            /** Format: date-time */
             deletedAt: string | null;
             /** @description For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
             activity: {
@@ -8612,7 +8739,43 @@ export interface components {
             data?: components["schemas"]["FileVersionList"];
         };
         FileVersionDataResponse: {
-            data: components["schemas"]["FileVersion"];
+            /** @description Public version id (ULID, 26 characters). */
+            versionId: string;
+            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
+            parentVersionIds: string[];
+            /**
+             * Format: date-time
+             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
+             */
+            effectiveTime: string;
+            /**
+             * Format: date-time
+             * @description When the version was sealed. Null for the open head.
+             */
+            sealedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
+             */
+            clientTime: string | null;
+            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
+            savedBy: string[];
+            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
+            editedBy: string[];
+            /** @description User-given name. A named version is never thinned. */
+            name: string | null;
+            label: components["schemas"]["FileVersionLabel"] | null;
+            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
+            restoredFrom: string | null;
+            /** @description Size of the full content in bytes. */
+            sizeBytes: number;
+            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
+            gapAfter: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersion"];
         };
         /** @description Save a named version: seals the head under this name. */
         FileVersionCreateRequest: {
@@ -8631,7 +8794,15 @@ export interface components {
             beforeRestoreVersionId: string | null;
         };
         FileVersionRestoreResponse: {
-            data: components["schemas"]["FileVersionRestoreResult"];
+            /** @description The new version with label `restored_from`. */
+            restored: components["schemas"]["FileVersion"];
+            /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
+            beforeRestoreVersionId: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionRestoreResult"];
         };
         /** @description One op of an edit script: `["k", n]` keeps n base lines, `["d", n]` deletes n base lines, `["i", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF. */
         FileVersionEditOp: [
@@ -8668,7 +8839,13 @@ export interface components {
             versionIds: string[];
         };
         FileVersionCheckpointUploadResponse: {
-            data: components["schemas"]["FileVersionCheckpointUploadResult"];
+            /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
+            versionIds: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionCheckpointUploadResult"];
         };
         /** @description 409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once. */
         FileVersionBaseMissingError: {
@@ -9306,6 +9483,7 @@ export interface components {
         AdminSearchReindexResult: {
             ok: boolean;
             message: string;
+            /** Format: date-time */
             finishedAt: string | null;
         };
         AdminSearchReindexState: {
@@ -9374,7 +9552,16 @@ export interface components {
             files: components["schemas"]["DriveDirectoryEntry"][];
         };
         DriveContextDataResponse: {
-            data: {
+            username: string;
+            name: string;
+            /** @enum {string} */
+            role: "user" | "guest" | "admin";
+            roots: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
                 username: string;
                 name: string;
                 /** @enum {string} */
@@ -9383,12 +9570,24 @@ export interface components {
             };
         };
         DriveStarredDataResponse: {
-            data: {
+            /** @description Starred paths. */
+            list: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
                 paths: string[];
             };
         };
         DriveUpdatedResponse: {
-            /** @constant */
+            /** @description Whether the path is starred now. */
+            starred: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
+             * @constant
+             */
             data: "Updated";
         };
         /** @description The collaboration room of a file. */
@@ -9606,6 +9805,8 @@ export interface components {
     headers: {
         /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
+        /** @description RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it. */
+        Deprecation: string;
     };
     pathItems: never;
 }
@@ -9953,7 +10154,13 @@ export interface operations {
             query?: {
                 notebookId?: string;
                 starred?: boolean;
-                status?: string;
+                /** @description True lists only archived notes, false only the rest. Wins over `status`. */
+                archived?: boolean;
+                /**
+                 * @deprecated
+                 * @description Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.
+                 */
+                status?: "active" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -10872,6 +11079,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10938,6 +11146,7 @@ export interface operations {
             /** @description Starred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10972,6 +11181,7 @@ export interface operations {
             /** @description Unstarred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11003,6 +11213,7 @@ export interface operations {
             /** @description Paths */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12260,6 +12471,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12285,6 +12497,7 @@ export interface operations {
             /** @description Share */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12326,6 +12539,7 @@ export interface operations {
             /** @description Deleted */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12372,6 +12586,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12469,6 +12684,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12529,6 +12745,7 @@ export interface operations {
             /** @description Invite revoked */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12570,6 +12787,7 @@ export interface operations {
             /** @description Share overview at path */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12618,6 +12836,7 @@ export interface operations {
             /** @description Revoked public shares */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -15305,6 +15524,7 @@ export interface operations {
             /** @description File location */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16794,6 +17014,7 @@ export interface operations {
             /** @description The named version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16846,6 +17067,7 @@ export interface operations {
             /** @description The stored version ids, in request order */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16927,6 +17149,7 @@ export interface operations {
             /** @description The renamed version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17030,6 +17253,7 @@ export interface operations {
             /** @description Restored */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17870,6 +18094,7 @@ export interface operations {
             /** @description Invitation sent again */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {

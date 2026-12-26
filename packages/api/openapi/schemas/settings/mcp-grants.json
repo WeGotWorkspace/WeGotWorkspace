@@ -6,12 +6,12 @@
       "clientId": { "type": "string" },
       "clientName": { "type": "string" },
       "clientOrigin": { "type": "string" },
-      "connectedAt": { "type": "string" },
+      "connectedAt": { "type": "string", "format": "date-time" },
       "scopes": {
         "type": "array",
         "items": { "type": "string" }
       },
-      "lastUsedAt": { "type": ["string", "null"] },
+      "lastUsedAt": { "type": ["string", "null"], "format": "date-time" },
       "shareCalls": {
         "type": "array",
         "description": "Last 20 MCP audit rows for this client on drive_share, docs_share, calendar_share, addressbook_share, notebook_share, or tasklist_share, newest first.",
@@ -25,7 +25,7 @@
     "properties": {
       "tool": { "type": "string" },
       "outcome": { "type": "string" },
-      "createdAt": { "type": "string" },
+      "createdAt": { "type": "string", "format": "date-time" },
       "target": { "type": ["string", "null"] }
     }
   },

@@ -108,6 +108,16 @@ final class FileNodeIndexService
     }
 
     /**
+     * The live node at `$key`, file or folder, indexing one on disk that the
+     * index has not seen yet (the lazy self-heal file reads use); null when
+     * nothing is there. `$key` is a storage key: no leading slash.
+     */
+    public function liveOrDiscovered(string $key): ?JmapFileNode
+    {
+        return $this->liveByKey($key) ?? $this->recordCreate($key, null, null, WriteKind::Discovered);
+    }
+
+    /**
      * Live file (not folder) ids for many storage keys in one query.
      *
      * @param  list<string>  $keys

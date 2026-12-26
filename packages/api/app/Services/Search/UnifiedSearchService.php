@@ -11,6 +11,7 @@ use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Storage\StoragePaths;
+use App\Support\IsoTime;
 
 final class UnifiedSearchService
 {
@@ -108,7 +109,9 @@ final class UnifiedSearchService
                 'category' => $row['category'] ?? null,
                 'contentType' => $row['content_type'] ?? null,
                 'size' => (int) ($row['size'] ?? 0),
-                'modifiedAt' => (int) ($row['modified_at_ts'] ?? 0),
+                'modifiedAt' => IsoTime::fromUnixOrNull((int) ($row['modified_at_ts'] ?? 0)),
+                // Deprecated: Unix seconds for one release; removed in #3146.
+                'modifiedTime' => (int) ($row['modified_at_ts'] ?? 0),
                 'snippet' => $snippet,
                 'tokenScore' => (int) ($row['token_score'] ?? 0),
                 'metadata' => $metadata,
