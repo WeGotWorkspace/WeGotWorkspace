@@ -8,6 +8,7 @@ use App\Models\AppSetting;
 use App\Models\Notification;
 use App\Models\SecurityPolicyChange;
 use App\Models\User;
+use App\Services\Auth\AdminRoleResolver;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Policy\SecurityPolicy;
@@ -205,6 +206,18 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->assertSame(['bob'], $rows->pluck('principal')->all());
         $this->assertSame('/settings/security', $rows->first()?->navigate);
         $this->assertStringContainsString('app password', (string) $rows->first()?->title);
+        // The row keeps only the deadline day; the inbox words it (#3034).
+        $deadline = (new SecurityPolicy(app(AdminRoleResolver::class)))->protocolDeadline()?->copy()->utc();
+        $this->assertNotNull($deadline);
+        $this->assertSame(['deadline' => $deadline->format('Y-m-d')], $rows->firstOrFail()->data);
+        $bell = $this->withBearer(app(AuthTokenService::class)->issueForUsername('bob')['access_token'])
+            ->getJson('/api/v1/notifications')->assertOk()->json('list.0');
+        $this->assertSame('Create an app password for your calendar and contacts apps', $bell['title']);
+        $this->assertSame(
+            'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords from '
+                .$deadline->format('j F Y').'. Create one in Settings → Security.',
+            $bell['body'],
+        );
 
         // Saving it again changes nothing and sends nothing.
         $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['protocolSignIn' => 'app_passwords_only'])->assertOk();
@@ -227,6 +240,10 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->assertSame('/settings/security', $rows->first()?->navigate);
         $this->assertStringContainsString('app password', (string) $rows->first()?->title);
         $this->assertStringContainsString(Carbon::now()->addDays(7)->utc()->format('j F Y'), (string) $rows->first()?->body);
+        $this->assertSame(['deadline' => Carbon::now()->addDays(7)->utc()->format('Y-m-d')], $rows->firstOrFail()->data);
+        $bell = $this->withBearer(app(AuthTokenService::class)->issueForUsername('bob')['access_token'])
+            ->getJson('/api/v1/notifications')->assertOk()->json('list.0');
+        $this->assertStringContainsString('accepts only app passwords from '.Carbon::now()->addDays(7)->utc()->format('j F Y').'.', (string) $bell['body']);
 
         // Saving it again, or relaxing it, sends nothing.
         $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();

@@ -63,6 +63,7 @@ final class NotificationCopyFormatter
             'chat.message_posted' => ChatMessagePostedNotify::formatCopy($data),
             'chat.mentioned' => ChatMentionedNotify::formatCopy($data),
             'meet.started' => MeetStartedNotify::formatCopy($data),
+            'security.app_password_needed' => AppPasswordNeededNotify::formatCopy($data),
             default => [
                 'title' => $legacyTitle !== '' ? $legacyTitle : 'Notification',
                 'body' => $legacyBody,
