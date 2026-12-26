@@ -200,6 +200,21 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
         $this->assertSame('Carol accepted Standup', $this->inboxItem('bob', $rsvp)['title']);
     }
 
+    public function test_an_rsvp_without_the_producer_tag_finds_the_attendee_on_the_organizers_event(): void
+    {
+        $this->setUpCalendarsFixtures();
+        Mail::fake();
+        $this->seedDefaultCalendarFor('alice');
+        $this->seedSharedTeamForEveryone();
+        $eventId = $this->invite('bob', 'Standup', ['carol'], 'Room 4');
+        $this->reply('carol', $this->uidOf('bob', $eventId), 'accepted');
+
+        $rsvp = $this->row('bob', 'calendar', 'rsvp');
+        $this->assertMigratesLikeNew('bob', $rsvp, ['attendee'], columns: ['tag' => null]);
+        $this->assertSame('carol', $this->fresh($rsvp)->data['attendee'] ?? null);
+        $this->assertSame('Carol accepted Standup', $this->inboxItem('bob', $rsvp)['title']);
+    }
+
     public function test_collection_shares_recover_the_calendar_they_are_about(): void
     {
         $this->setUpCalendarsFixtures();

@@ -787,7 +787,7 @@ final class NotificationReferencesRewrite
         }
         foreach ($fallback as $reader => $readerRows) {
             $uids = array_values(array_unique(array_map(static fn (Notification $row): string => (string) self::dataOf($row)['uid'], $readerRows)));
-            $events = $this->scheduling->organizerEvents((string) $reader, $uids);
+            $events = $this->scheduling->forNotifications((string) $reader, [], $uids)[1];
             foreach ($readerRows as $row) {
                 $data = self::dataOf($row);
                 $found = $events[(string) $data['uid']] ?? null;
