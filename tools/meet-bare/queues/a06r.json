@@ -1,0 +1,98 @@
+[
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 60,
+    "id": "up180-6-1",
+    "peers": 6,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 6,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 60,
+    "id": "up180-7-2",
+    "peers": 7,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 7,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 60,
+    "id": "up180-8-3",
+    "peers": 8,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 8,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 60,
+    "id": "up180-8-4",
+    "peers": 8,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 8,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 60,
+    "id": "down180-7-5",
+    "peers": 7,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 7,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 20,
+    "secs": 180,
+    "id": "hold180-7-6",
+    "peers": 7,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 7,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  }
+]

@@ -1,0 +1,1 @@
+[{"lab":3,"id":"smoke-rtp-vp9","path":"rtp","codec":"vp9","height":720,"fps":8,"kbps":1200,"secs":14,"slideEveryS":5,"scrollPxS":60,"hint":"detail"},{"lab":3,"id":"smoke-frames-vp8","path":"frames","codec":"vp8","height":720,"fps":8,"kbps":1200,"secs":14,"slideEveryS":5,"scrollPxS":60,"hint":"detail"}]
