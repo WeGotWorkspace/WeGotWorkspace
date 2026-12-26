@@ -23,7 +23,7 @@ use Sabre\VObject\Property\ICalendar\DateTime;
  *
  * An invite reads the recipient's own copy of the event. A reply reads the
  * organizer's event as reply delivery finds it
- * ({@see CalendarSchedulingObjects::organizerEvents}): the reader's own
+ * ({@see CalendarSchedulingObjects::forNotifications}): the reader's own
  * calendars first, then Team, write-shared and Project calendars, all in a
  * fixed number of queries. No event: nothing.
  */
