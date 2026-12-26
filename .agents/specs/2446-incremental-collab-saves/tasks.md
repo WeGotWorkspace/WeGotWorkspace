@@ -9,7 +9,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 ## Chunks
 
-Build strictly in this order, one at a time. Each chunk is one Task under #2446.
+Build strictly in this order, one at a time. Each chunk is one Task under #2446: `chunk-a-api-log` #3165, `chunk-b-client-log` #3166, `chunk-c-rebase` #3167, `chunk-d-phase-two` #3168.
 
 | id | owner / agent | skill | key paths | verify command |
 |----|---------------|-------|-----------|----------------|
