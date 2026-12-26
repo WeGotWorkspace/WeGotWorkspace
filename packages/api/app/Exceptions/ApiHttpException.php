@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exceptions;
 
+use App\Http\Support\ApiProblem;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -48,12 +49,7 @@ final class ApiHttpException extends HttpException implements RendersApiError
 
     public function apiErrorBody(): array
     {
-        $body = ['error' => $this->getMessage()];
-        if ($this->apiErrorCode !== null) {
-            $body['code'] = $this->apiErrorCode;
-        }
-
-        return $body;
+        return ApiProblem::body($this->getStatusCode(), $this->getMessage(), $this->apiErrorCode);
     }
 
     public function apiErrorHeaders(): array

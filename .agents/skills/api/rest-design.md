@@ -61,7 +61,7 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 
 ## Conventions (decided in #3085)
 
-New endpoints follow paging, lists and preconditions now. Errors are a target: until phase 1 of the migration below lands, new REST endpoints still send today's body from [Errors](#errors). Existing endpoints move over through the spec lint ratchet (#3084) and per-app cleanup, not in one go.
+New endpoints follow paging, lists, errors and preconditions now. Existing endpoints move over through the spec lint ratchet (#3084) and per-app cleanup, not in one go.
 
 ### Paging
 
@@ -77,7 +77,7 @@ A list response is an object with the items under `list`, plus the paging fields
 
 ### Errors: RFC 9457 problem details
 
-The target is `application/problem+json` (RFC 9457) for REST errors under `/api/v1`. Protocol bodies keep their own shape, as listed in [Errors](#errors): JMAP (RFC 8620 problem details), OAuth on the MCP authorization endpoints, Sabre DAV XML, MCP tool errors and the installer wizard result.
+Every REST error under `/api/v1` is `application/problem+json` (RFC 9457, #3142). Protocol bodies keep their own shape, as listed in [Errors](#errors): JMAP (RFC 8620 problem details), OAuth on the MCP authorization endpoints, Sabre DAV XML, MCP tool errors and the installer wizard result.
 
 | Field | Meaning |
 |-------|---------|
@@ -87,14 +87,13 @@ The target is `application/problem+json` (RFC 9457) for REST errors under `/api/
 | `detail` | A sentence for a person about this occurrence. |
 | `code` | Extension: the stable machine code (`not_found`, `rate_limited`). Clients classify on the status and `code`. |
 | `errors` | Extension, optional: every field error of invalid input (a `400`, as today), `{ "field": ["message"] }`. Today only the first message is sent. |
+| `error` | Deprecated, one release: the old body's field (the same sentence as `detail`; the code on the realtime routes). |
 
 The migration happens in phases, so no client breaks:
 
-1. Every error body becomes valid problem details, with `code`. It keeps today's `error` as a deprecated extension member, and the realtime family moves to the same shape. Before switching the `Content-Type`, check that each client (web app, native, MCP server) parses an error body whatever its content type.
-2. The clients read `code` and `detail` instead of `error`.
-3. `error` is dropped.
-
-Until phase 1 lands, [Errors](#errors) below describes what the server sends today, and new REST endpoints send that body too.
+1. Done (#3142): every error body is problem details with `code`, and keeps `error` as a deprecated extension member; the realtime family has the same shape. A contract check fails a test whose `/api/v1` error is JSON on another content type.
+2. Done (#3142): the web app reads `detail` (`apiErrorText`) and classifies on the status and `code`. The realtime callers read the code first.
+3. `error` (and the realtime `message`) are dropped (#3146).
 
 ### Preconditions
 
@@ -106,22 +105,14 @@ Until phase 1 lands, [Errors](#errors) below describes what the server sends tod
 
 ## Errors
 
-Every API error is an exception that implements `App\Exceptions\RendersApiError`. `bootstrap/app.php` renders it in one hook. Do not add a render hook per exception class. New code throws one of the two families below instead of returning its own error array.
+Every API error is an exception that implements `App\Exceptions\RendersApiError`. `bootstrap/app.php` renders it in one hook. Do not add a render hook per exception class. New code throws one of the two families below instead of returning its own error array; where a response must be built by hand (a middleware that answers early), use `App\Http\Support\ApiProblem::response($status, $sentence, $code)`.
 
-The body is JSON with the HTTP status:
+The body is problem details (above), built by `ApiProblem::body`. Two families send it:
 
-| Field | Type | Meaning |
-|-------|------|---------|
-| `error` | string, always | See the two families below. |
-| `code` | string, optional | Stable machine code, such as `not_found`, `bad_request`, `forbidden`, `rate_limited`. Clients classify on the status and `code`. |
-| `message` | string, optional | Realtime family only: a sentence for a person. |
+- **`ApiHttpException`** (most routes). `detail` is a sentence and `code` names the case (status-derived when the thrower names none): `{ "type": "about:blank", "title": "Not Found", "status": 404, "detail": "File not found.", "code": "not_found", "error": "File not found." }`. Throw `new ApiHttpException($status, $sentence, $code)`; pass response headers such as `Retry-After` in its last argument. Laravel does not report it.
+- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `detail` is the sentence (the code when there is none) and `code` the machine code. For one release `error` keeps the code and `message` the sentence, because older realtime clients classify on `error`. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
 
-Two families send this body:
-
-- **`ApiHttpException`** (most routes). `error` is a sentence and `code` names the case: `{ "error": "File not found.", "code": "not_found" }`. Throw `new ApiHttpException($status, $sentence, $code)`; pass response headers such as `Retry-After` in its last argument. Laravel does not report it.
-- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `error` is the machine code, `code` repeats it, and `message` is an optional sentence: `{ "error": "auth_required", "code": "auth_required", "message": "Sign in to join document collaboration." }`. The realtime clients read `error` first, so its value stays a code. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
-
-The catch-all hook gives any other exception on `api/*` the `ApiHttpException` body with a status-derived `code` (`server_error` for a 500, with a generic sentence unless `APP_DEBUG`).
+The catch-all hook gives any other exception on `api/*` the same body with a status-derived `code` (`server_error` for a 500, with a generic sentence unless `APP_DEBUG`).
 
 Bodies that keep their own protocol shape and do not go through this hook: JMAP problem details (RFC 8620), OAuth errors on the MCP authorization endpoints (`{ error, error_description }`, RFC 6749), Sabre DAV XML, MCP tool errors, and the installer wizard result (`{ ok, error, error_code, state }`).
 
