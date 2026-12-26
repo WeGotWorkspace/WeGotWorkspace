@@ -76,7 +76,7 @@ final class UpdateRunner
             'updateChannel' => $this->channels->current(),
             'installedVersion' => $installedVersion,
             'schemaVersion' => $this->schemaMigrator->currentVersion(),
-            'latest' => $latest,
+            'latest' => ReleasePresenter::present($latest),
             'updateAvailable' => $hasRequiredMetadata && self::isUpdateAvailable($installedVersion, $latest),
             'compatible' => $compatible,
             'backups' => $this->backups->listBackups(),

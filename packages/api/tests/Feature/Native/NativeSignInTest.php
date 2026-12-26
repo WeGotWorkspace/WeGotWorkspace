@@ -392,7 +392,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
     {
         $signIn = $this->signInWithPassword('bob')->assertOk();
         $cookie = $this->refreshCookieValue($signIn);
-        $this->assertSame(['status', 'access_token', 'token_type', 'expires_in', 'refresh_expires_in', 'role', 'username'], array_keys($signIn->json()));
+        $this->assertSame(['status', 'access_token', 'token_type', 'expires_in', 'refreshExpiresIn', 'refresh_expires_in', 'role', 'username'], array_keys($signIn->json()));
         $this->assertStringNotContainsString($cookie, (string) $signIn->getContent());
 
         $refreshed = $this->cookieRefresh($cookie)->assertOk();

@@ -41,9 +41,9 @@ describe("optimisticUpdateRun", () => {
         ...data.updates,
         latest: {
           version: "8.0.0",
-          package_url: "",
-          checksum_sha256: "",
-          checksum_signature: "",
+          packageUrl: "",
+          checksumSha256: "",
+          checksumSignature: "",
         },
       },
       "2026-09-25T11:00:00.000Z",

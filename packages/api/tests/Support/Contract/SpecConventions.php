@@ -27,6 +27,18 @@ final class SpecConventions
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
         'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
+        'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
+        'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
+    ];
+
+    /**
+     * Field names that OAuth 2.0 (RFC 6749, 7591, 7636) and OpenID Connect
+     * define in snake_case; everything else of ours is camelCase (#3134).
+     */
+    private const STANDARD_SNAKE_CASE = [
+        'access_token', 'refresh_token', 'id_token', 'expires_in', 'token_type', 'grant_type', 'code_verifier',
+        'code_challenge', 'code_challenge_method', 'response_type', 'client_id', 'client_secret', 'redirect_uri',
+        'redirect_uris', 'post_logout_redirect_uris', 'backchannel_logout_uri',
     ];
 
     /**
@@ -106,6 +118,9 @@ final class SpecConventions
                 if ($status[0] === '2' && $status !== '204' && ! $this->hasSchema($response)) {
                     $found['response-schema'][] = "{$key} {$status}";
                 }
+                if ($status[0] === '2' && $this->isDataWrapper($response)) {
+                    $found['data-wrapper'][] = "{$key} {$status}";
+                }
                 if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
                     $found['error-schema'][] = "{$key} {$status}";
                 }
@@ -125,6 +140,7 @@ final class SpecConventions
                         $this->enumBreaks($media['schema'], "{$key} {$status}", $found['enum']);
                         $this->nullableBreaks($media['schema'], "{$key} {$status}", $found['nullable']);
                         $this->dateTimeBreaks($media['schema'], "{$key} {$status}", $found['date-time']);
+                        $this->snakeCaseBreaks($media['schema'], "{$key} {$status}", $found['camel-case']);
                     }
                 }
             }
@@ -132,6 +148,14 @@ final class SpecConventions
                 if (is_array($media['schema'] ?? null)) {
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
                     $this->dateTimeBreaks($media['schema'], "{$key} body", $found['date-time']);
+                    $this->snakeCaseBreaks($media['schema'], "{$key} body", $found['camel-case']);
+                }
+            }
+            foreach ($op['parameters'] ?? [] as $parameter) {
+                $parameter = $this->resolve($parameter);
+                $name = $parameter['name'] ?? null;
+                if (is_string($name) && in_array($parameter['in'] ?? null, ['query', 'cookie'], true) && $this->isSnakeCase($name) && ! ($parameter['deprecated'] ?? false)) {
+                    $found['camel-case'][] = "{$key} {$parameter['in']} {$name}";
                 }
             }
         }
@@ -148,6 +172,7 @@ final class SpecConventions
                 $this->enumBreaks($schema, (string) $name, $found['enum']);
                 $this->nullableBreaks($schema, (string) $name, $found['nullable']);
                 $this->dateTimeBreaks($schema, (string) $name, $found['date-time']);
+                $this->snakeCaseBreaks($schema, (string) $name, $found['camel-case']);
             }
         }
 
@@ -400,6 +425,56 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    private function isSnakeCase(string $name): bool
+    {
+        return str_contains($name, '_') && ! in_array($name, self::STANDARD_SNAKE_CASE, true);
+    }
+
+    /**
+     * A live (not deprecated) property whose name has an underscore and is not
+     * an OAuth or OpenID Connect field.
+     *
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function snakeCaseBreaks(array $schema, string $at, array &$found): void
+    {
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || in_array($key, ['enum', 'example', 'examples', 'default', 'required', 'discriminator'], true)) {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (! is_array($property)) {
+                        continue;
+                    }
+                    if ($this->isSnakeCase((string) $name) && ! ($property['deprecated'] ?? false)) {
+                        $found[] = "{$at}.{$name}";
+                    }
+                    $this->snakeCaseBreaks($property, "{$at}.{$name}", $found);
+                }
+            } elseif ($key === 'items') {
+                $this->snakeCaseBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->snakeCaseBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
+            }
+        }
+    }
+
+    /** A 2xx body whose only field is a live (not deprecated) "data". */
+    private function isDataWrapper(array $response): bool
+    {
+        foreach ($response['content'] ?? [] as $media) {
+            $schema = $this->resolve($media['schema'] ?? null);
+            $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+            if (array_keys($properties) === ['data'] && ! ($this->resolve($properties['data'])['deprecated'] ?? $properties['data']['deprecated'] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

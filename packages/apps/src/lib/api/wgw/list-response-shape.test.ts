@@ -51,7 +51,7 @@ describe("list response readers", () => {
 
   it("GET /search/results reads the top-level list and paging fields", async () => {
     const result = { id: 7, sourceType: "file", sourceKey: "users/bob/a.md", title: "a.md" };
-    const filters = { categories: ["document"], path_prefix: "users/bob" };
+    const filters = { categories: ["document"], pathPrefix: "users/bob" };
     mockOkJson({
       list: [result],
       query: "a",
