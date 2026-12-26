@@ -29,7 +29,8 @@ function file(id: number, sourceKey: string, ageDays: number): WgwUnifiedSearchR
     category: extension === "md" ? "document" : "spreadsheet",
     contentType: extension === "md" ? "text/markdown" : "text/csv",
     size: 2048 + id * 41,
-    modifiedAt: NOW - ageDays * DAY,
+    // The search API sends ISO 8601 UTC (#3137).
+    modifiedAt: new Date((NOW - ageDays * DAY) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     snippet: "",
     metadata: { path: `/${sourceKey}` },
   };

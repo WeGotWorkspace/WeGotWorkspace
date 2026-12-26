@@ -8,6 +8,7 @@
       "title",
       "size",
       "modifiedAt",
+      "modifiedTime",
       "tokenScore",
       "metadata"
     ],
@@ -21,7 +22,12 @@
       "category": { "type": ["string", "null"] },
       "contentType": { "type": ["string", "null"] },
       "size": { "type": "integer" },
-      "modifiedAt": { "type": "integer" },
+      "modifiedAt": { "type": ["string", "null"], "format": "date-time", "description": "When the source last changed, UTC; null when unknown." },
+      "modifiedTime": {
+        "type": "integer",
+        "deprecated": true,
+        "description": "Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146."
+      },
       "snippet": { "type": ["string", "null"] },
       "tokenScore": { "type": "integer" },
       "nodeId": {

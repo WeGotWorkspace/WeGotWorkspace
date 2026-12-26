@@ -170,6 +170,27 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             ->assertJsonMissingPath('data.0.viaGroup');
     }
 
+    public function test_listings_send_modified_at_as_the_iso_form_of_time(): void
+    {
+        $ownerToken = $this->userBearerToken();
+        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/shared.md',
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['carol' => ['access' => 'view']],
+        ])->assertOk();
+
+        $children = $this->withBearer($ownerToken)->getJson('/api/v1/files/children?path=/users/bob')->assertOk()->json('list');
+        $this->assertNotEmpty($children);
+        foreach ($children as $entry) {
+            $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', $entry['time']), $entry['modifiedAt'], $entry['name']);
+        }
+
+        $shared = $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shared-with-me')->assertOk()->json('data.0.entry');
+        $this->assertSame('shared.md', $shared['name']);
+        $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', $shared['time']), $shared['modifiedAt']);
+    }
+
     public function test_share_with_email_key_creates_pending_email_grant(): void
     {
         $token = $this->userBearerToken();
