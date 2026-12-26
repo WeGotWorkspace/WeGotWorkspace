@@ -24,17 +24,24 @@ async function drawQr(uri: string): Promise<QrDrawing> {
  * Until the encoder has loaded, the same white square holds the place.
  */
 export function AuthenticatorQrCode({ uri }: { uri: string }) {
-  const [drawn, setDrawn] = useState<{ uri: string; qr: QrDrawing } | null>(null);
+  // `qr` stays null when drawing failed (chunk won't load, encode throws): the setup key is the fallback.
+  const [drawn, setDrawn] = useState<{ uri: string; qr: QrDrawing | null } | null>(null);
   useEffect(() => {
     let current = true;
-    void drawQr(uri).then((qr) => {
-      if (current) setDrawn({ uri, qr });
-    });
+    drawQr(uri).then(
+      (qr) => {
+        if (current) setDrawn({ uri, qr });
+      },
+      () => {
+        if (current) setDrawn({ uri, qr: null });
+      },
+    );
     return () => {
       current = false;
     };
   }, [uri]);
-  const qr = drawn?.uri === uri ? drawn.qr : null;
+  const settled = drawn?.uri === uri;
+  const qr = settled ? drawn.qr : null;
   const size = qr?.size ?? 1;
   return (
     <svg
@@ -42,7 +49,7 @@ export function AuthenticatorQrCode({ uri }: { uri: string }) {
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={twoFactorLabels.qrLabel}
-      aria-busy={qr === null}
+      aria-busy={!settled}
       shapeRendering="crispEdges"
     >
       <rect width={size} height={size} fill="#fff" />

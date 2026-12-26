@@ -39,6 +39,10 @@ describe("AuthenticatorQrCode", () => {
 
     rerender(<AuthenticatorQrCode uri={`${URI}&period=60`} />);
 
-    await waitFor(() => expect(qr.querySelector("path")?.getAttribute("d")).not.toBe(first));
+    await waitFor(() => {
+      const next = qr.querySelector("path")?.getAttribute("d");
+      expect(next).toBeTruthy();
+      expect(next).not.toBe(first);
+    });
   });
 });
