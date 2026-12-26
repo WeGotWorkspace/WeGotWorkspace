@@ -221,7 +221,7 @@ Measured on this branch (vite dev, headless Chromium on a Mac, 25,000 × 10 with
 - **id:** `chunk-n-import`
 - **Issue:** #2443
 - **Skill:** workspace
-- **Inputs:** spike 11 importer and fixture workbooks on `spike/sheets-interop`; existing import queue (`.agents/specs/2388-import-queue/`).
+- **Inputs:** spike 11 importer and fixture workbooks on `spike/sheets-interop`; local-first import foundation (`.agents/specs/2388-import-queue/`, `lib/local-import`).
 - **Done when:** #2443 AC hold; SheetJS CE pinned from the CDN tarball; every loss in the report; [security](../../skills/security/SKILL.md) checklist for uploaded files.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/sheets-core/src/interop`.
 - **Parallel with:** `chunk-o-export`, `chunk-i-grid-core`.
