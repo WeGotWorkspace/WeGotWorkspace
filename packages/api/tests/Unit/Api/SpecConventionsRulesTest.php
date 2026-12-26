@@ -284,11 +284,13 @@ final class SpecConventionsRulesTest extends TestCase
                     '404' => $problem(['type' => 'object']),
                     '409' => $this->json(['$ref' => '#/components/schemas/ProblemDetails']),
                     '422' => $problem(['$ref' => '#/components/schemas/Error']),
+                    '401' => $this->json(['$ref' => '#/components/schemas/Error']),
                 ],
             ]],
         ]);
 
-        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
+        // The old { error, code } body on application/json no longer counts (#3142).
+        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422', 'POST /jmap 401'], $violations['error-schema']);
     }
 
     public function test_the_openapi_3_0_nullable_keyword_is_named_wherever_it_hides(): void
