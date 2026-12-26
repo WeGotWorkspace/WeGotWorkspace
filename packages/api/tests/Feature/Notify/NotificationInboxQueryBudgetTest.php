@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notify;
 
+use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Services\Notify\NotificationInboxService;
 use Illuminate\Support\Carbon;
@@ -35,9 +36,7 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
                 'event_id' => (string) Str::ulid(),
                 'domain' => $domain,
                 'action' => $action,
-                'data' => $action === 'alert_due'
-                    ? ['uid' => "uid-{$n}", 'start' => '2026-09-12T12:15:00+00:00', 'end' => null]
-                    : ['actor' => 'Bob', 'summary' => "Item {$n}"],
+                'data' => $this->dataFor($domain, $action, $n),
                 'title' => 'Notification',
                 'body' => null,
                 'navigate' => '/'.$domain,
@@ -54,6 +53,44 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         $queries = count(DB::connection('wgw')->getQueryLog()) + count(DB::getQueryLog());
 
         $this->assertCount(100, $list);
+        // Docs rows are resolved (bob has no account here: his username names him) from their own file, not served from stored text.
+        $shared = array_values(array_filter($list, static fn (array $item): bool => $item['domain'] === 'docs' && $item['action'] === 'shared'));
+        $this->assertNotEmpty($shared);
+        foreach ($shared as $item) {
+            $this->assertMatchesRegularExpression('/^bob shared doc-\d+\.md with you$/', $item['title']);
+        }
         $this->assertLessThanOrEqual(20, $queries);
+    }
+
+    /**
+     * Rows of a kind with a source point at their own subject; the others keep text.
+     *
+     * @return array<string, mixed>
+     */
+    private function dataFor(string $domain, string $action, int $n): array
+    {
+        if ($action === 'alert_due') {
+            return ['uid' => "uid-{$n}", 'start' => '2026-09-12T12:15:00+00:00', 'end' => null];
+        }
+        if (! in_array($domain, ['docs', 'sheets'], true)) {
+            return ['actor' => 'Bob', 'summary' => "Item {$n}"];
+        }
+        $nodeId = 'fn-'.str_pad(dechex($n), 32, '0', STR_PAD_LEFT);
+        JmapFileNode::query()->create([
+            'node_id' => $nodeId,
+            'storage_key' => "users/alice/docs/doc-{$n}.md",
+            'name' => "doc-{$n}.md",
+            'is_dir' => false,
+            'hash_pending' => false,
+            'created_seq' => $n + 1,
+            'change_seq' => $n + 1,
+        ]);
+        $messageId = (string) Str::ulid();
+
+        return match ($action) {
+            'shared' => ['actorUsername' => 'bob', 'shareId' => (string) $n, 'nodeId' => $nodeId],
+            'mentioned' => ['actorUsername' => 'bob', 'nodeId' => $nodeId, 'subjectId' => $messageId, 'messageId' => $messageId, 'kind' => 'comment'],
+            default => ['actorUsername' => 'bob', 'nodeId' => $nodeId, 'threadId' => $messageId, 'messageId' => $messageId, 'kind' => 'comment', 'isReply' => false],
+        };
     }
 }
