@@ -95,6 +95,9 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
      */
     private function data(string $domain, string $action, int $n): array
     {
+        if ($action === 'alert_due') {
+            return ['uid' => "uid-{$n}", 'start' => '2026-09-12T12:15:00+00:00', 'end' => null];
+        }
         if ($domain !== 'calendar' || ! in_array($action, ['invite', 'rsvp'], true)) {
             return ['actor' => 'Bob', 'summary' => "Item {$n}"];
         }
