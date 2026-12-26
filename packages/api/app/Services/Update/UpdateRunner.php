@@ -76,7 +76,7 @@ final class UpdateRunner
             'updateChannel' => $this->channels->current(),
             'installedVersion' => $installedVersion,
             'schemaVersion' => $this->schemaMigrator->currentVersion(),
-            'latest' => self::presentRelease($latest),
+            'latest' => ReleasePresenter::present($latest),
             'updateAvailable' => $hasRequiredMetadata && self::isUpdateAvailable($installedVersion, $latest),
             'compatible' => $compatible,
             'backups' => $this->backups->listBackups(),
@@ -791,27 +791,5 @@ final class UpdateRunner
             'message' => $message,
             'created_at' => date('c'),
         ]);
-    }
-
-    /**
-     * The release as the API shows it: camelCase names (#3139). The signed
-     * manifest keeps its own snake_case names; the old names go along for one
-     * release (#3146 removes them).
-     *
-     * @param  array<string, mixed>|null  $release
-     * @return array<string, mixed>|null
-     */
-    private static function presentRelease(?array $release): ?array
-    {
-        if ($release === null) {
-            return null;
-        }
-        foreach (['package_url' => 'packageUrl', 'checksum_sha256' => 'checksumSha256', 'checksum_signature' => 'checksumSignature'] as $old => $new) {
-            if (array_key_exists($old, $release)) {
-                $release[$new] = $release[$old];
-            }
-        }
-
-        return $release;
     }
 }
