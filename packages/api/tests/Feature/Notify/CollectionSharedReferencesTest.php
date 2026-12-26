@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Notify;
 
 use App\Models\CalendarInstance;
+use App\Models\CalendarShareDismissal;
+use App\Models\GroupMember;
 use App\Models\Notification;
 use App\Models\Principal;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
@@ -97,6 +99,9 @@ final class CollectionSharedReferencesTest extends WgwDatabaseTestCase
         $this->app->forgetScopedInstances();
         $push = app(VapidPushService::class)->pushPayload($this->row($domain, $action));
         $this->assertSame('Bob shared Plans with you', $push['title']);
+        $this->assertSame($noun.' access: read', $push['body']);
+        $this->assertSame('Bob', $push['data']['actor']);
+        $this->assertSame('bob', $push['data']['actorUsername']);
     }
 
     #[DataProvider('kinds')]
@@ -117,6 +122,32 @@ final class CollectionSharedReferencesTest extends WgwDatabaseTestCase
         $calendarId = (int) $this->row($domain, $action)->data['internalCalendarId'];
         CalendarInstance::query()->where('principaluri', 'principals/alice')->where('calendarid', $calendarId)
             ->where('access', '!=', SharingPlugin::ACCESS_SHAREDOWNER)->delete();
+
+        $item = $this->inbox()[0];
+        $this->assertSame($neutral, $item['title']);
+        $this->assertNull($item['data']);
+    }
+
+    #[DataProvider('kinds')]
+    public function test_a_dismissed_share_shows_the_neutral_line(string $domain, string $action, string $idKey, string $neutral): void
+    {
+        $this->share($domain, 'Plans');
+        $calendarId = (int) $this->row($domain, $action)->data['internalCalendarId'];
+        CalendarShareDismissal::query()->create(['username' => 'alice', 'calendarid' => $calendarId, 'dismissed_at' => now()]);
+
+        $item = $this->inbox()[0];
+        $this->assertSame($neutral, $item['title']);
+        $this->assertNull($item['data']);
+    }
+
+    #[DataProvider('kinds')]
+    public function test_a_hidden_grant_shows_the_neutral_line(string $domain, string $action, string $idKey, string $neutral): void
+    {
+        $this->share($domain, 'Plans');
+        $team = Principal::query()->where('uri', 'principals/groups/colleagues')->firstOrFail();
+        $alice = Principal::forUsername('alice');
+        $this->assertNotNull($alice);
+        GroupMember::query()->where('principal_id', $team->id)->where('member_id', $alice->id)->delete();
 
         $item = $this->inbox()[0];
         $this->assertSame($neutral, $item['title']);
