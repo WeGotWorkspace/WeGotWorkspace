@@ -27,6 +27,7 @@ final class SpecConventions
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
         'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
+        'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
     ];
 
     /**
@@ -105,6 +106,9 @@ final class SpecConventions
                 $response = $this->resolve($response);
                 if ($status[0] === '2' && $status !== '204' && ! $this->hasSchema($response)) {
                     $found['response-schema'][] = "{$key} {$status}";
+                }
+                if ($status[0] === '2' && $this->isDataWrapper($response)) {
+                    $found['data-wrapper'][] = "{$key} {$status}";
                 }
                 if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
                     $found['error-schema'][] = "{$key} {$status}";
@@ -400,6 +404,20 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    /** A 2xx body whose only field is a live (not deprecated) "data". */
+    private function isDataWrapper(array $response): bool
+    {
+        foreach ($response['content'] ?? [] as $media) {
+            $schema = $this->resolve($media['schema'] ?? null);
+            $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+            if (array_keys($properties) === ['data'] && ! ($this->resolve($properties['data'])['deprecated'] ?? $properties['data']['deprecated'] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

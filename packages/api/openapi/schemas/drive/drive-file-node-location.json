@@ -16,9 +16,24 @@
   },
   "DriveFileNodeLocationDataResponse": {
     "type": "object",
-    "required": ["data"],
+    "required": [
+      "id",
+      "path"
+    ],
     "properties": {
-      "data": { "$ref": "#/components/schemas/DriveFileNodeLocation" }
+      "id": {
+        "type": "string",
+        "description": "FileNode id (`fn-` + 32 hex). Stable across rename and move."
+      },
+      "path": {
+        "type": "string",
+        "description": "Current virtual drive path, with a leading slash."
+      },
+      "data": {
+        "$ref": "#/components/schemas/DriveFileNodeLocation",
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
     },
     "additionalProperties": false
   }

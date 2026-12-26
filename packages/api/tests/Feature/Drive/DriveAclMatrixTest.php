@@ -376,6 +376,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('owner'))
             ->deleteJson('/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
+            ->assertJsonPath('deleted', true)
             ->assertJsonPath('data', 'Deleted');
 
         $this->assertRevoked('editor');

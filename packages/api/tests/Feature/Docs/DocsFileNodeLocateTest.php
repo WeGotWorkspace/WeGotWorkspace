@@ -40,12 +40,12 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertExactJson(['data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
+            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md', 'data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
 
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?path='.rawurlencode('/users/bob/plan.md'))
             ->assertOk()
-            ->assertExactJson(['data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
+            ->assertExactJson(['id' => $id, 'path' => '/users/bob/plan.md', 'data' => ['id' => $id, 'path' => '/users/bob/plan.md']]);
     }
 
     public function test_id_follows_a_rename_and_a_move(): void
@@ -59,7 +59,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertJsonPath('data.path', '/users/bob/Projects/roadmap.md');
+            ->assertJsonPath('path', '/users/bob/Projects/roadmap.md');
     }
 
     public function test_path_lookup_indexes_a_file_written_outside_the_index(): void
@@ -70,13 +70,13 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $id = (string) $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?path='.rawurlencode('/users/bob/outside.md'))
             ->assertOk()
-            ->json('data.id');
+            ->json('id');
 
         $this->assertMatchesRegularExpression('/^fn-[0-9a-f]{32}$/', $id);
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertJsonPath('data.path', '/users/bob/outside.md');
+            ->assertJsonPath('path', '/users/bob/outside.md');
     }
 
     public function test_member_grantee_resolves_a_shared_doc(): void
@@ -92,7 +92,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $this->withBearer($this->carolBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertJsonPath('data.path', '/users/bob/shared.md');
+            ->assertJsonPath('path', '/users/bob/shared.md');
     }
 
     public function test_group_doc_resolves_for_members_only(): void
@@ -103,7 +103,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
             ->assertOk()
-            ->assertJsonPath('data.path', '/groups/team/team.md');
+            ->assertJsonPath('path', '/groups/team/team.md');
 
         $this->withBearer($this->carolBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)

@@ -45,8 +45,8 @@ async function apiGet(page: Page, path: string): Promise<unknown> {
 }
 
 async function isStarredOnServer(page: Page, name: string): Promise<boolean> {
-  const body = (await apiGet(page, "/files/starred")) as { data: { paths?: string[] } };
-  return (body.data.paths ?? []).some((path) => path.includes(name));
+  const body = (await apiGet(page, "/files/starred")) as { list?: string[] };
+  return (body.list ?? []).some((path) => path.includes(name));
 }
 
 async function setStarOnServer(page: Page, name: string, starred: boolean): Promise<void> {

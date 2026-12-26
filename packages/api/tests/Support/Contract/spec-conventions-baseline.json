@@ -7,5 +7,6 @@
     "enum": [],
     "nullable": [],
     "path-parameter": [],
-    "date-time": []
+    "date-time": [],
+    "data-wrapper": []
 }
