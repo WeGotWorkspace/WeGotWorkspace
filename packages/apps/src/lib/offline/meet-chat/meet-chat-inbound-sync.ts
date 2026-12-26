@@ -67,7 +67,7 @@ function historyPageLimit(foreground: boolean): number {
 }
 
 /**
- * Every message of a channel, newest page first, paged with the `before` ULID cursor.
+ * Every message of a channel, newest page first, paged back with `nextCursor`.
  * `truncated` is true when the page cap stopped the walk with older pages left.
  */
 async function listWholeChannel(
@@ -75,18 +75,17 @@ async function listWholeChannel(
   maxPages: number = MAX_PAGES,
 ): Promise<{ rows: WgwChatMessage[]; truncated: boolean }> {
   const rows: WgwChatMessage[] = [];
-  let before: string | undefined;
+  let cursor: string | undefined;
   let truncated = false;
   for (let page = 0; page < maxPages; page++) {
     const result = await listChatMessages(channelId, {
-      ...(before ? { before } : {}),
+      ...(cursor ? { cursor } : {}),
       limit: PAGE_SIZE,
     });
     rows.push(...result.list);
-    if (!result.hasMore || result.list.length === 0) break;
+    if (result.nextCursor === null || result.list.length === 0) break;
     if (page === maxPages - 1) truncated = true;
-    // Pages are ascending by ULID; the oldest id keys the next older window.
-    before = result.list.reduce((min, row) => (row.id < min ? row.id : min), result.list[0]!.id);
+    cursor = result.nextCursor;
   }
   return { rows, truncated };
 }
@@ -94,12 +93,15 @@ async function listWholeChannel(
 /** Messages newer than `since`, oldest page first. */
 async function listSinceCursor(channelId: string, since: string): Promise<WgwChatMessage[]> {
   const rows: WgwChatMessage[] = [];
-  let cursor = since;
+  let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await listChatMessages(channelId, { since: cursor, limit: PAGE_SIZE });
+    const result = await listChatMessages(
+      channelId,
+      cursor ? { cursor, limit: PAGE_SIZE } : { since, limit: PAGE_SIZE },
+    );
     rows.push(...result.list);
-    if (!result.hasMore || result.list.length === 0) break;
-    cursor = result.list.reduce((max, row) => (row.id > max ? row.id : max), cursor);
+    if (result.nextCursor === null || result.list.length === 0) break;
+    cursor = result.nextCursor;
   }
   return rows;
 }

@@ -83,11 +83,11 @@ const NEWEST = "01A0000000CCCCCCCCCCCCCCCC";
 /** Two history pages: the newest page, then one older message. */
 function serveHistory() {
   vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) =>
-    opts?.before
-      ? { list: [wireMessage(OLDEST, "one")], hasMore: false }
+    opts?.cursor
+      ? { list: [wireMessage(OLDEST, "one")], nextCursor: null }
       : {
           list: [wireMessage(MIDDLE, "two"), wireMessage(NEWEST, "three")],
-          hasMore: true,
+          nextCursor: "older-page",
         },
   );
   vi.mocked(listChatMessageChanges).mockResolvedValue({
@@ -212,11 +212,11 @@ describe("chat history backfill by storage mode", () => {
       hasMoreChanges: false,
     });
     vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) =>
-      opts?.before
-        ? { list: [wireMessage(OLDEST, "one edited")], hasMore: false }
+      opts?.cursor
+        ? { list: [wireMessage(OLDEST, "one edited")], nextCursor: null }
         : {
             list: [wireMessage(MIDDLE, "two"), wireMessage(NEWEST, "three")],
-            hasMore: true,
+            nextCursor: "older-page",
           },
     );
     await syncChatChannelMessages(username, "chat-general");

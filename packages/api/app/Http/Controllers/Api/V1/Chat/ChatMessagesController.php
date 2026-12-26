@@ -23,6 +23,7 @@ final class ChatMessagesController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $since = $request->query('since');
         $before = $request->query('before');
+        $cursor = $request->query('cursor');
         $limit = $request->query('limit');
 
         return response()->json($this->messages->list(
@@ -31,6 +32,7 @@ final class ChatMessagesController
             is_string($since) && $since !== '' ? $since : null,
             is_string($before) && $before !== '' ? $before : null,
             is_numeric($limit) ? (int) $limit : null,
+            is_string($cursor) && $cursor !== '' ? $cursor : null,
         ));
     }
 

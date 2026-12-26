@@ -64,22 +64,30 @@ final class ChatMessageRepository
 
     /**
      * Cursor-paged window ordered by (created_ts, uid) ascending.
-     * `since`/`before` are message ULID cursors (exclusive); without a cursor
-     * the latest window is returned. hasMore reports messages beyond the
-     * window in the direction being paged.
+     * `since`/`before` are message ULIDs (exclusive); without one the latest
+     * window is returned. `cursor` is a `nextCursor` from an earlier page and
+     * keeps that page's direction: older from the latest window or `before`,
+     * newer from `since` (#3141). nextCursor is null when the window reached
+     * the end in that direction; hasMore says the same, kept one release.
      *
-     * @return array{list: list<array<string, mixed>>, hasMore: bool}
+     * @return array{list: list<array<string, mixed>>, nextCursor: string|null, hasMore: bool}
      */
-    public function list(string $username, string $channelId, ?string $since, ?string $before, ?int $limit): array
+    public function list(string $username, string $channelId, ?string $since, ?string $before, ?int $limit, ?string $cursor = null): array
     {
         $instance = $this->requireChannel($username, $channelId);
-        if ($since !== null && $before !== null) {
-            throw new ApiHttpException(400, 'Use either since or before, not both.', 'bad_request');
+        if (count(array_filter([$since, $before, $cursor], fn ($value) => $value !== null)) > 1) {
+            throw new ApiHttpException(400, 'Use one of since, before or cursor.', 'bad_request');
+        }
+        if ($cursor !== null) {
+            [$direction, $messageId] = self::decodeCursor($cursor);
+            $since = $direction === 'newer' ? $messageId : null;
+            $before = $direction === 'older' ? $messageId : null;
         }
         $pageSize = min(max($limit ?? self::DEFAULT_PAGE_SIZE, 1), self::MAX_PAGE_SIZE);
 
         $messages = $this->sortedChannelMessages($instance);
 
+        $direction = $since !== null ? 'newer' : 'older';
         if ($since !== null) {
             $position = $this->cursorPosition($messages, $since);
             $window = array_slice($messages, $position + 1, $pageSize);
@@ -93,11 +101,34 @@ final class ChatMessageRepository
             $window = array_slice($messages, -$pageSize);
             $hasMore = count($messages) > $pageSize;
         }
+        $edge = $direction === 'newer' ? end($window) : reset($window);
+        $nextCursor = $hasMore && is_array($edge) && is_string($edge['id'] ?? null)
+            ? self::encodeCursor($direction, $edge['id'])
+            : null;
 
         return [
             'list' => $this->presentMessages($window, $messages, (string) $instance->uri, $username),
+            'nextCursor' => $nextCursor,
             'hasMore' => $hasMore,
         ];
+    }
+
+    private static function encodeCursor(string $direction, string $messageId): string
+    {
+        return rtrim(strtr(base64_encode($direction.':'.$messageId), '+/', '-_'), '=');
+    }
+
+    /**
+     * @return array{0: 'older'|'newer', 1: string}
+     */
+    private static function decodeCursor(string $cursor): array
+    {
+        $decoded = base64_decode(strtr($cursor, '-_', '+/'), true);
+        if (is_string($decoded) && preg_match('/^(older|newer):([0-9A-Za-z]{26})$/', $decoded, $match) === 1) {
+            return [$match[1] === 'newer' ? 'newer' : 'older', $match[2]];
+        }
+
+        throw new ApiHttpException(400, 'cursor is not a cursor from this list.', 'bad_request');
     }
 
     /**

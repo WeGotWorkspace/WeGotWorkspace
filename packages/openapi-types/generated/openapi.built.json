@@ -11319,7 +11319,8 @@
                 "type": "object",
                 "required": [
                     "list",
-                    "hasMore"
+                    "hasMore",
+                    "nextCursor"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -11331,7 +11332,15 @@
                     },
                     "hasMore": {
                         "type": "boolean",
-                        "description": "True when more messages exist beyond the requested cursor window."
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`. True when more messages exist beyond the requested cursor window.",
+                        "deprecated": true
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Send it back as `cursor` for the next page in the same direction (older, or newer after `since`); null at the end."
                     }
                 }
             },
@@ -25742,12 +25751,21 @@
                         "description": "Return messages after this ULID cursor (exclusive), ascending."
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page; it keeps that page's direction. Not with `since` or `before`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "before",
                         "in": "query",
+                        "deprecated": true,
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+                        "description": "Old paging, accepted one release (#3141); use `cursor`. Return messages before this ULID (exclusive), for history backfill."
                     },
                     {
                         "name": "limit",
