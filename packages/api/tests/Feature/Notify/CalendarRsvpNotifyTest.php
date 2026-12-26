@@ -42,16 +42,19 @@ final class CalendarRsvpNotifyTest extends WgwDatabaseTestCase
 
         $row = Notification::query()->where('principal', 'bob')->where('action', 'rsvp')->first();
         $this->assertNotNull($row);
-        $this->assertSame('Carol accepted Standup', $row->title);
+        $this->assertSame('Calendar RSVP update', $row->title);
+        $this->assertSame('Carol accepted Standup', $this->shown('bob', (string) $row->id)['title']);
         $uid = (string) ($row->data['uid'] ?? '');
         $this->assertNotSame('', $uid);
         // A tap opens Calendar on the event the reply is about.
         $this->assertSame('/calendar?event='.rawurlencode($uid), $row->navigate);
         $this->assertStringStartsWith('calendar.rsvp:', (string) $row->tag);
         $this->assertIsArray($row->data);
-        $this->assertSame('Carol', $row->data['actor'] ?? null);
-        $this->assertSame('Standup', $row->data['summary'] ?? null);
+        $this->assertSame('carol', $row->data['attendee'] ?? null);
         $this->assertSame('accepted', $row->data['participationStatus'] ?? null);
+        $item = $this->shown('bob', (string) $row->id);
+        $this->assertSame('Carol', $item['data']['actor'] ?? null);
+        $this->assertSame('Standup', $item['data']['summary'] ?? null);
     }
 
     public function test_partstat_change_supersedes_prior_rsvp_row(): void
@@ -67,7 +70,7 @@ final class CalendarRsvpNotifyTest extends WgwDatabaseTestCase
         $after = Notification::query()->where('principal', 'bob')->where('action', 'rsvp')->first();
         $this->assertNotNull($after);
         $this->assertSame($beforeId, $after->id);
-        $this->assertSame('Carol declined Standup', $after->title);
+        $this->assertSame('Carol declined Standup', $this->shown('bob', (string) $after->id)['title']);
         $this->assertSame('declined', $after->data['participationStatus'] ?? null);
         $this->assertNull($after->read_at);
     }
@@ -259,5 +262,21 @@ final class CalendarRsvpNotifyTest extends WgwDatabaseTestCase
                 sendmailProbe: static fn (): bool => true,
             ),
         );
+    }
+
+    /**
+     * The inbox item for this row, worded from the event as it is now (#3034).
+     *
+     * @return array<string, mixed>
+     */
+    private function shown(string $username, string $id): array
+    {
+        $this->app->forgetScopedInstances();
+        $token = $username === 'bob' ? $this->userBearerToken() : $this->issueBearerTokenFor($username);
+        $item = collect($this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json('list'))
+            ->firstWhere('id', $id);
+        $this->assertIsArray($item);
+
+        return $item;
     }
 }

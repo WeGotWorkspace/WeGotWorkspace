@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\NotificationProjects;
+use App\Services\Notify\NotificationViews;
 use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
@@ -121,8 +122,14 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
         $this->invite((string) $project['resources']['calendarId'], 'Kickoff');
         $this->invite('default', 'Lunch');
 
-        $kickoff = Notification::query()->where('principal', 'dave')->where('action', 'invite')->where('title', 'like', '%Kickoff')->firstOrFail();
-        $lunch = Notification::query()->where('principal', 'dave')->where('action', 'invite')->where('title', 'like', '%Lunch')->firstOrFail();
+        // Rows keep references (#3034): tell them apart by the title the bell shows.
+        $rows = Notification::query()->where('principal', 'dave')->where('action', 'invite')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+        $kickoff = $rows->first(fn (Notification $row): bool => str_ends_with($views->of($row)->title, 'Kickoff'));
+        $lunch = $rows->first(fn (Notification $row): bool => str_ends_with($views->of($row)->title, 'Lunch'));
+        $this->assertNotNull($kickoff);
+        $this->assertNotNull($lunch);
         $this->assertSame($project['id'], $kickoff->project_id);
         $this->assertNull($lunch->project_id);
     }
