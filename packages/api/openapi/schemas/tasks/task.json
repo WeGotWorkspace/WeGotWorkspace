@@ -450,7 +450,7 @@
     "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
     "allOf": [
       {
-        "$ref": "#/components/schemas/Error"
+        "$ref": "#/components/schemas/ProblemDetails"
       },
       {
         "type": "object",

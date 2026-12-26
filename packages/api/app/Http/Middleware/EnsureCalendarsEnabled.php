@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\ApiProblem;
 use App\Support\WgwSettings;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ final class EnsureCalendarsEnabled
     {
         $cfg = WgwSettings::normalized();
         if (! (bool) ($cfg[WgwSettings::CALENDAR_ENABLED] ?? true)) {
-            return response()->json(['error' => 'Calendars are disabled.'], 403);
+            return ApiProblem::response(403, 'Calendars are disabled.', 'forbidden');
         }
 
         return $next($request);

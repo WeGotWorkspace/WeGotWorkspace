@@ -33,7 +33,7 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
     {
         $this->getJson($this->meetRoomPath('/events?peerId=peer-alpha'))
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 
     public function test_guest_join_poll_leave_flow(): void
@@ -96,7 +96,7 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
             'payload' => ['sdp' => 'v=0'],
         ])
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 
     public function test_leave_requires_session_or_auth(): void
@@ -105,6 +105,6 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
 
         $this->deleteJson($this->meetRoomPath('/participants/peer-alpha'))
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 }

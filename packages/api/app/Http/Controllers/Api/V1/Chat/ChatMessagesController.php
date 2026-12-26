@@ -9,6 +9,7 @@ use App\Http\Requests\Api\V1\ChatMessageCreateRequest;
 use App\Http\Requests\Api\V1\ChatMessagePatchRequest;
 use App\Http\Requests\Api\V1\ChatReactionToggleRequest;
 use App\Http\Requests\Api\V1\ChatReadMarkerPutRequest;
+use App\Http\Support\ApiProblem;
 use App\Services\Chat\ChatMessageRepository;
 use App\Services\Notify\NotificationInboxService;
 use Illuminate\Http\JsonResponse;
@@ -79,10 +80,7 @@ final class ChatMessagesController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $channelId = $request->query('channelId');
         if (! is_string($channelId) || $channelId === '') {
-            return response()->json([
-                'error' => 'channelId is required.',
-                'code' => 'bad_request',
-            ], 400);
+            return ApiProblem::response(400, 'channelId is required.', 'bad_request');
         }
         $since = $request->query('since');
 

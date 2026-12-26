@@ -7,10 +7,17 @@ use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Contract\ContractRecorder;
+use Tests\Support\ProblemAssertions;
 use Tests\Support\WgwInstallFixture;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ProblemAssertions::register();
+    }
+
     /**
      * Every HTTP call a test makes, so the contract checks see it (#3083).
      *

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Http\Support\ApiProblem;
 use App\Services\Auth\JwtConfigService;
 use Illuminate\Http\JsonResponse;
 
@@ -15,7 +16,7 @@ final class JwksController
     {
         $keys = $this->jwtConfig->jwks();
         if ($keys === []) {
-            return response()->json(['error' => 'JWT not configured.'], 503);
+            return ApiProblem::response(503, 'JWT not configured.', 'service_unavailable');
         }
 
         return response()->json(['keys' => $keys]);

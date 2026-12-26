@@ -20,7 +20,7 @@ final class SpecConventions
     public const RULES = [
         'operation-id' => 'Give the operation a unique "operationId" (camelCase verb + noun, e.g. listTaskItems).',
         'response-schema' => 'Give each 2xx response except 204 a "content" entry with a "schema" (a $ref into openapi/schemas/**).',
-        'error-schema' => 'Give each 4xx/5xx response the shared error body: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/Error" ("#/components/schemas/ProblemDetails" for application/problem+json).',
+        'error-schema' => 'Give each 4xx/5xx response the shared error body, problem details on application/problem+json: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/ProblemDetails" (#3142).',
         'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
         'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
@@ -52,9 +52,6 @@ final class SpecConventions
      * The last three are the JMAP event source URL template (RFC 8620 section 7.3).
      */
     private const NAMED_PATH_PARAMETERS = ['username', 'name', 'token', 'secret', 'subjectType', 'challenge', 'types', 'closeafter', 'ping'];
-
-    /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
-    private const ERROR_SCHEMA = '#/components/schemas/Error';
 
     /** The error body of an application/problem+json response (RFC 9457). */
     private const PROBLEM_SCHEMA = '#/components/schemas/ProblemDetails';
@@ -288,9 +285,8 @@ final class SpecConventions
     }
 
     /**
-     * Whether a response documents the shared error body: a shared response,
-     * Error (or a schema extending it with allOf), or ProblemDetails on
-     * application/problem+json.
+     * Whether a response documents the shared error body: ProblemDetails (or a
+     * schema extending it with allOf) on application/problem+json (#3142).
      */
     public function isErrorBody(mixed $response): bool
     {
@@ -300,9 +296,7 @@ final class SpecConventions
             return false;
         }
         foreach ($content as $type => $media) {
-            // Protocol errors (JMAP, RFC 8620 §3.6.1) are problem details; REST moves there in phase 1 of #3085.
-            $shape = $type === 'application/problem+json' ? self::PROBLEM_SCHEMA : self::ERROR_SCHEMA;
-            if (! is_array($media) || ! $this->isErrorSchema($media['schema'] ?? null, $shape)) {
+            if ($type !== 'application/problem+json' || ! is_array($media) || ! $this->isErrorSchema($media['schema'] ?? null, self::PROBLEM_SCHEMA)) {
                 return false;
             }
         }

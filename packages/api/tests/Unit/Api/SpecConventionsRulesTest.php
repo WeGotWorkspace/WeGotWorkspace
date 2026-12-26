@@ -13,7 +13,7 @@ use Tests\Support\Contract\SpecConventions;
  */
 final class SpecConventionsRulesTest extends TestCase
 {
-    private const ERROR = ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]];
+    private const ERROR = ['content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/ProblemDetails']]]];
 
     public function test_a_clean_operation_breaks_no_rule(): void
     {
@@ -31,7 +31,7 @@ final class SpecConventionsRulesTest extends TestCase
             '/tasks/items/{taskId}' => ['patch' => [
                 'operationId' => 'updateTask',
                 'parameters' => [['in' => 'header', 'name' => 'If-Match', 'schema' => ['type' => 'string']]],
-                'responses' => ['204' => ['description' => 'Saved'], '412' => self::ERROR, '409' => $this->json(['allOf' => [['$ref' => '#/components/schemas/Error']]])],
+                'responses' => ['204' => ['description' => 'Saved'], '412' => self::ERROR, '409' => ['description' => 'Conflict', 'content' => ['application/problem+json' => ['schema' => ['allOf' => [['$ref' => '#/components/schemas/ProblemDetails']]]]]]],
             ]],
         ]);
 
@@ -284,11 +284,13 @@ final class SpecConventionsRulesTest extends TestCase
                     '404' => $problem(['type' => 'object']),
                     '409' => $this->json(['$ref' => '#/components/schemas/ProblemDetails']),
                     '422' => $problem(['$ref' => '#/components/schemas/Error']),
+                    '401' => $this->json(['$ref' => '#/components/schemas/Error']),
                 ],
             ]],
         ]);
 
-        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
+        // The old { error, code } body on application/json no longer counts (#3142).
+        $this->assertSame(['POST /jmap 401', 'POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
     }
 
     public function test_the_openapi_3_0_nullable_keyword_is_named_wherever_it_hides(): void

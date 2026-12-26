@@ -18,6 +18,7 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnableToWriteFile;
 use Symfony\Component\Process\Process;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\ProblemAssertions;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -140,7 +141,7 @@ final class JmapUploadPartsTest extends WgwDatabaseTestCase
         $process->run();
 
         $this->assertSame(
-            ['error' => 'Upload too large. Current server post_max_size is 1K.', 'code' => 'post_too_large'],
+            ProblemAssertions::expected(413, 'Upload too large. Current server post_max_size is 1K.', 'post_too_large'),
             json_decode($process->getOutput(), true),
         );
     }

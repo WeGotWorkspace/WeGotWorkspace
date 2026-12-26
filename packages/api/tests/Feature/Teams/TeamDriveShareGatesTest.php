@@ -62,7 +62,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->assertRefusedLikeUnknown($create, 'bob', 'groups/other', 'groups/nope');
         $this->assertRefusedLikeUnknown($create, 'alice', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($create, 'alice', 'groups/other', 'groups/nope');
-        $create('bob', 'carol')->assertStatus(400)->assertExactJson(['error' => 'Unknown user.', 'code' => 'bad_request']);
+        $create('bob', 'carol')->assertStatus(400)->assertProblem('Unknown user.', 'bad_request');
         $this->assertSame(0, DriveShareGrant::query()->count());
 
         $create('bob', 'alice')->assertOk()->assertJsonPath('data.shareWith.alice.access', 'view');
