@@ -56,6 +56,14 @@ use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
 use App\Services\Jmap\Methods\QuotaQueryMethod;
+use App\Services\Jmap\Methods\TaskListChangesMethod;
+use App\Services\Jmap\Methods\TaskListGetMethod;
+use App\Services\Jmap\Methods\TaskListSetMethod;
+use App\Services\Jmap\Methods\TaskNotificationChangesMethod;
+use App\Services\Jmap\Methods\TaskNotificationGetMethod;
+use App\Services\Jmap\Methods\TaskNotificationQueryChangesMethod;
+use App\Services\Jmap\Methods\TaskNotificationQueryMethod;
+use App\Services\Jmap\Methods\TaskNotificationSetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Support\Timing\RequestTimings;
@@ -96,6 +104,16 @@ final class JmapMethodDispatcher
         ContactCardSetMethod::class,
         ContactCardQueryMethod::class,
         ContactCardQueryChangesMethod::class,
+        // urn:ietf:params:jmap:tasks (draft-ietf-jmap-tasks-07, Epic #3170).
+        // TaskNotification answers empty: the notification inbox is the feed.
+        TaskListGetMethod::class,
+        TaskListChangesMethod::class,
+        TaskListSetMethod::class,
+        TaskNotificationGetMethod::class,
+        TaskNotificationChangesMethod::class,
+        TaskNotificationSetMethod::class,
+        TaskNotificationQueryMethod::class,
+        TaskNotificationQueryChangesMethod::class,
         // urn:ietf:params:jmap:filenode (draft-ietf-jmap-filenode-14)
         FileNodeGetMethod::class,
         FileNodeChangesMethod::class,
