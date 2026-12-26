@@ -80,7 +80,8 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
 
         $this->assertCount(100, $list);
         // Each source costs a fixed number of queries whatever the row count; the
-        // ceiling covers every source together (#3034, decision 25).
+        // ceiling covers every source together (#3034, decision 25). Measured with
+        // the reminder and calendar scheduling sources resolving: 22.
         $this->assertLessThanOrEqual(30, $queries);
 
         // The lookups resolve: a row is not the neutral line because a lookup came back empty.

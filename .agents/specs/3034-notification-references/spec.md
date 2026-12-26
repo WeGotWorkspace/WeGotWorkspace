@@ -139,7 +139,7 @@ A `notifications` row stores what it is about (ids, the kind of event, and a few
 
 ## Decisions
 
-The first five were decided by the product lead on 2026-12-24, each as recommended; the sixth by the product owner on 2026-12-26.
+The first five were decided by the product lead on 2026-12-24, each as recommended; the sixth by the product owner on 2026-12-26; the seventh during the build, open for the product owner to confirm.
 
 
 1. **Neutral line wording.** Decided: the kind's existing generic title from `NotifyListener::defaultTitle` ("New chat message", "Calendar invitation", "A document was shared with you"), no body, no actor, no place. It is what an older build would show too.
@@ -151,6 +151,7 @@ The first five were decided by the product lead on 2026-12-24, each as recommend
 4. **Display names.** Decided: resolve at read time and store only usernames. A display name is user-entered, and the external CN is text from an email.
 5. **Rows the recipient can no longer see.** Decided: show the neutral line, not hide the row, so the unread count and ack stay simple and nothing reveals whether the source still exists. Sweeps and retention still delete such rows.
 6. **Reminder titles only from owned collections** (decided by the product owner on 2026-12-26; decision 20 on #3034). A reminder's title comes only from a calendar or list the recipient owns, where `AlertDueScheduler` found it. A former owner who can still read the calendar sees the neutral "Calendar reminder" or "Task reminder" line. Rejected: lookup in any calendar the recipient can reach.
+7. **Query budget per source** (decided during the build on 2026-12-26, decision 25 on #3034; open for the product owner to confirm). A 100-row inbox costs at most 30 queries, not 20: each source costs a fixed number of queries whatever the row count, so the total grows with the number of sources, never with the rows. With the reminder and calendar scheduling sources resolving it measured 22. Rejected: holding 20, which every source resolving cannot meet without merging lookups across sources; the follow-up of decision 21 may lower it again.
 
 ## Notes on the issue text
 
