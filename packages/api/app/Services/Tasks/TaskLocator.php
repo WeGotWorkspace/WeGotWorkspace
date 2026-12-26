@@ -145,7 +145,8 @@ final class TaskLocator
     /**
      * {@see find()} for many REST ids at once, for notification rows (#3034):
      * one query for the reachable objects, one for the reader's task lists,
-     * one for the objects. A task the caller cannot reach (or a dismissed or
+     * one for the instances of lists the overview does not show, one for the
+     * objects. A task the caller cannot reach (or a dismissed or
      * hidden share) is left out, as find() returns null for it.
      *
      * @param  list<string>  $taskIds
@@ -179,8 +180,10 @@ final class TaskLocator
         foreach ($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList) as $instance) {
             $listed[(int) $instance->calendarid] = true;
         }
-        /** @var array<string, int> $objectIdByUri the first reachable object per uri, as find() takes */
-        $objectIdByUri = [];
+        /** @var array<string, array{object: int, calendar: int}> $firstByUri the first reachable object per uri, as find() takes */
+        $firstByUri = [];
+        /** @var list<int> $candidateIds instances of the lists the overview does not show */
+        $candidateIds = [];
         foreach ($rows->groupBy('uri') as $uri => $matches) {
             $first = $matches->first();
             if ($first === null) {
@@ -188,10 +191,30 @@ final class TaskLocator
             }
             $objectId = (int) $first->id;
             $calendarId = (int) $first->calendarid;
-            $reached = isset($listed[$calendarId])
-                || $this->instanceFor($username, $calendarId, $matches->where('id', $objectId)->pluck('instance_id')->all()) !== null;
-            if ($reached) {
-                $objectIdByUri[(string) $uri] = $objectId;
+            $firstByUri[(string) $uri] = ['object' => $objectId, 'calendar' => $calendarId];
+            if (! isset($listed[$calendarId])) {
+                foreach ($matches->where('id', $objectId)->pluck('instance_id') as $instanceId) {
+                    $candidateIds[] = (int) $instanceId;
+                }
+            }
+        }
+        // As instanceFor() does for one list, for all unlisted lists at once:
+        // one query, then the visibility rules, so the cost does not grow per row.
+        $reachedUnlisted = [];
+        if ($candidateIds !== []) {
+            $visible = $this->collectionAccess->visibleHighestAccess(
+                $username,
+                CalendarInstance::query()->whereIn('id', array_values(array_unique($candidateIds)))->orderBy('id')->get(),
+            );
+            foreach ($visible as $instance) {
+                $reachedUnlisted[(int) $instance->calendarid] = true;
+            }
+        }
+        /** @var array<string, int> $objectIdByUri */
+        $objectIdByUri = [];
+        foreach ($firstByUri as $uri => $first) {
+            if (isset($listed[$first['calendar']]) || isset($reachedUnlisted[$first['calendar']])) {
+                $objectIdByUri[$uri] = $first['object'];
             }
         }
         $objects = CalendarObject::query()->whereIn('id', array_values($objectIdByUri))->get()->keyBy('id');
