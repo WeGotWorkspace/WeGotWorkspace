@@ -88,7 +88,9 @@ final class AlertDueNotify
      * DUE when a task has no DTSTART, as {@see AlertDueScheduler} reads it),
      * when it has a SUMMARY; else the series' own, else the first one.
      * RECURRENCE-ID is tried on every override first, so an override moved
-     * onto another occurrence's time does not take that occurrence's title.
+     * onto another occurrence's time does not take that occurrence's title;
+     * an override found by its RECURRENCE-ID without a SUMMARY of its own
+     * shows the series' title.
      */
     public static function summaryForOccurrence(VCalendar $calendar, ?DateTimeImmutable $start, bool $dateOnly): string
     {
@@ -101,27 +103,36 @@ final class AlertDueNotify
                 }
                 if ($component->select('RECURRENCE-ID') === []) {
                     $master ??= $component;
-                } elseif (isset($component->SUMMARY)) {
+                } else {
                     $overrides[] = $component;
                 }
             }
         }
-        if ($start instanceof DateTimeImmutable) {
-            foreach ([static fn (Component $c): array => $c->select('RECURRENCE-ID'), self::currentStart(...)] as $read) {
-                foreach ($overrides as $override) {
-                    foreach ($read($override) as $candidate) {
-                        if (self::sameStart($candidate, $start, $dateOnly)) {
-                            return trim((string) $override->SUMMARY->getValue());
-                        }
-                    }
+        $series = $master !== null && isset($master->SUMMARY)
+            ? trim((string) $master->SUMMARY->getValue())
+            : self::summaryOf($calendar);
+        if (! $start instanceof DateTimeImmutable) {
+            return $series;
+        }
+        foreach ($overrides as $override) {
+            foreach ($override->select('RECURRENCE-ID') as $candidate) {
+                if (self::sameStart($candidate, $start, $dateOnly)) {
+                    return isset($override->SUMMARY) ? trim((string) $override->SUMMARY->getValue()) : $series;
                 }
             }
         }
-        if ($master !== null && isset($master->SUMMARY)) {
-            return trim((string) $master->SUMMARY->getValue());
+        foreach ($overrides as $override) {
+            if (! isset($override->SUMMARY)) {
+                continue;
+            }
+            foreach (self::currentStart($override) as $candidate) {
+                if (self::sameStart($candidate, $start, $dateOnly)) {
+                    return trim((string) $override->SUMMARY->getValue());
+                }
+            }
         }
 
-        return self::summaryOf($calendar);
+        return $series;
     }
 
     /**

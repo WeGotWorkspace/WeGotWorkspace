@@ -7,12 +7,15 @@ namespace Tests\Feature\Notify;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Notification;
+use App\Services\Notify\AlertDueNotify;
 use App\Services\Notify\AlertDueScheduler;
 use App\Services\Notify\VapidPushService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
+use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\Reader;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -163,6 +166,43 @@ final class AlertDueReferencesTest extends WgwDatabaseTestCase
         $titles = $this->titlesByStart();
         $this->assertSame('Pay rent', $titles['2026-09-12T12:10'] ?? null);
         $this->assertSame('Pay rent (late)', $titles['2026-09-20T12:10'] ?? null);
+    }
+
+    public function test_an_all_day_occurrence_with_its_own_title_shows_that_title(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:Office day\r\n"
+            ."DTSTART;VALUE=DATE:20260913\r\nDTEND;VALUE=DATE:20260914\r\nRRULE:FREQ=DAILY;COUNT=3\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT12H\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID;VALUE=DATE:20260914\r\nSUMMARY:Offsite\r\n"
+            ."DTSTART;VALUE=DATE:20260914\r\nDTEND;VALUE=DATE:20260915\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT12H\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'all-day.ics', $ics);
+        $scheduler = app(AlertDueScheduler::class);
+        $scheduler->scan(new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC')));
+        $scheduler->scan(new DateTimeImmutable('2026-09-13T12:00:00Z', new DateTimeZone('UTC')));
+
+        $titles = collect($this->inbox())->mapWithKeys(
+            static fn (array $item): array => [(string) ($item['data']['start'] ?? '') => $item['title']],
+        )->all();
+        $this->assertSame('Office day', $titles['2026-09-13'] ?? null);
+        $this->assertSame('Offsite', $titles['2026-09-14'] ?? null);
+    }
+
+    public function test_an_untitled_override_shows_the_series_title_not_one_moved_onto_it(): void
+    {
+        // The 13th's override has no title; the 14th's is moved onto the 13th's time.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nSUMMARY:Standup\r\n"
+            ."DTSTART:20260912T121500Z\r\nDTEND:20260912T131500Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID:20260914T121500Z\r\nSUMMARY:Retro\r\n"
+            ."DTSTART:20260913T121500Z\r\nDTEND:20260913T131500Z\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:".self::EVENT_UID."\r\nRECURRENCE-ID:20260913T121500Z\r\n"
+            ."DTSTART:20260913T121500Z\r\nDTEND:20260913T131500Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $calendar = Reader::read($ics);
+        $this->assertInstanceOf(VCalendar::class, $calendar);
+
+        $this->assertSame('Standup', AlertDueNotify::summaryForOccurrence(
+            $calendar, new DateTimeImmutable('2026-09-13T12:15:00Z'), false,
+        ));
     }
 
     public function test_a_row_written_before_references_still_shows_its_stored_text(): void
