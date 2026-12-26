@@ -39,7 +39,7 @@ function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollecti
   };
 }
 
-function jmapNoteToVjournal(note: JmapNote): NotesVjournalNote {
+export function jmapNoteToVjournal(note: JmapNote): NotesVjournalNote {
   return {
     id: note.id,
     notebookId: note.notebookId,
@@ -47,6 +47,7 @@ function jmapNoteToVjournal(note: JmapNote): NotesVjournalNote {
     body: note.body ?? "",
     categories: note.categories ?? [],
     status: note.status ?? null,
+    archived: note.archived,
     etag: note.etag ?? "",
     starred: note.starred,
     updatedAt: note.updatedAt,

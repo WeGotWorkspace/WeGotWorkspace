@@ -118,7 +118,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->assertCount(1, $entries);
         $this->assertSame('pending', $entries[0]['status']);
         $this->assertSame('active', $entries[0]['source']['status']);
-        $this->assertSame('deleteInvite', $entries[0]['removal']['method']);
+        $this->assertSame('delete_invite', $entries[0]['removal']['method']);
     }
 
     public function test_email_accepted_guest_grant(): void
@@ -150,7 +150,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->assertSame('active', $entries[0]['status']);
         $this->assertSame('user', $entries[0]['principalType']);
         $this->assertSame('wren@outside.dev', $entries[0]['invitedEmail']);
-        $this->assertSame('patchShareWith', $entries[0]['removal']['method']);
+        $this->assertSame('patch_share_with', $entries[0]['removal']['method']);
         $this->assertSame($guest, $entries[0]['removal']['principal']);
     }
 

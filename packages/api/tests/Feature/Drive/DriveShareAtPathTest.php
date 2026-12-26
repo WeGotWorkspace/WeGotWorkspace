@@ -302,7 +302,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $this->assertSame('edit', $aliceRow['access']);
         $this->assertSame('groups/team', $aliceRow['viaGroup']);
         $this->assertFalse($aliceRow['editable']);
-        $this->assertSame('groupOnly', $aliceRow['editConstraint']);
+        $this->assertSame('group_only', $aliceRow['editConstraint']);
     }
 
     public function test_member_access_direct_user_beats_group(): void
@@ -349,7 +349,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ->firstWhere('username', 'alice');
         $this->assertNotNull($aliceRow);
         $this->assertFalse($aliceRow['editable']);
-        $this->assertSame('groupOnly', $aliceRow['editConstraint']);
+        $this->assertSame('group_only', $aliceRow['editConstraint']);
         $this->assertSame('groups/team', $aliceRow['viaGroup']);
     }
 
@@ -438,7 +438,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $this->assertNotNull($emailRow);
         $this->assertSame('pending', $emailRow['status']);
         $this->assertSame((string) $grant->id, $emailRow['inviteId']);
-        $this->assertSame('deleteInvite', $emailRow['removal']['method']);
+        $this->assertSame('delete_invite', $emailRow['removal']['method']);
         $this->assertSame((string) $create->json('data.id'), $emailRow['removal']['shareId']);
     }
 
@@ -469,7 +469,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         $this->assertNotNull($guestRow);
         $this->assertSame('user', $guestRow['principalType']);
         $this->assertSame('guest@example.com', $guestRow['invitedEmail']);
-        $this->assertSame('patchShareWith', $guestRow['removal']['method']);
+        $this->assertSame('patch_share_with', $guestRow['removal']['method']);
         $this->assertSame($guest, $guestRow['removal']['principal']);
         $this->assertSame((string) $create->json('data.id'), $guestRow['removal']['shareId']);
     }

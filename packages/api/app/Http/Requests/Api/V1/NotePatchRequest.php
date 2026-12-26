@@ -37,6 +37,7 @@ final class NotePatchRequest extends FormRequest
             'categoriesRemove' => ['sometimes', 'array'],
             'categoriesRemove.*' => ['string', 'max:255'],
             'status' => ['sometimes', 'nullable', 'in:FINAL,CANCELLED'],
+            'archived' => ['sometimes', 'boolean'],
             // Cap is YjsBytes::MAX_BYTES. The list is removed in prepareForValidation
             // before Laravel flattens it; a 5 MiB number[] dotted into keys exhausts memory.
         ];

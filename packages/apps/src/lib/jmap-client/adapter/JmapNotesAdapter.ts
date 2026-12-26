@@ -13,6 +13,7 @@ export const NOTE_METADATA_PROPERTIES = [
   "title",
   "categories",
   "status",
+  "archived",
   "etag",
   "starred",
   "updatedAt",

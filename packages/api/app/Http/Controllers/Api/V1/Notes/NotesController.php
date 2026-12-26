@@ -12,6 +12,7 @@ use App\Http\Requests\Api\V1\NotePatchRequest;
 use App\Http\Support\CollabStateResponse;
 use App\Http\Support\JmapResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
+use App\Services\Notes\NoteArchivedField;
 use App\Services\Notes\NoteCollaborativeWrite;
 use App\Services\Notes\NoteRepository;
 use Illuminate\Http\JsonResponse;
@@ -37,8 +38,25 @@ final class NotesController
             $principal['username'],
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
-            is_string($status) ? $status : null,
+            NoteArchivedField::listFilter(
+                $this->archivedFilter($request),
+                is_string($status) ? $status : null,
+            ),
         ));
+    }
+
+    /** `?archived=` as a boolean; absent is no filter, anything else is a 400. */
+    private function archivedFilter(Request $request): ?bool
+    {
+        if (! $request->has('archived')) {
+            return null;
+        }
+        $archived = filter_var($request->query('archived'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+        if (! is_bool($archived)) {
+            throw new ApiHttpException(400, 'archived must be true or false.', 'bad_request');
+        }
+
+        return $archived;
     }
 
     public function show(Request $request, string $noteId): Response

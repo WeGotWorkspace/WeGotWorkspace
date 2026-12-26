@@ -355,12 +355,12 @@
     "properties": {
       "method": {
         "type": "string",
-        "enum": ["deleteInvite", "patchShareWith"]
+        "enum": ["delete_invite", "patch_share_with"]
       },
       "shareId": { "type": "string", "format": "uuid" },
       "principal": {
         "type": "string",
-        "description": "Username or groups/{slug} for patchShareWith removal."
+        "description": "Username or groups/{slug} for patch_share_with removal."
       }
     },
     "additionalProperties": false
@@ -383,7 +383,7 @@
   },
   "DriveShareMemberAccessEditConstraint": {
     "type": "string",
-    "enum": ["directGrant", "groupOnly"]
+    "enum": ["direct_grant", "group_only"]
   },
   "DriveShareMemberAccess": {
     "type": "object",

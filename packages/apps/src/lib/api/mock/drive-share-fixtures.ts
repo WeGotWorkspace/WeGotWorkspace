@@ -100,7 +100,7 @@ export const mockDriveShareAtPath: DriveShareAtPath = {
       memberCount: 12,
       source: directGrantSource,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "groups/engineering",
       },
@@ -111,7 +111,7 @@ export const mockDriveShareAtPath: DriveShareAtPath = {
       access: "edit",
       source: inheritedGrantSource,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "alice",
       },
@@ -124,7 +124,7 @@ export const mockDriveShareAtPath: DriveShareAtPath = {
       inviteId: GUEST_INVITE_ID,
       source: directGrantSource,
       removal: {
-        method: "deleteInvite",
+        method: "delete_invite",
         shareId: MEMBER_SHARE_ID,
       },
     },
@@ -136,11 +136,11 @@ export const mockDriveShareAtPath: DriveShareAtPath = {
       access: "edit",
       viaGroup: null,
       editable: false,
-      editConstraint: "groupOnly",
+      editConstraint: "group_only",
       editHint: "Access is inherited from the Projects folder.",
       source: inheritedGrantSource,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "alice",
       },
@@ -153,7 +153,7 @@ export const mockDriveShareAtPath: DriveShareAtPath = {
       editable: false,
       source: directGrantSource,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "demo.user",
       },
@@ -183,7 +183,7 @@ export const mockDriveShareByPrincipal: DriveShareByPrincipal = {
       source: inheritedGrantSource,
       relationship: "ancestor",
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "alice",
       },
@@ -196,7 +196,7 @@ export const mockDriveShareByPrincipal: DriveShareByPrincipal = {
       source: directGrantSource,
       relationship: "direct",
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: MEMBER_SHARE_ID,
         principal: "groups/engineering",
       },

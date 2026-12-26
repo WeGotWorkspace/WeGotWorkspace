@@ -12036,10 +12036,21 @@
             }
           },
           {
+            "name": "archived",
+            "in": "query",
+            "description": "True lists only archived notes, false only the rest. Wins over `status`.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
+            "deprecated": true,
+            "description": "Deprecated: use `archived`. `active` or `CANCELLED`; removed in #3146.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": ["active", "CANCELLED"]
             }
           }
         ],
