@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\UnifiedSearchRequest;
 use App\Http\Support\ListResponse;
+use App\Http\Support\OffsetCursor;
 use App\Services\Search\UnifiedSearchService;
 use Illuminate\Http\JsonResponse;
 
@@ -44,7 +45,8 @@ final class UnifiedSearchController
                     'modified_to' => isset($validated['modified_to']) ? (string) $validated['modified_to'] : null,
                     'path_prefix' => isset($validated['path_prefix']) ? (string) $validated['path_prefix'] : null,
                 ],
-                isset($validated['offset']) ? (int) $validated['offset'] : 0
+                // offset: the old way to page, accepted one release (#3141).
+                isset($validated['cursor']) ? OffsetCursor::decode($validated['cursor']) : (isset($validated['offset']) ? (int) $validated['offset'] : 0)
             );
             // metadata is a map: an empty one goes out as {} (#3120).
             $found['results'] = array_map(
@@ -53,6 +55,9 @@ final class UnifiedSearchController
             );
             $fields = $found;
             unset($fields['results']);
+            $fields['nextCursor'] = ($found['hasMore'] ?? false) === true
+                ? OffsetCursor::encode((int) $found['offset'] + count($found['results']))
+                : null;
 
             return ListResponse::json($found['results'], extra: $fields, legacy: ['data' => $found]);
         } catch (\InvalidArgumentException $e) {

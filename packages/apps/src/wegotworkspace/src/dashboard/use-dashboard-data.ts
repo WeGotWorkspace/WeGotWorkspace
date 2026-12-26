@@ -76,7 +76,7 @@ export function useDashboardData(now: Date, sessionEmail?: string): DashboardDat
   );
   const files = usePushRefreshed(async () => {
     const ops = createDefaultDriveApiSource().createOperations();
-    const page = await ops?.listAllFiles?.({ offset: 0, limit: DASHBOARD_FILES_FETCH_LIMIT });
+    const page = await ops?.listAllFiles?.({ limit: DASHBOARD_FILES_FETCH_LIMIT });
     return page?.entries ?? [];
   }, ["FileNode"]);
   const invites = usePushRefreshed(

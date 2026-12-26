@@ -68,7 +68,8 @@ New endpoints follow paging, lists and preconditions now. Errors are a target: u
 - In: `limit` (positive integer, with a documented maximum) and `cursor` (opaque string from the previous page).
 - Out: `nextCursor`, a string, or `null` on the last page. No `total` unless it is cheap and exact.
 - No `offset`/`page`: items shift while a person pages.
-- Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus the next state out.
+- Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus `newState` and `hasMoreChanges` out.
+- The `paging` rule in `SpecConventions` enforces this; an old name (`offset`, `before`, `hasMore`, `nextBefore`) may stay one release, marked `deprecated`.
 
 ### Lists
 

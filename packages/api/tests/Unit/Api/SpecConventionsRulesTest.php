@@ -66,6 +66,7 @@ final class SpecConventionsRulesTest extends TestCase
             'date-time' => [],
             'data-wrapper' => [],
             'camel-case' => [],
+            'paging' => [],
         ], $violations);
     }
 
@@ -87,6 +88,53 @@ final class SpecConventionsRulesTest extends TestCase
         ]);
 
         $this->assertSame(['GET /files/shares/{shareId} 200'], $violations['data-wrapper']);
+    }
+
+    public function test_a_list_pages_with_a_cursor_and_a_feed_says_whether_more_changes_wait(): void
+    {
+        $query = fn (string $name, bool $deprecated = false): array => ['name' => $name, 'in' => 'query', 'schema' => ['type' => 'string']] + ($deprecated ? ['deprecated' => true] : []);
+        $violations = $this->check([
+            '/search/results' => ['get' => [
+                'operationId' => 'listSearchResults',
+                'parameters' => [$query('cursor'), $query('offset')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'list' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'nextCursor' => ['type' => ['string', 'null']],
+                    'hasMore' => ['type' => 'boolean'],
+                ]])],
+            ]],
+            '/files/versions' => ['get' => [
+                'operationId' => 'listFileVersions',
+                'parameters' => [$query('cursor'), $query('before', true)],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'list' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'nextCursor' => ['type' => ['string', 'null']],
+                    'nextBefore' => ['type' => ['string', 'null'], 'deprecated' => true],
+                ]])],
+            ]],
+            '/tasks/tasklists/changes' => ['get' => [
+                'operationId' => 'listTaskListChanges',
+                'parameters' => [$query('since')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'oldState' => ['type' => 'string'],
+                    'newState' => ['type' => 'string'],
+                ]])],
+            ]],
+            '/notes/items/changes' => ['get' => [
+                'operationId' => 'listNoteChanges',
+                'parameters' => [$query('since')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'newState' => ['type' => 'string'],
+                    'hasMoreChanges' => ['type' => 'boolean'],
+                ]])],
+            ]],
+        ]);
+
+        $this->assertSame([
+            'GET /search/results 200 hasMore',
+            'GET /search/results query offset',
+            'GET /tasks/tasklists/changes 200 without hasMoreChanges',
+        ], $violations['paging']);
     }
 
     public function test_a_field_name_is_camel_case(): void

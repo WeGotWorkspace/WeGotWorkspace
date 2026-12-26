@@ -7436,7 +7436,8 @@
                     "newState",
                     "created",
                     "updated",
-                    "destroyed"
+                    "destroyed",
+                    "hasMoreChanges"
                 ],
                 "properties": {
                     "oldState": {
@@ -7462,6 +7463,10 @@
                         "items": {
                             "$ref": "#/components/schemas/JmapId"
                         }
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "Always false: one answer covers every task list."
                     }
                 },
                 "additionalProperties": false
@@ -7766,7 +7771,7 @@
             },
             "UnifiedSearchResponse": {
                 "type": "object",
-                "description": "REST response for GET /search/results, including offset/hasMore pagination.",
+                "description": "REST response for GET /search/results, paged with cursor and nextCursor.",
                 "required": [
                     "list",
                     "query",
@@ -7774,7 +7779,8 @@
                     "offset",
                     "hasMore",
                     "sources",
-                    "filters"
+                    "filters",
+                    "nextCursor"
                 ],
                 "properties": {
                     "list": {
@@ -7790,10 +7796,14 @@
                         "type": "integer"
                     },
                     "offset": {
-                        "type": "integer"
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
                     },
                     "hasMore": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
                     },
                     "sources": {
                         "type": "array",
@@ -7847,6 +7857,13 @@
                         "additionalProperties": false,
                         "deprecated": true,
                         "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
                     }
                 },
                 "additionalProperties": false
@@ -11115,7 +11132,8 @@
                     "newState",
                     "created",
                     "updated",
-                    "destroyed"
+                    "destroyed",
+                    "hasMoreChanges"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -11144,6 +11162,10 @@
                         "items": {
                             "$ref": "#/components/schemas/JmapId"
                         }
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "Always false: one answer covers every channel."
                     }
                 },
                 "description": "JMAP-shaped incremental sync response for channel collections."
@@ -14689,7 +14711,8 @@
                 "type": "object",
                 "required": [
                     "list",
-                    "nextBefore"
+                    "nextBefore",
+                    "nextCursor"
                 ],
                 "properties": {
                     "list": {
@@ -14704,12 +14727,20 @@
                             "string",
                             "null"
                         ],
-                        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
+                        "description": "Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.",
+                        "deprecated": true
                     },
                     "data": {
                         "$ref": "#/components/schemas/FileVersionList",
                         "deprecated": true,
                         "description": "Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page."
                     }
                 },
                 "additionalProperties": false
@@ -19503,13 +19534,6 @@
                         "schema": {
                             "type": "integer"
                         }
-                    },
-                    {
-                        "name": "offset",
-                        "in": "query",
-                        "schema": {
-                            "type": "integer"
-                        }
                     }
                 ],
                 "responses": {
@@ -21200,9 +21224,19 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page; leave out for the first page.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
                         "name": "offset",
                         "in": "query",
-                        "description": "Results to skip.",
+                        "deprecated": true,
+                        "description": "Old paging, accepted one release (#3141); use `cursor`. Results to skip.",
                         "schema": {
                             "type": "integer",
                             "minimum": 0
@@ -30350,10 +30384,19 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page; leave out for the newest versions.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "before",
                         "in": "query",
+                        "deprecated": true,
                         "required": false,
-                        "description": "Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
+                        "description": "Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
                         "schema": {
                             "type": "string"
                         }

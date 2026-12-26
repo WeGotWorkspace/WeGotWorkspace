@@ -148,6 +148,7 @@ describe("meet-chat REST inbound sync", () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
 
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-1",
       created: [],
@@ -186,6 +187,7 @@ describe("meet-chat REST inbound sync", () => {
   it("hands over the channel list before any channel's history is read (#2824)", async () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-1",
       created: ["chat-new"],
@@ -250,6 +252,7 @@ describe("meet-chat REST inbound sync", () => {
     try {
       await upsertChatChannelInCache(username, wireChannel("chat-slow"));
       vi.mocked(listChatChannelChanges).mockResolvedValue({
+        hasMoreChanges: false,
         oldState: "",
         newState: "ch-state-1",
         created: [],
@@ -350,6 +353,7 @@ describe("meet-chat REST inbound sync", () => {
     it("orders the first REST sync the same way and shows each channel as it lands", async () => {
       await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
       vi.mocked(listChatChannelChanges).mockResolvedValue({
+        hasMoreChanges: false,
         oldState: "ch-state-0",
         newState: "ch-state-1",
         created: ["chat-a", "chat-b"],
@@ -384,6 +388,7 @@ describe("meet-chat REST inbound sync", () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
 
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-0",
       created: [],
@@ -423,6 +428,7 @@ describe("meet-chat REST inbound sync", () => {
 
   function noChannelChanges() {
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-0",
       created: [],

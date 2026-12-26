@@ -78,15 +78,15 @@ function isHiddenStorageKey(sourceKey: string): boolean {
  * viewer can read, resolved to the same entries a folder listing returns.
  */
 async function listAllDriveFiles(
-  input: { offset: number; limit: number },
+  input: { cursor?: string | null; limit: number },
   opts?: { signal?: AbortSignal },
-): Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }> {
+): Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }> {
   // Asked next to the search, but a failed search still surfaces first.
   const userRequest = fetchDriveUser(opts);
   userRequest.catch(() => undefined);
   const page = await fetchWgwUnifiedSearch({
     sources: ["file"],
-    offset: input.offset,
+    cursor: input.cursor ?? null,
     limit: input.limit,
     signal: opts?.signal,
   });
@@ -103,8 +103,7 @@ async function listAllDriveFiles(
   return {
     entries: entries.filter((entry) => entry.type !== "dir" && isVisibleDriveEntry(entry)),
     // The index pages over every result, folders included.
-    nextOffset: input.offset + page.results.length,
-    hasMore: page.hasMore,
+    nextCursor: page.nextCursor,
   };
 }
 

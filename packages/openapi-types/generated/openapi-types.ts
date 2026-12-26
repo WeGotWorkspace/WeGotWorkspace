@@ -6706,6 +6706,8 @@ export interface components {
             created: components["schemas"]["JmapId"][];
             updated: components["schemas"]["JmapId"][];
             destroyed: components["schemas"]["JmapId"][];
+            /** @description Always false: one answer covers every task list. */
+            hasMoreChanges: boolean;
         };
         ContactCardImportError: {
             index: number;
@@ -6808,12 +6810,20 @@ export interface components {
              */
             path_prefix?: string | null;
         };
-        /** @description REST response for GET /search/results, including offset/hasMore pagination. */
+        /** @description REST response for GET /search/results, paged with cursor and nextCursor. */
         UnifiedSearchResponse: {
             list: components["schemas"]["UnifiedSearchResult"][];
             query: string;
             limit: number;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
             offset: number;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
             hasMore: boolean;
             sources: string[];
             filters: components["schemas"]["UnifiedSearchFilters"];
@@ -6830,6 +6840,8 @@ export interface components {
                 filters: components["schemas"]["UnifiedSearchFilters"];
                 results: components["schemas"]["UnifiedSearchResult"][];
             };
+            /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         /** @description Auth-scoped search index row for offline client sync (includes bodyText). */
         SearchDocumentSyncDto: {
@@ -7790,6 +7802,8 @@ export interface components {
             created: components["schemas"]["JmapId"][];
             updated: components["schemas"]["JmapId"][];
             destroyed: components["schemas"]["JmapId"][];
+            /** @description Always false: one answer covers every channel. */
+            hasMoreChanges: boolean;
         };
         ChatReaction: {
             emoji: string;
@@ -8871,13 +8885,18 @@ export interface components {
         FileVersionListResponse: {
             /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
             list: components["schemas"]["FileVersion"][];
-            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
+            /**
+             * @deprecated
+             * @description Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.
+             */
             nextBefore: string | null;
             /**
              * @deprecated
              * @description Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields.
              */
             data?: components["schemas"]["FileVersionList"];
+            /** @description Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         FileVersionDataResponse: {
             /** @description Public version id (ULID, 26 characters). */
@@ -10901,7 +10920,6 @@ export interface operations {
                 search: string;
                 path?: string;
                 limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -11949,7 +11967,12 @@ export interface operations {
                 q?: string;
                 /** @description Most results to return. */
                 limit?: number;
-                /** @description Results to skip. */
+                /** @description The `nextCursor` of the previous page; leave out for the first page. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old paging, accepted one release (#3141); use `cursor`. Results to skip.
+                 */
                 offset?: number;
                 /** @description Where to look; all sources when left out. */
                 "sources[]"?: ("file" | "note" | "carddav")[];
@@ -17152,7 +17175,12 @@ export interface operations {
             query: {
                 /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
                 nodeId: string;
-                /** @description Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order. */
+                /** @description The `nextCursor` of the previous page; leave out for the newest versions. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.
+                 */
                 before?: string;
                 /** @description Page size. The server caps it. */
                 limit?: number;
