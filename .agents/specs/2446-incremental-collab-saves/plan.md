@@ -1,0 +1,173 @@
+# Incremental collab saves and epoch compaction for Docs and Sheets
+
+Derived from [spec.md](./spec.md). Four slices, built one after another: API first.
+
+## Goal
+
+Replace the whole-state collab save with an append-only Yjs v2 update log that the server stores without parsing. The lone browser folds the log at open and close, and compacts it into a new epoch past a soft threshold (decision 18). Peers on an old epoch rebase by identity. Old and new clients share a room during rollout. The hard caps become a per-request cap, a soft threshold, and a hard stored-base cap. See [spec.md](./spec.md).
+
+## Budget
+
+- **Draws from:** the traffic budget (#2284, `BUDGET` in the e2e traffic meter) and the shared-hosting Goal (WeGotWorkspace/Product#153). It adds no request per minute: appends replace full saves one for one, text and folds ride inside them, and only a compaction at open costs one request, past the threshold.
+- **Displaces:** the full-state collab save, the 5 MiB / 8 MiB Yjs hard caps, the salted seed on outside writes (#1349), and the Notes JSON `number[]` state body.
+- **Server cost per save:** one row insert and one small blob write under the existing document lock. No Yjs, no merge, no decompression.
+
+## Non-goals
+
+See [spec.md](./spec.md) § Non-goals. In particular: no subdocuments, no version UI on archives, no change to save cadence, no server-side Yjs, and no visible UI.
+
+## What exists
+
+- The Docs Yjs hard cap is 5 MiB. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:37`
+- Sheets already have an 8 MiB Yjs cap and an 8 MiB text cap (the issue's "2 MiB" applies to Docs text only). `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:46`
+- The collab PUT writes the whole sidecar, then the text, under one document lock. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:166`
+- A Yjs write over an existing sidecar needs If-Match or If-None-Match, else `428`. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:437`
+- The document lock key is public and is shared with version restore. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:348`
+- A save names the opened node, and it is refused with 404 after a rename elsewhere. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:296`
+- Collab bodies are one framed binary payload (a JSON header with lengths, then the parts). `path: packages/api/app/Services/Collab/FramedPayload.php:58`
+- The browser sends `Y.encodeStateAsUpdate(ydoc)` (the whole v1 state) on every save. `path: packages/apps/src/lib/collab/docs-collab-server-io.ts:216`
+- Saves fire 2 s after the last edit, and at most 3 s after the first. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-save-queue.ts:1`
+- The shape registry from #2431, with `seed`, `restore` and `compressSidecar`. `path: packages/apps/src/lib/collab/collab-document-shape.ts:12`
+- Sheets register their shape. `path: packages/apps/src/sheets-core/src/collab/shape.ts:1`
+- The gzip magic-byte detection for sidecars. `path: packages/apps/src/lib/collab/collab-sidecar-gzip.ts:11`
+- A Yjs update splitter already exists for the HTTP fallback. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-http-wire.ts:112`
+- Remote updates pass one guard before reaching the doc. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.ts:68`
+- Collab peers announce caps (`yjs-http`, …), which the HTTP fallback filters on. `path: packages/apps/src/lib/rtc/signaling/create-client.ts:43`
+- The outside-write rebuild from text. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:77`
+- Renames and trash move the sidecar beside the document. `path: packages/api/app/Services/Collab/CollabSidecarMover.php:30`
+- A move keeps the node id, so history keyed by node needs no bookkeeping. `path: packages/api/app/Services/Versions/VersionMoves.php:20`
+- Version blobs live on the data disk under `versions/<documentId>/`. `path: packages/api/app/Services/Versions/VersionBlobs.php:33`
+- A hard delete forgets a node's versions and blobs in one place. `path: packages/api/app/Services/Versions/VersionRecorder.php:122`
+- DAV COPY copies no node bookkeeping (versions, threads). `path: packages/api/app/Dav/Server/FileNodeIndexPlugin.php:27`
+- Text-fields state (Notes, Tasks) has its own store, size check and etag. `path: packages/api/app/Services/Collab/CollabTextState.php:208`
+- Tasks cap the text-fields state at 256 KiB, and Notes have no cap. `path: packages/api/app/Services/Tasks/TaskTextFields.php:20`
+- The traffic budget the harness enforces. `path: packages/apps/e2e/helpers/traffic-meter.ts:236`
+- API conventions: preconditions and problem details (#3085). `path: .agents/skills/api/rest-design.md:96`
+- Spike 10 report, prototype and fuzz.
+  > `git log -1 --format='%h %s' origin/spike/yjs-growth` → `3a8f265ab feat(ycsv): spike 10 — Yjs growth curves, epoch compaction with rebase, fuzz and report`
+
+## Considered
+
+- **Keep full-state saves and raise the caps.** Rejected: a year-old doc already sends ~2.2 MiB per save, and a big sheet's live state passes any sane cap (spike 10 § 1.2, § 3.1).
+- **`encodeStateAsUpdate(doc, serverSV)` as the delta.** Rejected: it carries the whole delete set, 2.6–6.1 KiB per save and growing, against ~160 bytes from `update` events (spike 10 § 3.1).
+- **Yjs-native compaction (`gc`, `mergeUpdates`, snapshots).** Rejected: none of them drop tombstones safely for offline peers (spike 10 § 2.1).
+- **Rebuild from text (today's outside-write path) as compaction.** Rejected: it loses comment threads, suggestions and row and column ids (spike 10 § 2.2).
+- **Content-diff replay for Docs rebase.** Rejected: 909 of 1,000 fuzz runs lost or duplicated text. Identity replay had 0.
+- **Server-side compaction.** Rejected: the server would need Yjs.
+- **Epoch id from the state vector alone (spike 10).** Replaced by a hash of the snapshot (state vector plus delete set), so deletion-only differences get distinct ids.
+- **Log as sibling files on the files disk.** Rejected: names derived from the document collide with other documents' sidecars under the `.{name}.yjs` rule (`CollabSidecarPaths::isSidecarName`), and directory listings would grow. A table plus blobs on the data disk keyed by node id follows the version-history precedent (`VersionBlobs`).
+- **Append only local-origin updates.** Rejected: an edit relayed from a peer that closes before its save would reach the server only at the next fold. Appending every non-server update is idempotent. The duplicates cost bytes, and the next fold removes them.
+- **Refuse old clients from day one.** Rejected: the release that ships this would break every cached PWA build. Phase 1 keeps old clients working in `e0`, and phase 2 refuses them only on documents past `e0`.
+
+## Affected packages
+
+- packages/api
+- packages/apps
+- docs (API docs for the new routes)
+
+## Dependencies
+
+1. Chunk A (API) lands first. Phase 1 is safe on its own: no client uses the new routes yet, and old full-state saves behave as today.
+2. Chunk B (client save queue, fold, compaction code) needs A. It ships phase 1: compaction stays refused by the server setting.
+3. Chunk C (rebase, fuzz, relay epochs, outside write as an epoch switch) needs B.
+4. Chunk D (phase 2: compaction on, `client_outdated`, cap gating) needs B and C in a published release first, so cached old clients have turned over.
+
+## Open decisions
+
+None — every choice is made. Spike 10 § 5 left four product decisions open. They are taken as the spike proposed and recorded in the spec: keep resolved threads in the doc; clear undo at an epoch switch, which by decision 18 happens only at open or close; keep 3 archived epochs, each at least 30 days; any editor may compact.
+
+## Invariants
+
+- An old client's full-state PUT with If-Match on the base etag still saves, and it keeps every log entry. A wrong change loses edits that sat only in the log. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_markdown_and_yjs_sidecar_round_trip`, extended in chunk A with an old-client save after appends.
+- A Yjs write without a precondition over an existing base answers `428`. A wrong change lets a save blind-overwrite another browser's fold. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEtagTest.php`.
+- An outside write is still detected and refused without the acknowledgement header. A wrong change merges stale state over outside text. Proof: `path: packages/api/tests/Feature/Collab/DocsCollabExternalWriteTest.php` assertion `test_markdown_changed_outside_sets_the_header_and_leaves_the_sidecar`.
+- A rename, move, trash or directory move keeps the base and the log together. A wrong change splits a document from its history. Proof: `path: packages/api/tests/Feature/Collab/CollabSidecarLifecycleTest.php` assertion `test_rest_directory_move_carries_the_nested_sidecar`, extended in chunk A to load base plus log after the move.
+- The same text seeded by two clients gives byte-identical items. The deterministic epoch rebuild relies on the same property. Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-seed-determinism.test.ts` assertion `produces byte-identical updates for identical markdown`.
+- A remote update a sender may not write never reaches the doc, and with chunk C neither does a foreign-epoch frame. Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.test.ts`.
+- Requests per minute for an open, typing Docs tab do not rise. Proof: `cmd: cd packages/apps && pnpm exec playwright test --config playwright.traffic.config.mjs -g Docs` (the harness, `e2e/traffic-budget.spec.ts`, runs outside CI; the PR posts its report).
+- After chunk A, main works without chunk B: browsers still save full state and nothing changes for them. Proof: `cmd: cd packages/api && composer done-gate`.
+- After chunk B, main works without chunk C: compaction is refused by the server setting, so every document stays in `e0` and no rebase is ever needed. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php`, with a chunk A case that a compaction answers `409 epochs_disabled` while the setting is off.
+- After chunk C, main works without chunk D: phase 1 rules still hold for old clients. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab`.
+
+## Chunks
+
+### Chunk A: API update log, epochs, archive, caps
+
+- **id:** `chunk-a-api-log`
+- **Skill:** api
+- **Inputs:** the collab PUT and its precondition rules — `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:166`; the framed body — `path: packages/api/app/Services/Collab/FramedPayload.php:58`; the text-fields store — `path: packages/api/app/Services/Collab/CollabTextState.php:220`; the data-disk precedent — `path: packages/api/app/Services/Versions/VersionBlobs.php:33`; hard-delete hook — `path: packages/api/app/Services/Versions/VersionRecorder.php:122`
+- **Done when:**
+  - The tables `collab_update_log` and `collab_epochs`, and a `CollabUpdateLog` service that both the files store and the text-fields store use, exist.
+  - Load (`format=yjs-log`), append (`POST …/updates`), fold and compact (`PUT` with `foldsThrough` / `compactFrom`, If-Match required) and archive (`GET …/archive`) work for `files/collaboration` and for the Notes and Tasks state routes, as in the spec's API table.
+  - `409 epoch_changed` (with `epoch` and `archived`), `409 epochs_disabled`, `409 client_outdated` (phase 2 only), `410 epoch_archive_gone`, `412`, `428`, `413 collab_update_too_large`, `413 collab_log_full` and `413 collab_base_too_large` are problem details with `code`.
+  - The per-request cap is 256 KiB. The hard base caps are Docs 8 MiB, Sheets 16 MiB and text fields 2 MiB, and they replace `MAX_YJS_BYTES`, `MAX_SHEET_YJS_BYTES` and the Tasks state cap.
+  - Retention keeps 3 archives, each at least 30 days, in nightly maintenance. Purging a node purges its log and archives.
+  - The Notes state body moves to the framed binary body. The JSON `number[]` body is still accepted for one release, marked deprecated.
+  - Old-client full-state PUTs work in `e0` and keep the log.
+  - The phase setting (`collab.epochs`, off) exists.
+  - OpenAPI declares every new operation, header and error. The done gate passes.
+- **Verify with:** `cd packages/api && composer done-gate`; feature tests per route and refusal, including interleavings: append during compaction, two folds racing, old PUT between appends, move and trash then load.
+- **Parallel with:** none
+
+### Chunk B: client save queue, fold, compaction per shape
+
+- **id:** `chunk-b-client-log`
+- **Skill:** workspace
+- **Inputs:** today's save path — `path: packages/apps/src/lib/collab/docs-collab-server-io.ts:206`; the save debounce — `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-save-queue.ts:1`; the shape registry — `path: packages/apps/src/lib/collab/collab-document-shape.ts:12`; the splitter — `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-http-wire.ts:112`; peer caps — `path: packages/apps/src/lib/rtc/signaling/create-client.ts:43`
+- **Done when:**
+  - Saves send `mergeUpdatesV2` of the non-server `updateV2` events since the last acknowledged append, gzipped when supported, on the existing debounce.
+  - Pending updates survive a reload in IndexedDB. A one-time state-vector diff covers unknown pending state.
+  - Text rides on saves at most every 30 s, and on hide, close and fold.
+  - Load uses `format=yjs-log` and applies base plus entries.
+  - Lone-client fold rides on the first save after open and on close.
+  - The shape registry has the `epochs` capability (`snapshot`, `rebuild`, `replay`) for Docs, Sheets and text fields. Compaction at open and close is implemented with the deterministic epoch id and rebuild client id, and is refused by the server while the setting is off.
+  - Large updates split at 256 KiB. `collab_log_full` leads to a fold, then the append.
+  - The legacy full-state path stays behind a test flag for the mixed-room test.
+  - A phase 1 mixed-room e2e passes (one legacy browser, one new browser, both editing, then both reloading): no lost or duplicated text, and the text file holds both users' edits after the new client's next text write.
+  - The traffic harness has a Docs typing case and a Sheets editing case, with requests per minute not above `BUDGET` or `main`.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/collab src/text-editor-core/docs-collab src/sheets-core/src/collab`; `cd packages/apps && pnpm exec playwright test --config playwright.traffic.config.mjs` (report in the PR); own e2e in a cold browser, with a second tab, an offline peer and a large paste.
+- **Parallel with:** none
+
+### Chunk C: rebase per shape, fuzz in CI, epoch on the wire
+
+- **id:** `chunk-c-rebase`
+- **Skill:** workspace
+- **Inputs:** the spike's `epoch.ts`, `replaySheet` and `replayDocs`, and the fuzz — spike 10 prototype on `origin/spike/yjs-growth` (commit `3a8f265ab`); the update guard — `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.ts:68`; the outside-write rebuild — `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:77`
+- **Done when:**
+  - Rebase follows the spec: the state-vector *and* delete-set check, merge into the archive, local rebuild with the client-id guard, replay of `merged − archived`, a chained catch-up, and `410` falling back to the conflict path.
+  - Replay works per shape: Sheets by row and column id; Docs by identity on the real y-prosemirror shape, including nested lists, tables, images, split, join and block-type changes; text fields by `Y.Text` identity.
+  - Relay and HTTP-fallback frames carry the epoch. Foreign-epoch frames are dropped in the guard. A newer-epoch frame starts a rebase.
+  - After a switch, the client drops undo, replaces IndexedDB and drops awareness.
+  - The outside-write rebuild is an epoch switch.
+  - The spike 10 fuzz runs in CI for Docs (real shape), Sheets and text fields: 4 peers, one long offline, compaction at random points, 150 seeds per shape in CI and `FUZZ_RUNS=1000` documented. It reports 0 lost and 0 duplicated edits.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab src/sheets-core/src/collab`; `FUZZ_RUNS=1000` run once locally with the result in the PR; own e2e with the server setting on in a local stack: an offline peer edits, another browser compacts, the peer reconnects and rebases.
+- **Parallel with:** none
+
+### Chunk D: migration phase 2
+
+- **id:** `chunk-d-phase-two`
+- **Skill:** api
+- **Inputs:** the phase setting and the `client_outdated` path from chunk A; the peer caps — `path: packages/apps/src/lib/rtc/signaling/create-client.ts:43`
+- **Done when:**
+  - This lands in a release after the one that shipped B and C.
+  - The setting defaults to on.
+  - An old-style GET or full-state PUT on a document past `e0` answers `409 client_outdated`, and nothing merges.
+  - New clients announce the `yjs-epoch` cap and send no frames of a non-`e0` doc to peers without it.
+  - The legacy save path and the test flag are removed from the client.
+  - The deprecated Notes JSON body is removed.
+  - A mixed-room e2e passes: a legacy browser and a new browser on a compacted document, and the legacy browser never merges two epochs.
+  - Release notes name the change.
+- **Verify with:** `cd packages/api && composer done-gate`; `pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab`; mixed-room e2e.
+- **Parallel with:** none
+
+## Test plan
+
+- [ ] API: OpenAPI first, then failing feature tests per route and refusal, then the implementation, then `composer done-gate`.
+- [ ] Client: Vitest on the pure lib (queue, fold, epoch id, rebuild, replay) before the orchestrator hooks (see `workspace/collab-hooks.md`).
+- [ ] Fuzz in CI for three shapes, 0 problems.
+- [ ] Traffic harness: requests per minute not above `BUDGET` or `main`; bytes per minute reported.
+- [ ] Own e2e per chunk in a cold browser, with a second tab, an offline peer, a reload mid-save and a large paste.
+
+## Doc updates (only if user wants)
+
+- `packages/api/docs/files/` gets a section on the collab log routes.
