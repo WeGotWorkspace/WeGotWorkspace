@@ -150,6 +150,7 @@ All five were decided by the product lead on 2026-12-24, each as recommended.
 3. **Non-text facts.** Event `start`/`end`, task status, access level, attachment counts and the external attendee's email address stay stored. Decided: keep them; they are not user-written and the device needs dates to word times in its own zone. Epic #3030 can revisit them for encryption.
 4. **Display names.** Decided: resolve at read time and store only usernames. A display name is user-entered, and the external CN is text from an email.
 5. **Rows the recipient can no longer see.** Decided: show the neutral line, not hide the row, so the unread count and ack stay simple and nothing reveals whether the source still exists. Sweeps and retention still delete such rows.
+6. **Reminder titles only from owned collections** (decided by the product owner on 2026-12-26; decision 20 on #3034). A reminder's title comes only from a calendar or list the recipient owns, where `AlertDueScheduler` found it. A former owner who can still read the calendar sees the neutral "Calendar reminder" or "Task reminder" line. Rejected: lookup in any calendar the recipient can reach.
 
 ## Notes on the issue text
 
