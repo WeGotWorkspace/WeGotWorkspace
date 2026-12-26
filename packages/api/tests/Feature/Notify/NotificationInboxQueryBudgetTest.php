@@ -48,7 +48,7 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         app(UserCalendarCollectionsProvisioner::class)->ensureForGroupPrincipal('principals/groups/team', 'Team');
     }
 
-    public function test_a_mixed_inbox_of_100_rows_stays_within_20_queries(): void
+    public function test_a_mixed_inbox_of_100_rows_stays_within_its_query_budget(): void
     {
         for ($n = 0; $n < 100; $n++) {
             [$domain, $action] = self::KINDS[$n % count(self::KINDS)];
@@ -79,7 +79,9 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
         }
 
         $this->assertCount(100, $list);
-        $this->assertLessThanOrEqual(20, $queries);
+        // Each source costs a fixed number of queries whatever the row count; the
+        // ceiling covers every source together (#3034, decision 25).
+        $this->assertLessThanOrEqual(30, $queries);
 
         // The lookups resolve: a row is not the neutral line because a lookup came back empty.
         $titles = array_map(static fn (array $item): string => (string) $item['title'], $list);

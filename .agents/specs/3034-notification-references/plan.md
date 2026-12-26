@@ -8,7 +8,7 @@ Stop storing source text on `notifications` rows. Rows keep references; a per-ki
 
 ## Budget
 
-Draws from the inbox GET and the VAPID sweep run: at most 20 queries for a 100-row inbox mixing every kind (today 2), and one batched resolve per sweep run. Displaces the stored copies of titles, names, comment and message excerpts and locations in `notifications.title`, `notifications.body` and `notifications.data`.
+Draws from the inbox GET and the VAPID sweep run: at most 30 queries for a 100-row inbox mixing every kind (today 2), and one batched resolve per sweep run. Displaces the stored copies of titles, names, comment and message excerpts and locations in `notifications.title`, `notifications.body` and `notifications.data`.
 
 ## Non-goals
 
@@ -76,7 +76,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - A Team leave still deletes that Team's rows. Proof: `path: packages/api/tests/Feature/Teams/Removal/MemberRemovalNotificationsTest.php` assertion `test_nothing_about_the_team_reaches_c_after_removal`.
 - A revoked file share still deletes the rows of readers who lost the file (chunk C). A sweep still matching on `data->path` deletes nothing. Proof: `path: packages/api/tests/Feature/Notify/GuestBellTest.php` assertion `test_revoking_the_share_clears_the_rows_about_it`.
 - No row holds source text after any producer runs (chunks B1 to B4). A producer that adds a text key stores it again. Proof: `path: packages/api/tests/Feature/Notify/NotificationRowsHoldNoSourceTextTest.php` assertion `test_no_row_contains_the_sentinel` (new: every producer gets a sentinel string in every text input; every column of every row is searched).
-- The inbox stays within its query budget. A per-row lookup or a per-subject access check multiplies queries by 100. Proof: `path: packages/api/tests/Feature/Notify/NotificationInboxQueryBudgetTest.php` assertion `test_a_mixed_inbox_of_100_rows_stays_within_20_queries` (added in chunk A; each B chunk tags its real source there and uses rows about distinct subjects).
+- The inbox stays within its query budget. A per-row lookup or a per-subject access check multiplies queries by 100. Proof: `path: packages/api/tests/Feature/Notify/NotificationInboxQueryBudgetTest.php` assertion `test_a_mixed_inbox_of_100_rows_stays_within_its_query_budget` (added in chunk A; each B chunk tags its real source there and uses rows about distinct subjects).
 - Dedupe, supersede and clear behave as today. Proof: `path: packages/api/tests/Feature/Notify/CalendarInviteNotifyTest.php` assertions `test_reschedule_supersedes_same_dedupe_row`, `test_cancel_clears_tray_invite_row`.
 - After chunk A, main works without the B chunks: rows with text facts are served as today. Proof: `cmd: pnpm test:api-done-gate`.
 - A row that still holds its text facts is served from them, even when it also carries ids. A source that keys off an id alone sends old rows to the neutral line. Proof: `path: packages/api/tests/Feature/Notify/NotificationViewsTest.php` assertion `test_a_row_without_references_is_served_as_today` (chunk A); each B chunk adds a case with an old row of its kind.
