@@ -206,6 +206,48 @@ final class JmapTaskMapperTest extends TestCase
         $this->assertSame($ics, $this->patchJmap($ics, $jmap));
     }
 
+    private const OVERRIDE_BODY = "BEGIN:VTODO\r\nUID:t1\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID;VALUE=DATE:20260720\r\n"
+        ."SUMMARY:Parent\r\nDUE;VALUE=DATE:20260721\r\nSTATUS:IN-PROCESS\r\nPERCENT-COMPLETE:40\r\nEND:VTODO\r\n";
+
+    public function test_override_patches_read_with_the_draft_07_names(): void
+    {
+        $task = $this->read($this->todo("RRULE:FREQ=MONTHLY;COUNT=3\r\n", self::OVERRIDE_BODY));
+        $override = $task['recurrenceOverrides']['2026-07-20'];
+
+        $this->assertSame('in-process', $override['progress']);
+        $this->assertSame(40, $override['percentComplete']);
+        $this->assertArrayNotHasKey('workflowStatus', $override);
+    }
+
+    public function test_override_patches_write_status_and_percent(): void
+    {
+        $out = $this->patchJmap(
+            $this->todo("RRULE:FREQ=MONTHLY;COUNT=3\r\n", self::OVERRIDE_BODY),
+            ['recurrenceOverrides' => ['2026-07-20' => ['progress' => 'completed', 'percentComplete' => 100]]],
+        );
+
+        $this->assertStringContainsString("STATUS:COMPLETED\r\n", $out);
+        $this->assertStringContainsString("PERCENT-COMPLETE:100\r\n", $out);
+    }
+
+    public function test_override_patches_refuse_rest_names_and_bad_values(): void
+    {
+        try {
+            JmapTaskMapper::toRestPayload(['recurrenceOverrides' => ['2026-07-20' => [
+                'workflowStatus' => 'completed',
+                'progress' => 'pending',
+                'percentComplete' => 101,
+            ]]]);
+            $this->fail('Expected invalidProperties.');
+        } catch (ApiHttpException $e) {
+            $this->assertEqualsCanonicalizing([
+                'recurrenceOverrides/2026-07-20/workflowStatus',
+                'recurrenceOverrides/2026-07-20/progress',
+                'recurrenceOverrides/2026-07-20/percentComplete',
+            ], $e->invalidProperties());
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

@@ -80,6 +80,9 @@ final class JmapTaskMapper
                 'workflowStatus' => $jmap['progress'] = self::progressFromWorkflow($value),
                 'progress' => $jmap['percentComplete'] = is_int($value) ? $value : null,
                 'categories' => $jmap['keywords'] = self::keywordsFromCategories($value),
+                'recurrenceOverrides' => $jmap[$key] = is_array($value)
+                    ? array_map(static fn ($patch) => is_array($patch) ? self::overrideFromRest($patch) : $patch, $value)
+                    : $value,
                 'etag', 'icsProps' => null,
                 default => $jmap[$key] = $value,
             };
@@ -92,8 +95,9 @@ final class JmapTaskMapper
 
     /**
      * A (partial) -07 Task as the REST payload for a create or patch. Only the
-     * keys present are translated; everything else passes through for the
-     * repository's own checks.
+     * keys present are translated, including each recurrence override patch;
+     * everything else passes through for the repository's own checks.
+     * `taskListIds` is left for the caller (moving a task is not a patch).
      *
      * @param  array<string, mixed>  $task
      * @return array<string, mixed>
@@ -102,7 +106,31 @@ final class JmapTaskMapper
      */
     public static function toRestPayload(array $task): array
     {
-        $invalid = array_values(array_intersect(self::REST_ONLY_FIELDS, array_keys($task)));
+        $invalid = [];
+        $payload = self::translatePatch($task, '', $invalid);
+
+        if ($invalid !== []) {
+            throw new ApiHttpException(400, 'Invalid task properties: '.implode(', ', $invalid).'.', 'invalidProperties', $invalid);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * One Task, or one recurrence override patch, as REST. `$prefix` names the
+     * path of an override patch in `$invalid`.
+     *
+     * @param  array<string, mixed>  $task
+     * @param  list<string>  $invalid
+     * @return array<string, mixed>
+     */
+    private static function translatePatch(array $task, string $prefix, array &$invalid): array
+    {
+        foreach (self::REST_ONLY_FIELDS as $field) {
+            if (array_key_exists($field, $task)) {
+                $invalid[] = $prefix.$field;
+            }
+        }
         $payload = [];
         foreach ($task as $key => $value) {
             if (in_array($key, self::REST_ONLY_FIELDS, true)) {
@@ -111,14 +139,14 @@ final class JmapTaskMapper
             switch ($key) {
                 case 'progress':
                     if ($value !== null && ! in_array($value, self::PROGRESS_VALUES, true)) {
-                        $invalid[] = 'progress';
+                        $invalid[] = $prefix.'progress';
                         break;
                     }
                     $payload['workflowStatus'] = $value;
                     break;
                 case 'percentComplete':
                     if ($value !== null && (! is_int($value) || $value < 0 || $value > 100)) {
-                        $invalid[] = 'percentComplete';
+                        $invalid[] = $prefix.'percentComplete';
                         break;
                     }
                     $payload['progress'] = $value;
@@ -126,7 +154,7 @@ final class JmapTaskMapper
                 case 'keywords':
                     $categories = self::categoriesFromKeywords($value);
                     if ($categories === null) {
-                        $invalid[] = 'keywords';
+                        $invalid[] = $prefix.'keywords';
                         break;
                     }
                     $payload['categories'] = $categories;
@@ -134,19 +162,49 @@ final class JmapTaskMapper
                 case 'useDefaultAlerts':
                     // No default alerts exist yet, so only false is meaningful.
                     if ($value !== false) {
-                        $invalid[] = 'useDefaultAlerts';
+                        $invalid[] = $prefix.'useDefaultAlerts';
                     }
+                    break;
+                case 'recurrenceOverrides':
+                    if ($prefix !== '' || ! is_array($value)) {
+                        $payload[$key] = $value;
+                        break;
+                    }
+                    $overrides = [];
+                    foreach ($value as $recurrenceId => $patch) {
+                        $overrides[$recurrenceId] = is_array($patch)
+                            ? self::translatePatch($patch, 'recurrenceOverrides/'.$recurrenceId.'/', $invalid)
+                            : $patch;
+                    }
+                    $payload[$key] = $overrides;
                     break;
                 default:
                     $payload[$key] = $value;
             }
         }
 
-        if ($invalid !== []) {
-            throw new ApiHttpException(400, 'Invalid task properties: '.implode(', ', $invalid).'.', 'invalidProperties', $invalid);
+        return $payload;
+    }
+
+    /**
+     * A REST override patch with the -07 names (no defaults added).
+     *
+     * @param  array<string, mixed>  $patch
+     * @return array<string, mixed>
+     */
+    private static function overrideFromRest(array $patch): array
+    {
+        $out = [];
+        foreach ($patch as $key => $value) {
+            match ($key) {
+                'workflowStatus' => $out['progress'] = self::progressFromWorkflow($value),
+                'progress' => $out['percentComplete'] = is_int($value) ? $value : null,
+                'categories' => $out['keywords'] = self::keywordsFromCategories($value),
+                default => $out[$key] = $value,
+            };
         }
 
-        return $payload;
+        return $out;
     }
 
     private static function progressFromWorkflow(mixed $workflowStatus): string
