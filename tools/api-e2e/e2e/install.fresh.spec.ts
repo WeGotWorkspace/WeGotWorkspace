@@ -101,13 +101,14 @@ async function runWizard(page: Page): Promise<Response> {
 }
 
 /**
- * The 0.1.138 installer can lose its session between the database step and `install` (#3115):
- * `install` then answers "Your session expired". Start the wizard over in a fresh session, up to
- * three times, and note each restart. A fix in main does not reach the pinned release this job
- * installs.
+ * Only the pinned-release run (`MODE=release` in e2e-zip-update.sh) restarts the wizard: the
+ * 0.1.138 installer can lose its session between the database step and `install` (#3115), and
+ * that release cannot be changed. Runs against this revision's installer must fail on it.
  */
+const restartOnSessionLoss = process.env.WGW_E2E_INSTALL_RELEASE === "1";
+
 function sessionExpired(text: string): boolean {
-  return text.includes("session expired");
+  return text.includes("Your session expired");
 }
 
 test.describe("Fresh install", () => {
@@ -122,7 +123,7 @@ test.describe("Fresh install", () => {
     await assertInstallerNotInstalled(page);
 
     let answer = await runWizard(page);
-    for (let restart = 1; restart <= 3 && sessionExpired(await answer.text().catch(() => "")); restart++) {
+    for (let restart = 1; restartOnSessionLoss && restart <= 3 && sessionExpired(await answer.text().catch(() => "")); restart++) {
       test.info().annotations.push({
         type: "flaky",
         description: `The installer lost its session before install (#3115); starting the wizard over (${restart})`,
