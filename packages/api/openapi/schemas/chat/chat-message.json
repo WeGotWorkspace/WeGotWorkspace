@@ -375,7 +375,7 @@
   },
   "ChatMessageListResponse": {
     "type": "object",
-    "required": ["list", "hasMore"],
+    "required": ["list", "hasMore", "nextCursor"],
     "additionalProperties": false,
     "properties": {
       "list": {
@@ -386,8 +386,10 @@
       },
       "hasMore": {
         "type": "boolean",
-        "description": "True when more messages exist beyond the requested cursor window."
-      }
+        "description": "Old paging, kept one release (#3141); use `nextCursor`. True when more messages exist beyond the requested cursor window.",
+        "deprecated": true
+      },
+      "nextCursor": {"type": ["string", "null"], "description": "Send it back as `cursor` for the next page in the same direction (older, or newer after `since`); null at the end."}
     }
   },
   "ChatMessageCreate": {

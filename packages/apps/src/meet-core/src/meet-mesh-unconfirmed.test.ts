@@ -133,7 +133,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     await upsertChatChannelInCache(username, wireChannel());
     await db.meta.put({ key: `meet-chat:backfill:${CH}`, value: "done" });
     await writeMeetChatSyncToken(username, CH, "s0");
-    vi.mocked(listChatMessages).mockResolvedValue({ list: [], hasMore: false });
+    vi.mocked(listChatMessages).mockResolvedValue({ list: [], nextCursor: null });
     vi.mocked(listChatMessageChanges).mockResolvedValue(changes());
   });
 
@@ -153,7 +153,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ created: [ID_NEW] }));
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(ID_NEW, "server body")],
-      hasMore: false,
+      nextCursor: null,
     });
     await syncChatChannelMessages(username, CH);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
@@ -165,7 +165,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ updated: [ID_NEW] }));
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(ID_NEW, "edited")],
-      hasMore: false,
+      nextCursor: null,
     });
     await syncChatChannelMessages(username, CH);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
@@ -220,7 +220,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(ID_NEW, "server body")],
-      hasMore: false,
+      nextCursor: null,
     });
     await syncChatChannelMessages(username, CH);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
@@ -232,7 +232,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ created: [ID_NEW] }));
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(ID_NEW, "server body")],
-      hasMore: false,
+      nextCursor: null,
     });
     await syncChatChannelMessages(username, CH);
     const before = await row(ID_NEW);

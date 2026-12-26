@@ -7843,8 +7843,13 @@ export interface components {
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
-            /** @description True when more messages exist beyond the requested cursor window. */
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`. True when more messages exist beyond the requested cursor window.
+             */
             hasMore: boolean;
+            /** @description Send it back as `cursor` for the next page in the same direction (older, or newer after `since`); null at the end. */
+            nextCursor: string | null;
         };
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
@@ -14435,7 +14440,12 @@ export interface operations {
             query?: {
                 /** @description Return messages after this ULID cursor (exclusive), ascending. */
                 since?: string;
-                /** @description Return messages before this ULID cursor (exclusive), for history backfill. */
+                /** @description The `nextCursor` of the previous page; it keeps that page's direction. Not with `since` or `before`. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old paging, accepted one release (#3141); use `cursor`. Return messages before this ULID (exclusive), for history backfill.
+                 */
                 before?: string;
                 /** @description Page size cap. */
                 limit?: number;

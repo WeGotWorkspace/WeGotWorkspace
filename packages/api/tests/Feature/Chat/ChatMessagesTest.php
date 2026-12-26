@@ -346,6 +346,38 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->asUser('alice')->getJson($this->messagesPath().'?since='.$this->ulid('ZZ'))->assertStatus(400);
     }
 
+    public function test_messages_page_with_a_cursor_that_keeps_the_direction(): void
+    {
+        $ids = [];
+        foreach (['BA', 'BB', 'BC', 'BD', 'BE'] as $suffix) {
+            $ids[] = $this->ulid($suffix);
+            $this->asUser('alice')->postJson($this->messagesPath(), [
+                'id' => $this->ulid($suffix), 'body' => 'msg '.$suffix,
+            ])->assertCreated();
+        }
+        $page = fn (string $query) => $this->asUser('alice')->getJson($this->messagesPath().'?'.$query)->assertOk()->json();
+
+        // Older: the latest window, then nextCursor walks back to the first message.
+        $latest = $page('limit=2');
+        $this->assertSame([$ids[3], $ids[4]], array_column($latest['list'], 'id'));
+        $this->assertIsString($latest['nextCursor']);
+        $older = $page('limit=2&cursor='.urlencode($latest['nextCursor']));
+        $this->assertSame([$ids[1], $ids[2]], array_column($older['list'], 'id'));
+        $oldest = $page('limit=2&cursor='.urlencode($older['nextCursor']));
+        $this->assertSame([$ids[0]], array_column($oldest['list'], 'id'));
+        $this->assertNull($oldest['nextCursor']);
+
+        // Newer: since starts after a message; nextCursor keeps reading forward.
+        $newer = $page('since='.$ids[0].'&limit=2');
+        $this->assertSame([$ids[1], $ids[2]], array_column($newer['list'], 'id'));
+        $newest = $page('limit=2&cursor='.urlencode($newer['nextCursor']));
+        $this->assertSame([$ids[3], $ids[4]], array_column($newest['list'], 'id'));
+        $this->assertNull($newest['nextCursor']);
+
+        $this->asUser('alice')->getJson($this->messagesPath().'?cursor=not-a-cursor')->assertStatus(400);
+        $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[0].'&cursor='.urlencode($newer['nextCursor']))->assertStatus(400);
+    }
+
     public function test_read_marker_and_unread_math(): void
     {
         // bob posts three messages in ULID order; alice posts one of her own.

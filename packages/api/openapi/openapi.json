@@ -13200,12 +13200,21 @@
             "description": "Return messages after this ULID cursor (exclusive), ascending."
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; it keeps that page's direction. Not with `since` or `before`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
+            "deprecated": true,
             "schema": {
               "type": "string"
             },
-            "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+            "description": "Old paging, accepted one release (#3141); use `cursor`. Return messages before this ULID (exclusive), for history backfill."
           },
           {
             "name": "limit",

@@ -10,8 +10,5 @@
     "date-time": [],
     "data-wrapper": [],
     "camel-case": [],
-    "paging": [
-        "GET /chat/channels/{channelId}/messages 200 hasMore",
-        "GET /chat/channels/{channelId}/messages query before"
-    ]
+    "paging": []
 }
