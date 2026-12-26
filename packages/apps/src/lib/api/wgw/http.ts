@@ -19,7 +19,7 @@ import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-a
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
 
-export { apiErrorText, WgwSessionRenewalError, WgwSignInRequiredError };
+export { WgwSessionRenewalError, WgwSignInRequiredError };
 
 /** When true, routes load from WeGotWorkspace instead of mock adapters (always in a production build, #1628). */
 export function wgwLiveApiEnabled(): boolean {
@@ -240,8 +240,7 @@ async function readTokenResponse(res: Response): Promise<TokenResponse> {
     throw new UnexpectedApiResponseError(`Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      j && typeof j === "object" && "error" in j ? String((j as { error: unknown }).error) : text;
+    const err = apiErrorText(j) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
   return tokenResponseFromBody(j);
@@ -545,10 +544,7 @@ async function assertOkResponse(res: Response): Promise<void> {
     throw new AuthHttpError(res.status, `Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error: unknown }).error)
-        : text;
+    const err = apiErrorText(payload) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
 }

@@ -15,11 +15,11 @@ import type {
 /**
  * A refused signaling request. `status` is the HTTP status, so a caller can
  * tell a lost room (403) from a peer the server no longer knows (404); the
- * message stays the server's error code.
+ * message is the server's sentence and `code` its machine code.
  */
 export class HttpSignalingError extends ApiError {
-  constructor(message: string, status: number) {
-    super(message, status);
+  constructor(message: string, status: number, code?: string) {
+    super(message, status, code || undefined);
     this.name = "HttpSignalingError";
   }
 }
@@ -215,11 +215,9 @@ export class HttpSignalingClient {
     }
     if (!res.ok) {
       throw new HttpSignalingError(
-        // The realtime callers classify on the code in the message (`unknown_peer`,
-        // `relay_denied`), so the code comes first, then the sentence (#3142).
-        (typeof data.code === "string" && data.code) ||
-          (apiErrorText(data) ?? `${res.status} ${res.statusText}`),
+        apiErrorText(data) ?? `${res.status} ${res.statusText}`,
         res.status,
+        typeof data.code === "string" ? data.code : undefined,
       );
     }
     return data as T;

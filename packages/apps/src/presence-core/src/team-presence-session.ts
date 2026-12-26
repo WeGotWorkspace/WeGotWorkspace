@@ -1,3 +1,4 @@
+import { hasSignalErrorCode } from "@/lib/rtc/signaling/error-code";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
 import type {
   PresenceEnvelope,
@@ -226,7 +227,7 @@ export class TeamPresenceSession implements PresenceMeshSession {
 
   private noteJoinFailed(session: TeamRoomSession, error: unknown): void {
     const room = this.roomOf(session);
-    if (room !== null && error instanceof Error && error.message.includes("room_full")) {
+    if (room !== null && hasSignalErrorCode(error, "room_full")) {
       this.refusedFull.add(room);
     }
     void this.dropIfCurrent(session);

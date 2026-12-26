@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { apiErrorText } from "./error-text";
 import {
-  apiErrorText,
   wgwErrorMessageFromBody,
   wgwLooksLikeHtml,
   wgwReadJson,
