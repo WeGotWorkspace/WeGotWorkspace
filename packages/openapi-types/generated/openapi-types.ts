@@ -9787,6 +9787,8 @@ export interface components {
     headers: {
         /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
+        /** @description RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it. */
+        Deprecation: string;
     };
     pathItems: never;
 }
@@ -11053,6 +11055,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11119,6 +11122,7 @@ export interface operations {
             /** @description Starred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11153,6 +11157,7 @@ export interface operations {
             /** @description Unstarred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11184,6 +11189,7 @@ export interface operations {
             /** @description Paths */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12441,6 +12447,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12466,6 +12473,7 @@ export interface operations {
             /** @description Share */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12507,6 +12515,7 @@ export interface operations {
             /** @description Deleted */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12553,6 +12562,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12650,6 +12660,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12710,6 +12721,7 @@ export interface operations {
             /** @description Invite revoked */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12751,6 +12763,7 @@ export interface operations {
             /** @description Share overview at path */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12799,6 +12812,7 @@ export interface operations {
             /** @description Revoked public shares */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -15486,6 +15500,7 @@ export interface operations {
             /** @description File location */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16975,6 +16990,7 @@ export interface operations {
             /** @description The named version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17027,6 +17043,7 @@ export interface operations {
             /** @description The stored version ids, in request order */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17108,6 +17125,7 @@ export interface operations {
             /** @description The renamed version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17211,6 +17229,7 @@ export interface operations {
             /** @description Restored */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -18051,6 +18070,7 @@ export interface operations {
             /** @description Invitation sent again */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {

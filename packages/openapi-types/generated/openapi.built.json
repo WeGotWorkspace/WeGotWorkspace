@@ -17856,6 +17856,13 @@
                     "type": "string",
                     "example": "alice,carol"
                 }
+            },
+            "Deprecation": {
+                "description": "RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it.",
+                "schema": {
+                    "type": "string",
+                    "example": "@1798243200"
+                }
             }
         }
     },
@@ -19931,6 +19938,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "OK",
                         "content": {
                             "application/json": {
@@ -20040,6 +20052,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Starred",
                         "content": {
                             "application/json": {
@@ -20098,6 +20115,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Unstarred",
                         "content": {
                             "application/json": {
@@ -20145,6 +20167,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Paths",
                         "content": {
                             "application/json": {
@@ -22175,6 +22202,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Share created",
@@ -22224,6 +22254,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Share",
                         "content": {
                             "application/json": {
@@ -22297,6 +22332,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Updated",
@@ -22371,6 +22409,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Deleted",
                         "content": {
                             "application/json": {
@@ -22506,6 +22549,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Invite created",
@@ -22598,6 +22644,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Invite revoked",
                         "content": {
                             "application/json": {
@@ -22659,6 +22710,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Share overview at path",
                         "content": {
                             "application/json": {
@@ -22747,6 +22803,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Revoked public shares",
                         "content": {
                             "application/json": {
@@ -27617,6 +27678,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "File location",
                         "content": {
                             "application/json": {
@@ -30030,6 +30096,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The named version",
                         "content": {
                             "application/json": {
@@ -30101,6 +30172,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The stored version ids, in request order",
                         "content": {
                             "application/json": {
@@ -30214,6 +30290,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The renamed version",
                         "content": {
                             "application/json": {
@@ -30368,6 +30449,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Restored",
                         "content": {
                             "application/json": {
@@ -31720,6 +31806,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Invitation sent again",
                         "content": {
                             "application/json": {
