@@ -46,7 +46,7 @@
                     "access_token",
                     "token_type",
                     "expires_in",
-                    "refresh_expires_in",
+                    "refreshExpiresIn",
                     "role",
                     "username"
                 ],
@@ -67,8 +67,13 @@
                     "expires_in": {
                         "type": "integer"
                     },
-                    "refresh_expires_in": {
+                    "refreshExpiresIn": {
                         "type": "integer"
+                    },
+                    "refresh_expires_in": {
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
                     },
                     "role": {
                         "type": "string",
@@ -280,20 +285,45 @@
             "InstallerDbState": {
                 "type": "object",
                 "properties": {
+                    "sqlitePath": {
+                        "type": "string"
+                    },
                     "sqlite_path": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `sqlitePath`."
+                    },
+                    "mysqlHost": {
                         "type": "string"
                     },
                     "mysql_host": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `mysqlHost`."
                     },
-                    "mysql_port": {
+                    "mysqlPort": {
                         "type": "integer"
                     },
+                    "mysql_port": {
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `mysqlPort`."
+                    },
+                    "mysqlDb": {
+                        "type": "string"
+                    },
                     "mysql_db": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `mysqlDb`."
+                    },
+                    "mysqlUser": {
                         "type": "string"
                     },
                     "mysql_user": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `mysqlUser`."
                     }
                 }
             },
@@ -313,14 +343,19 @@
                             "fallback_unavailable"
                         ]
                     },
-                    "inside_web_root": {
+                    "insideWebRoot": {
                         "type": "boolean"
+                    },
+                    "inside_web_root": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `insideWebRoot`."
                     }
                 },
                 "required": [
                     "path",
                     "reason",
-                    "inside_web_root"
+                    "insideWebRoot"
                 ]
             },
             "InstallerRuntimeState": {
@@ -335,8 +370,13 @@
                             "null"
                         ]
                     },
-                    "db_driver": {
+                    "dbDriver": {
                         "$ref": "#/components/schemas/InstallerDbDriver"
+                    },
+                    "db_driver": {
+                        "$ref": "#/components/schemas/InstallerDbDriver",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `dbDriver`."
                     },
                     "db": {
                         "$ref": "#/components/schemas/InstallerDbState"
@@ -344,54 +384,118 @@
                     "timezone": {
                         "type": "string"
                     },
-                    "base_uri": {
+                    "baseUri": {
                         "type": "string"
                     },
+                    "base_uri": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `baseUri`."
+                    },
+                    "enableFiles": {
+                        "type": "boolean"
+                    },
                     "enable_files": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `enableFiles`."
+                    },
+                    "enableCalendars": {
                         "type": "boolean"
                     },
                     "enable_calendars": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `enableCalendars`."
+                    },
+                    "enableContacts": {
                         "type": "boolean"
                     },
                     "enable_contacts": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `enableContacts`."
+                    },
+                    "showBrowserUi": {
                         "type": "boolean"
                     },
                     "show_browser_ui": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `showBrowserUi`."
                     },
                     "checks": {
                         "$ref": "#/components/schemas/InstallerChecks"
                     },
-                    "already_installed": {
+                    "alreadyInstalled": {
                         "type": "boolean"
                     },
+                    "already_installed": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `alreadyInstalled`."
+                    },
+                    "adminUpdatesUrl": {
+                        "type": "string"
+                    },
                     "admin_updates_url": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `adminUpdatesUrl`."
+                    },
+                    "adminUsername": {
                         "type": "string"
                     },
                     "admin_username": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `adminUsername`."
+                    },
+                    "adminEmail": {
                         "type": "string"
                     },
                     "admin_email": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `adminEmail`."
+                    },
+                    "adminDisplayName": {
                         "type": "string"
                     },
                     "admin_display_name": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `adminDisplayName`."
+                    },
+                    "dataDir": {
+                        "$ref": "#/components/schemas/InstallerDataDir"
                     },
                     "data_dir": {
-                        "$ref": "#/components/schemas/InstallerDataDir"
+                        "$ref": "#/components/schemas/InstallerDataDir",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `dataDir`."
+                    },
+                    "dbFromEnv": {
+                        "type": "boolean",
+                        "description": "Whether the database settings come from the environment, so the database step is skipped."
+                    },
+                    "db_from_env": {
+                        "type": "boolean",
+                        "description": "Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.",
+                        "deprecated": true
                     }
                 },
                 "required": [
                     "step",
                     "flash",
-                    "db_driver",
+                    "dbDriver",
                     "db",
                     "timezone",
-                    "base_uri",
-                    "enable_files",
-                    "enable_calendars",
-                    "enable_contacts",
-                    "show_browser_ui",
+                    "baseUri",
+                    "enableFiles",
+                    "enableCalendars",
+                    "enableContacts",
+                    "showBrowserUi",
                     "checks"
                 ]
             },
@@ -416,8 +520,13 @@
                         "type": "string",
                         "description": "English text for display."
                     },
-                    "error_code": {
+                    "errorCode": {
                         "$ref": "#/components/schemas/InstallerErrorCode"
+                    },
+                    "error_code": {
+                        "$ref": "#/components/schemas/InstallerErrorCode",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `errorCode`."
                     },
                     "redirect": {
                         "type": "string"
@@ -991,21 +1100,36 @@
                     "version": {
                         "type": "string"
                     },
+                    "packageUrl": {
+                        "type": "string"
+                    },
                     "package_url": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `packageUrl`."
+                    },
+                    "checksumSha256": {
                         "type": "string"
                     },
                     "checksum_sha256": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `checksumSha256`."
+                    },
+                    "checksumSignature": {
                         "type": "string"
                     },
                     "checksum_signature": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `checksumSignature`."
                     }
                 },
                 "required": [
                     "version",
-                    "package_url",
-                    "checksum_sha256",
-                    "checksum_signature"
+                    "packageUrl",
+                    "checksumSha256",
+                    "checksumSignature"
                 ]
             },
             "UpdateBackupItem": {
@@ -7575,9 +7699,9 @@
                 "required": [
                     "categories",
                     "extensions",
-                    "modified_from",
-                    "modified_to",
-                    "path_prefix"
+                    "modifiedFrom",
+                    "modifiedTo",
+                    "pathPrefix"
                 ],
                 "properties": {
                     "categories": {
@@ -7592,15 +7716,39 @@
                             "type": "string"
                         }
                     },
+                    "modifiedFrom": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
                     "modified_from": {
                         "type": [
                             "integer",
                             "null"
-                        ]
+                        ],
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `modifiedFrom`."
+                    },
+                    "modifiedTo": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
                     },
                     "modified_to": {
                         "type": [
                             "integer",
+                            "null"
+                        ],
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `modifiedTo`."
+                    },
+                    "pathPrefix": {
+                        "type": [
+                            "string",
                             "null"
                         ]
                     },
@@ -7608,7 +7756,9 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `pathPrefix`."
                     }
                 },
                 "additionalProperties": false,
@@ -7976,11 +8126,73 @@
             "DriveShareDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "id",
+                    "path",
+                    "kind",
+                    "defaultAccess",
+                    "hasPassword",
+                    "myRights"
                 ],
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "public",
+                            "member",
+                            "guest"
+                        ]
+                    },
+                    "defaultAccess": {
+                        "$ref": "#/components/schemas/DriveShareAccess"
+                    },
+                    "publicToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "hasPassword": {
+                        "type": "boolean"
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "shareWith": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DriveShareShareWithMap"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview."
+                    },
+                    "myRights": {
+                        "$ref": "#/components/schemas/DriveRights"
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/DriveShare"
+                        "$ref": "#/components/schemas/DriveShare",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8098,12 +8310,19 @@
             "DriveShareDeletedResponse": {
                 "type": "object",
                 "required": [
+                    "deleted",
                     "data"
                 ],
                 "properties": {
+                    "deleted": {
+                        "type": "boolean",
+                        "const": true
+                    },
                     "data": {
                         "type": "string",
-                        "const": "Deleted"
+                        "const": "Deleted",
+                        "deprecated": true,
+                        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146."
                     }
                 },
                 "additionalProperties": false
@@ -8160,11 +8379,52 @@
             "DriveShareInviteDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "id",
+                    "email",
+                    "access",
+                    "expiresAt",
+                    "mailed",
+                    "inviteLink",
+                    "existingAccount"
                 ],
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "access": {
+                        "$ref": "#/components/schemas/DriveShareAccess"
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "mailed": {
+                        "type": "boolean",
+                        "description": "The invitation mail was handed to the mail transport."
+                    },
+                    "inviteLink": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here."
+                    },
+                    "existingAccount": {
+                        "type": "boolean",
+                        "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do."
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/DriveShareInvite"
+                        "$ref": "#/components/schemas/DriveShareInvite",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8602,11 +8862,72 @@
             "DriveShareAtPathDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "path",
+                    "directShares",
+                    "coveringShares",
+                    "nestedShares",
+                    "grantSources",
+                    "effectiveGrants",
+                    "memberAccess",
+                    "publicShares",
+                    "myRights"
                 ],
                 "properties": {
+                    "path": {
+                        "type": "string"
+                    },
+                    "directShares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareAtPathEntry"
+                        }
+                    },
+                    "coveringShares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareAtPathEntry"
+                        }
+                    },
+                    "nestedShares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareAtPathEntry"
+                        }
+                    },
+                    "grantSources": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareGrantSourceEntry"
+                        },
+                        "description": "Subtree audit rows — all non-revoked grant sources on direct, ancestor, and descendant shares (including expired shares)."
+                    },
+                    "effectiveGrants": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareEffectiveGrant"
+                        },
+                        "description": "Resolved grants — one row per principal with winning access."
+                    },
+                    "memberAccess": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveShareMemberAccess"
+                        }
+                    },
+                    "publicShares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveSharePublicSummary"
+                        },
+                        "description": "Public shares in the audit subtree (direct, ancestor, and descendant), including expired links."
+                    },
+                    "myRights": {
+                        "$ref": "#/components/schemas/DriveRights"
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/DriveShareAtPath"
+                        "$ref": "#/components/schemas/DriveShareAtPath",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -8795,11 +9116,25 @@
             "DriveShareRevokeAllPublicDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "revokedCount",
+                    "shareIds"
                 ],
                 "properties": {
+                    "revokedCount": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "shareIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult"
+                        "$ref": "#/components/schemas/DriveShareRevokeAllPublicResult",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -12413,11 +12748,22 @@
             "DriveFileNodeLocationDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "id",
+                    "path"
                 ],
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "FileNode id (`fn-` + 32 hex). Stable across rename and move."
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Current virtual drive path, with a leading slash."
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/DriveFileNodeLocation"
+                        "$ref": "#/components/schemas/DriveFileNodeLocation",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -13969,7 +14315,7 @@
                     "challenge",
                     "client",
                     "secret",
-                    "otpauth_uri"
+                    "otpauthUri"
                 ],
                 "properties": {
                     "status": {
@@ -13993,23 +14339,34 @@
                         "type": "string",
                         "description": "New base32 TOTP secret, for typing in by hand."
                     },
-                    "otpauth_uri": {
+                    "otpauthUri": {
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
+                    },
+                    "otpauth_uri": {
+                        "type": "string",
+                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
+                        "deprecated": true
                     }
                 }
             },
             "MfaChallengeVerifyRequest": {
                 "type": "object",
-                "description": "Exactly one of `code` (6 digits; spaces ignored) or `recovery_code` (16 hex characters; spaces and dashes ignored).",
+                "description": "Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).",
                 "properties": {
                     "code": {
                         "type": "string",
                         "maxLength": 32
                     },
-                    "recovery_code": {
+                    "recoveryCode": {
                         "type": "string",
                         "maxLength": 64
+                    },
+                    "recovery_code": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `recoveryCode`."
                     }
                 },
                 "example": {
@@ -14062,10 +14419,10 @@
             "MfaRecoveryCodesResponse": {
                 "type": "object",
                 "required": [
-                    "recovery_codes"
+                    "recoveryCodes"
                 ],
                 "properties": {
-                    "recovery_codes": {
+                    "recoveryCodes": {
                         "type": "array",
                         "minItems": 10,
                         "maxItems": 10,
@@ -14074,6 +14431,17 @@
                             "type": "string",
                             "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
                         }
+                    },
+                    "recovery_codes": {
+                        "type": "array",
+                        "minItems": 10,
+                        "maxItems": 10,
+                        "description": "Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
+                        },
+                        "deprecated": true
                     }
                 }
             },
@@ -14110,7 +14478,7 @@
                 "type": "object",
                 "required": [
                     "secret",
-                    "otpauth_uri",
+                    "otpauthUri",
                     "davPasswordUsedAt"
                 ],
                 "properties": {
@@ -14118,8 +14486,13 @@
                         "type": "string",
                         "description": "New base32 secret for this setup. A new start replaces an unconfirmed one."
                     },
-                    "otpauth_uri": {
+                    "otpauthUri": {
                         "type": "string"
+                    },
+                    "otpauth_uri": {
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `otpauthUri`."
                     },
                     "davPasswordUsedAt": {
                         "type": [
@@ -14344,11 +14717,106 @@
             "FileVersionDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "versionId",
+                    "parentVersionIds",
+                    "effectiveTime",
+                    "sealedAt",
+                    "clientTime",
+                    "savedBy",
+                    "editedBy",
+                    "name",
+                    "label",
+                    "restoredFrom",
+                    "sizeBytes",
+                    "gapAfter"
                 ],
                 "properties": {
+                    "versionId": {
+                        "type": "string",
+                        "description": "Public version id (ULID, 26 characters).",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                    },
+                    "parentVersionIds": {
+                        "type": "array",
+                        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 2
+                    },
+                    "effectiveTime": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
+                    },
+                    "sealedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When the version was sealed. Null for the open head."
+                    },
+                    "clientTime": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
+                    },
+                    "savedBy": {
+                        "type": "array",
+                        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "editedBy": {
+                        "type": "array",
+                        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "User-given name. A named version is never thinned.",
+                        "maxLength": 200
+                    },
+                    "label": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/FileVersionLabel"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "restoredFrom": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "With label `restored_from`: the version that was restored. Null otherwise."
+                    },
+                    "sizeBytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Size of the full content in bytes."
+                    },
+                    "gapAfter": {
+                        "type": "boolean",
+                        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/FileVersion"
+                        "$ref": "#/components/schemas/FileVersion",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -14416,11 +14884,25 @@
             "FileVersionRestoreResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "restored",
+                    "beforeRestoreVersionId"
                 ],
                 "properties": {
+                    "restored": {
+                        "$ref": "#/components/schemas/FileVersion",
+                        "description": "The new version with label `restored_from`."
+                    },
+                    "beforeRestoreVersionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/FileVersionRestoreResult"
+                        "$ref": "#/components/schemas/FileVersionRestoreResult",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -14572,11 +15054,20 @@
             "FileVersionCheckpointUploadResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "versionIds"
                 ],
                 "properties": {
+                    "versionIds": {
+                        "type": "array",
+                        "description": "The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "data": {
-                        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult"
+                        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult",
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 },
                 "additionalProperties": false
@@ -15198,18 +15689,26 @@
                 "type": "object",
                 "required": [
                     "enabled",
-                    "allowed_origins",
+                    "allowedOrigins",
                     "issuer"
                 ],
                 "properties": {
                     "enabled": {
                         "type": "boolean"
                     },
-                    "allowed_origins": {
+                    "allowedOrigins": {
                         "type": "array",
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "allowed_origins": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
                     },
                     "issuer": {
                         "type": "string",
@@ -15223,13 +15722,23 @@
                     "enabled": {
                         "type": "boolean"
                     },
-                    "allowed_origins": {
+                    "allowedOrigins": {
                         "type": "array",
                         "maxItems": 100,
                         "items": {
                             "type": "string",
                             "description": "An https origin like https://work.example, no path."
                         }
+                    },
+                    "allowed_origins": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string",
+                            "description": "An https origin like https://work.example, no path."
+                        },
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
                     }
                 }
             },
@@ -15315,8 +15824,14 @@
                     "origin": {
                         "type": "string"
                     },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
                     "created_at": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `createdAt`."
                     }
                 }
             },
@@ -16327,7 +16842,7 @@
                     "token_type",
                     "expires_in",
                     "refresh_token",
-                    "refresh_expires_in",
+                    "refreshExpiresIn",
                     "username",
                     "device"
                 ],
@@ -16347,8 +16862,13 @@
                     "refresh_token": {
                         "type": "string"
                     },
-                    "refresh_expires_in": {
+                    "refreshExpiresIn": {
                         "type": "integer"
+                    },
+                    "refresh_expires_in": {
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
                     },
                     "username": {
                         "type": "string"
@@ -16586,7 +17106,7 @@
                     "challenge",
                     "client",
                     "secret",
-                    "otpauth_uri",
+                    "otpauthUri",
                     "skippable",
                     "deadline"
                 ],
@@ -16612,9 +17132,14 @@
                         "type": "string",
                         "description": "New base32 TOTP secret, for typing in by hand."
                     },
-                    "otpauth_uri": {
+                    "otpauthUri": {
                         "type": "string",
                         "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
+                    },
+                    "otpauth_uri": {
+                        "type": "string",
+                        "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.",
+                        "deprecated": true
                     },
                     "skippable": {
                         "type": "boolean",
@@ -17029,9 +17554,32 @@
             "DriveContextDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "username",
+                    "name",
+                    "role",
+                    "roots"
                 ],
                 "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "role": {
+                        "type": "string",
+                        "enum": [
+                            "user",
+                            "guest",
+                            "admin"
+                        ]
+                    },
+                    "roots": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "data": {
                         "type": "object",
                         "required": [
@@ -17061,16 +17609,25 @@
                                     "type": "string"
                                 }
                             }
-                        }
+                        },
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 }
             },
             "DriveStarredDataResponse": {
                 "type": "object",
                 "required": [
-                    "data"
+                    "list"
                 ],
                 "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Starred paths."
+                    },
                     "data": {
                         "type": "object",
                         "required": [
@@ -17083,19 +17640,28 @@
                                     "type": "string"
                                 }
                             }
-                        }
+                        },
+                        "deprecated": true,
+                        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
                     }
                 }
             },
             "DriveUpdatedResponse": {
                 "type": "object",
                 "required": [
+                    "starred",
                     "data"
                 ],
                 "properties": {
+                    "starred": {
+                        "type": "boolean",
+                        "description": "Whether the path is starred now."
+                    },
                     "data": {
                         "type": "string",
-                        "const": "Updated"
+                        "const": "Updated",
+                        "deprecated": true,
+                        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
                     }
                 }
             },
@@ -17500,6 +18066,13 @@
                 "schema": {
                     "type": "string",
                     "example": "alice,carol"
+                }
+            },
+            "Deprecation": {
+                "description": "RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it.",
+                "schema": {
+                    "type": "string",
+                    "example": "@1798243200"
                 }
             }
         }
@@ -19576,6 +20149,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "OK",
                         "content": {
                             "application/json": {
@@ -19685,6 +20263,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Starred",
                         "content": {
                             "application/json": {
@@ -19743,6 +20326,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Unstarred",
                         "content": {
                             "application/json": {
@@ -19790,6 +20378,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Paths",
                         "content": {
                             "application/json": {
@@ -20585,6 +21178,129 @@
                     "Search"
                 ],
                 "summary": "Search results",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "What to look for. Required unless every source is `file` (browsing files, newest first).",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 2
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Most results to return.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 25
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "Results to skip.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "sources[]",
+                        "in": "query",
+                        "description": "Where to look; all sources when left out.",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "file",
+                                    "note",
+                                    "carddav"
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "name": "categories[]",
+                        "in": "query",
+                        "description": "File categories, such as `document`.",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    {
+                        "name": "extensions[]",
+                        "in": "query",
+                        "description": "File extensions, lowercase, without the dot.",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    {
+                        "name": "modifiedFrom",
+                        "in": "query",
+                        "description": "Only results changed at or after this time.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "modifiedTo",
+                        "in": "query",
+                        "description": "Only results changed at or before this time.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "pathPrefix",
+                        "in": "query",
+                        "description": "Only files under this storage path, such as `users/alice`.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    },
+                    {
+                        "name": "modified_from",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `modifiedFrom`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "modified_to",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `modifiedTo`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "path_prefix",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Old name, kept one release (#3139); use `pathPrefix`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "security": [
                     {
                         "bearerAuth": []
@@ -21820,6 +22536,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Share created",
@@ -21869,6 +22588,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Share",
                         "content": {
                             "application/json": {
@@ -21942,6 +22666,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Updated",
@@ -22016,6 +22743,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Deleted",
                         "content": {
                             "application/json": {
@@ -22151,6 +22883,9 @@
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
+                            },
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
                             }
                         },
                         "description": "Invite created",
@@ -22243,6 +22978,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Invite revoked",
                         "content": {
                             "application/json": {
@@ -22304,6 +23044,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Share overview at path",
                         "content": {
                             "application/json": {
@@ -22392,6 +23137,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Revoked public shares",
                         "content": {
                             "application/json": {
@@ -27262,6 +28012,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "File location",
                         "content": {
                             "application/json": {
@@ -29675,6 +30430,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The named version",
                         "content": {
                             "application/json": {
@@ -29746,6 +30506,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The stored version ids, in request order",
                         "content": {
                             "application/json": {
@@ -29859,6 +30624,11 @@
                 },
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "The renamed version",
                         "content": {
                             "application/json": {
@@ -30013,6 +30783,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Restored",
                         "content": {
                             "application/json": {
@@ -31365,6 +32140,11 @@
                 ],
                 "responses": {
                     "200": {
+                        "headers": {
+                            "Deprecation": {
+                                "$ref": "#/components/headers/Deprecation"
+                            }
+                        },
                         "description": "Invitation sent again",
                         "content": {
                             "application/json": {

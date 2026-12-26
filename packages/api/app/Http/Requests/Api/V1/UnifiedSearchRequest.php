@@ -39,6 +39,12 @@ final class UnifiedSearchRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        // The snake_case names are the old ones, accepted one release (#3139).
+        foreach (['modifiedFrom' => 'modified_from', 'modifiedTo' => 'modified_to', 'pathPrefix' => 'path_prefix'] as $new => $old) {
+            if ($this->has($new)) {
+                $this->merge([$old => $this->input($new)]);
+            }
+        }
         $merge = [
             'sources' => $this->normalizeListParam($this->input('sources')),
             'categories' => $this->normalizeListParam($this->input('categories')),
@@ -121,7 +127,7 @@ final class UnifiedSearchRequest extends FormRequest
                 return;
             }
             if ($to < $from) {
-                $validator->errors()->add('modified_to', 'The modified_to must be greater than or equal to modified_from.');
+                $validator->errors()->add('modified_to', 'modifiedTo must be the same as or later than modifiedFrom.');
             }
         });
     }

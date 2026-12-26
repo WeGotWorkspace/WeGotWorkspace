@@ -6,7 +6,7 @@
       "access_token",
       "token_type",
       "expires_in",
-      "refresh_expires_in",
+      "refreshExpiresIn",
       "role",
       "username"
     ],
@@ -27,8 +27,13 @@
       "expires_in": {
         "type": "integer"
       },
-      "refresh_expires_in": {
+      "refreshExpiresIn": {
         "type": "integer"
+      },
+      "refresh_expires_in": {
+        "type": "integer",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `refreshExpiresIn`."
       },
       "role": {
         "type": "string",

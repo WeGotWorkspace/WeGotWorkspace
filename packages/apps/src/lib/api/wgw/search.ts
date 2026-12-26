@@ -29,9 +29,10 @@ export type WgwUnifiedSearchData = {
   filters?: {
     categories?: string[];
     extensions?: string[];
-    modified_from?: number | null;
-    modified_to?: number | null;
-    path_prefix?: string | null;
+    /** ISO 8601 (#3139). */
+    modifiedFrom?: string | null;
+    modifiedTo?: string | null;
+    pathPrefix?: string | null;
   };
   results: WgwUnifiedSearchResult[];
 };
@@ -69,18 +70,18 @@ export async function fetchWgwUnifiedSearch(
   for (const extension of params.extensions ?? []) qs.append("extensions[]", extension);
   if (params.modifiedFrom) {
     qs.set(
-      "modified_from",
+      "modifiedFrom",
       params.modifiedFrom instanceof Date ? params.modifiedFrom.toISOString() : params.modifiedFrom,
     );
   }
   if (params.modifiedTo) {
     qs.set(
-      "modified_to",
+      "modifiedTo",
       params.modifiedTo instanceof Date ? params.modifiedTo.toISOString() : params.modifiedTo,
     );
   }
   if (params.pathPrefix && params.pathPrefix.trim() !== "") {
-    qs.set("path_prefix", params.pathPrefix.trim());
+    qs.set("pathPrefix", params.pathPrefix.trim());
   }
 
   const res = await wgwFetch(`/search/results?${qs.toString()}`, {

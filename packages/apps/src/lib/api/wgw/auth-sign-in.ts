@@ -143,15 +143,15 @@ export function signInStepFromBody(body: unknown, client: "spa" | "oauth"): Sign
   const challenge = typeof o.challenge === "string" ? o.challenge : "";
   if (o.status === "mfa_required" && challenge) return { status: o.status, challenge };
   if (o.status === "mfa_replace_required" && challenge) {
-    if (typeof o.secret !== "string" || typeof o.otpauth_uri !== "string") throw noSecret();
-    return { status: o.status, challenge, secret: { secret: o.secret, otpauthUri: o.otpauth_uri } };
+    if (typeof o.secret !== "string" || typeof o.otpauthUri !== "string") throw noSecret();
+    return { status: o.status, challenge, secret: { secret: o.secret, otpauthUri: o.otpauthUri } };
   }
   if (o.status === "mfa_setup_required" && challenge) {
-    if (typeof o.secret !== "string" || typeof o.otpauth_uri !== "string") throw noSecret();
+    if (typeof o.secret !== "string" || typeof o.otpauthUri !== "string") throw noSecret();
     return {
       status: o.status,
       challenge,
-      secret: { secret: o.secret, otpauthUri: o.otpauth_uri },
+      secret: { secret: o.secret, otpauthUri: o.otpauthUri },
       skippable: o.skippable === true,
       deadline: typeof o.deadline === "string" ? o.deadline : null,
     };
@@ -161,7 +161,7 @@ export function signInStepFromBody(body: unknown, client: "spa" | "oauth"): Sign
 }
 
 function recoveryCodesFrom(body: unknown): string[] {
-  const codes = record(body).recovery_codes;
+  const codes = record(body).recoveryCodes;
   return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === "string") : [];
 }
 
@@ -212,7 +212,7 @@ function challengePath(challenge: string, action: string): string {
 function proofBody(proof: SignInProof): Record<string, string> {
   return "code" in proof
     ? { code: normalizeTotpCode(proof.code) }
-    : { recovery_code: normalizeRecoveryCode(proof.recoveryCode) };
+    : { recoveryCode: normalizeRecoveryCode(proof.recoveryCode) };
 }
 
 /** The web app: `auth/token`, then the challenge routes. */

@@ -9,9 +9,11 @@ async function isWorkspaceInstalled(request: APIRequestContext): Promise<boolean
     return false;
   }
   const body = (await response.json()) as {
-    state?: { already_installed?: boolean; step?: string };
+    // already_installed: the name before #3139; release mode installs an older release.
+    state?: { alreadyInstalled?: boolean; already_installed?: boolean; step?: string };
   };
-  return body.state?.already_installed === true || body.state?.step === "installed";
+  const installed = body.state?.alreadyInstalled ?? body.state?.already_installed;
+  return installed === true || body.state?.step === "installed";
 }
 
 test.describe("Install wizard", () => {

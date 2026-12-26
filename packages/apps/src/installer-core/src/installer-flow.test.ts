@@ -15,21 +15,21 @@ import {
 } from "@/installer-core/src/installer-flow";
 import type { WgwInstallerRuntimeState } from "@/lib/models/installer-types";
 
-type RuntimeWithEnv = WgwInstallerRuntimeState & { db_from_env?: boolean };
+type RuntimeWithEnv = WgwInstallerRuntimeState;
 
 function state(patch: Partial<RuntimeWithEnv> = {}): RuntimeWithEnv {
   return {
     step: "welcome",
     flash: null,
-    already_installed: false,
-    db_driver: "mysql",
+    alreadyInstalled: false,
+    dbDriver: "mysql",
     db: {},
-    enable_files: true,
-    enable_contacts: true,
-    enable_calendars: true,
+    enableFiles: true,
+    enableContacts: true,
+    enableCalendars: true,
     timezone: "UTC",
-    base_uri: "/",
-    show_browser_ui: false,
+    baseUri: "/",
+    showBrowserUi: false,
     checks: [],
     ...patch,
   };
@@ -39,7 +39,7 @@ describe("installer-flow", () => {
   it("skips the database screen when env already supplied a database", () => {
     const envState = state({
       step: "database",
-      db_from_env: true,
+      dbFromEnv: true,
     });
     expect(installerHasDatabaseFromEnv(envState)).toBe(true);
     expect(installerScreenFromState(envState)).toBe("account");
@@ -47,22 +47,20 @@ describe("installer-flow", () => {
 
   it("defaults the database UI to MySQL unless env locked SQLite", () => {
     expect(installerDefaultEngine(state())).toBe("mysql");
-    expect(installerDefaultEngine(state({ db_driver: "sqlite", db_from_env: true }))).toBe(
-      "sqlite",
-    );
+    expect(installerDefaultEngine(state({ dbDriver: "sqlite", dbFromEnv: true }))).toBe("sqlite");
   });
 
   it("maps installed or done backend steps to Ready", () => {
-    expect(installerScreenFromState(state({ already_installed: true }))).toBe("ready");
+    expect(installerScreenFromState(state({ alreadyInstalled: true }))).toBe("ready");
     expect(installerScreenFromState(state({ step: "done" }))).toBe("ready");
   });
 
   it("builds site + install payloads without Mail or DAV toggles", () => {
     const site = buildInstallerSitePayload(state());
-    expect(site.enable_files).toBe(true);
-    expect(site.enable_calendars).toBe(true);
-    expect(site.enable_contacts).toBe(true);
-    expect(site.show_browser_ui).toBe(false);
+    expect(site.enableFiles).toBe(true);
+    expect(site.enableCalendars).toBe(true);
+    expect(site.enableContacts).toBe(true);
+    expect(site.showBrowserUi).toBe(false);
 
     const install = buildInstallerInstallPayload(
       "jane",
@@ -71,12 +69,12 @@ describe("installer-flow", () => {
       "https://wgw.example",
     );
     expect(install.username).toBe("jane");
-    expect(install.app_url).toBe("https://wgw.example");
-    expect(install.display_name).toBe("jane");
+    expect(install.appUrl).toBe("https://wgw.example");
+    expect(install.displayName).toBe("jane");
     expect(install.email).toBe("jane@example.test");
-    expect(install.mail_enabled).toBe(false);
-    expect(install.meet_enabled).toBe(true);
-    expect(install.rtc_stun_url.length).toBeGreaterThan(0);
+    expect(install.mailEnabled).toBe(false);
+    expect(install.meetEnabled).toBe(true);
+    expect(install.rtcStunUrl.length).toBeGreaterThan(0);
   });
 
   it("builds a MySQL database payload from the form", () => {
@@ -87,10 +85,10 @@ describe("installer-flow", () => {
       username: "wgw",
       password: "secret",
     });
-    expect(payload.db_driver).toBe("mysql");
-    expect(payload.mysql_host).toBe("db");
-    expect(payload.mysql_port).toBe(3307);
-    expect(payload.mysql_db).toBe("office");
+    expect(payload.dbDriver).toBe("mysql");
+    expect(payload.mysqlHost).toBe("db");
+    expect(payload.mysqlPort).toBe(3307);
+    expect(payload.mysqlDb).toBe("office");
   });
 
   it("detects a taken-username error", () => {

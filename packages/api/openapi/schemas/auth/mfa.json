@@ -35,25 +35,27 @@
   "MfaReplaceRequiredResponse": {
     "type": "object",
     "description": "A recovery code was accepted and spent. No tokens yet: scan the new secret and send a code from it to the replacement route.",
-    "required": ["status", "challenge", "client", "secret", "otpauth_uri"],
+    "required": ["status", "challenge", "client", "secret", "otpauthUri"],
     "properties": {
       "status": { "type": "string", "enum": ["mfa_replace_required"] },
       "challenge": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
       "client": { "type": "string", "enum": ["spa", "oauth"] },
       "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
-      "otpauth_uri": { "type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it." }
+      "otpauthUri": {"type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it."},
+      "otpauth_uri": {"type": "string", "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.", "deprecated": true}
     }
   },
   "MfaSetupRequiredResponse": {
     "type": "object",
     "description": "The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`.",
-    "required": ["status", "challenge", "client", "secret", "otpauth_uri", "skippable", "deadline"],
+    "required": ["status", "challenge", "client", "secret", "otpauthUri", "skippable", "deadline"],
     "properties": {
       "status": { "type": "string", "enum": ["mfa_setup_required"] },
       "challenge": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
       "client": { "type": "string", "enum": ["spa", "oauth"] },
       "secret": { "type": "string", "description": "New base32 TOTP secret, for typing in by hand." },
-      "otpauth_uri": { "type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it." },
+      "otpauthUri": {"type": "string", "description": "`otpauth://totp/…` URI; the client draws the QR code from it."},
+      "otpauth_uri": {"type": "string", "description": "Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.", "deprecated": true},
       "skippable": { "type": "boolean", "description": "Whether the step can still be skipped: true until the policy's deadline." },
       "deadline": {
         "type": ["string", "null"],
@@ -64,10 +66,11 @@
   },
   "MfaChallengeVerifyRequest": {
     "type": "object",
-    "description": "Exactly one of `code` (6 digits; spaces ignored) or `recovery_code` (16 hex characters; spaces and dashes ignored).",
+    "description": "Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).",
     "properties": {
       "code": { "type": "string", "maxLength": 32 },
-      "recovery_code": { "type": "string", "maxLength": 64 }
+      "recoveryCode": {"type": "string", "maxLength": 64},
+      "recovery_code": {"type": "string", "maxLength": 64, "deprecated": true, "description": "Old name, kept one release (#3139); use `recoveryCode`."}
     },
     "example": { "code": "123 456" }
   },
@@ -100,14 +103,28 @@
   },
   "MfaRecoveryCodesResponse": {
     "type": "object",
-    "required": ["recovery_codes"],
+    "required": ["recoveryCodes"],
     "properties": {
-      "recovery_codes": {
+      "recoveryCodes": {
         "type": "array",
         "minItems": 10,
         "maxItems": 10,
         "description": "Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
-        "items": { "type": "string", "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$" }
+        "items": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
+        }
+      },
+      "recovery_codes": {
+        "type": "array",
+        "minItems": 10,
+        "maxItems": 10,
+        "description": "Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.",
+        "items": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$"
+        },
+        "deprecated": true
       }
     }
   },
@@ -146,10 +163,11 @@
   },
   "TotpSetupStartResponse": {
     "type": "object",
-    "required": ["secret", "otpauth_uri", "davPasswordUsedAt"],
+    "required": ["secret", "otpauthUri", "davPasswordUsedAt"],
     "properties": {
       "secret": { "type": "string", "description": "New base32 secret for this setup. A new start replaces an unconfirmed one." },
-      "otpauth_uri": { "type": "string" },
+      "otpauthUri": {"type": "string"},
+      "otpauth_uri": {"type": "string", "deprecated": true, "description": "Old name, kept one release (#3139); use `otpauthUri`."},
       "davPasswordUsedAt": {
         "type": ["string", "null"],
         "format": "date-time",

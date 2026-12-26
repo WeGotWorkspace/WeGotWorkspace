@@ -9,8 +9,13 @@
         "type": "string",
         "description": "English text for display."
       },
-      "error_code": {
+      "errorCode": {
         "$ref": "#/components/schemas/InstallerErrorCode"
+      },
+      "error_code": {
+        "$ref": "#/components/schemas/InstallerErrorCode",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `errorCode`."
       },
       "redirect": {
         "type": "string"

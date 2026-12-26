@@ -30,6 +30,7 @@ import {
   rememberDriveSessionCapabilities,
   type DriveUploadCapabilities,
 } from "@/lib/api/wgw/drive-upload-capabilities";
+import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 import type {
   WgwDriveDirectoryEntry,
   WgwDriveUserData,
@@ -436,7 +437,7 @@ export async function fetchDriveUser(opts?: { signal?: AbortSignal }): Promise<W
     throw new DriveTransportError(`GET /files/context failed (${res.status})`, res.status);
   }
   const payload = (await wgwReadJson(res)) as WgwDriveUserResponse;
-  return payload.data;
+  return withoutLegacyData(payload);
 }
 
 export async function fetchSignedInDriveState(

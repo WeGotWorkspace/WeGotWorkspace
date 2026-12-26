@@ -136,7 +136,7 @@ describe("saveSettingsProfile", () => {
           JSON.stringify({
             access_token: rotatedAccess,
             expires_in: 3600,
-            refresh_expires_in: 1209600,
+            refreshExpiresIn: 1209600,
             token_type: "Bearer",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },

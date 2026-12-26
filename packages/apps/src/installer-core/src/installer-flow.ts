@@ -15,7 +15,7 @@ const DEFAULT_SQLITE_PATH = "wgw-content/db.sqlite";
 
 export function installerHasDatabaseFromEnv(state: WgwInstallerRuntimeState | null): boolean {
   if (!state) return false;
-  return Boolean((state as { db_from_env?: boolean }).db_from_env);
+  return Boolean(state.dbFromEnv);
 }
 
 export function installerBlockingChecks(
@@ -26,7 +26,7 @@ export function installerBlockingChecks(
 
 export function installerScreenFromState(state: WgwInstallerRuntimeState | null): InstallerScreen {
   if (!state) return "welcome";
-  if (state.already_installed || state.step === "done" || state.step === "installed") {
+  if (state.alreadyInstalled || state.step === "done" || state.step === "installed") {
     return "ready";
   }
   if (state.step === "account" || state.step === "site") {
@@ -42,7 +42,7 @@ export function installerScreenFromState(state: WgwInstallerRuntimeState | null)
 }
 
 export function installerDefaultEngine(state: WgwInstallerRuntimeState | null): "sqlite" | "mysql" {
-  if (installerHasDatabaseFromEnv(state) && state?.db_driver === "sqlite") {
+  if (installerHasDatabaseFromEnv(state) && state?.dbDriver === "sqlite") {
     return "sqlite";
   }
   return "mysql";
@@ -57,14 +57,14 @@ export function installerAppUrl(origin: string, baseUri: string | undefined): st
 export function buildInstallerSitePayload(
   state: WgwInstallerRuntimeState | null,
 ): InstallerSitePayload {
-  const base = state?.base_uri ?? "/";
+  const base = state?.baseUri ?? "/";
   return {
-    base_uri_override: base === "/" ? "" : base.replace(/^\/+|\/+$/g, ""),
+    baseUriOverride: base === "/" ? "" : base.replace(/^\/+|\/+$/g, ""),
     timezone: state?.timezone ?? "UTC",
-    enable_files: true,
-    enable_calendars: true,
-    enable_contacts: true,
-    show_browser_ui: false,
+    enableFiles: true,
+    enableCalendars: true,
+    enableContacts: true,
+    showBrowserUi: false,
   };
 }
 
@@ -76,22 +76,22 @@ export function buildInstallerInstallPayload(
 ): InstallerInstallPayload {
   return {
     username,
-    display_name: username,
+    displayName: username,
     email: email.trim(),
     password,
-    password_confirm: password,
-    app_url: appUrl.trim(),
-    mail_enabled: false,
-    mail_imap_host: "",
-    mail_imap_port: "993",
-    mail_imap_security: "ssl",
-    mail_smtp_host: "",
-    mail_smtp_port: "587",
-    mail_smtp_security: "starttls",
-    meet_enabled: true,
-    rtc_stun_url: DEFAULT_PUBLIC_STUN_URLS_CSV,
-    rtc_turn_url: "",
-    rtc_turn_secret: "",
+    passwordConfirm: password,
+    appUrl: appUrl.trim(),
+    mailEnabled: false,
+    mailImapHost: "",
+    mailImapPort: "993",
+    mailImapSecurity: "ssl",
+    mailSmtpHost: "",
+    mailSmtpPort: "587",
+    mailSmtpSecurity: "starttls",
+    meetEnabled: true,
+    rtcStunUrl: DEFAULT_PUBLIC_STUN_URLS_CSV,
+    rtcTurnUrl: "",
+    rtcTurnSecret: "",
   };
 }
 
@@ -108,14 +108,14 @@ export function buildInstallerDatabasePayload(
   dataDir?: string,
 ): InstallerDatabasePayload {
   return {
-    db_driver: engine,
-    sqlite_path: state?.db.sqlite_path ?? DEFAULT_SQLITE_PATH,
-    ...(dataDir !== undefined && dataDir !== "" ? { data_dir: dataDir } : {}),
-    mysql_host: mysql?.host ?? state?.db.mysql_host ?? "127.0.0.1",
-    mysql_port: Number(mysql?.port || state?.db.mysql_port || 3306),
-    mysql_db: mysql?.database ?? state?.db.mysql_db ?? "wgw",
-    mysql_user: mysql?.username ?? state?.db.mysql_user ?? "wgw",
-    mysql_password: mysql?.password ?? "",
+    dbDriver: engine,
+    sqlitePath: state?.db.sqlitePath ?? DEFAULT_SQLITE_PATH,
+    ...(dataDir !== undefined && dataDir !== "" ? { dataDir: dataDir } : {}),
+    mysqlHost: mysql?.host ?? state?.db.mysqlHost ?? "127.0.0.1",
+    mysqlPort: Number(mysql?.port || state?.db.mysqlPort || 3306),
+    mysqlDb: mysql?.database ?? state?.db.mysqlDb ?? "wgw",
+    mysqlUser: mysql?.username ?? state?.db.mysqlUser ?? "wgw",
+    mysqlPassword: mysql?.password ?? "",
   };
 }
 
@@ -123,7 +123,7 @@ export function isUsernameTakenError(message: string): boolean {
   return /username/i.test(message) && /taken|already exists/i.test(message);
 }
 
-/** A failed installer action, with the server's `error_code` when it sent one. */
+/** A failed installer action, with the server's `errorCode` when it sent one. */
 export class InstallerActionError extends Error {
   constructor(
     message: string,

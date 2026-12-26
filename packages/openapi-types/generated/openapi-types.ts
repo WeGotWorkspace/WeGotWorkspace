@@ -3938,7 +3938,12 @@ export interface components {
             access_token: string;
             token_type: string;
             expires_in: number;
-            refresh_expires_in: number;
+            refreshExpiresIn: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
+             */
+            refresh_expires_in?: number;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
             username: string;
@@ -3998,10 +4003,35 @@ export interface components {
         };
         InstallerChecks: components["schemas"]["InstallerCheck"][];
         InstallerDbState: {
+            sqlitePath?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `sqlitePath`.
+             */
             sqlite_path?: string;
+            mysqlHost?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlHost`.
+             */
             mysql_host?: string;
+            mysqlPort?: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlPort`.
+             */
             mysql_port?: number;
+            mysqlDb?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlDb`.
+             */
             mysql_db?: string;
+            mysqlUser?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlUser`.
+             */
             mysql_user?: string;
         };
         /** @description Where a fresh install will store the database, keys, and backups. */
@@ -4009,26 +4039,98 @@ export interface components {
             path: string;
             /** @enum {string} */
             reason: "environment" | "outside" | "fallback_owned" | "fallback_unavailable";
-            inside_web_root: boolean;
+            insideWebRoot: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `insideWebRoot`.
+             */
+            inside_web_root?: boolean;
         };
         InstallerRuntimeState: {
             step: components["schemas"]["InstallerStep"];
             flash: string | null;
-            db_driver: components["schemas"]["InstallerDbDriver"];
+            dbDriver: components["schemas"]["InstallerDbDriver"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbDriver`.
+             */
+            db_driver?: components["schemas"]["InstallerDbDriver"];
             db: components["schemas"]["InstallerDbState"];
             timezone: string;
-            base_uri: string;
-            enable_files: boolean;
-            enable_calendars: boolean;
-            enable_contacts: boolean;
-            show_browser_ui: boolean;
+            baseUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `baseUri`.
+             */
+            base_uri?: string;
+            enableFiles: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableFiles`.
+             */
+            enable_files?: boolean;
+            enableCalendars: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableCalendars`.
+             */
+            enable_calendars?: boolean;
+            enableContacts: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableContacts`.
+             */
+            enable_contacts?: boolean;
+            showBrowserUi: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `showBrowserUi`.
+             */
+            show_browser_ui?: boolean;
             checks: components["schemas"]["InstallerChecks"];
+            alreadyInstalled?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `alreadyInstalled`.
+             */
             already_installed?: boolean;
+            adminUpdatesUrl?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUpdatesUrl`.
+             */
             admin_updates_url?: string;
+            adminUsername?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUsername`.
+             */
             admin_username?: string;
+            adminEmail?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminEmail`.
+             */
             admin_email?: string;
+            adminDisplayName?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminDisplayName`.
+             */
             admin_display_name?: string;
+            dataDir?: components["schemas"]["InstallerDataDir"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dataDir`.
+             */
             data_dir?: components["schemas"]["InstallerDataDir"];
+            /** @description Whether the database settings come from the environment, so the database step is skipped. */
+            dbFromEnv?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.
+             */
+            db_from_env?: boolean;
         };
         InstallerBootstrapResponse: {
             state: components["schemas"]["InstallerRuntimeState"];
@@ -4037,6 +4139,11 @@ export interface components {
             ok: boolean;
             /** @description English text for display. */
             error?: string;
+            errorCode?: components["schemas"]["InstallerErrorCode"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `errorCode`.
+             */
             error_code?: components["schemas"]["InstallerErrorCode"];
             redirect?: string;
             state?: components["schemas"]["InstallerRuntimeState"];
@@ -4270,9 +4377,24 @@ export interface components {
         };
         UpdateReleaseMetadata: {
             version: string;
-            package_url: string;
-            checksum_sha256: string;
-            checksum_signature: string;
+            packageUrl: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `packageUrl`.
+             */
+            package_url?: string;
+            checksumSha256: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `checksumSha256`.
+             */
+            checksum_sha256?: string;
+            checksumSignature: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `checksumSignature`.
+             */
+            checksum_signature?: string;
         };
         UpdateBackupItem: {
             name: string;
@@ -6665,9 +6787,26 @@ export interface components {
         UnifiedSearchFilters: {
             categories: string[];
             extensions: string[];
-            modified_from: number | null;
-            modified_to: number | null;
-            path_prefix: string | null;
+            /** Format: date-time */
+            modifiedFrom: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `modifiedFrom`.
+             */
+            modified_from?: number | null;
+            /** Format: date-time */
+            modifiedTo: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `modifiedTo`.
+             */
+            modified_to?: number | null;
+            pathPrefix: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `pathPrefix`.
+             */
+            path_prefix?: string | null;
         };
         /** @description REST response for GET /search/results, including offset/hasMore pagination. */
         UnifiedSearchResponse: {
@@ -6761,7 +6900,26 @@ export interface components {
             myRights: components["schemas"]["DriveRights"];
         };
         DriveShareDataResponse: {
-            data: components["schemas"]["DriveShare"];
+            /** Format: uuid */
+            id: string;
+            path: string;
+            /** @enum {string} */
+            kind: "public" | "member" | "guest";
+            defaultAccess: components["schemas"]["DriveShareAccess"];
+            publicToken?: string | null;
+            hasPassword: boolean;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            /** @description Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview. */
+            shareWith?: components["schemas"]["DriveShareShareWithMap"] | null;
+            myRights: components["schemas"]["DriveRights"];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShare"];
         };
         DriveShareListDataResponse: {
             list: components["schemas"]["DriveShare"][];
@@ -6792,6 +6950,12 @@ export interface components {
         };
         DriveShareDeletedResponse: {
             /** @constant */
+            deleted: true;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146.
+             * @constant
+             */
             data: "Deleted";
         };
         /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
@@ -6811,7 +6975,24 @@ export interface components {
             existingAccount: boolean;
         };
         DriveShareInviteDataResponse: {
-            data: components["schemas"]["DriveShareInvite"];
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            access: components["schemas"]["DriveShareAccess"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** @description The invitation mail was handed to the mail transport. */
+            mailed: boolean;
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here. */
+            inviteLink: string | null;
+            /** @description No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do. */
+            existingAccount: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareInvite"];
         };
         DriveShareInviteCreateRequest: {
             /** Format: email */
@@ -6945,7 +7126,23 @@ export interface components {
             myRights: components["schemas"]["DriveRights"];
         };
         DriveShareAtPathDataResponse: {
-            data: components["schemas"]["DriveShareAtPath"];
+            path: string;
+            directShares: components["schemas"]["DriveShareAtPathEntry"][];
+            coveringShares: components["schemas"]["DriveShareAtPathEntry"][];
+            nestedShares: components["schemas"]["DriveShareAtPathEntry"][];
+            /** @description Subtree audit rows — all non-revoked grant sources on direct, ancestor, and descendant shares (including expired shares). */
+            grantSources: components["schemas"]["DriveShareGrantSourceEntry"][];
+            /** @description Resolved grants — one row per principal with winning access. */
+            effectiveGrants: components["schemas"]["DriveShareEffectiveGrant"][];
+            memberAccess: components["schemas"]["DriveShareMemberAccess"][];
+            /** @description Public shares in the audit subtree (direct, ancestor, and descendant), including expired links. */
+            publicShares: components["schemas"]["DriveSharePublicSummary"][];
+            myRights: components["schemas"]["DriveRights"];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareAtPath"];
         };
         DriveShareGrantRemoval: {
             /** @enum {string} */
@@ -7001,7 +7198,13 @@ export interface components {
             shareIds: string[];
         };
         DriveShareRevokeAllPublicDataResponse: {
-            data: components["schemas"]["DriveShareRevokeAllPublicResult"];
+            revokedCount: number;
+            shareIds: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveShareRevokeAllPublicResult"];
         };
         /** @enum {string} */
         DriveShareByPrincipalRelationship: "direct" | "ancestor" | "descendant";
@@ -8067,7 +8270,15 @@ export interface components {
             path: string;
         };
         DriveFileNodeLocationDataResponse: {
-            data: components["schemas"]["DriveFileNodeLocation"];
+            /** @description FileNode id (`fn-` + 32 hex). Stable across rename and move. */
+            id: string;
+            /** @description Current virtual drive path, with a leading slash. */
+            path: string;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["DriveFileNodeLocation"];
         };
         /** @description A Team that can see the owner's availability while the switch is on. */
         CalendarAvailabilityTeam: {
@@ -8532,16 +8743,26 @@ export interface components {
             /** @description New base32 TOTP secret, for typing in by hand. */
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
+             */
+            otpauth_uri?: string;
         };
         /**
-         * @description Exactly one of `code` (6 digits; spaces ignored) or `recovery_code` (16 hex characters; spaces and dashes ignored).
+         * @description Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).
          * @example {
          *       "code": "123 456"
          *     }
          */
         MfaChallengeVerifyRequest: {
             code?: string;
+            recoveryCode?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `recoveryCode`.
+             */
             recovery_code?: string;
         };
         MfaVerificationResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaReplaceRequiredResponse"];
@@ -8557,7 +8778,12 @@ export interface components {
         MfaReplacementResponse: components["schemas"]["AuthTokenResponse"] & components["schemas"]["MfaRecoveryCodesResponse"];
         MfaRecoveryCodesResponse: {
             /** @description Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works. */
-            recovery_codes: string[];
+            recoveryCodes: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.
+             */
+            recovery_codes?: string[];
         };
         MfaStatus: {
             /** @description Whether a code is asked at sign-in. A setup that was started but not confirmed is not on. */
@@ -8570,7 +8796,12 @@ export interface components {
         TotpSetupStartResponse: {
             /** @description New base32 secret for this setup. A new start replaces an unconfirmed one. */
             secret: string;
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`.
+             */
+            otpauth_uri?: string;
             /**
              * Format: date-time
              * @description Last time a calendar, contacts, files or meeting app signed in with the account password. Those apps stop working once two-factor is on; create app passwords for them first.
@@ -8649,7 +8880,43 @@ export interface components {
             data?: components["schemas"]["FileVersionList"];
         };
         FileVersionDataResponse: {
-            data: components["schemas"]["FileVersion"];
+            /** @description Public version id (ULID, 26 characters). */
+            versionId: string;
+            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
+            parentVersionIds: string[];
+            /**
+             * Format: date-time
+             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
+             */
+            effectiveTime: string;
+            /**
+             * Format: date-time
+             * @description When the version was sealed. Null for the open head.
+             */
+            sealedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
+             */
+            clientTime: string | null;
+            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
+            savedBy: string[];
+            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
+            editedBy: string[];
+            /** @description User-given name. A named version is never thinned. */
+            name: string | null;
+            label: components["schemas"]["FileVersionLabel"] | null;
+            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
+            restoredFrom: string | null;
+            /** @description Size of the full content in bytes. */
+            sizeBytes: number;
+            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
+            gapAfter: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersion"];
         };
         /** @description Save a named version: seals the head under this name. */
         FileVersionCreateRequest: {
@@ -8668,7 +8935,15 @@ export interface components {
             beforeRestoreVersionId: string | null;
         };
         FileVersionRestoreResponse: {
-            data: components["schemas"]["FileVersionRestoreResult"];
+            /** @description The new version with label `restored_from`. */
+            restored: components["schemas"]["FileVersion"];
+            /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
+            beforeRestoreVersionId: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionRestoreResult"];
         };
         /** @description One op of an edit script: `["k", n]` keeps n base lines, `["d", n]` deletes n base lines, `["i", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF. */
         FileVersionEditOp: [
@@ -8705,7 +8980,13 @@ export interface components {
             versionIds: string[];
         };
         FileVersionCheckpointUploadResponse: {
-            data: components["schemas"]["FileVersionCheckpointUploadResult"];
+            /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
+            versionIds: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionCheckpointUploadResult"];
         };
         /** @description 409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once. */
         FileVersionBaseMissingError: {
@@ -8886,12 +9167,22 @@ export interface components {
         };
         FederationProviderSettings: {
             enabled: boolean;
-            allowed_origins: string[];
+            allowedOrigins: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `allowedOrigins`.
+             */
+            allowed_origins?: string[];
             /** @description The workspace origin: `iss` of every id-token. */
             issuer: string;
         };
         FederationProviderUpdate: {
             enabled?: boolean;
+            allowedOrigins?: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `allowedOrigins`.
+             */
             allowed_origins?: string[];
         };
         FederationClientCreate: {
@@ -8912,6 +9203,12 @@ export interface components {
             post_logout_redirect_uris?: string[];
             backchannel_logout_uri?: string | null;
             origin: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `createdAt`.
+             */
             created_at?: string;
         };
         FederationPartner: {
@@ -9217,7 +9514,12 @@ export interface components {
             token_type: "Bearer";
             expires_in: number;
             refresh_token: string;
-            refresh_expires_in: number;
+            refreshExpiresIn: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
+             */
+            refresh_expires_in?: number;
             username: string;
             device: {
                 id: string;
@@ -9299,7 +9601,12 @@ export interface components {
             /** @description New base32 TOTP secret, for typing in by hand. */
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
+             */
+            otpauth_uri?: string;
             /** @description Whether the step can still be skipped: true until the policy's deadline. */
             skippable: boolean;
             /**
@@ -9412,7 +9719,16 @@ export interface components {
             files: components["schemas"]["DriveDirectoryEntry"][];
         };
         DriveContextDataResponse: {
-            data: {
+            username: string;
+            name: string;
+            /** @enum {string} */
+            role: "user" | "guest" | "admin";
+            roots: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
                 username: string;
                 name: string;
                 /** @enum {string} */
@@ -9421,12 +9737,24 @@ export interface components {
             };
         };
         DriveStarredDataResponse: {
-            data: {
+            /** @description Starred paths. */
+            list: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
                 paths: string[];
             };
         };
         DriveUpdatedResponse: {
-            /** @constant */
+            /** @description Whether the path is starred now. */
+            starred: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
+             * @constant
+             */
             data: "Updated";
         };
         /** @description The collaboration room of a file. */
@@ -9644,6 +9972,8 @@ export interface components {
     headers: {
         /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
+        /** @description RFC 9745: this answer still carries its old `data` copy, sent for one release so a cached older app keeps working. The value is when that copy became deprecated; #3146 removes it. */
+        Deprecation: string;
     };
     pathItems: never;
 }
@@ -10910,6 +11240,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -10976,6 +11307,7 @@ export interface operations {
             /** @description Starred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11010,6 +11342,7 @@ export interface operations {
             /** @description Unstarred */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11041,6 +11374,7 @@ export interface operations {
             /** @description Paths */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11610,7 +11944,41 @@ export interface operations {
     };
     listSearchResults: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description What to look for. Required unless every source is `file` (browsing files, newest first). */
+                q?: string;
+                /** @description Most results to return. */
+                limit?: number;
+                /** @description Results to skip. */
+                offset?: number;
+                /** @description Where to look; all sources when left out. */
+                "sources[]"?: ("file" | "note" | "carddav")[];
+                /** @description File categories, such as `document`. */
+                "categories[]"?: string[];
+                /** @description File extensions, lowercase, without the dot. */
+                "extensions[]"?: string[];
+                /** @description Only results changed at or after this time. */
+                modifiedFrom?: string;
+                /** @description Only results changed at or before this time. */
+                modifiedTo?: string;
+                /** @description Only files under this storage path, such as `users/alice`. */
+                pathPrefix?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `modifiedFrom`.
+                 */
+                modified_from?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `modifiedTo`.
+                 */
+                modified_to?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `pathPrefix`.
+                 */
+                path_prefix?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12298,6 +12666,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12323,6 +12692,7 @@ export interface operations {
             /** @description Share */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12364,6 +12734,7 @@ export interface operations {
             /** @description Deleted */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12410,6 +12781,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12507,6 +12879,7 @@ export interface operations {
             200: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12567,6 +12940,7 @@ export interface operations {
             /** @description Invite revoked */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12608,6 +12982,7 @@ export interface operations {
             /** @description Share overview at path */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -12656,6 +13031,7 @@ export interface operations {
             /** @description Revoked public shares */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -15343,6 +15719,7 @@ export interface operations {
             /** @description File location */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16832,6 +17209,7 @@ export interface operations {
             /** @description The named version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16884,6 +17262,7 @@ export interface operations {
             /** @description The stored version ids, in request order */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -16965,6 +17344,7 @@ export interface operations {
             /** @description The renamed version */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17068,6 +17448,7 @@ export interface operations {
             /** @description Restored */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -17908,6 +18289,7 @@ export interface operations {
             /** @description Invitation sent again */
             200: {
                 headers: {
+                    Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
                 };
                 content: {

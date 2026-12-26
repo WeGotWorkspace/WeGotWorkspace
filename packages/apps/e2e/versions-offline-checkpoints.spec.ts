@@ -328,12 +328,12 @@ async function navigateInApp(page: Page, path: string): Promise<void> {
 }
 
 async function nameVersion(page: Page, nodeId: string, name: string): Promise<string> {
-  const body = await apiJson<{ data: { versionId: string } }>(page, "/api/v1/files/versions", {
+  const body = await apiJson<{ versionId: string }>(page, "/api/v1/files/versions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nodeId, name }),
   });
-  return body.data.versionId;
+  return body.versionId;
 }
 
 async function restoreIn(page: Page, versionId: string): Promise<string> {
