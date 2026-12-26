@@ -97,6 +97,21 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
         $this->assertNull($item['body']);
     }
 
+    public function test_a_task_moved_to_another_list_keeps_the_line_without_the_old_comment(): void
+    {
+        // The thread belongs to the list, so the comment stays behind.
+        $other = $this->createList('bob', 'Other');
+        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$other, ['shareWith' => [
+            'carol' => ['mayWriteAll' => false],
+        ]])->assertOk();
+        $this->mention('carol, oat?');
+        $this->moveTask('bob', $this->taskId, $other)->assertOk();
+
+        $item = $this->inbox('carol')[0];
+        $this->assertSame('Alice mentioned you on Milk', $item['title']);
+        $this->assertNull($item['body']);
+    }
+
     public function test_a_reader_who_lost_the_list_sees_the_neutral_line(): void
     {
         $this->mention('carol, oat?');

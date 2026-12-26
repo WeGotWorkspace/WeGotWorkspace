@@ -90,7 +90,10 @@ final class TaskMentionNotificationSource implements NotificationSource
             }
             $actor = (string) ($data['actorUsername'] ?? '');
             $entry = $bodies[strtoupper((string) ($data['entryId'] ?? ''))] ?? null;
-            $ours = $entry !== null && $entry['author'] === $actor && $entry['localKey'] === TaskThreadSubject::localKey($task['uid']);
+            // The thread belongs to the list (calendarid:uid): after a move the
+            // old comment stays in the old list's thread, not this task's.
+            $threadKey = (int) $found['object']->calendarid.':'.TaskThreadSubject::localKey($task['uid']);
+            $ours = $entry !== null && $entry['author'] === $actor && $entry['key'] === $threadKey;
             $snippet = $ours ? mb_substr(trim($entry['body']), 0, ThreadNotifier::SNIPPET_MAX) : '';
             $out[(string) $row->id] = [
                 ...$data,
@@ -104,11 +107,11 @@ final class TaskMentionNotificationSource implements NotificationSource
     }
 
     /**
-     * Each entry's author, thread key part and body (empty once deleted):
+     * Each entry's author, thread key and body (empty once deleted):
      * one query for the index, one per thread pool for the bodies.
      *
      * @param  list<string>  $entryIds
-     * @return array<string, array{author: string, localKey: string, body: string}>
+     * @return array<string, array{author: string, key: string, body: string}>
      */
     private function bodies(array $entryIds): array
     {
@@ -134,11 +137,9 @@ final class TaskMentionNotificationSource implements NotificationSource
                     $body = '';
                 }
             }
-            $key = (string) $row->subject_key;
-            $separator = strpos($key, ':');
             $out[(string) $row->uid] = [
                 'author' => (string) $row->author,
-                'localKey' => $separator === false ? '' : substr($key, $separator + 1),
+                'key' => (string) $row->subject_key,
                 'body' => $body,
             ];
         }
