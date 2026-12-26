@@ -304,7 +304,7 @@ final class FilesController
         return $this->driveCall(function () use ($principal): JsonResponse {
             $paths = $this->drive->listStarredPaths($principal);
 
-            return ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]);
+            return ResourceResponse::deprecated(ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]));
         });
     }
 
@@ -348,7 +348,7 @@ final class FilesController
      */
     private function jsonData(callable $callback): JsonResponse
     {
-        return $this->driveCall(fn (): JsonResponse => response()->json(['data' => $callback()]));
+        return $this->driveCall(fn (): JsonResponse => ResourceResponse::deprecated(response()->json(['data' => $callback()])));
     }
 
     /**

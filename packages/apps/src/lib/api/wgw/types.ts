@@ -44,8 +44,7 @@ import type {
   DriveRenameRequest,
   DriveRootPath,
   DriveSearchRequest,
-  DriveUserData,
-  DriveUserResponse,
+  DriveContextDataResponse,
 } from "@wgw/openapi-types/drive-types";
 import type {
   MeetChatRequest,
@@ -238,8 +237,8 @@ export type WgwDriveCreateRequest = DriveCreateRequest;
 export type WgwDriveRenameRequest = DriveRenameRequest;
 export type WgwDriveDeleteItem = DriveDeleteItem;
 export type WgwDriveDeleteItemsRequest = DriveDeleteItemsRequest;
-export type WgwDriveUserData = DriveUserData;
-export type WgwDriveUserResponse = DriveUserResponse;
+export type WgwDriveUserData = Omit<DriveContextDataResponse, "data">;
+export type WgwDriveUserResponse = DriveContextDataResponse;
 export type WgwDriveListingResponse = DriveListingResponse;
 export type WgwDriveCwdResponse = DriveCwdResponse;
 export type WgwDriveMutationResult = DriveMutationResult;

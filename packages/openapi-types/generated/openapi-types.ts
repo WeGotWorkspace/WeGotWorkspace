@@ -6810,7 +6810,11 @@ export interface components {
             shareWith?: components["schemas"]["DriveShareShareWithMap"] | null;
         };
         DriveShareDeletedResponse: {
-            /** @constant */
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146.
+             * @constant
+             */
             data: "Deleted";
         };
         /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
@@ -9557,7 +9561,11 @@ export interface components {
             };
         };
         DriveUpdatedResponse: {
-            /** @constant */
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
+             * @constant
+             */
             data: "Updated";
         };
         /** @description The collaboration room of a file. */

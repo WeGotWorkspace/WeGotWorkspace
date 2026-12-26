@@ -211,7 +211,12 @@
     "type": "object",
     "required": ["data"],
     "properties": {
-      "data": { "type": "string", "const": "Deleted" }
+      "data": {
+        "type": "string",
+        "const": "Deleted",
+        "deprecated": true,
+        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was deleted; leaves with #3146."
+      }
     },
     "additionalProperties": false
   },

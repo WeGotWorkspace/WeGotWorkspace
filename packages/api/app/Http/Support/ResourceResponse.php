@@ -15,11 +15,22 @@ use Illuminate\Http\JsonResponse;
  */
 final class ResourceResponse
 {
+    /** When the `data` copy was deprecated: Unix seconds, sent as an RFC 9745 structured Date. */
+    public const DEPRECATED_AT = 1798243200;
+
+    /** Mark a transition response with `Deprecation: @<unix-seconds>` (RFC 9745). */
+    public static function deprecated(JsonResponse $response): JsonResponse
+    {
+        $response->headers->set('Deprecation', '@'.self::DEPRECATED_AT);
+
+        return $response;
+    }
+
     /**
      * @param  array<string, mixed>  $resource
      */
     public static function withLegacyData(array $resource, int $status = 200): JsonResponse
     {
-        return new JsonResponse($resource + ['data' => $resource], $status);
+        return self::deprecated(new JsonResponse($resource + ['data' => $resource], $status));
     }
 }

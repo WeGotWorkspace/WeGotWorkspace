@@ -120,7 +120,9 @@
     "properties": {
       "data": {
         "type": "string",
-        "const": "Updated"
+        "const": "Updated",
+        "deprecated": true,
+        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
       }
     }
   },

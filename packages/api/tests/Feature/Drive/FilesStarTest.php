@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
+use App\Http\Support\ResourceResponse;
 use App\Models\GroupMember;
 use App\Models\Principal;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,26 @@ final class FilesStarTest extends WgwDatabaseTestCase
                 ->where('path', $path)
                 ->first()
         );
+    }
+
+    public function test_transition_answers_send_the_deprecation_header(): void
+    {
+        $token = $this->userBearerToken();
+        $path = $this->seedPrivateFile('bob', 'doc.md');
+        $expected = '@'.ResourceResponse::DEPRECATED_AT;
+
+        $this->withBearer($token)->postJson('/api/v1/files/star?path='.$path)
+            ->assertOk()
+            ->assertHeader('Deprecation', $expected);
+        $this->withBearer($token)->getJson('/api/v1/files/starred')
+            ->assertOk()
+            ->assertHeader('Deprecation', $expected);
+        $this->withBearer($token)->getJson('/api/v1/files/context')
+            ->assertOk()
+            ->assertHeader('Deprecation', $expected);
+        $this->withBearer($token)->deleteJson('/api/v1/files/star?path='.$path)
+            ->assertOk()
+            ->assertHeader('Deprecation', $expected);
     }
 
     public function test_unstar_is_idempotent(): void
