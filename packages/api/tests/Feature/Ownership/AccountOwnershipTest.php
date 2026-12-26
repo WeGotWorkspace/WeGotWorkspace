@@ -88,8 +88,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     ];
 
     private const RECORD_WRITE_OPS = [
-        'POST /notifications/{id}/ack',
-        'POST /notifications/{id}/local-ack',
+        'POST /notifications/{notificationId}/ack',
+        'POST /notifications/{notificationId}/local-ack',
         'POST /notifications/push/subscriptions',
         'DELETE /notifications/push/subscriptions',
         'DELETE /settings/mcp-grants/{clientId}',
@@ -531,7 +531,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         match ($case->operation) {
             'GET /notifications' => $this->runNotificationList($case),
-            'POST /notifications/{id}/ack', 'POST /notifications/{id}/local-ack' => $this->runNotificationAck($case),
+            'POST /notifications/{notificationId}/ack', 'POST /notifications/{notificationId}/local-ack' => $this->runNotificationAck($case),
             self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH => $this->runNotificationAckBatch($case),
             self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES => $this->runQuota($case),
             'POST /notifications/push/subscriptions' => $this->runPushStore($case),

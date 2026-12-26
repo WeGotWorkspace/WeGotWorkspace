@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * `GET projects/{project}/people`: who pickers inside a Project's items offer (Epic #2841).
+ * `GET projects/{projectId}/people`: who pickers inside a Project's items offer (Epic #2841).
  * Open to the Project's collaborators as well as its Team members.
  */
 final class ProjectPeopleController
