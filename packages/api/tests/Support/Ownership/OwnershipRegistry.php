@@ -98,12 +98,12 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{team}/members',
-            'GET /teams/{team}/member-candidates',
-            'PUT /teams/{team}/members/{username}',
-            'DELETE /teams/{team}/members/{username}',
-            'PUT /teams/{team}/admins/{username}',
-            'DELETE /teams/{team}/admins/{username}',
+            'GET /teams/{teamSlug}/members',
+            'GET /teams/{teamSlug}/member-candidates',
+            'PUT /teams/{teamSlug}/members/{username}',
+            'DELETE /teams/{teamSlug}/members/{username}',
+            'PUT /teams/{teamSlug}/admins/{username}',
+            'DELETE /teams/{teamSlug}/admins/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
@@ -113,15 +113,15 @@ final class OwnershipRegistry
         foreach ([
             'GET /projects',
             'POST /projects',
-            'GET /projects/{project}',
-            'PATCH /projects/{project}',
-            'POST /projects/{project}/archive',
-            'POST /projects/{project}/unarchive',
-            'DELETE /projects/{project}',
-            'GET /projects/{project}/people',
-            'GET /projects/{project}/collaborators',
-            'POST /projects/{project}/collaborators',
-            'DELETE /projects/{project}/collaborators/{username}',
+            'GET /projects/{projectId}',
+            'PATCH /projects/{projectId}',
+            'POST /projects/{projectId}/archive',
+            'POST /projects/{projectId}/unarchive',
+            'DELETE /projects/{projectId}',
+            'GET /projects/{projectId}/people',
+            'GET /projects/{projectId}/collaborators',
+            'POST /projects/{projectId}/collaborators',
+            'DELETE /projects/{projectId}/collaborators/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,

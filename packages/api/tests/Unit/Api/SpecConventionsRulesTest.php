@@ -62,7 +62,22 @@ final class SpecConventionsRulesTest extends TestCase
             'list-key' => ['GET /tasks/items'],
             'enum' => ['Task.workflowStatus'],
             'nullable' => ['Task.title'],
+            'path-parameter' => [],
         ], $violations);
+    }
+
+    public function test_a_path_parameter_is_named_after_its_thing(): void
+    {
+        $op = fn (string $id): array => ['get' => ['operationId' => $id, 'responses' => ['204' => ['description' => 'Done']]]];
+        $violations = $this->check([
+            '/projects/{project}' => $op('getProject'),
+            '/notifications/{id}/ack' => $op('ackNotification'),
+            '/projects/{projectId}/collaborators/{username}' => $op('getCollaborator'),
+            '/teams/{teamSlug}/members' => $op('listTeamMembers'),
+            '/calendars/feeds/{token}' => $op('getCalendarFeed'),
+        ]);
+
+        $this->assertSame(['/notifications/{id}/ack id', '/projects/{project} project'], $violations['path-parameter']);
     }
 
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
