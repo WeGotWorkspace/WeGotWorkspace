@@ -29,7 +29,13 @@ final class SpecConventions
         'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
+        'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
     ];
+
+    /** Query parameters and answer fields of paging styles other than cursor/nextCursor (#3141). */
+    private const OTHER_PAGING_PARAMETERS = ['offset', 'before', 'after', 'page'];
+
+    private const OTHER_PAGING_FIELDS = ['hasMore', 'nextBefore', 'nextOffset', 'offset', 'nextPage'];
 
     /**
      * Field names that OAuth 2.0 (RFC 6749, 7591, 7636) and OpenID Connect
@@ -149,6 +155,23 @@ final class SpecConventions
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
                     $this->dateTimeBreaks($media['schema'], "{$key} body", $found['date-time']);
                     $this->snakeCaseBreaks($media['schema'], "{$key} body", $found['camel-case']);
+                }
+            }
+            foreach ($op['parameters'] ?? [] as $parameter) {
+                $parameter = $this->resolve($parameter);
+                if (($parameter['in'] ?? null) === 'query' && in_array($parameter['name'] ?? null, self::OTHER_PAGING_PARAMETERS, true) && ! ($parameter['deprecated'] ?? false)) {
+                    $found['paging'][] = "{$key} query {$parameter['name']}";
+                }
+            }
+            if ($method === 'get') {
+                $fields = $this->topLevelProperties($this->resolve($responses['200'] ?? null)['content']['application/json']['schema'] ?? null);
+                foreach (self::OTHER_PAGING_FIELDS as $field) {
+                    if (isset($fields[$field]) && ! ($fields[$field]['deprecated'] ?? false)) {
+                        $found['paging'][] = "{$key} 200 {$field}";
+                    }
+                }
+                if (isset($fields['newState']) && ! isset($fields['hasMoreChanges'])) {
+                    $found['paging'][] = "{$key} 200 without hasMoreChanges";
                 }
             }
             foreach ($op['parameters'] ?? [] as $parameter) {
@@ -425,6 +448,28 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    /**
+     * The properties of a schema at its top level, through $ref and allOf.
+     *
+     * @return array<string, array<mixed>>
+     */
+    private function topLevelProperties(mixed $schema, int $depth = 0): array
+    {
+        $schema = $this->resolve($schema);
+        if ($depth > 5) {
+            return [];
+        }
+        $out = [];
+        foreach ($schema['properties'] ?? [] as $name => $property) {
+            $out[(string) $name] = is_array($property) ? $this->resolve($property) + $property : [];
+        }
+        foreach ($schema['allOf'] ?? [] as $part) {
+            $out += $this->topLevelProperties($part, $depth + 1);
+        }
+
+        return $out;
     }
 
     private function isSnakeCase(string $name): bool

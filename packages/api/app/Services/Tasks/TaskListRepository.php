@@ -239,7 +239,7 @@ final class TaskListRepository
      * {@see changes()} over the given accessible task list instances.
      *
      * @param  iterable<CalendarInstance>  $instances
-     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>}
+     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>, hasMoreChanges: bool}
      */
     public function changesOf(iterable $instances, ?string $since): array
     {

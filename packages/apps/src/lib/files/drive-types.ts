@@ -179,9 +179,9 @@ export type DriveAPIOperations = {
    * Absent for guests: All Files then lists the files already loaded.
    */
   listAllFiles?: (
-    input: { offset: number; limit: number },
+    input: { cursor?: string | null; limit: number },
     opts?: { signal?: AbortSignal },
-  ) => Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }>;
+  ) => Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }>;
   listEntriesByPaths: (
     paths: string[],
     opts?: { signal?: AbortSignal },

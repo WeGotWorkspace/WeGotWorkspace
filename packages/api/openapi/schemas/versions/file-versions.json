@@ -140,7 +140,7 @@
   },
   "FileVersionListResponse": {
     "type": "object",
-    "required": ["list", "nextBefore"],
+    "required": ["list", "nextBefore", "nextCursor"],
     "properties": {
       "list": {
         "type": "array",
@@ -150,14 +150,19 @@
         }
       },
       "nextBefore": {
-        "type": ["string", "null"],
-        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.",
+        "deprecated": true
       },
       "data": {
         "$ref": "#/components/schemas/FileVersionList",
         "deprecated": true,
         "description": "Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields."
-      }
+      },
+      "nextCursor": {"type": ["string", "null"], "description": "Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page."}
     },
     "additionalProperties": false
   },

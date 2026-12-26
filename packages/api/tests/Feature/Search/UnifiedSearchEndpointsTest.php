@@ -232,6 +232,37 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $this->assertArrayNotHasKey('nodeId', (array) $response->json('data.results.0'));
     }
 
+    public function test_unified_search_browse_pages_with_cursor_and_next_cursor(): void
+    {
+        $storage = app(WgwStorage::class);
+        foreach (['a' => 3000, 'b' => 2000, 'c' => 1000] as $name => $ts) {
+            $storage->files()->put("users/alice/{$name}.md", '# '.$name);
+        }
+        $this->reindexAll();
+        foreach (['a' => 3000, 'b' => 2000, 'c' => 1000] as $name => $ts) {
+            $this->setModifiedTs("users/alice/{$name}.md", $ts);
+        }
+        $token = $this->issueBearerToken();
+        $page = fn (?string $cursor) => $this->withBearer($token)->getJson('/api/v1/search/results?'.http_build_query(array_filter([
+            'sources' => ['file'],
+            'extensions' => ['md'],
+            'limit' => 2,
+            'cursor' => $cursor,
+        ])))->assertOk();
+
+        $first = $page(null);
+        $this->assertSame(['users/alice/a.md', 'users/alice/b.md'], array_column((array) $first->json('list'), 'sourceKey'));
+        $cursor = $first->json('nextCursor');
+        $this->assertIsString($cursor);
+
+        $second = $page($cursor);
+        $this->assertSame(['users/alice/c.md'], array_column((array) $second->json('list'), 'sourceKey'));
+        $this->assertNull($second->json('nextCursor'));
+
+        $this->withBearer($token)->getJson('/api/v1/search/results?sources[]=file&cursor=not-a-cursor')
+            ->assertStatus(400);
+    }
+
     public function test_unified_search_browse_paginates_with_offset_and_has_more(): void
     {
         $storage = app(WgwStorage::class);
