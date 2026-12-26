@@ -5,5 +5,6 @@
     "precondition-header": [],
     "list-key": [],
     "enum": [],
-    "nullable": []
+    "nullable": [],
+    "path-parameter": []
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Notify;
 
 use App\Models\Notification;
+use App\Services\Notify\NotificationView;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\TaskStatusChangedNotify;
 use Tests\Support\OptimisticConcurrencyTestHelpers;
@@ -56,10 +58,11 @@ final class TaskStatusChangedNotifyTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('principal', 'bob')->where('action', 'status_changed')->first();
         $this->assertNotNull($row);
         $this->assertSame(TaskStatusChangedNotify::NAVIGATE, $row->navigate);
-        $this->assertSame('Alice completed Pay rent', $row->title);
-        $this->assertSame('completed', $row->body);
+        $this->assertSame('Alice completed Pay rent', $this->shown($row)->title);
+        $this->assertSame('completed', $this->shown($row)->body);
         $this->assertIsArray($row->data);
-        $this->assertSame('Alice', $row->data['actor'] ?? null);
+        $this->assertSame('alice', $row->data['actorUsername'] ?? null);
+        $this->assertSame('Alice', $this->shown($row)->data['actor'] ?? null);
         $this->assertSame('completed', $row->data['toStatus'] ?? null);
         $this->assertSame($taskId, $row->data['taskId'] ?? null);
         $this->assertStringStartsWith('tasks.status_changed:', (string) $row->tag);
@@ -116,7 +119,7 @@ final class TaskStatusChangedNotifyTest extends WgwDatabaseTestCase
         $after = Notification::query()->where('principal', 'bob')->where('action', 'status_changed')->first();
         $this->assertNotNull($after);
         $this->assertSame($beforeId, $after->id);
-        $this->assertSame('Alice completed Flip me', $after->title);
+        $this->assertSame('Alice completed Flip me', $this->shown($after)->title);
         $this->assertSame('completed', $after->data['toStatus'] ?? null);
     }
 
@@ -165,5 +168,14 @@ final class TaskStatusChangedNotifyTest extends WgwDatabaseTestCase
         $this->assertIsArray($row, "Expected {$username} to see task list {$name}");
 
         return $row;
+    }
+
+    /** What the bell shows for this row: rows keep references, the text is resolved (#3034). */
+    private function shown(Notification $row): NotificationView
+    {
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+
+        return $views->of($row);
     }
 }
