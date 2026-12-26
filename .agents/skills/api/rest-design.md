@@ -56,6 +56,7 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 - Stable error shape: the HTTP status plus a JSON body, see [Errors](#errors); target RFC 9457, see [Conventions](#conventions-decided-in-3085).
 - Version prefix `/api/v1` (breaking replace — no legacy aliases).
 - Prefer query parameters for filters and sub-resource selectors (`?path=`, `?search=`).
+- Name a path parameter after its thing: `{projectId}`, `{taskId}` for an id, `{teamSlug}` for a slug. Values that are not an id keep their own name (`{username}`, `{token}`, `{name}`); the `path-parameter` rule in `tests/Support/Contract/SpecConventions.php` lists them. The name reaches generated clients and CLI options.
 
 ## Conventions (decided in #3085)
 
@@ -141,7 +142,7 @@ Unchanged at `/files/` on `routes/web.php` (Sabre). REST JSON lives under `/api/
 The `wegot` CLI derives a command from every operation in the served contract and every JMAP method in the session. It keeps no endpoint list of its own. The rules live in `tools/cli-names/names.mjs`:
 - an item path gets `get`, `update`, `set` or `delete`;
 - a collection gets `list` or `create`;
-- a `POST` to a path nobody GETs is an action named after its last segment (`/projects/{project}/archive` → `projects archive`).
+- a `POST` to a path nobody GETs is an action named after its last segment (`/projects/{projectId}/archive` → `projects archive`).
 
 Next to `x-wgw-access`, an operation may carry `x-wgw-cli`:
 
