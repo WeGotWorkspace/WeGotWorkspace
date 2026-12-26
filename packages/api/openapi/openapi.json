@@ -9182,6 +9182,129 @@
           "Search"
         ],
         "summary": "Search results",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for. Required unless every source is `file` (browsing files, newest first).",
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Most results to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Results to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "sources[]",
+            "in": "query",
+            "description": "Where to look; all sources when left out.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "note",
+                  "carddav"
+                ]
+              }
+            }
+          },
+          {
+            "name": "categories[]",
+            "in": "query",
+            "description": "File categories, such as `document`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "extensions[]",
+            "in": "query",
+            "description": "File extensions, lowercase, without the dot.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "modifiedFrom",
+            "in": "query",
+            "description": "Only results changed at or after this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "modifiedTo",
+            "in": "query",
+            "description": "Only results changed at or before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "pathPrefix",
+            "in": "query",
+            "description": "Only files under this storage path, such as `users/alice`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "modified_from",
+            "in": "query",
+            "deprecated": true,
+            "description": "Old name, kept one release (#3139); use `modifiedFrom`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "modified_to",
+            "in": "query",
+            "deprecated": true,
+            "description": "Old name, kept one release (#3139); use `modifiedTo`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path_prefix",
+            "in": "query",
+            "deprecated": true,
+            "description": "Old name, kept one release (#3139); use `pathPrefix`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "security": [
           {
             "bearerAuth": []

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Federation\Provider;
 
 use App\Models\FederationClient;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -100,6 +101,8 @@ final class ManualClients
             'post_logout_redirect_uris' => $this->list($row->post_logout_redirect_uris),
             'backchannel_logout_uri' => $row->backchannel_logout_uri,
             'origin' => $row->origin,
+            'createdAt' => $row->created_at === null || $row->created_at === '' ? null : Carbon::parse((string) $row->created_at)->utc()->toIso8601ZuluString(),
+            // Old name and format, kept one release (#3139); #3146 removes it.
             'created_at' => $row->created_at,
         ];
     }

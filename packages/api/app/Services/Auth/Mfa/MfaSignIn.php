@@ -67,7 +67,9 @@ final class MfaSignIn
             'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_SETUP, $client, $secret),
             'client' => $client,
             'secret' => $secret,
-            'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
+            'otpauthUri' => $uri = $this->totp->provisioningUri($host, $username, $secret),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'otpauth_uri' => $uri,
             'skippable' => ! $policy->twoFactorGraceOver($username),
             'deadline' => $policy->twoFactorDeadlineFor($username)?->copy()->utc()->toIso8601String(),
         ];
@@ -118,7 +120,9 @@ final class MfaSignIn
             'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_REPLACE, $client, $secret),
             'client' => $client,
             'secret' => $secret,
-            'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
+            'otpauthUri' => $uri = $this->totp->provisioningUri($host, $username, $secret),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'otpauth_uri' => $uri,
         ];
     }
 

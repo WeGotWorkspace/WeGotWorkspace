@@ -253,7 +253,7 @@ function tokenResponseFromBody(j: unknown): TokenResponse {
     throw new UnexpectedApiResponseError("Auth response missing access_token");
   }
   const expiresIn = Number(o.expires_in);
-  const refreshExpiresIn = Number(o.refresh_expires_in);
+  const refreshExpiresIn = Number(o.refreshExpiresIn);
   return {
     access_token: at,
     expires_in: Number.isFinite(expiresIn) ? expiresIn : undefined,

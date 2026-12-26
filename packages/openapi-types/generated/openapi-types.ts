@@ -3938,7 +3938,12 @@ export interface components {
             access_token: string;
             token_type: string;
             expires_in: number;
-            refresh_expires_in: number;
+            refreshExpiresIn: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
+             */
+            refresh_expires_in?: number;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
             username: string;
@@ -4270,9 +4275,24 @@ export interface components {
         };
         UpdateReleaseMetadata: {
             version: string;
-            package_url: string;
-            checksum_sha256: string;
-            checksum_signature: string;
+            packageUrl: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `packageUrl`.
+             */
+            package_url?: string;
+            checksumSha256: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `checksumSha256`.
+             */
+            checksum_sha256?: string;
+            checksumSignature: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `checksumSignature`.
+             */
+            checksum_signature?: string;
         };
         UpdateBackupItem: {
             name: string;
@@ -6665,9 +6685,26 @@ export interface components {
         UnifiedSearchFilters: {
             categories: string[];
             extensions: string[];
-            modified_from: number | null;
-            modified_to: number | null;
-            path_prefix: string | null;
+            /** Format: date-time */
+            modifiedFrom: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `modifiedFrom`.
+             */
+            modified_from?: number | null;
+            /** Format: date-time */
+            modifiedTo: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `modifiedTo`.
+             */
+            modified_to?: number | null;
+            pathPrefix: string | null;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `pathPrefix`.
+             */
+            path_prefix?: string | null;
         };
         /** @description REST response for GET /search/results, including offset/hasMore pagination. */
         UnifiedSearchResponse: {
@@ -8604,16 +8641,26 @@ export interface components {
             /** @description New base32 TOTP secret, for typing in by hand. */
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
+             */
+            otpauth_uri?: string;
         };
         /**
-         * @description Exactly one of `code` (6 digits; spaces ignored) or `recovery_code` (16 hex characters; spaces and dashes ignored).
+         * @description Exactly one of `code` (6 digits; spaces ignored) or `recoveryCode` (16 hex characters; spaces and dashes ignored).
          * @example {
          *       "code": "123 456"
          *     }
          */
         MfaChallengeVerifyRequest: {
             code?: string;
+            recoveryCode?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `recoveryCode`.
+             */
             recovery_code?: string;
         };
         MfaVerificationResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaReplaceRequiredResponse"];
@@ -8629,7 +8676,12 @@ export interface components {
         MfaReplacementResponse: components["schemas"]["AuthTokenResponse"] & components["schemas"]["MfaRecoveryCodesResponse"];
         MfaRecoveryCodesResponse: {
             /** @description Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works. */
-            recovery_codes: string[];
+            recoveryCodes: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `recoveryCodes`. Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works.
+             */
+            recovery_codes?: string[];
         };
         MfaStatus: {
             /** @description Whether a code is asked at sign-in. A setup that was started but not confirmed is not on. */
@@ -8642,7 +8694,12 @@ export interface components {
         TotpSetupStartResponse: {
             /** @description New base32 secret for this setup. A new start replaces an unconfirmed one. */
             secret: string;
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`.
+             */
+            otpauth_uri?: string;
             /**
              * Format: date-time
              * @description Last time a calendar, contacts, files or meeting app signed in with the account password. Those apps stop working once two-factor is on; create app passwords for them first.
@@ -9008,12 +9065,22 @@ export interface components {
         };
         FederationProviderSettings: {
             enabled: boolean;
-            allowed_origins: string[];
+            allowedOrigins: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `allowedOrigins`.
+             */
+            allowed_origins?: string[];
             /** @description The workspace origin: `iss` of every id-token. */
             issuer: string;
         };
         FederationProviderUpdate: {
             enabled?: boolean;
+            allowedOrigins?: string[];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `allowedOrigins`.
+             */
             allowed_origins?: string[];
         };
         FederationClientCreate: {
@@ -9034,6 +9101,12 @@ export interface components {
             post_logout_redirect_uris?: string[];
             backchannel_logout_uri?: string | null;
             origin: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `createdAt`.
+             */
             created_at?: string;
         };
         FederationPartner: {
@@ -9339,7 +9412,12 @@ export interface components {
             token_type: "Bearer";
             expires_in: number;
             refresh_token: string;
-            refresh_expires_in: number;
+            refreshExpiresIn: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `refreshExpiresIn`.
+             */
+            refresh_expires_in?: number;
             username: string;
             device: {
                 id: string;
@@ -9421,7 +9499,12 @@ export interface components {
             /** @description New base32 TOTP secret, for typing in by hand. */
             secret: string;
             /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
-            otpauth_uri: string;
+            otpauthUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `otpauthUri`. `otpauth://totp/…` URI; the client draws the QR code from it.
+             */
+            otpauth_uri?: string;
             /** @description Whether the step can still be skipped: true until the policy's deadline. */
             skippable: boolean;
             /**
@@ -11759,7 +11842,41 @@ export interface operations {
     };
     listSearchResults: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description What to look for. Required unless every source is `file` (browsing files, newest first). */
+                q?: string;
+                /** @description Most results to return. */
+                limit?: number;
+                /** @description Results to skip. */
+                offset?: number;
+                /** @description Where to look; all sources when left out. */
+                "sources[]"?: ("file" | "note" | "carddav")[];
+                /** @description File categories, such as `document`. */
+                "categories[]"?: string[];
+                /** @description File extensions, lowercase, without the dot. */
+                "extensions[]"?: string[];
+                /** @description Only results changed at or after this time. */
+                modifiedFrom?: string;
+                /** @description Only results changed at or before this time. */
+                modifiedTo?: string;
+                /** @description Only files under this storage path, such as `users/alice`. */
+                pathPrefix?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `modifiedFrom`.
+                 */
+                modified_from?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `modifiedTo`.
+                 */
+                modified_to?: string;
+                /**
+                 * @deprecated
+                 * @description Old name, kept one release (#3139); use `pathPrefix`.
+                 */
+                path_prefix?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

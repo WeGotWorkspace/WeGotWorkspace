@@ -136,9 +136,9 @@ export type AdminMcpSettings = {
 
 export type AdminUpdateRelease = {
   version: string;
-  package_url: string;
-  checksum_sha256: string;
-  checksum_signature: string;
+  packageUrl: string;
+  checksumSha256: string;
+  checksumSignature: string;
 };
 
 export type AdminUpdateBackupItem = {
