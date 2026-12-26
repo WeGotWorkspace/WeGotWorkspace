@@ -307,10 +307,9 @@ function noteMetadataPatch(
   return {
     ...(notebookId ? { notebookId } : {}),
     ...(body.title !== undefined ? { title: body.title } : {}),
-    // Categories stay off the wire unless this write carried tags. Archive
-    // is never part of this patch: a stale archived:false was un-archiving
-    // the note. A delta omits categories; the server
-    // applies it to the stored set.
+    // Categories stay off the wire unless this write carried tags. Archive is
+    // never part of this patch: a stale archived:false was un-archiving the
+    // note. A delta omits categories; the server applies it to the stored set.
     ...(delta ?? (body.tags !== undefined ? { categories: body.tags } : {})),
   };
 }

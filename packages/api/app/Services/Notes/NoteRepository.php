@@ -71,10 +71,7 @@ final class NoteRepository
         $notes = [];
         foreach ($objects as $object) {
             $note = $this->rememberedNote($username, $object, $apiId, isset($starredIds[(int) $object->id]));
-            if ($status === 'CANCELLED' && ($note['status'] ?? null) !== 'CANCELLED') {
-                continue;
-            }
-            if ($status === 'active' && ($note['status'] ?? null) === 'CANCELLED') {
+            if (! $this->matchesStatusFilter($note, $status)) {
                 continue;
             }
             $notes[] = $note;
@@ -507,6 +504,22 @@ final class NoteRepository
     }
 
     /**
+     * `CANCELLED` keeps only archived notes, `active` only the rest; no filter keeps all.
+     *
+     * @param  array<string, mixed>  $note
+     */
+    private function matchesStatusFilter(array $note, ?string $status): bool
+    {
+        $archived = ($note['status'] ?? null) === 'CANCELLED';
+
+        return match ($status) {
+            'CANCELLED' => $archived,
+            'active' => ! $archived,
+            default => true,
+        };
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function starredNotes(string $username, ?string $status): array
@@ -534,10 +547,7 @@ final class NoteRepository
                 continue;
             }
             $note = $this->rememberedNote($username, $object, $this->notebooks->apiIdForInstance($instance), true);
-            if ($status === 'CANCELLED' && ($note['status'] ?? null) !== 'CANCELLED') {
-                continue;
-            }
-            if ($status === 'active' && ($note['status'] ?? null) === 'CANCELLED') {
+            if (! $this->matchesStatusFilter($note, $status)) {
                 continue;
             }
             $notes[] = $note;

@@ -39,11 +39,24 @@ final class NotesController
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
             NoteArchivedField::listFilter(
-                // filter_var reads a missing value as false, so only a sent one counts.
-                $request->has('archived') ? filter_var($request->query('archived'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null,
+                $this->archivedFilter($request),
                 is_string($status) ? $status : null,
             ),
         ));
+    }
+
+    /** `?archived=` as a boolean; absent is no filter, anything else is a 400. */
+    private function archivedFilter(Request $request): ?bool
+    {
+        if (! $request->has('archived')) {
+            return null;
+        }
+        $archived = filter_var($request->query('archived'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+        if (! is_bool($archived)) {
+            throw new ApiHttpException(400, 'archived must be true or false.', 'bad_request');
+        }
+
+        return $archived;
     }
 
     public function show(Request $request, string $noteId): Response

@@ -373,8 +373,8 @@ final class SpecConventions
     }
 
     /**
-     * Own enum values outside snake_case. Paths and media types (a value with
-     * a slash) and schemas marked deprecated are not ours to rename.
+     * Own enum values outside snake_case. Paths, media types and schemas
+     * marked deprecated are not ours to rename.
      *
      * @param  array<mixed>  $schema
      * @param  list<string>  $found
@@ -385,7 +385,8 @@ final class SpecConventions
             return;
         }
         foreach (is_array($schema['enum'] ?? null) ? $schema['enum'] : [] as $value) {
-            if (is_string($value) && ! str_contains($value, '/') && ! in_array($value, self::STANDARD_ENUM_VALUES, true)
+            if (is_string($value) && ! str_starts_with($value, '/') && preg_match('#^(application|audio|font|image|message|model|multipart|text|video)/[a-z0-9.+-]+$#', $value) !== 1
+                && ! in_array($value, self::STANDARD_ENUM_VALUES, true)
                 && preg_match('/^[a-z0-9]+(_[a-z0-9]+)*$/', $value) !== 1) {
                 $found[] = "{$at} {$value}";
             }
