@@ -4,12 +4,12 @@ Derived from [spec.md](./spec.md). Four slices, built one after another: API fir
 
 ## Goal
 
-Replace the whole-state collab save with an append-only Yjs v2 update log that the server stores without parsing. The lone browser folds the log at open and close, and compacts it into a new epoch past a soft threshold (decision 18). Peers on an old epoch rebase by identity. Old and new clients share a room during rollout. The hard caps become a per-request cap, a soft threshold, and a hard stored-base cap. See [spec.md](./spec.md).
+Replace the whole-state collab save with an append-only Yjs v2 update log that the server stores without parsing. Any browser folds the log into a new base past a fold threshold. The lone browser compacts it into a new epoch past a soft threshold, at open or close (decision 18). Peers on an old epoch rebase by identity. Old and new clients share a room during rollout. The hard caps become a per-request cap, a soft threshold, and a hard stored-base cap. See [spec.md](./spec.md).
 
 ## Budget
 
 - **Draws from:** the traffic budget (#2284, `BUDGET` in the e2e traffic meter) and the shared-hosting Goal (WeGotWorkspace/Product#153). It adds no request per minute: appends replace full saves one for one, text and folds ride inside them, and only a compaction at open costs one request, past the threshold.
-- **Displaces:** the full-state collab save, the 5 MiB / 8 MiB Yjs hard caps, the salted seed on outside writes (#1349), and the Notes JSON `number[]` state body.
+- **Displaces:** the full-state collab save, the 5 MiB / 8 MiB Yjs hard caps, and the Notes JSON `number[]` state body.
 - **Server cost per save:** one row insert and one small blob write under the existing document lock. No Yjs, no merge, no decompression.
 
 ## Non-goals
@@ -33,7 +33,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no subdocuments, no versio
 - A Yjs update splitter already exists for the HTTP fallback. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-http-wire.ts:112`
 - Remote updates pass one guard before reaching the doc. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.ts:68`
 - Collab peers announce caps (`yjs-http`, …), which the HTTP fallback filters on. `path: packages/apps/src/lib/rtc/signaling/create-client.ts:43`
-- The outside-write rebuild from text. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:77`
+- The outside-write path is already an identity restore (minimal edits, same on every client), so it needs no epoch switch. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:77`
 - Renames and trash move the sidecar beside the document. `path: packages/api/app/Services/Collab/CollabSidecarMover.php:30`
 - A move keeps the node id, so history keyed by node needs no bookkeeping. `path: packages/api/app/Services/Versions/VersionMoves.php:20`
 - Version blobs live on the data disk under `versions/<documentId>/`. `path: packages/api/app/Services/Versions/VersionBlobs.php:33`
@@ -62,6 +62,8 @@ See [spec.md](./spec.md) § Non-goals. In particular: no subdocuments, no versio
 - **Write text only on fold.** Rejected: a document that never reaches the fold threshold would never update its text file. A content-tag precondition on the text part (`textMatch`) makes a text-carrying append safe instead.
 - **Keep the sidecar-link row tied to the base bytes.** Rejected: an append that writes text leaves the base unchanged, so the app's own text would read as an outside write. The row links the text to the document tag instead.
 - **Fold only when alone.** Rejected after review: a fold changes no items and no undo, and a mixed phase 1 room needs the base kept current for old peers.
+- **Phase 1 with appends and old clients side by side.** Rejected after review: while a new client holds an unfolded log, an old client either loads a stale base or must be refused. Phase 1 saves through folds only, so old clients are never refused, and the byte savings start in phase 2.
+- **An epoch switch for outside writes (spike 10 § 2.5).** Rejected: the outside-write path is now an identity restore, which saves as ordinary edits. A switch rebuilt from text could not match a peer's rebase from the archived Yjs state.
 - **Refuse old clients from day one.** Rejected: the release that ships this would break every cached PWA build. Phase 1 keeps old clients working in `e0`, and phase 2 refuses them only on documents past `e0`.
 
 ## Affected packages
@@ -73,13 +75,13 @@ See [spec.md](./spec.md) § Non-goals. In particular: no subdocuments, no versio
 ## Dependencies
 
 1. Chunk A (API) lands first. Phase 1 is safe on its own: no client uses the new routes yet, and old full-state saves behave as today.
-2. Chunk B (client save queue, fold, compaction code) needs A. It ships phase 1: compaction stays refused by the server setting.
-3. Chunk C (rebase, fuzz, relay epochs, outside write as an epoch switch) needs B.
-4. Chunk D (phase 2: compaction on, `client_outdated`, cap gating) needs B and C in a published release first, so cached old clients have turned over.
+2. Chunk B (client save queue, fold, compaction code) needs A. It ships phase 1: the server answers `mode: fold`, so every save is a fold and old clients see no difference.
+3. Chunk C (rebase, fuzz, relay epochs) needs B.
+4. Chunk D (phase 2: appends and compaction on, `client_outdated`, cap gating) needs B and C in a published release first, so cached old clients have turned over.
 
 ## Open decisions
 
-None — every choice is made. Spike 10 § 5 left four product decisions open. They are taken as the spike proposed and recorded in the spec: keep resolved threads in the doc; clear undo at an epoch switch, which by decision 18 happens only at open or close; keep 3 archived epochs, each at least 30 days; any editor may compact.
+None — every choice is made. Spike 10 § 5 left four product decisions open. They are taken as the spike proposed and recorded in the spec: keep resolved threads in the doc; clear undo at an epoch switch, which by decision 18 happens only at open or close; archives go only when outside the newest 3 and older than 30 days; any editor may compact.
 
 ## Invariants
 
@@ -93,7 +95,7 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
 - A collab write that carries text is never read back as an outside write, and a real outside write still is. A wrong change rebuilds from text and drops newer log entries. Proof: `path: packages/api/tests/Feature/Collab/DocsCollabExternalWriteTest.php` assertion `test_a_collab_save_records_which_markdown_the_sidecar_belongs_to`, extended in chunk A with an append that carries text followed by a load that sets no `X-Wgw-External-Write`.
 - A directory copy of a document with a log loads at the destination exactly what the source held. A wrong change loads a stale base and the next text write drops edits. Proof: `path: packages/api/tests/Feature/Collab/CollabSidecarLifecycleTest.php`, with a chunk A case `test_directory_copy_carries_the_log_to_the_new_node`.
 - After chunk A, main works without chunk B: browsers still save full state and nothing changes for them. Proof: `cmd: cd packages/api && composer done-gate`.
-- After chunk B, main works without chunk C: compaction is refused by the server setting, so every document stays in `e0` and no rebase is ever needed. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php`, with a chunk A case that a compaction answers `409 epochs_disabled` while the setting is off.
+- After chunk B, main works without chunk C: the server answers `mode: fold` and refuses appends and compactions, so every document stays in `e0` with an empty log and no rebase is ever needed. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php`, with a chunk A case that an append and a compaction answer `409 epochs_disabled` while the setting is off.
 - After chunk C, main works without chunk D: phase 1 rules still hold for old clients. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab`.
 
 ## Chunks
@@ -106,13 +108,13 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
 - **Done when:**
   - The tables `collab_update_log` and `collab_epochs`, and a `CollabUpdateLog` service that both the files store and the text-fields store use, exist.
   - Load (`format=yjs-log`), append (`POST …/updates`), fold and compact (`PUT` with `foldsThrough` / `compactFrom`, If-Match required) and archive (`GET …/archive`) work for `files/collaboration` and for the Notes and Tasks state routes, as in the spec's API table.
-  - `409 epoch_changed` (with `epoch` and `archived`), `409 epochs_disabled`, `409 client_outdated` (phase 2 only), `410 epoch_archive_gone`, `412`, `428`, `413 collab_update_too_large`, `413 collab_log_full` and `413 collab_base_too_large` are problem details with `code`.
+  - `409 epoch_changed` (with `epoch` and `archived`), `409 epochs_disabled`, `409 client_outdated` (phase 2 only, see the spec's Migration), `410 epoch_archive_gone`, `412`, `428`, `413 collab_update_too_large`, `413 collab_log_full` and `413 collab_base_too_large` are problem details with `code`.
   - The per-request cap is 256 KiB. The hard base caps are Docs 8 MiB, Sheets 16 MiB and text fields 2 MiB, and they replace `MAX_YJS_BYTES`, `MAX_SHEET_YJS_BYTES` and the Tasks state cap.
-  - Retention keeps 3 archives, each at least 30 days, in nightly maintenance. Purging a node purges its log and archives.
+  - Retention follows the spec's rule (an archive goes only when it is outside the newest 3 *and* older than 30 days), in nightly maintenance. Purging a node purges its log and archives.
   - The Notes state body moves to the framed binary body. The JSON `number[]` body is still accepted for one release, marked deprecated.
-  - Old-client full-state PUTs work in `e0` and keep the log. An old-style load of a document with a non-empty log answers `409 client_outdated`.
+  - Phase 1 (`mode: fold`, appends and compactions refused with `409 epochs_disabled`): old-client loads and full-state PUTs work exactly as today. In phase 2 an old full-state PUT keeps the log.
   - Text parts carry `textMatch`. A stale one skips the text, keeps the update, and answers `textWritten: false` with the current `contentTag`.
-  - Every text-writing collab save links the text to the document tag in the sidecar-link row, and `isExternalWrite` compares the document tag.
+  - Every text-writing collab save links the text to the document tag in the sidecar-link row. A write without text always advances `sidecar_etag` to the new document tag. `isExternalWrite` compares the document tag. Test: collab save with text, outside text write, yjs-only append, load: `X-Wgw-External-Write` is still set.
   - A COPY that copies a base sidecar also copies the log, archives, epoch row and link row onto the destination node.
   - The 256 KiB cap is checked on the received body before any write. Archive reads use the same auth and room policy as Load.
   - The phase setting (`collab.epochs`, off) exists.
@@ -130,12 +132,12 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
   - Pending updates survive a reload in IndexedDB. A one-time state-vector diff covers unknown pending state.
   - Text rides on saves at most every 30 s, and on hide, close and fold.
   - Load uses `format=yjs-log` and applies base plus entries.
-  - Any client folds past the fold threshold, riding on a save. A client folds on close whenever the log is non-empty. While a peer without the `yjs-log` cap is in the room, every save is a fold.
+  - In `mode: fold` (phase 1) every save is a fold. In `mode: append`, any client folds past the fold threshold, riding on a save, and folds on close. A `412` on a fold keeps the pending updates and saves them again after a reload.
   - Text parts carry `textMatch`, and a `textWritten: false` answer updates the client's content tag.
-  - The shape registry has the `epochs` capability (`snapshot`, `rebuild`, `replay`) for Docs, Sheets and text fields. Compaction at open and close first appends and acknowledges everything pending, reloads, and rebuilds from exactly the server's base plus entries. It uses the deterministic epoch id (`Y.snapshot` hash of that source) and rebuild client id, and is refused by the server while the setting is off.
+  - The shape registry has the `epochs` capability (`capture`, `rebuild`, `replay`) for Docs, Sheets and text fields. Compaction at open and close first appends and acknowledges everything pending, reloads, and rebuilds from exactly the server's base plus entries. It uses the deterministic epoch id (`Y.snapshot` hash of that source) and rebuild client id, and is refused by the server while the setting is off.
   - Large updates split at 256 KiB. `collab_log_full` leads to a fold, then the append.
   - The legacy full-state path stays behind a test flag for the mixed-room test.
-  - A phase 1 mixed-room e2e passes (one legacy browser, one new browser, both editing, then both reloading): no lost or duplicated text, and the text file holds both users' edits after the new client's next text write.
+  - A phase 1 mixed-room e2e passes: (1) the new browser opens and types, then the legacy browser opens the same document and shows all the text; (2) both edit, then both reload. No lost or duplicated text, and the text file holds both users' edits.
   - The traffic harness has a Docs typing case and a Sheets editing case, with requests per minute not above `BUDGET` or `main`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/collab src/text-editor-core/docs-collab src/sheets-core/src/collab`; `cd packages/apps && pnpm exec playwright test --config playwright.traffic.config.mjs` (report in the PR); own e2e in a cold browser, with a second tab, an offline peer and a large paste.
 - **Parallel with:** none
@@ -150,7 +152,7 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
   - Replay works per shape: Sheets by row and column id; Docs by identity on the real y-prosemirror shape, including nested lists, tables, images, split, join and block-type changes; text fields by `Y.Text` identity.
   - Relay and HTTP-fallback frames carry the epoch. Foreign-epoch frames are dropped in the guard. A newer-epoch frame starts a rebase.
   - After a switch, the client drops undo, replaces IndexedDB and drops awareness.
-  - With epochs on, the outside-write rebuild is an epoch switch. With epochs off (phase 1), it stays today's rebuild in `e0`, and a test covers both.
+  - Outside writes keep today's identity restore in the current epoch. A test covers an outside write in an epoch past `e0`.
   - The spike 10 fuzz runs in CI for Docs (real shape), Sheets and text fields: 4 peers, one long offline, compaction at random points, 150 seeds per shape in CI and `FUZZ_RUNS=1000` documented. It reports 0 lost and 0 duplicated edits.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab src/sheets-core/src/collab`; `FUZZ_RUNS=1000` run once locally with the result in the PR; own e2e with the server setting on in a local stack: an offline peer edits, another browser compacts, the peer reconnects and rebases.
 - **Parallel with:** none
