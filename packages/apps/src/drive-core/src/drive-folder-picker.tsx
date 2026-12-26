@@ -39,12 +39,8 @@ import {
   isDriveTrashApiPath,
   isDriveTrashFolderName,
 } from "@/lib/files/drive-path-utils";
-import {
-  adjacentListItem,
-  listItemFocusTarget,
-  listItemIdOf,
-  refocusListAfterNavigation,
-} from "@/hooks/list-item-focus";
+import { refocusListAfterNavigation } from "@/hooks/list-item-focus";
+import { handlePickerListKeyDown } from "@/hooks/picker-list-keydown";
 import { useListSort } from "@/hooks/use-list-sort";
 import {
   DRIVE_LIST_DEFAULT_SORT,
@@ -571,37 +567,18 @@ export function DriveFolderPicker({
     const row = rowById.get(id);
     if (row && row.kind !== "file") openRow(row.path);
   };
-  const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const focusedId = listItemIdOf(event.target);
-    const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
-    if (event.key === "ArrowUp" && event.altKey) {
-      const parent = breadcrumbItems[breadcrumbItems.length - 2]?.path;
-      if (parent == null) return;
-      event.preventDefault();
-      refocusList();
-      openRow(parent);
-      return;
-    }
-    if (!focusedId || !plain) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const next = adjacentListItem(
-        event.currentTarget,
-        focusedId,
-        event.key === "ArrowDown" ? 1 : -1,
-      );
-      const nextId = next?.getAttribute("data-list-item-id");
-      if (!next || !nextId) return;
-      listItemFocusTarget(next)?.focus();
-      next.scrollIntoView({ block: "nearest" });
-      chooseByKey(nextId);
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      openByKey(focusedId);
-    }
-  };
+  const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) =>
+    handlePickerListKeyDown(event, {
+      goUp: () => {
+        const parent = breadcrumbItems[breadcrumbItems.length - 2]?.path;
+        if (parent == null) return false;
+        refocusList();
+        openRow(parent);
+        return true;
+      },
+      choose: chooseByKey,
+      open: openByKey,
+    });
 
   // ---- New folder: made where the picker is, picked once named ----
   const browsePathRef = useRef(browsePath);
