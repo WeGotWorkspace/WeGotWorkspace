@@ -665,6 +665,7 @@ final class TaskRepository
                 $to,
                 $taskListId,
                 $owners,
+                $actor,
             ),
         );
     }
