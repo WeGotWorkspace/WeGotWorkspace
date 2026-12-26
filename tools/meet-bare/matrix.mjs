@@ -313,12 +313,16 @@ const pct = (list, q) => {
 async function resultFor(id) {
   const serial = arg("--adb", null);
   const limit = (warm + secs + 180) * 1000;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < (serial ? 2 : 1); attempt += 1) {
     const start = Date.now();
-    while (Date.now() - start < limit || !serial) {
+    while (Date.now() - start < limit) {
       const row = readJsonl(join(resultsDir, "results.jsonl")).reverse().find((r) => r.device === device && r.id === id);
       if (row) return row;
       await sleep(2000);
+    }
+    if (!serial) {
+      console.log(`  ${id}: no result after ${Math.round(limit / 1000)}s; skipping`);
+      return null;
     }
     const shot = join(outDir, `stuck-${id}-${attempt + 1}.png`);
     try {

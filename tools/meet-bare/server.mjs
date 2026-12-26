@@ -265,7 +265,13 @@ const server = createServer(async (req, res) => {
       if (!progress.done.includes(summary.id)) progress.done.push(summary.id);
       writeFileSync(file, JSON.stringify(progress));
       // The bots upload every 5 s: read their log a little later.
-      setTimeout(() => appendResult(body.room ?? "lab", summary), 6000);
+      setTimeout(() => {
+        try {
+          appendResult(body.room ?? "lab", summary);
+        } catch (error) {
+          console.error("appendResult failed:", error);
+        }
+      }, 6000);
       res.writeHead(204);
       res.end();
       return;

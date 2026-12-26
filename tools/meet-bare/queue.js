@@ -173,8 +173,15 @@ const send = signaling(["sender"], async (message) => {
     const peer = peers.get(message.from);
     if (!peer) return;
     try {
-      if (message.data.sdp) await peer.pc.setRemoteDescription(message.data.sdp);
-      if (message.data.cand) await peer.pc.addIceCandidate(message.data.cand);
+      if (message.data.sdp) {
+        await peer.pc.setRemoteDescription(message.data.sdp);
+        // Candidates that overtook the answer (tunnel reordering) go in now.
+        for (const cand of peer.pendingCands.splice(0)) await peer.pc.addIceCandidate(cand).catch(() => {});
+      }
+      if (message.data.cand) {
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(message.data.cand);
+        else peer.pendingCands.push(message.data.cand);
+      }
     } catch (error) {
       rec({ k: "event", what: "signal-error", peer: message.from, message: String(error) });
     }
@@ -186,6 +193,7 @@ function dial(id, rejoin = false) {
   if (!(index >= 1 && index <= MAX_PEERS)) return;
   if (peers.has(id)) {
     if (!rejoin) return;
+    dropTile(peers.get(id));
     peers.get(id).pc.close();
   }
   const pc = new RTCPeerConnection({ iceServers });
@@ -207,7 +215,7 @@ function dial(id, rejoin = false) {
   }
   const delta = pc.createDataChannel("vdelta", { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
   const key = pc.createDataChannel("vkey", { negotiated: true, id: 3, ordered: true });
-  const peer = { id, index, pc, video, back, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0, lastIn: 0, tile: null, recv: false };
+  const peer = { id, index, pc, video, back, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0, lastIn: 0, tile: null, recv: false, want: null, pendingCands: [] };
   peers.set(id, peer);
   pc.ontrack = (event) => {
     if (event.transceiver !== back) return;
@@ -220,6 +228,11 @@ function dial(id, rejoin = false) {
     document.getElementById("remote").append(tile);
     void tile.play().catch(() => {});
     peer.tile = { el: tile, presented: 0, track: event.track, mode: "video", shown: true, clone: null };
+    // A track that arrives after the cell was set up takes the cell's mode.
+    if (peer.want) {
+      setTile(peer, peer.want.mode, peer.want.shown);
+      if (peer.tile.el) peer.tile.el.style.width = peer.want.css;
+    }
     if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
       const tick = () => {
         peer.tile.presented += 1;
@@ -279,6 +292,18 @@ function tileWorkerFor() {
     }
   };
   return tileWorker;
+}
+function dropTile(peer) {
+  const tile = peer.tile;
+  if (!tile) return;
+  if (tile.mode === "canvas") {
+    tileWorkerFor().postMessage({ type: "remove", id: peer.id });
+    tile.clone?.stop();
+    tile.canvas?.remove();
+  }
+  tile.el.pause();
+  tile.el.remove();
+  peer.tile = null;
 }
 function setTile(peer, mode, shown) {
   const tile = peer.tile;
@@ -435,6 +460,12 @@ async function runExperiment(exp, position, total) {
   }
   // Receive load: the first `recv.count` peers send their camera back.
   const recvCount = Math.min(MAX_PEERS, exp.recv?.count ?? 0);
+  // Tiles exist once ontrack fired; after a redial that takes a moment.
+  for (let i = 0; i < 60; i += 1) {
+    const pending = [...peers.values()].sort((a, b) => a.index - b.index).slice(0, recvCount).filter((peer) => !peer.tile);
+    if (!pending.length) break;
+    await sleep(500);
+  }
   const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
   byIndex.forEach((peer, i) => {
     peer.recv = i < recvCount;
@@ -447,6 +478,7 @@ async function runExperiment(exp, position, total) {
     const want = spec && spec.name !== "hidden" ? spec : exp.recv ?? {};
     send("sender", peer.id, { back: { on: sending, height: want.height ?? 360, maxBitrate: want.maxBitrate ?? 500_000, fps: want.fps ?? null } });
     peer.tileClass = spec?.name ?? (shown ? "all" : "hidden");
+    peer.want = { mode: exp.recv?.render ?? "video", shown, css: spec?.css ?? "96px" };
     setTile(peer, exp.recv?.render ?? "video", shown);
     if (peer.tile) peer.tile.el.style.width = spec?.css ?? "96px";
     if (peer.tile) peer.tile.presented = 0;

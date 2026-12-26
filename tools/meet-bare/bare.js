@@ -299,8 +299,15 @@ async function sender() {
       if (!peer) return;
       const data = message.data;
       try {
-        if (data.sdp) await peer.pc.setRemoteDescription(data.sdp);
-        if (data.cand) await peer.pc.addIceCandidate(data.cand);
+        if (data.sdp) {
+          await peer.pc.setRemoteDescription(data.sdp);
+          // Candidates that overtook the answer (tunnel reordering) go in now.
+          for (const cand of (peer.pendingCands ?? []).splice(0)) await peer.pc.addIceCandidate(cand).catch(() => {});
+        }
+        if (data.cand) {
+          if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(data.cand);
+          else (peer.pendingCands ??= []).push(data.cand);
+        }
       } catch (error) {
         rec({ k: "event", what: "signal-error", peer: message.from, message: String(error) });
       }
