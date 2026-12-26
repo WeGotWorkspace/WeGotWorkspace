@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Resources\Api\V1\AuthTokenResource;
+use App\Http\Support\ApiProblem;
 use App\Models\AuthChallenge;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Mfa\MfaSignIn;
@@ -45,7 +46,7 @@ final class MfaChallengeController
     {
         $code = $this->stringInput($request, 'code');
         if ($code === null || trim($code) === '') {
-            return response()->json(['error' => 'Send the code from your authenticator app.', 'code' => 'bad_request'], 400);
+            return ApiProblem::response(400, 'Send the code from your authenticator app.', 'bad_request');
         }
 
         $result = $this->mfa->replace($challenge, AuthChallenge::CLIENT_SPA, $code, (string) $request->ip());
@@ -61,7 +62,7 @@ final class MfaChallengeController
     {
         $code = $this->stringInput($request, 'code');
         if ($code === null || trim($code) === '') {
-            return response()->json(['error' => 'Send the code from your authenticator app.', 'code' => 'bad_request'], 400);
+            return ApiProblem::response(400, 'Send the code from your authenticator app.', 'bad_request');
         }
 
         $result = $this->mfa->setUp($challenge, AuthChallenge::CLIENT_SPA, $code, (string) $request->ip());

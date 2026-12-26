@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\ApiProblem;
 use App\Support\WgwSettings;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ final class EnsureTasksEnabled
     {
         $cfg = WgwSettings::normalized();
         if (! (bool) ($cfg[WgwSettings::TASKS_ENABLED] ?? true)) {
-            return response()->json(['error' => 'Tasks are disabled.'], 403);
+            return ApiProblem::response(403, 'Tasks are disabled.', 'forbidden');
         }
 
         return $next($request);

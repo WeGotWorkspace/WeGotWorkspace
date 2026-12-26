@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\Contract;
 
+use App\Http\Support\ApiProblem;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
@@ -52,6 +53,16 @@ final class ContractRecorder
         );
 
         self::record($method, $path, $status, $type, $mismatch);
+
+        // Every REST error is problem details (#3142): a JSON error body on another type is a
+        // hand-built response that skipped ApiProblem.
+        $mediaType = strtolower(trim(explode(';', $type)[0]));
+        if ($status >= 400 && str_ends_with($mediaType, 'json') && $mediaType !== ApiProblem::CONTENT_TYPE) {
+            Assert::fail(sprintf(
+                'The error response to %s %s %d is %s, not %s. Answer it with App\\Http\\Support\\ApiProblem.',
+                $method, $path, $status, $mediaType, ApiProblem::CONTENT_TYPE,
+            ));
+        }
 
         $key = $method.' '.$path.' '.$status;
         if ($mismatch !== null && ! array_key_exists($key, self::baselineMismatches())) {

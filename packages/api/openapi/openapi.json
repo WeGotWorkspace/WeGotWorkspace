@@ -33,9 +33,9 @@
       "JmapBadRequest": {
         "description": "Invalid request",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -43,9 +43,9 @@
       "JmapForbidden": {
         "description": "Forbidden",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -53,9 +53,9 @@
       "JmapNotFound": {
         "description": "Resource not found",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -63,9 +63,9 @@
       "JmapConflict": {
         "description": "Conflict with current resource state",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -73,9 +73,9 @@
       "JmapPayloadTooLarge": {
         "description": "Payload too large",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -83,9 +83,9 @@
       "JmapPreconditionFailed": {
         "description": "Precondition failed",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -93,9 +93,9 @@
       "Unauthorized": {
         "description": "No valid session or token.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -103,9 +103,9 @@
       "Forbidden": {
         "description": "The caller may not do this.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -113,9 +113,9 @@
       "BadRequest": {
         "description": "The request is malformed or a field is invalid.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -123,9 +123,9 @@
       "NotFound": {
         "description": "The resource does not exist or is not visible to the caller.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -133,9 +133,9 @@
       "Conflict": {
         "description": "The request conflicts with the current state.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -143,9 +143,9 @@
       "PayloadTooLarge": {
         "description": "The request body is too large.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -153,9 +153,9 @@
       "Locked": {
         "description": "The resource is locked.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -163,9 +163,9 @@
       "TooManyRequests": {
         "description": "Too many requests; retry later.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -173,9 +173,9 @@
       "ServerError": {
         "description": "The server failed to handle the request.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -183,9 +183,9 @@
       "ServiceUnavailable": {
         "description": "The service is temporarily unavailable.",
         "content": {
-          "application/json": {
+          "application/problem+json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "$ref": "#/components/schemas/ProblemDetails"
             }
           }
         }
@@ -451,9 +451,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -461,9 +461,9 @@
           "404": {
             "description": "Project not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -471,9 +471,9 @@
           "409": {
             "description": "Not archived, or the default Project",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -744,9 +744,9 @@
           "429": {
             "description": "Too many invitation mails (`throttled`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -952,9 +952,9 @@
           "422": {
             "description": "parentId is not a root comment under the current key",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1199,9 +1199,9 @@
           "422": {
             "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1427,9 +1427,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1440,9 +1440,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1490,9 +1490,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1503,9 +1503,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1513,9 +1513,9 @@
           "404": {
             "description": "Group not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1569,9 +1569,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1579,9 +1579,9 @@
           "404": {
             "description": "Group not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1634,9 +1634,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1644,9 +1644,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1690,9 +1690,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1700,9 +1700,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1710,9 +1710,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1720,9 +1720,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1730,9 +1730,9 @@
           "422": {
             "description": "The workspace could not be used",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1740,9 +1740,9 @@
           "429": {
             "description": "Too many requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1806,9 +1806,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1816,9 +1816,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1826,9 +1826,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1836,9 +1836,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1846,9 +1846,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1894,9 +1894,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1904,9 +1904,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1914,9 +1914,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1924,9 +1924,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1977,9 +1977,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1987,9 +1987,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1997,9 +1997,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2062,9 +2062,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2072,9 +2072,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2082,9 +2082,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2140,9 +2140,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2150,9 +2150,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2160,9 +2160,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2170,9 +2170,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2180,9 +2180,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2249,9 +2249,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2259,9 +2259,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2269,9 +2269,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2279,9 +2279,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2289,9 +2289,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2337,9 +2337,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2347,9 +2347,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2357,9 +2357,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2367,9 +2367,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2420,9 +2420,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2430,9 +2430,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2440,9 +2440,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2450,9 +2450,9 @@
           "409": {
             "description": "Conflict with the current state",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2498,9 +2498,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2508,9 +2508,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2518,9 +2518,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2566,9 +2566,9 @@
           "401": {
             "description": "Missing or invalid token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2576,9 +2576,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2586,9 +2586,9 @@
           "404": {
             "description": "Not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2887,9 +2887,9 @@
           "400": {
             "description": "Invalid message",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2903,9 +2903,9 @@
           "429": {
             "description": "Rate limited",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2983,9 +2983,9 @@
           "400": {
             "description": "Invalid body or origin",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3086,9 +3086,9 @@
           "400": {
             "description": "Invalid client",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3147,9 +3147,9 @@
           "404": {
             "description": "No such client",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3203,9 +3203,9 @@
           "409": {
             "description": "packages/api/.env was not written: it is missing or read-only, its folder is read-only, or the config is cached. The error names the cause and the APP_URL line to add by hand.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3213,9 +3213,9 @@
           "422": {
             "description": "Address is not http or https, or includes user info, a query, or a path other than the install base",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3260,9 +3260,9 @@
           "400": {
             "description": "Invalid settings (e.g. new password + clearSmtpPassword)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3352,9 +3352,9 @@
           "409": {
             "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3362,9 +3362,9 @@
           "422": {
             "description": "Unknown value (`invalid_request`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3436,9 +3436,9 @@
           "422": {
             "description": "Unknown value (`invalid_request`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3614,9 +3614,9 @@
           "409": {
             "description": "Docker install, or an update is running",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3624,9 +3624,9 @@
           "422": {
             "description": "Channel is not stable, beta, or edge",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3791,9 +3791,9 @@
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3804,9 +3804,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3855,9 +3855,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3865,9 +3865,9 @@
           "404": {
             "description": "User not found (`not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3912,9 +3912,9 @@
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3925,9 +3925,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3935,9 +3935,9 @@
           "404": {
             "description": "User not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3986,9 +3986,9 @@
           "403": {
             "description": "Forbidden",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3996,9 +3996,9 @@
           "404": {
             "description": "User not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4058,9 +4058,9 @@
           "400": {
             "description": "Neither or both of `code` and `recovery_code` (`bad_request`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4068,9 +4068,9 @@
           "401": {
             "description": "Wrong or already used code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4078,9 +4078,9 @@
           "404": {
             "description": "Unknown, expired, used or `oauth` challenge (`not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4088,9 +4088,9 @@
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4098,9 +4098,9 @@
           "503": {
             "description": "The stored secret cannot be read (`mfa_unavailable`); an admin reset fixes it",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4161,9 +4161,9 @@
           "400": {
             "description": "Code missing (`bad_request`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4171,9 +4171,9 @@
           "401": {
             "description": "Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4181,9 +4181,9 @@
           "404": {
             "description": "Unknown, expired, used, `oauth` or non-`replace` challenge (`not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4191,9 +4191,9 @@
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4257,9 +4257,9 @@
           "400": {
             "description": "Code missing (`bad_request`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4267,9 +4267,9 @@
           "401": {
             "description": "Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4277,9 +4277,9 @@
           "404": {
             "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4287,9 +4287,9 @@
           "409": {
             "description": "Two-factor was turned on in the meantime (`mfa_already_enabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4297,9 +4297,9 @@
           "429": {
             "description": "Too many attempts (`throttled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4350,9 +4350,9 @@
           "401": {
             "description": "The user was disabled or deleted (`unauthorized`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4360,9 +4360,9 @@
           "403": {
             "description": "The time to skip has ended (`mfa_setup_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4370,9 +4370,9 @@
           "404": {
             "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4380,9 +4380,9 @@
           "429": {
             "description": "Too many attempts (`throttled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4434,9 +4434,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4444,9 +4444,9 @@
           "429": {
             "description": "Too many sign-in link requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4496,9 +4496,9 @@
           "400": {
             "description": "Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4506,9 +4506,9 @@
           "404": {
             "description": "Unknown, used or revoked invitation, or a blocked guest.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4516,9 +4516,9 @@
           "409": {
             "description": "(`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4526,9 +4526,9 @@
           "410": {
             "description": "(`invite_expired`) The invitation expired; the inviter can resend it.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4536,9 +4536,9 @@
           "429": {
             "description": "Too many requests from this client.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4598,9 +4598,9 @@
           "400": {
             "description": "The link is invalid, used or expired, or the guest is blocked",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4608,9 +4608,9 @@
           "429": {
             "description": "Too many requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4618,9 +4618,9 @@
           "503": {
             "description": "JWT not configured",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4671,9 +4671,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4681,9 +4681,9 @@
           "429": {
             "description": "Too many password reset requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4743,9 +4743,9 @@
           "400": {
             "description": "Invalid or expired token, or password too short",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4793,9 +4793,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4803,9 +4803,9 @@
           "429": {
             "description": "Too many forks from this client (10 per minute).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4844,9 +4844,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4862,9 +4862,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4959,9 +4959,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4969,9 +4969,9 @@
           "401": {
             "description": "Unauthorized",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4979,9 +4979,9 @@
           "429": {
             "description": "Too many login attempts",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4989,9 +4989,9 @@
           "503": {
             "description": "JWT not configured",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5044,9 +5044,9 @@
           "429": {
             "description": "Too many requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5088,9 +5088,9 @@
           "400": {
             "description": "`invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5098,9 +5098,9 @@
           "429": {
             "description": "Too many attempts from this address",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5108,9 +5108,9 @@
           "503": {
             "description": "Token signing is not configured",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5159,9 +5159,9 @@
           "400": {
             "description": "`refresh_token` is missing",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5169,9 +5169,9 @@
           "429": {
             "description": "Too many attempts from this address",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5212,9 +5212,9 @@
           "413": {
             "description": "Report larger than 8 KiB",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5222,9 +5222,9 @@
           "429": {
             "description": "Too many reports from this address",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5366,9 +5366,9 @@
           "404": {
             "description": "Unknown directory, or a path the caller may not list. A `..` segment is not found too. The answer is the same for all of these.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5511,9 +5511,9 @@
           "403": {
             "description": "A share-link guest: live collaboration is for signed-in users",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5521,9 +5521,9 @@
           "404": {
             "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5642,9 +5642,9 @@
           "400": {
             "description": "Malformed body or `node`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5655,9 +5655,9 @@
           "403": {
             "description": "The caller can read the document but may not edit it, or is a share-link guest",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5665,9 +5665,9 @@
           "404": {
             "description": "Unknown path, a path the caller may not read (the answer is the same for both), or the file named by `node` is no longer at `path`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5675,9 +5675,9 @@
           "409": {
             "description": "`external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5685,9 +5685,9 @@
           "412": {
             "description": "The stored document moved on — reload and merge",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5695,9 +5695,9 @@
           "413": {
             "description": "`payload_too_large`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5705,9 +5705,9 @@
           "422": {
             "description": "`version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5715,9 +5715,9 @@
           "428": {
             "description": "A yjs write over an existing sidecar carried neither If-Match nor If-None-Match",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5797,9 +5797,9 @@
           "400": {
             "description": "Malformed `nodeId`, `before` or `limit`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5810,9 +5810,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5859,9 +5859,9 @@
           "400": {
             "description": "Malformed body, or a name that is empty or longer than 200 characters",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5872,9 +5872,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5882,9 +5882,9 @@
           "429": {
             "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5933,9 +5933,9 @@
           "400": {
             "description": "Malformed body, script or `blobId`, or a script that does not consume every base line",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5946,9 +5946,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5956,7 +5956,7 @@
           "409": {
             "description": "`base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/FileVersionRebaseError"
                 }
@@ -5966,9 +5966,9 @@
           "413": {
             "description": "`payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5976,9 +5976,9 @@
           "422": {
             "description": "Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5986,9 +5986,9 @@
           "429": {
             "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6049,9 +6049,9 @@
           "400": {
             "description": "Malformed body, or a name that is empty or longer than 200 characters",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6062,9 +6062,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6072,9 +6072,9 @@
           "429": {
             "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6144,9 +6144,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6154,9 +6154,9 @@
           "409": {
             "description": "`version_corrupt`: the stored version does not rebuild to its sha256. No text is returned.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6206,9 +6206,9 @@
           "400": {
             "description": "Malformed `versionId`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6219,9 +6219,9 @@
           "404": {
             "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6229,9 +6229,9 @@
           "409": {
             "description": "`version_corrupt`: the version does not rebuild to its sha256. Nothing is written.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6239,9 +6239,9 @@
           "429": {
             "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6565,9 +6565,9 @@
           "422": {
             "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6800,9 +6800,9 @@
           "404": {
             "description": "Unknown file or FileNode id, or one the caller may not read. A `..` segment is not found too. The answer is the same for all of these.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6817,9 +6817,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6896,9 +6896,9 @@
           "400": {
             "description": "`bad_request`: path is missing.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6906,9 +6906,9 @@
           "401": {
             "description": "Missing or invalid access token.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6916,9 +6916,9 @@
           "403": {
             "description": "`session_required`: a signed-in access token without session binding.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -6926,9 +6926,9 @@
           "404": {
             "description": "No readable file at path: outside the share, a folder, missing, or the share session ended.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7021,9 +7021,9 @@
           "400": {
             "description": "Missing or malformed id or path",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7034,9 +7034,9 @@
           "403": {
             "description": "A share-link guest",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7044,9 +7044,9 @@
           "404": {
             "description": "No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7092,9 +7092,9 @@
           "400": {
             "description": "Missing path",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7108,9 +7108,9 @@
           "404": {
             "description": "Unknown path, or a path the caller may not read",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7151,9 +7151,9 @@
           "400": {
             "description": "Invalid request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7161,9 +7161,9 @@
           "401": {
             "description": "Unauthorized",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7171,9 +7171,9 @@
           "404": {
             "description": "`share_unavailable`: no public link has this token.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7181,9 +7181,9 @@
           "410": {
             "description": "`share_unavailable`: the link was revoked by its owner, or it is past `expiresAt`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7191,9 +7191,9 @@
           "429": {
             "description": "Too many requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7562,9 +7562,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7572,9 +7572,9 @@
           "404": {
             "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7639,9 +7639,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7649,9 +7649,9 @@
           "404": {
             "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7659,7 +7659,7 @@
           "409": {
             "description": "Share conflict",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/DriveShareConflictError"
                 }
@@ -7711,9 +7711,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7721,9 +7721,9 @@
           "404": {
             "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7773,9 +7773,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7783,9 +7783,9 @@
           "404": {
             "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7844,9 +7844,9 @@
           "400": {
             "description": "Invalid email or access, `full` access, or a note path.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7857,9 +7857,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7867,9 +7867,9 @@
           "404": {
             "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7877,7 +7877,7 @@
           "409": {
             "description": "Guest already has access on this share",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/DriveShareConflictError"
                 }
@@ -7940,9 +7940,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7950,9 +7950,9 @@
           "404": {
             "description": "Unknown share or invite, or a share the caller neither owns nor holds a grant on.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8014,9 +8014,9 @@
           "403": {
             "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8024,9 +8024,9 @@
           "404": {
             "description": "Unknown share or pending invitation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8084,9 +8084,9 @@
           "404": {
             "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8140,9 +8140,9 @@
           "404": {
             "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8346,9 +8346,9 @@
           "401": {
             "description": "Authentication required",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8356,9 +8356,9 @@
           "403": {
             "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8366,9 +8366,9 @@
           "422": {
             "description": "expiresAt is not in the future",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8416,9 +8416,9 @@
           "404": {
             "description": "Not reserved",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8478,9 +8478,9 @@
           "401": {
             "description": "Authentication required",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8488,9 +8488,9 @@
           "403": {
             "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8498,9 +8498,9 @@
           "404": {
             "description": "Not reserved",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8550,9 +8550,9 @@
           "401": {
             "description": "`auth_required`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8560,9 +8560,9 @@
           "403": {
             "description": "The actor may not read this room",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8570,9 +8570,9 @@
           "404": {
             "description": "Unknown room",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8580,9 +8580,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8659,9 +8659,9 @@
           "401": {
             "description": "Authentication required (`auth_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8669,9 +8669,9 @@
           "403": {
             "description": "Peer not owned by the calling actor",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8679,9 +8679,9 @@
           "404": {
             "description": "Unknown peer — refresh and join again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8689,9 +8689,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8730,9 +8730,9 @@
           "400": {
             "description": "`bad_type` or `invalid_peer`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8740,9 +8740,9 @@
           "401": {
             "description": "Authentication required (`auth_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8750,9 +8750,9 @@
           "403": {
             "description": "Peer not owned by the calling actor",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8760,9 +8760,9 @@
           "404": {
             "description": "Unknown peer — refresh and join again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8770,9 +8770,9 @@
           "413": {
             "description": "`payload_too_large`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8780,9 +8780,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8833,9 +8833,9 @@
           "400": {
             "description": "`empty_text` or `invalid_peer`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8843,9 +8843,9 @@
           "401": {
             "description": "Authentication required (`auth_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8853,9 +8853,9 @@
           "403": {
             "description": "Guests cannot join this conversation",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8863,9 +8863,9 @@
           "405": {
             "description": "Chat is only supported in meeting rooms",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8873,9 +8873,9 @@
           "413": {
             "description": "`payload_too_large`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8883,9 +8883,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8940,9 +8940,9 @@
           "400": {
             "description": "Invalid room, peer id, or name",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8950,9 +8950,9 @@
           "401": {
             "description": "Authentication required (`auth_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8960,9 +8960,9 @@
           "403": {
             "description": "Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8970,9 +8970,9 @@
           "404": {
             "description": "Room not active",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8980,9 +8980,9 @@
           "409": {
             "description": "`peer_id_taken` when the peer id belongs to another actor, `room_full` when the room is at `maxPeers`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -8990,9 +8990,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9041,9 +9041,9 @@
           "401": {
             "description": "Authentication required (`auth_required`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9051,9 +9051,9 @@
           "403": {
             "description": "Peer not owned by the calling actor",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9061,9 +9061,9 @@
           "429": {
             "description": "Too many requests — per-actor room throttle",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9115,9 +9115,9 @@
           "400": {
             "description": "`invalid_peer` or `invalid_reason`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9125,9 +9125,9 @@
           "401": {
             "description": "`auth_required`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9135,9 +9135,9 @@
           "403": {
             "description": "`relay_denied`",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9145,9 +9145,9 @@
           "404": {
             "description": "Unknown peer or target",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9155,9 +9155,9 @@
           "429": {
             "description": "Too many relay requests",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9165,9 +9165,9 @@
           "503": {
             "description": "`relay_unavailable` — no relay secret configured",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9467,9 +9467,9 @@
           "400": {
             "description": "Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9480,9 +9480,9 @@
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9490,9 +9490,9 @@
           "422": {
             "description": "The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9509,9 +9509,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9595,9 +9595,9 @@
           "404": {
             "description": "No active app password with this id for the caller",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9643,9 +9643,9 @@
           "400": {
             "description": "currentPassword missing",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9656,9 +9656,9 @@
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9666,9 +9666,9 @@
           "409": {
             "description": "Two-factor is already on (`mfa_already_enabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9676,9 +9676,9 @@
           "429": {
             "description": "Too many sign-in attempts (`throttled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9723,9 +9723,9 @@
           "400": {
             "description": "Code missing",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9736,9 +9736,9 @@
           "403": {
             "description": "Wrong or already used code (`mfa_code_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9746,9 +9746,9 @@
           "409": {
             "description": "Two-factor is not on (`mfa_not_enabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9756,9 +9756,9 @@
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9805,9 +9805,9 @@
           "400": {
             "description": "Field missing, or no setup was started (`mfa_setup_missing`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9818,9 +9818,9 @@
           "403": {
             "description": "Current password is incorrect (`current_password_invalid`) or wrong code (`mfa_code_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9828,9 +9828,9 @@
           "409": {
             "description": "Two-factor is already on (`mfa_already_enabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9838,9 +9838,9 @@
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9885,9 +9885,9 @@
           "400": {
             "description": "Code missing",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9898,9 +9898,9 @@
           "403": {
             "description": "Wrong or already used code (`mfa_code_invalid`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9908,9 +9908,9 @@
           "409": {
             "description": "Two-factor is not on (`mfa_not_enabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -9918,9 +9918,9 @@
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10005,9 +10005,9 @@
           "404": {
             "description": "No such device of the caller",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10091,9 +10091,9 @@
           "404": {
             "description": "Grant not found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10138,9 +10138,9 @@
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10254,9 +10254,9 @@
           "400": {
             "description": "`q` is shorter than two characters (`invalidProperties`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10273,9 +10273,9 @@
           "429": {
             "description": "More than 60 searches a minute by this caller; carries `Retry-After`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10395,9 +10395,9 @@
           "409": {
             "description": "The last team admin of the Team cannot be removed (`last_team_admin`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10462,9 +10462,9 @@
           "409": {
             "description": "The user is not a member of this Team (`not_a_member`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -10527,9 +10527,9 @@
           "409": {
             "description": "The last team admin of the Team cannot be dismissed (`last_team_admin`).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11070,9 +11070,9 @@
           "422": {
             "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11128,7 +11128,7 @@
           "400": {
             "description": "Nothing was imported, or the request is missing its target or body.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/TaskImportFailed"
                 }
@@ -11385,9 +11385,9 @@
           "422": {
             "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11480,9 +11480,9 @@
           "422": {
             "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11783,9 +11783,9 @@
           "409": {
             "description": "`external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11796,9 +11796,9 @@
           "413": {
             "description": "`state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11806,9 +11806,9 @@
           "422": {
             "description": "`title_required`: the title is blank.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -11816,9 +11816,9 @@
           "428": {
             "description": "A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -12519,9 +12519,9 @@
           "409": {
             "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -12535,9 +12535,9 @@
           "428": {
             "description": "A yjs write over an existing state carried neither If-Match nor If-None-Match",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -12620,9 +12620,9 @@
           "409": {
             "description": "`alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13380,9 +13380,9 @@
           "507": {
             "description": "The server has no space left for this image. Nothing is stored.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13737,9 +13737,9 @@
           "422": {
             "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13786,9 +13786,9 @@
           "400": {
             "description": "url is missing, not a string, or longer than 2048 characters.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13802,9 +13802,9 @@
           "404": {
             "description": "The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13812,9 +13812,9 @@
           "422": {
             "description": "`no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13831,9 +13831,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13938,9 +13938,9 @@
           "404": {
             "description": "No stored image with this id: never stored, or pruned. Show the card without it.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -13995,7 +13995,7 @@
           "400": {
             "description": "Nothing was imported, or the request is missing its target or body.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContactCardImportFailed"
                 }
@@ -14049,7 +14049,7 @@
           "403": { "$ref": "#/components/responses/JmapForbidden" },
           "422": {
               "description": "The archive cannot be imported; `code` says why.",
-              "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+              "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/ProblemDetails" } } }
             }
         },
         "x-wgw-access": "user"
@@ -14340,9 +14340,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14446,9 +14446,9 @@
           "403": {
             "description": "`session_required`: the access token carries no session binding; or the caller lacks the role.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14456,9 +14456,9 @@
           "404": {
             "description": "Unknown blob, a blob the account cannot read, or accountId does not match the principal.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14614,9 +14614,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14634,9 +14634,9 @@
           "429": {
             "description": "Rate limited",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14759,9 +14759,9 @@
           "403": {
             "description": "`session_required`: the access token carries no session binding; or the caller lacks the role.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14769,9 +14769,9 @@
           "404": {
             "description": "Not a live directory the account can read (or, for `nodeIds`, any id is not a live, visible item the account can read), or accountId does not match the principal.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14947,9 +14947,9 @@
           "413": {
             "description": "Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15090,9 +15090,9 @@
           "400": {
             "description": "Malformed types, closeafter or ping",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15100,9 +15100,9 @@
           "401": {
             "description": "Missing or invalid bearer token",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15122,9 +15122,9 @@
               }
             },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15264,7 +15264,7 @@
           "400": {
             "description": "Nothing was imported, or the request is missing its target or body.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CalendarEventImportFailed"
                 }
@@ -15542,9 +15542,9 @@
           "500": {
             "description": "The subscription could not be saved or its calendar could not be loaded",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15767,9 +15767,9 @@
           "422": {
             "description": "A calendarId that is not the caller's own personal or Team event calendar, or `details` on a Team calendar",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15856,9 +15856,9 @@
           "422": {
             "description": "An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15945,9 +15945,9 @@
           "422": {
             "description": "The mailbox could not be opened; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `folder_missing`, `host_not_allowed` or `protocol_error`, and nothing is stored",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -15955,9 +15955,9 @@
           "429": {
             "description": "Too many logins in the window; `Retry-After` says when to try again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16030,9 +16030,9 @@
           "404": {
             "description": "No reply mailbox is connected",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16040,9 +16040,9 @@
           "422": {
             "description": "The mailbox could not be opened; `code` as for PUT",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16050,9 +16050,9 @@
           "429": {
             "description": "Too many logins in the window",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16240,9 +16240,9 @@
           "422": {
             "description": "followDetails is not a boolean",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16474,9 +16474,9 @@
           "429": {
             "description": "Rate limited",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16527,9 +16527,9 @@
           "429": {
             "description": "Rate limited",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16537,9 +16537,9 @@
           "503": {
             "description": "Busy time could not be worked out completely",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -16958,9 +16958,9 @@
           "429": {
             "description": "The share link's request budget is spent (all guests of one link share it). Retry-After says when to try again.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -17083,9 +17083,9 @@
           "413": {
             "description": "Front controller, before Laravel runs: the declared Content-Length exceeds post_max_size.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -17093,9 +17093,9 @@
           "429": {
             "description": "The share link's request budget or byte budget is spent (code guest_upload_budget for bytes). Retry-After says when to try again.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -17217,16 +17217,16 @@
           "400": {
             "description": "No usable flow, or no purpose handler (`oidc_failed`)",
             "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" }
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
               }
             }
           },
           "429": {
             "description": "Too many callbacks from this address (`rate_limited`). Carries `Retry-After`.",
             "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" }
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
               }
             }
           }

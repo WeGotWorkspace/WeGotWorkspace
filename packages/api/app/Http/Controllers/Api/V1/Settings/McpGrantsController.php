@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Settings;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ApiProblem;
 use App\Http\Support\ListResponse;
 use App\Models\McpAuditEvent;
 use App\Models\User;
@@ -35,7 +36,7 @@ final class McpGrantsController
     {
         $user = $this->user($request);
         if (! $this->grants->revoke($user, $clientId)) {
-            return response()->json(['error' => 'Grant not found.', 'code' => 'not_found'], 404);
+            return ApiProblem::response(404, 'Grant not found.', 'not_found');
         }
 
         return response()->json(['ok' => true]);

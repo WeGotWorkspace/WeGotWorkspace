@@ -1,22 +1,4 @@
 {
-  "Error": {
-    "type": "object",
-    "description": "API error body (.agents/skills/api/rest-design.md#errors). Most routes put a sentence in `error` and the machine code in `code`; the realtime routes put the machine code in both `error` and `code` and an optional sentence in `message`.",
-    "required": ["error"],
-    "properties": {
-      "error": {
-        "type": "string"
-      },
-      "code": {
-        "type": "string",
-        "description": "Stable machine code. Clients classify on the HTTP status and this field."
-      },
-      "message": {
-        "type": "string",
-        "description": "Realtime routes only: a sentence for a person."
-      }
-    }
-  },
   "OkResponse": {
     "type": "object",
     "properties": {
@@ -87,15 +69,16 @@
   },
   "ProblemDetails": {
     "type": "object",
-    "description": "RFC 9457 problem details, sent as application/problem+json. The JMAP request-level errors use it (RFC 8620 §3.6.1); the REST routes move to it in phase 1 of #3085.",
+    "description": "Every API error: RFC 9457 problem details on application/problem+json (#3142, .agents/skills/api/rest-design.md). Clients classify on the HTTP status and `code`; `detail` is for a person. The JMAP request-level errors use it too (RFC 8620 §3.6.1), without `code`.",
     "required": ["type", "status"],
     "properties": {
       "type": {
         "type": "string",
-        "description": "A URI that names the problem type."
+        "description": "A URI that names the problem type; about:blank when the status says it all."
       },
       "title": {
-        "type": "string"
+        "type": "string",
+        "description": "The status text, the same for every occurrence."
       },
       "status": {
         "type": "integer",
@@ -107,6 +90,20 @@
       },
       "instance": {
         "type": "string"
+      },
+      "code": {
+        "type": "string",
+        "description": "Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field."
+      },
+      "error": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`."
+      },
+      "message": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old realtime error body, kept one release (#3142): the sentence now in `detail`."
       }
     }
   },

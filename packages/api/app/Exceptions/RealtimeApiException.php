@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Exceptions;
 
+use App\Http\Support\ApiProblem;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use RuntimeException;
 
 /**
  * Error from the realtime routes (Meet, Collab, Principal presence).
  *
- * These routes put the machine code in `error` and an optional sentence in
- * `message`, and their clients read `error` first. The body keeps that and adds
- * `code` with the same value, so it matches the `{ error, code? }` contract.
+ * The body is problem details like every REST error (#3142): the sentence in
+ * `detail` (the code when there is none), the machine code in `code`. For one
+ * release it keeps the realtime shape too: the code in `error` (older clients
+ * classify on it) and the sentence in `message`.
  *
  * One class for all three domains: a caller that catches it around a domain
  * check (for example `CollabJoinAuthorizer::assertMayJoin`) only ever sees that
@@ -52,7 +54,8 @@ final class RealtimeApiException extends RuntimeException implements RendersApiE
 
     public function apiErrorBody(): array
     {
-        $body = ['error' => $this->errorCode, 'code' => $this->errorCode];
+        $body = ApiProblem::body($this->status, $this->detail ?? $this->errorCode, $this->errorCode);
+        $body['error'] = $this->errorCode;
         if ($this->detail !== null) {
             $body['message'] = $this->detail;
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Support\ApiProblem;
 use App\Services\Api\OpenApiDocumentService;
 use App\Services\Installer\InstallerWebBase;
 use Illuminate\Http\JsonResponse;
@@ -108,10 +109,7 @@ HTML;
     {
         $path = $this->resolveSwaggerAssetPath($asset);
         if (! is_readable($path)) {
-            return response()->json([
-                'error' => 'Swagger UI asset is missing.',
-                'code' => 'docs_unavailable',
-            ], 503);
+            return ApiProblem::response(503, 'Swagger UI asset is missing.', 'docs_unavailable');
         }
 
         return response(File::get($path), 200, [
