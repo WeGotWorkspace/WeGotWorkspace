@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError } from "@/lib/api/api-error";
 import { rtcLog } from "@/lib/rtc/log";
 import type { NetClass } from "@/lib/rtc/net-probe";
@@ -214,7 +215,7 @@ export class HttpSignalingClient {
     }
     if (!res.ok) {
       throw new HttpSignalingError(
-        data.error || data.message || `${res.status} ${res.statusText}`,
+        apiErrorText(data) ?? `${res.status} ${res.statusText}`,
         res.status,
       );
     }

@@ -17,8 +17,9 @@ import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-account";
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 
-export { WgwSessionRenewalError, WgwSignInRequiredError };
+export { apiErrorText, WgwSessionRenewalError, WgwSignInRequiredError };
 
 /** When true, routes load from WeGotWorkspace instead of mock adapters (always in a production build, #1628). */
 export function wgwLiveApiEnabled(): boolean {
@@ -744,9 +745,14 @@ export function wgwLooksLikeHtml(body: string): boolean {
 
 export function parseApiErrorJson(
   body: string,
-): { error?: unknown; message?: unknown; code?: unknown } | null {
+): { detail?: unknown; error?: unknown; message?: unknown; code?: unknown } | null {
   try {
-    return JSON.parse(body) as { error?: unknown; message?: unknown; code?: unknown };
+    return JSON.parse(body) as {
+      detail?: unknown;
+      error?: unknown;
+      message?: unknown;
+      code?: unknown;
+    };
   } catch {
     const start = body.indexOf("{");
     const end = body.lastIndexOf("}");
@@ -755,6 +761,7 @@ export function parseApiErrorJson(
     }
     try {
       return JSON.parse(body.slice(start, end + 1)) as {
+        detail?: unknown;
         error?: unknown;
         message?: unknown;
         code?: unknown;
@@ -773,16 +780,9 @@ export function wgwErrorMessageFromBody(body: string, status: number, statusText
   }
   const json = parseApiErrorJson(trimmed);
   if (json) {
-    const candidate =
-      typeof json.error === "string"
-        ? json.error
-        : typeof json.message === "string"
-          ? json.message
-          : typeof json.code === "string"
-            ? json.code
-            : null;
-    if (candidate?.trim()) {
-      return candidate.trim();
+    const candidate = apiErrorText(json) ?? (typeof json.code === "string" ? json.code.trim() : "");
+    if (candidate) {
+      return candidate;
     }
   }
   return fallback;

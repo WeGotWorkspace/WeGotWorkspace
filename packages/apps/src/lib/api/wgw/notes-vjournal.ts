@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError } from "@/lib/api/api-error";
 import type { NotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
 import type { Note } from "@/lib/models/note";
@@ -93,9 +94,9 @@ async function requestNotesJson(
     let code: string | undefined;
     let detail: string | undefined;
     try {
-      const body = (await res.json()) as { code?: unknown; error?: unknown };
+      const body = (await res.json()) as { code?: unknown };
       if (typeof body.code === "string") code = body.code;
-      if (typeof body.error === "string") detail = body.error;
+      detail = apiErrorText(body) ?? undefined;
     } catch {
       // Status alone is enough when the body is not JSON.
     }

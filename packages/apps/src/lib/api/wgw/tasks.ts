@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
@@ -60,9 +61,9 @@ async function requestTasksJson(
     let code: string | undefined;
     let detail: string | undefined;
     try {
-      const errorBody = (await res.json()) as { code?: unknown; error?: unknown };
+      const errorBody = (await res.json()) as { code?: unknown };
       if (typeof errorBody.code === "string") code = errorBody.code;
-      if (typeof errorBody.error === "string") detail = errorBody.error;
+      detail = apiErrorText(errorBody) ?? undefined;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
@@ -272,12 +273,9 @@ export async function importTasksLive(
     }
     return result;
   }
-  const error =
-    body && typeof body === "object" ? (body as { error?: unknown; code?: unknown }) : {};
+  const error = body && typeof body === "object" ? (body as { code?: unknown }) : {};
   throw new TasksRequestError(
-    typeof error.error === "string" && error.error.trim() !== ""
-      ? error.error
-      : `POST /tasks/items/import failed (${res.status})`,
+    apiErrorText(body) ?? `POST /tasks/items/import failed (${res.status})`,
     res.status,
     typeof error.code === "string" ? error.code : undefined,
   );
