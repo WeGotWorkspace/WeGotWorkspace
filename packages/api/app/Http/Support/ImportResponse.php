@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * The answer to a calendar, task or contact import: 201 when anything was
- * imported. When nothing was, 400 with the shared error body (`error`,
+ * imported. When nothing was, 400 with problem details (`detail`,
  * `code`) over the same `list` and per-item `errors`, so a client can show
  * one sentence or each reason (#3120).
  */
