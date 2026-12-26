@@ -69,6 +69,16 @@ describe("createNoteItem notebook resolution", () => {
     );
   });
 
+  it("creates an archived note with archived, not the VJOURNAL status", async () => {
+    vi.mocked(listNotebooks).mockResolvedValue([{ id: "group-eng", name: "Engineering" }]);
+
+    await createNoteItem({ notebookId: "group-eng", archived: true });
+
+    const sent = vi.mocked(createVjournalNote).mock.calls[0]?.[0];
+    expect(sent).toEqual(expect.objectContaining({ archived: true }));
+    expect(sent).not.toHaveProperty("status");
+  });
+
   it("throws a 404 naming the notebook when neither matches", async () => {
     vi.mocked(listNotebooks).mockResolvedValue([{ id: "notes-drafts", name: "Drafts" }]);
 

@@ -61,8 +61,33 @@ final class SpecConventionsRulesTest extends TestCase
             'precondition-header' => ['DELETE /tasks/items/{taskId}'],
             'list-key' => ['GET /tasks/items'],
             'enum' => ['Task.workflowStatus'],
+            'enum-case' => [],
             'nullable' => ['Task.title'],
         ], $violations);
+    }
+
+    public function test_own_enum_values_are_snake_case_and_standard_or_deprecated_ones_pass(): void
+    {
+        $violations = $this->check([
+            '/shares' => ['get' => [
+                'operationId' => 'listShares',
+                'parameters' => [
+                    ['name' => 'kind', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => ['groupOnly', 'group_only']]],
+                    ['name' => 'status', 'in' => 'query', 'deprecated' => true, 'schema' => ['type' => 'string', 'enum' => ['active', 'CANCELLED']]],
+                ],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['list' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'method' => ['type' => 'string', 'enum' => ['deleteInvite', 'patch_share_with', 'ice-batch']],
+                    'itip' => ['type' => 'string', 'enum' => ['REQUEST', 'needs-action', 'image/png', '/drive']],
+                    'old' => ['type' => 'string', 'enum' => ['FINAL'], 'deprecated' => true],
+                ]]]]])],
+            ]],
+        ]);
+
+        $this->assertSame([
+            'GET /shares 200.list[].method deleteInvite',
+            'GET /shares 200.list[].method ice-batch',
+            'GET /shares ?kind groupOnly',
+        ], $violations['enum-case']);
     }
 
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void

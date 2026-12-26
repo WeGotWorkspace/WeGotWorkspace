@@ -83,6 +83,20 @@ describe("noteFromVjournal", () => {
     expect(restored.archived).toBe(false);
   });
 
+  it("reads archived from the server and trusts it over a stale status", () => {
+    const row = {
+      id: "n-5",
+      notebookId: "notes-general",
+      title: "Kept",
+      body: "Body",
+      categories: [],
+      status: null,
+      etag: '"4"',
+    };
+    expect(noteFromVjournal({ ...row, archived: true }, notebooks).archived).toBe(true);
+    expect(noteFromVjournal({ ...row, status: "CANCELLED", archived: false }, notebooks).archived).toBe(false);
+  });
+
   it("lists the stored SUMMARY instead of a heading in the body", () => {
     const mapped = noteFromVjournal(
       {
