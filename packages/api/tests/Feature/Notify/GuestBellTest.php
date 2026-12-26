@@ -98,6 +98,22 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(0, $this->rowsFor('alice'));
     }
 
+    public function test_revoking_the_share_clears_rows_written_before_references(): void
+    {
+        $shareId = $this->shareWithAliceComment();
+        $rootId = $this->ulid('HA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'HB', 'answer');
+        // A row as it was stored before #3034: the path and the text, no node.
+        Notification::query()->where('principal', 'alice')->update(['data' => json_encode([
+            'actor' => 'Bob', 'path' => self::PATH, 'fileName' => 'plan.md', 'snippet' => 'answer', 'threadId' => $rootId,
+        ], JSON_THROW_ON_ERROR)]);
+
+        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+
+        $this->assertSame(0, $this->rowsFor('alice'));
+    }
+
     public function test_a_guest_reply_row_carries_no_path(): void
     {
         $guest = $this->guestOnShare();
