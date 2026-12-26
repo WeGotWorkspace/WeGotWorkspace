@@ -29,6 +29,7 @@ use App\Services\Threads\ThreadAuthorNames;
 use App\Services\Threads\ThreadEntryStore;
 use App\Storage\StoragePaths;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Log;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
@@ -146,7 +147,13 @@ final class NotificationReferencesRewrite
             if ($source === null) {
                 continue;
             }
-            $recovered = $this->recover($kind, $kindRows);
+            try {
+                $recovered = $this->recover($kind, $kindRows);
+            } catch (\Throwable $e) {
+                // A lookup that fails must not stop an upgrade: these rows keep the neutral line.
+                Log::warning('notification_references_rewrite_failed', ['kind' => $kind, 'rows' => count($kindRows), 'error' => $e->getMessage()]);
+                $recovered = [];
+            }
             foreach ($kindRows as $row) {
                 $facts = $recovered[(string) $row->id] ?? null;
                 $references = $facts === null ? null : $source->references($facts);

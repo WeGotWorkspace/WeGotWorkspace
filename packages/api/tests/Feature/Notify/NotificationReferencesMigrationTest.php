@@ -18,8 +18,10 @@ use App\Services\Notify\NotificationReferencesRewrite;
 use App\Support\WgwSettings;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -255,6 +257,30 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
             $this->assertNull($item['body']);
             $this->assertNull($item['data']);
         }
+    }
+
+    public function test_a_lookup_that_fails_leaves_the_neutral_line_and_the_upgrade_goes_on(): void
+    {
+        $this->setUpCalendarsFixtures();
+        $meet = $this->legacyRow('carol', 'meet', 'started', [
+            'actor' => 'Bob', 'room' => self::ROOM, 'summary' => 'Standup',
+        ], 'Bob started Standup', null, tag: 'meet.started');
+        // The Meet lookup reads this table: without it the lookup throws.
+        DB::connection('wgw')->getSchemaBuilder()->drop('calendarobject_facts');
+        $warnings = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $logged) use (&$warnings): void {
+            if ($logged->level === 'warning') {
+                $warnings[] = [$logged->message, $logged->context['kind'] ?? null];
+            }
+        });
+
+        $this->migrate();
+
+        $fresh = $this->fresh($meet);
+        $this->assertNull($fresh->data);
+        $this->assertSame(NotificationNeutralTitle::for('meet', 'started'), $fresh->title);
+        $this->assertNull($fresh->body);
+        $this->assertContains(['notification_references_rewrite_failed', 'meet.started'], $warnings);
     }
 
     public function test_kinds_without_a_source_are_untouched(): void
