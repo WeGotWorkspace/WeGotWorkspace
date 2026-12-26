@@ -57,6 +57,9 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $this->assertSame('Dave Updated', $dave['displayName']);
         $this->assertSame('dave.updated@example.test', $dave['email']);
         $this->assertSame('dave', $dave['username']);
+        // The users table keeps no creation time, so there is none to send (#3137).
+        $this->assertArrayHasKey('createdAt', $dave);
+        $this->assertNull($dave['createdAt']);
         $this->assertTrue($dave['enabled']);
 
         $this->withBearer($token)

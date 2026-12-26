@@ -35,10 +35,18 @@ describe("drive-shares client", () => {
   });
 
   it("GET shared-with-me sends no query and reads list", async () => {
-    const row = { share: { path: "/users/alice/a" }, fileNodeId: "n1", entry: { path: "/a" } };
+    const entry = { path: "/a", time: 1_791_201_600, modifiedAt: "2026-10-05T12:00:00Z" };
+    const row = { share: { path: "/users/alice/a" }, fileNodeId: "n1", entry };
     mockOkJson({ list: [row] });
     await expect(fetchDriveSharedWithMe()).resolves.toEqual([row]);
     expect(wgwFetch).toHaveBeenCalledWith("/files/shared-with-me", { signal: undefined });
+  });
+
+  it("GET shared-with-me takes an entry's time from the ISO modifiedAt", async () => {
+    const entry = { path: "/a", time: 1, modifiedAt: "2026-10-05T12:00:00Z" };
+    mockOkJson({ list: [{ share: { path: "/users/alice/a" }, fileNodeId: "n1", entry }] });
+    const [row] = await fetchDriveSharedWithMe();
+    expect(row?.entry?.time).toBe(1_791_201_600);
   });
 
   it("GET at-path encodes the normalized virtual path", async () => {

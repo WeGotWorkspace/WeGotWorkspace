@@ -71,7 +71,7 @@ describe("driveFileFromSearchResult", () => {
       snippet: "Quarterly planning",
       category: "document",
       size: 2048,
-      modifiedAt: 1_700_000_000,
+      modifiedAt: "2023-11-14T22:13:20Z",
     };
 
     const file = driveFileFromSearchResult(

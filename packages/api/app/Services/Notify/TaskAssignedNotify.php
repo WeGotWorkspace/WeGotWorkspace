@@ -66,6 +66,7 @@ final class TaskAssignedNotify
                     trim((string) ($task['title'] ?? '')),
                     $changes->taskId,
                     $recipients,
+                    $actor,
                 ),
                 ...app(NotificationProjects::class)->scopeForCollection((int) $list->calendarid),
             ],
@@ -77,6 +78,7 @@ final class TaskAssignedNotify
      * @return array{
      *     recipients: list<string>,
      *     actor: string,
+     *     actorUsername: string,
      *     summary: string,
      *     taskId: string,
      *     navigate: string,
@@ -90,10 +92,12 @@ final class TaskAssignedNotify
         string $summary,
         string $taskId,
         array $recipients,
+        string $actorUsername,
     ): array {
         return [
             'recipients' => $recipients,
             'actor' => $actorLabel,
+            'actorUsername' => $actorUsername,
             'summary' => trim($summary),
             'taskId' => $taskId,
             'navigate' => self::navigate($taskId),

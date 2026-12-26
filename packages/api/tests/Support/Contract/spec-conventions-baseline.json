@@ -16,5 +16,7 @@
         "RtcPeerCapability yjs-http",
         "RtcSendEventRequest.type yjs-sv"
     ],
-    "nullable": []
+    "nullable": [],
+    "path-parameter": [],
+    "date-time": []
 }

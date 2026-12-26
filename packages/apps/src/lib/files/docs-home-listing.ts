@@ -33,8 +33,8 @@ export function sortDocsHomeResults(
   results: readonly WgwUnifiedSearchResult[],
 ): WgwUnifiedSearchResult[] {
   return [...results].sort((a, b) => {
-    const am = a.modifiedAt ?? 0;
-    const bm = b.modifiedAt ?? 0;
+    const am = a.modifiedAt ? Date.parse(a.modifiedAt) || 0 : 0;
+    const bm = b.modifiedAt ? Date.parse(b.modifiedAt) || 0 : 0;
     if (bm !== am) return bm - am;
     return b.id - a.id;
   });

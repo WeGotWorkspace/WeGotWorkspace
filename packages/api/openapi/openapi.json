@@ -289,7 +289,7 @@
         }
       }
     },
-    "/projects/{project}": {
+    "/projects/{projectId}": {
       "get": {
         "operationId": "getProject",
         "tags": [
@@ -305,7 +305,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -351,7 +351,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -413,7 +413,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -480,7 +480,7 @@
         }
       }
     },
-    "/projects/{project}/archive": {
+    "/projects/{projectId}/archive": {
       "post": {
         "operationId": "archiveProject",
         "tags": [
@@ -496,7 +496,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -531,7 +531,7 @@
         }
       }
     },
-    "/projects/{project}/unarchive": {
+    "/projects/{projectId}/unarchive": {
       "post": {
         "operationId": "unarchiveProject",
         "tags": [
@@ -547,7 +547,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -582,7 +582,7 @@
         }
       }
     },
-    "/projects/{project}/people": {
+    "/projects/{projectId}/people": {
       "get": {
         "operationId": "listProjectPeople",
         "tags": [
@@ -598,7 +598,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -630,7 +630,7 @@
         }
       }
     },
-    "/projects/{project}/collaborators": {
+    "/projects/{projectId}/collaborators": {
       "get": {
         "operationId": "listProjectCollaborators",
         "tags": [
@@ -646,7 +646,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -692,7 +692,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -750,7 +750,7 @@
         }
       }
     },
-    "/projects/{project}/collaborators/{username}": {
+    "/projects/{projectId}/collaborators/{username}": {
       "delete": {
         "operationId": "removeProjectCollaborator",
         "tags": [
@@ -766,7 +766,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "project",
+            "name": "projectId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1450,7 +1450,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/groups/{group}": {
+    "/admin/groups/{groupSlug}": {
       "patch": {
         "operationId": "updateAdminGroup",
         "tags": [
@@ -1464,7 +1464,7 @@
         ],
         "parameters": [
           {
-            "name": "group",
+            "name": "groupSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -1532,7 +1532,7 @@
         ],
         "parameters": [
           {
-            "name": "group",
+            "name": "groupSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -1747,7 +1747,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/partners/{partner}/approve": {
+    "/admin/federation/partners/{partnerId}/approve": {
       "post": {
         "operationId": "approveAdminFederationPartner",
         "tags": [
@@ -1762,7 +1762,7 @@
         ],
         "parameters": [
           {
-            "name": "partner",
+            "name": "partnerId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1853,7 +1853,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/partners/{partner}/suspend": {
+    "/admin/federation/partners/{partnerId}/suspend": {
       "post": {
         "operationId": "suspendAdminFederationPartner",
         "tags": [
@@ -1868,7 +1868,7 @@
         ],
         "parameters": [
           {
-            "name": "partner",
+            "name": "partnerId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1931,7 +1931,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/partners/{partner}": {
+    "/admin/federation/partners/{partnerId}": {
       "delete": {
         "operationId": "deleteAdminFederationPartner",
         "tags": [
@@ -1946,7 +1946,7 @@
         ],
         "parameters": [
           {
-            "name": "partner",
+            "name": "partnerId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2004,7 +2004,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/partners/{partner}/people": {
+    "/admin/federation/partners/{partnerId}/people": {
       "get": {
         "operationId": "listAdminFederationPartnerPeople",
         "tags": [
@@ -2019,7 +2019,7 @@
         ],
         "parameters": [
           {
-            "name": "partner",
+            "name": "partnerId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2089,7 +2089,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/partners/{partner}/invitations": {
+    "/admin/federation/partners/{partnerId}/invitations": {
       "post": {
         "operationId": "createAdminFederationPartnerInvitation",
         "tags": [
@@ -2104,7 +2104,7 @@
         ],
         "parameters": [
           {
-            "name": "partner",
+            "name": "partnerId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2187,7 +2187,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/invitations/{invitation}/teams": {
+    "/admin/federation/invitations/{invitationId}/teams": {
       "put": {
         "operationId": "updateAdminFederationInvitationTeams",
         "tags": [
@@ -2202,7 +2202,7 @@
         ],
         "parameters": [
           {
-            "name": "invitation",
+            "name": "invitationId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2296,7 +2296,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/invitations/{invitation}/reissue": {
+    "/admin/federation/invitations/{invitationId}/reissue": {
       "post": {
         "operationId": "reissueAdminFederationInvitation",
         "tags": [
@@ -2311,7 +2311,7 @@
         ],
         "parameters": [
           {
-            "name": "invitation",
+            "name": "invitationId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2374,7 +2374,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/invitations/{invitation}": {
+    "/admin/federation/invitations/{invitationId}": {
       "delete": {
         "operationId": "deleteAdminFederationInvitation",
         "tags": [
@@ -2389,7 +2389,7 @@
         ],
         "parameters": [
           {
-            "name": "invitation",
+            "name": "invitationId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2457,7 +2457,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/identities/{identity}/block": {
+    "/admin/federation/identities/{identityId}/block": {
       "post": {
         "operationId": "blockAdminFederationIdentity",
         "tags": [
@@ -2472,7 +2472,7 @@
         ],
         "parameters": [
           {
-            "name": "identity",
+            "name": "identityId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2525,7 +2525,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/federation/identities/{identity}/unblock": {
+    "/admin/federation/identities/{identityId}/unblock": {
       "post": {
         "operationId": "unblockAdminFederationIdentity",
         "tags": [
@@ -2540,7 +2540,7 @@
         ],
         "parameters": [
           {
-            "name": "identity",
+            "name": "identityId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2593,7 +2593,7 @@
         "x-wgw-access": "admin"
       }
     },
-    "/admin/groups/{group}/members/{username}": {
+    "/admin/groups/{groupSlug}/members/{username}": {
       "put": {
         "operationId": "addAdminGroupMember",
         "tags": [
@@ -2607,7 +2607,7 @@
         ],
         "parameters": [
           {
-            "name": "group",
+            "name": "groupSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -2659,7 +2659,7 @@
         ],
         "parameters": [
           {
-            "name": "group",
+            "name": "groupSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -9971,7 +9971,7 @@
         "x-wgw-access": "user"
       }
     },
-    "/teams/{team}/members": {
+    "/teams/{teamSlug}/members": {
       "get": {
         "operationId": "listTeamMembers",
         "tags": [
@@ -9987,7 +9987,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -10019,7 +10019,7 @@
         }
       }
     },
-    "/teams/{team}/member-candidates": {
+    "/teams/{teamSlug}/member-candidates": {
       "get": {
         "operationId": "listTeamMemberCandidates",
         "tags": [
@@ -10035,7 +10035,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -10096,7 +10096,7 @@
         }
       }
     },
-    "/teams/{team}/members/{username}": {
+    "/teams/{teamSlug}/members/{username}": {
       "put": {
         "operationId": "addTeamMember",
         "tags": [
@@ -10112,7 +10112,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -10167,7 +10167,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -10218,7 +10218,7 @@
         }
       }
     },
-    "/teams/{team}/admins/{username}": {
+    "/teams/{teamSlug}/admins/{username}": {
       "put": {
         "operationId": "addTeamAdmin",
         "tags": [
@@ -10234,7 +10234,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -10299,7 +10299,7 @@
         "x-wgw-access": "user",
         "parameters": [
           {
-            "name": "team",
+            "name": "teamSlug",
             "in": "path",
             "required": true,
             "schema": {
@@ -15368,7 +15368,7 @@
         "x-wgw-access": "user"
       }
     },
-    "/calendars/subscriptions/{id}": {
+    "/calendars/subscriptions/{subscriptionId}": {
       "get": {
         "operationId": "getCalendarsSubscription",
         "tags": [
@@ -15382,7 +15382,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "subscriptionId",
             "in": "path",
             "required": true,
             "schema": {
@@ -15426,7 +15426,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "subscriptionId",
             "in": "path",
             "required": true,
             "schema": {
@@ -15454,7 +15454,7 @@
         "x-wgw-access": "user"
       }
     },
-    "/calendars/subscriptions/{id}/refresh": {
+    "/calendars/subscriptions/{subscriptionId}/refresh": {
       "post": {
         "operationId": "refreshCalendarsSubscription",
         "tags": [
@@ -15469,7 +15469,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "subscriptionId",
             "in": "path",
             "required": true,
             "schema": {
@@ -16503,7 +16503,7 @@
         "x-wgw-cli": { "name": "notifications local-ack-all" }
       }
     },
-    "/notifications/{id}/ack": {
+    "/notifications/{notificationId}/ack": {
       "post": {
         "operationId": "ackNotification",
         "tags": [
@@ -16517,7 +16517,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "notificationId",
             "in": "path",
             "required": true,
             "schema": {
@@ -16552,7 +16552,7 @@
         "x-wgw-access": "user"
       }
     },
-    "/notifications/{id}/local-ack": {
+    "/notifications/{notificationId}/local-ack": {
       "post": {
         "operationId": "ackNotificationLocally",
         "tags": [
@@ -16566,7 +16566,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "notificationId",
             "in": "path",
             "required": true,
             "schema": {

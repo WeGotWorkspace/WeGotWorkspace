@@ -35,7 +35,9 @@ final class NotificationInboxQueryBudgetTest extends WgwDatabaseTestCase
                 'event_id' => (string) Str::ulid(),
                 'domain' => $domain,
                 'action' => $action,
-                'data' => ['actor' => 'Bob', 'summary' => "Item {$n}"],
+                'data' => $action === 'alert_due'
+                    ? ['uid' => "uid-{$n}", 'start' => '2026-09-12T12:15:00+00:00', 'end' => null]
+                    : ['actor' => 'Bob', 'summary' => "Item {$n}"],
                 'title' => 'Notification',
                 'body' => null,
                 'navigate' => '/'.$domain,

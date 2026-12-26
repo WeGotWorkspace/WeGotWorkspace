@@ -79,7 +79,8 @@
         "type": "boolean"
       },
       "lastCheckedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "lastCheckError": {
         "type": ["string", "null"]
@@ -143,7 +144,8 @@
         "type": "string"
       },
       "finishedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       }
     },
     "required": ["ok", "version", "message", "finishedAt"]
@@ -158,7 +160,8 @@
         "type": "integer"
       },
       "modifiedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "fromVersion": {
         "type": ["string", "null"]
@@ -230,7 +233,8 @@
         "type": ["integer", "null"]
       },
       "updatedAt": {
-        "type": "string"
+        "type": "string",
+        "format": "date-time"
       }
     },
     "required": ["downloadedBytes", "totalBytes", "percent", "updatedAt"]
@@ -248,7 +252,8 @@
         "type": "integer"
       },
       "updatedAt": {
-        "type": "string"
+        "type": "string",
+        "format": "date-time"
       }
     },
     "required": ["completed", "total", "percent", "updatedAt"]

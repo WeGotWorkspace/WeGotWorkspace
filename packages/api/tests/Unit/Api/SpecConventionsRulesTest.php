@@ -63,6 +63,8 @@ final class SpecConventionsRulesTest extends TestCase
             'enum' => ['Task.workflowStatus'],
             'enum-case' => [],
             'nullable' => ['Task.title'],
+            'path-parameter' => [],
+            'date-time' => [],
         ], $violations);
     }
 
@@ -89,6 +91,40 @@ final class SpecConventionsRulesTest extends TestCase
             'GET /shares 200.list[].method read/write',
             'GET /shares ?kind groupOnly',
         ], $violations['enum-case']);
+    }
+
+    public function test_a_time_is_an_iso_string_with_the_date_time_format(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Entry' => ['type' => 'object', 'properties' => [
+                    'createdAt' => ['type' => 'string', 'format' => 'date-time'],
+                    'editedAt' => ['type' => ['string', 'null']],
+                    'modifiedAt' => ['type' => 'integer'],
+                    'time' => ['type' => 'integer', 'deprecated' => true],
+                    'updated' => ['type' => 'string'],
+                    'expiresIn' => ['type' => 'integer'],
+                    'birthday' => ['type' => 'string', 'format' => 'date'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Entry.editedAt', 'Entry.modifiedAt', 'Entry.updated'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
+    public function test_a_path_parameter_is_named_after_its_thing(): void
+    {
+        $op = fn (string $id): array => ['get' => ['operationId' => $id, 'responses' => ['204' => ['description' => 'Done']]]];
+        $violations = $this->check([
+            '/projects/{project}' => $op('getProject'),
+            '/notifications/{id}/ack' => $op('ackNotification'),
+            '/projects/{projectId}/collaborators/{username}' => $op('getCollaborator'),
+            '/teams/{teamSlug}/members' => $op('listTeamMembers'),
+            '/calendars/feeds/{token}' => $op('getCalendarFeed'),
+        ]);
+
+        $this->assertSame(['/notifications/{id}/ack id', '/projects/{project} project'], $violations['path-parameter']);
     }
 
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void

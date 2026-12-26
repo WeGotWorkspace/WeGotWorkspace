@@ -26,7 +26,15 @@ final class SpecConventions
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
         'enum-case' => 'Write our own enum values in lowercase snake_case, like error codes (#3140). A value a standard fixes (iCalendar, JSContact, JOSE, OAuth) goes in SpecConventions::STANDARD_ENUM_VALUES; an old value kept for one release goes under a schema marked "deprecated": true.',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
+        'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
+        'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
     ];
+
+    /**
+     * Path parameters that are not an id or a slug of one thing (#3134).
+     * The last three are the JMAP event source URL template (RFC 8620 section 7.3).
+     */
+    private const NAMED_PATH_PARAMETERS = ['username', 'name', 'token', 'secret', 'subjectType', 'challenge', 'types', 'closeafter', 'ping'];
 
     /** Schemas that extend Error with allOf count as the error body; these are documented subtypes too. */
     private const ERROR_SCHEMA = '#/components/schemas/Error';
@@ -127,6 +135,7 @@ final class SpecConventions
                     if (is_array($media['schema'] ?? null) && ! isset($media['schema']['$ref'])) {
                         $this->enumBreaks($media['schema'], "{$key} {$status}", $found['enum']);
                         $this->nullableBreaks($media['schema'], "{$key} {$status}", $found['nullable']);
+                        $this->dateTimeBreaks($media['schema'], "{$key} {$status}", $found['date-time']);
                     }
                 }
             }
@@ -134,6 +143,7 @@ final class SpecConventions
                 if (is_array($media['schema'] ?? null)) {
                     $this->nullableBreaks($media['schema'], "{$key} body", $found['nullable']);
                     $this->enumCaseBreaks($media['schema'], "{$key} body", $found['enum-case']);
+                    $this->dateTimeBreaks($media['schema'], "{$key} body", $found['date-time']);
                 }
             }
             foreach ($responses as $status => $response) {
@@ -150,11 +160,20 @@ final class SpecConventions
                 }
             }
         }
+        foreach (array_keys($this->doc['paths'] ?? []) as $path) {
+            preg_match_all('/\{([^}]+)\}/', (string) $path, $matches);
+            foreach ($matches[1] as $parameter) {
+                if (! preg_match('/^[a-z][A-Za-z0-9]*(Id|Slug)$/', $parameter) && ! in_array($parameter, self::NAMED_PATH_PARAMETERS, true)) {
+                    $found['path-parameter'][] = "{$path} {$parameter}";
+                }
+            }
+        }
         foreach ($this->doc['components']['schemas'] ?? [] as $name => $schema) {
             if (is_array($schema)) {
                 $this->enumCaseBreaks($schema, (string) $name, $found['enum-case']);
                 $this->enumBreaks($schema, (string) $name, $found['enum']);
                 $this->nullableBreaks($schema, (string) $name, $found['nullable']);
+                $this->dateTimeBreaks($schema, (string) $name, $found['date-time']);
             }
         }
 
@@ -405,6 +424,43 @@ final class SpecConventions
                 $this->enumCaseBreaks($child, "{$at}[]", $found);
             } else {
                 $this->enumCaseBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
+            }
+        }
+    }
+
+    /**
+     * A property named like a time (…At, created, updated, modified, time) that
+     * is not an ISO string with a date-time or date format.
+     *
+     * @param  array<mixed>  $schema
+     * @param  list<string>  $found
+     */
+    private function dateTimeBreaks(array $schema, string $at, array &$found): void
+    {
+        foreach ($schema as $key => $child) {
+            if (! is_array($child) || $key === 'enum' || $key === 'example' || $key === 'examples' || $key === 'default') {
+                continue;
+            }
+            if ($key === 'properties') {
+                foreach ($child as $name => $property) {
+                    if (! is_array($property)) {
+                        continue;
+                    }
+                    if (preg_match('/^(\w+At|created|updated|modified|time)$/', (string) $name) && ! ($property['deprecated'] ?? false) && ! isset($property['$ref'])) {
+                        $types = (array) ($property['type'] ?? []);
+                        $format = $property['format'] ?? null;
+                        // JMAP /set and /changes answer created/updated as id lists or maps (RFC 8620).
+                        $isCollection = in_array('array', $types, true) || in_array('object', $types, true);
+                        if ($types !== [] && ! $isCollection && (! in_array('string', $types, true) || ! in_array($format, ['date-time', 'date'], true))) {
+                            $found[] = "{$at}.{$name}";
+                        }
+                    }
+                    $this->dateTimeBreaks($property, "{$at}.{$name}", $found);
+                }
+            } elseif ($key === 'items') {
+                $this->dateTimeBreaks($child, "{$at}[]", $found);
+            } else {
+                $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
     }
