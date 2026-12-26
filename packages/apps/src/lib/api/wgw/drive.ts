@@ -17,6 +17,7 @@ import {
 import type {
   WgwDriveDirectoryEntry,
   WgwDriveListingResponse,
+  WgwDriveRestEntry,
   WgwDriveStarsResponse,
   WgwDriveUserData,
 } from "@/lib/api/wgw/types";
@@ -113,7 +114,7 @@ async function fetchListing(dir: string, opts?: { signal?: AbortSignal }) {
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
   return {
     location: payload.location,
-    files: payload.list.filter(isVisibleDriveEntry),
+    files: payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry),
   };
 }
 
@@ -121,7 +122,22 @@ async function fetchAllDirectoryEntries(dir: string, opts?: { signal?: AbortSign
   const res = await wgwFetch(`/files/children?${pathQuery(dir)}`, { signal: opts?.signal });
   if (!res.ok) throw new WgwRequestError(`GET /files/children failed (${res.status})`, res.status);
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-  return payload.list;
+  return payload.list.map(driveEntryFromRest);
+}
+
+/** Unix seconds from an ISO `modifiedAt`; the deprecated `time` when it does not parse. */
+export function secondsFromModifiedAt(modifiedAt: unknown, time: number | undefined): number {
+  const ms = typeof modifiedAt === "string" ? Date.parse(modifiedAt) : Number.NaN;
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : (time ?? 0);
+}
+
+/**
+ * A REST listing row in the app's shape: `time` comes from the ISO `modifiedAt`
+ * (#3137). A row without it (an older server, the mock API) keeps its `time`.
+ */
+export function driveEntryFromRest(entry: WgwDriveRestEntry): WgwDriveDirectoryEntry {
+  const { modifiedAt, ...rest } = entry;
+  return { ...rest, time: secondsFromModifiedAt(modifiedAt, rest.time) };
 }
 
 function guestShareOwnerUsername(sharePath: string): string {
@@ -283,7 +299,7 @@ function createSharedDriveOperations(): Pick<
       if (!res.ok)
         throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
       const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.list.filter(isVisibleDriveEntry);
+      return payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry);
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });

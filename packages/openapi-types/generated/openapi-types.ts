@@ -4199,7 +4199,11 @@ export interface components {
             email: string;
             displayName: string;
             groups: components["schemas"]["AdminUserGroupList"];
-            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the account was created, UTC; null when the install did not record it.
+             */
+            createdAt: string | null;
             enabled: boolean;
             /** @description Whether the user has the admin role. */
             isAdmin: boolean;
@@ -4273,6 +4277,7 @@ export interface components {
         UpdateBackupItem: {
             name: string;
             sizeBytes: number;
+            /** Format: date-time */
             modifiedAt: string | null;
             fromVersion: string | null;
             toVersion: string | null;
@@ -4295,18 +4300,21 @@ export interface components {
             downloadedBytes: number;
             totalBytes: number | null;
             percent: number | null;
+            /** Format: date-time */
             updatedAt: string;
         };
         UpdatePhaseProgress: {
             completed: number;
             total: number;
             percent: number;
+            /** Format: date-time */
             updatedAt: string;
         };
         UpdateApplyResult: {
             ok: boolean;
             version: string;
             message: string;
+            /** Format: date-time */
             finishedAt: string | null;
         };
         UpdateStateResponse: {
@@ -4324,6 +4332,7 @@ export interface components {
             phaseProgress: components["schemas"]["UpdatePhaseProgress"] | null;
             cancelRequested: boolean;
             cancelAllowed: boolean;
+            /** Format: date-time */
             lastCheckedAt: string | null;
             lastCheckError: string | null;
             lastResult: components["schemas"]["UpdateApplyResult"] | null;
@@ -4450,7 +4459,16 @@ export interface components {
             path: string;
             name: string;
             size: number;
+            /**
+             * @deprecated
+             * @description Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146).
+             */
             time: number;
+            /**
+             * Format: date-time
+             * @description When the file or folder last changed, UTC.
+             */
+            modifiedAt: string;
             permissions: number;
             myRights: components["schemas"]["DriveRights"];
             /** @description True when this path has direct outgoing share grants (member, guest, or public). */
@@ -6365,7 +6383,9 @@ export interface components {
             sortOrder: number;
             categories?: string[];
             privacy?: string | null;
+            /** Format: date-time */
             created?: string | null;
+            /** Format: date-time */
             updated?: string | null;
             etag?: components["schemas"]["DavEtag"];
             /** @description RRULE-only; clients expand instances per JMAP Tasks draft. */
@@ -6623,7 +6643,16 @@ export interface components {
             category?: string | null;
             contentType?: string | null;
             size: number;
-            modifiedAt: number;
+            /**
+             * Format: date-time
+             * @description When the source last changed, UTC; null when unknown.
+             */
+            modifiedAt: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146.
+             */
+            modifiedTime: number;
             snippet?: string | null;
             tokenScore: number;
             /** @description FileNode id (fn-…) for a file result with a live FileNode; omitted otherwise. */
@@ -7657,8 +7686,10 @@ export interface components {
             clientId: string;
             clientName: string;
             clientOrigin: string;
+            /** Format: date-time */
             connectedAt: string;
             scopes: string[];
+            /** Format: date-time */
             lastUsedAt?: string | null;
             /** @description Last 20 MCP audit rows for this client on drive_share, docs_share, calendar_share, addressbook_share, notebook_share, or tasklist_share, newest first. */
             shareCalls: components["schemas"]["SettingsMcpShareCall"][];
@@ -7980,6 +8011,7 @@ export interface components {
         SettingsMcpShareCall: {
             tool: string;
             outcome: string;
+            /** Format: date-time */
             createdAt: string;
             target?: string | null;
         };
@@ -8298,9 +8330,14 @@ export interface components {
             body: string | null;
             mentions: components["schemas"]["ThreadEntryMention"][];
             reactions: components["schemas"]["ThreadEntryReaction"][];
-            /** @description Server arrival time, UTC. */
+            /**
+             * Format: date-time
+             * @description Server arrival time, UTC.
+             */
             createdAt: string;
+            /** Format: date-time */
             editedAt: string | null;
+            /** Format: date-time */
             deletedAt: string | null;
             /** @description For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
             activity: {
@@ -9306,6 +9343,7 @@ export interface components {
         AdminSearchReindexResult: {
             ok: boolean;
             message: string;
+            /** Format: date-time */
             finishedAt: string | null;
         };
         AdminSearchReindexState: {

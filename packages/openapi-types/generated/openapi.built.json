@@ -774,7 +774,12 @@
                         "$ref": "#/components/schemas/AdminUserGroupList"
                     },
                     "createdAt": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When the account was created, UTC; null when the install did not record it."
                     },
                     "enabled": {
                         "type": "boolean"
@@ -1016,7 +1021,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "fromVersion": {
                         "type": [
@@ -1112,7 +1118,8 @@
                         ]
                     },
                     "updatedAt": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1135,7 +1142,8 @@
                         "type": "integer"
                     },
                     "updatedAt": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1161,7 +1169,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1257,7 +1266,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "lastCheckError": {
                         "type": [
@@ -1639,7 +1649,14 @@
                         "type": "integer"
                     },
                     "time": {
-                        "type": "integer"
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146)."
+                    },
+                    "modifiedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the file or folder last changed, UTC."
                     },
                     "permissions": {
                         "type": "integer"
@@ -1666,6 +1683,7 @@
                     "name",
                     "size",
                     "time",
+                    "modifiedAt",
                     "permissions",
                     "myRights"
                 ]
@@ -6537,13 +6555,15 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "updated": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "etag": {
                         "$ref": "#/components/schemas/DavEtag"
@@ -7472,6 +7492,7 @@
                     "title",
                     "size",
                     "modifiedAt",
+                    "modifiedTime",
                     "tokenScore",
                     "metadata"
                 ],
@@ -7516,7 +7537,17 @@
                         "type": "integer"
                     },
                     "modifiedAt": {
-                        "type": "integer"
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When the source last changed, UTC; null when unknown."
+                    },
+                    "modifiedTime": {
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Deprecated: read `modifiedAt`. The same time in Unix seconds, 0 when unknown; removed in #3146."
                     },
                     "snippet": {
                         "type": [
@@ -11160,7 +11191,8 @@
                         "type": "string"
                     },
                     "connectedAt": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "scopes": {
                         "type": "array",
@@ -11172,7 +11204,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "shareCalls": {
                         "type": "array",
@@ -12207,7 +12240,8 @@
                         "type": "string"
                     },
                     "createdAt": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "target": {
                         "type": [
@@ -13319,19 +13353,22 @@
                     },
                     "createdAt": {
                         "type": "string",
+                        "format": "date-time",
                         "description": "Server arrival time, UTC."
                     },
                     "editedAt": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "deletedAt": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     },
                     "activity": {
                         "type": [
@@ -16697,7 +16734,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time"
                     }
                 }
             },
