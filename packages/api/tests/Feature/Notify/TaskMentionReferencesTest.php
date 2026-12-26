@@ -113,6 +113,19 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
         $this->assertNull($item['body']);
     }
 
+    public function test_a_deleted_task_shows_the_neutral_line(): void
+    {
+        $this->mention('carol, oat?');
+        $url = '/api/v1/tasks/items/'.$this->taskId;
+        $etag = (string) $this->asUser('bob')->getJson($url)->assertOk()->headers->get('ETag');
+        $this->asUser('bob')->withHeader('If-Match', $etag)->deleteJson($url)->assertSuccessful();
+
+        $item = $this->inbox('carol')[0];
+        $this->assertSame('You were mentioned on a task', $item['title']);
+        $this->assertNull($item['body']);
+        $this->assertNull($item['data']);
+    }
+
     public function test_a_reader_who_lost_the_list_sees_the_neutral_line(): void
     {
         $this->mention('carol, oat?');
