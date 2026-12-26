@@ -91,6 +91,9 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
         $this->app->forgetScopedInstances();
         $push = app(VapidPushService::class)->pushPayload($this->row('alice', 'assigned'));
         $this->assertSame('Bob assigned you Buy milk', $push['title']);
+        $this->app->forgetScopedInstances();
+        $push = app(VapidPushService::class)->pushPayload($this->row('bob', 'status_changed'));
+        $this->assertSame('Alice completed Buy milk', $push['title']);
     }
 
     public function test_a_renamed_task_shows_its_current_title(): void

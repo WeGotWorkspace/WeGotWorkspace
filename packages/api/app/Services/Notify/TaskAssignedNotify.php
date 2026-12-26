@@ -78,7 +78,7 @@ final class TaskAssignedNotify
      * @return array{
      *     recipients: list<string>,
      *     actor: string,
-     *     actorUsername: string|null,
+     *     actorUsername: string,
      *     summary: string,
      *     taskId: string,
      *     navigate: string,
@@ -92,7 +92,7 @@ final class TaskAssignedNotify
         string $summary,
         string $taskId,
         array $recipients,
-        ?string $actorUsername = null,
+        string $actorUsername,
     ): array {
         return [
             'recipients' => $recipients,
