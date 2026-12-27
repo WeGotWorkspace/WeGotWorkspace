@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Database\Migrations\UpdaterProcessBindings;
 use App\Database\Migrations\WgwMigration;
 use App\Services\Notify\NotificationReferencesRewrite;
-use App\Services\Notify\NotificationViews;
 
 /**
  * Notification rows point to their source instead of copying its text
@@ -22,11 +22,8 @@ return new class extends WgwMigration
         if (! $this->wgwHasTable('notifications')) {
             return;
         }
-        // The previous release's updater runs new migrations in its own
-        // process, which never registered the new provider's bindings.
-        if (! app()->bound(NotificationViews::class)) {
-            NotificationViews::register(app());
-        }
+        // An older release's updater may run this in its own process.
+        UpdaterProcessBindings::ensure(app());
         app(NotificationReferencesRewrite::class)->run();
     }
 
