@@ -106,6 +106,19 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         $this->assertSame([], $snapshot['backups']);
     }
 
+    public function test_a_downloaded_legacy_backup_holds_no_env(): void
+    {
+        $planted = $this->plantBackup(withLegacyEnv: true);
+
+        $path = app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $this->assertFalse($zip->locateName('packages-api.env'));
+        $zip->close();
+        $this->assertStringNotContainsString('APP_KEY', (string) file_get_contents($path));
+    }
+
     /**
      * @return array<string, string>
      */

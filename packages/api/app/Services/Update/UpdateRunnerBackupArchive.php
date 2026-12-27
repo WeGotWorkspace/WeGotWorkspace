@@ -213,7 +213,8 @@ final class UpdateRunnerBackupArchive
         return date('YmdHis', is_int($mtime) ? $mtime : 0).$name;
     }
 
-    private function removeLegacyEnvEntry(string $path): void
+    /** Drops the .env entry that archives made before #3039 hold; also run before a download is served. */
+    public function removeLegacyEnvEntry(string $path): void
     {
         if (is_dir($path)) {
             if (is_file($path.'/'.self::LEGACY_ENV_ENTRY)) {
@@ -224,6 +225,8 @@ final class UpdateRunnerBackupArchive
         }
         $zip = new \ZipArchive;
         if ($zip->open($path) !== true) {
+            $this->store->appendLog('Could not open the backup '.basename($path).' to check it for packages/api/.env.');
+
             return;
         }
         if ($zip->locateName(self::LEGACY_ENV_ENTRY) === false) {

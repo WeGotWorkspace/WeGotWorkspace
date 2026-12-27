@@ -66,7 +66,11 @@ final class UpdateStateService
             throw new \InvalidArgumentException('Backup not found.');
         }
 
-        return $storage->path($key);
+        $path = $storage->path($key);
+        // A backup made by the updater that installed this fix still holds .env (#3039).
+        $this->backups->removeLegacyEnvEntry($path);
+
+        return $path;
     }
 
     private function ensureBackupName(string $name): string
