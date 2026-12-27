@@ -11,7 +11,8 @@ export type WgwUnifiedSearchResult = {
   category?: string | null;
   contentType?: string | null;
   size: number;
-  modifiedAt: number;
+  /** When the source last changed (ISO 8601, UTC); null when unknown. */
+  modifiedAt: string | null;
   snippet?: string | null;
   tokenScore?: number;
   metadata?: Record<string, unknown>;

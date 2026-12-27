@@ -164,7 +164,7 @@ final class AlertDueScheduler
             $domain = ((string) $object->componenttype) === 'VTODO' ? 'tasks' : 'calendar';
             $navigate = $domain === 'tasks' ? '/tasks' : '/calendar';
             $uid = (string) $object->uid;
-            $summary = $this->summary($parsed);
+            $summary = AlertDueNotify::summaryOf($parsed);
             $scope = app(NotificationProjects::class)->scopeForCollection((int) $object->calendarid);
             foreach ($components as $component) {
                 $fired += $this->fireAlarmsForComponent(
@@ -249,6 +249,7 @@ final class AlertDueScheduler
                 $navigate,
                 $dedupe,
                 $this->isDateOnly($component),
+                $uid,
             );
             $this->events->fireMutation(
                 actor: 'system',
@@ -583,18 +584,5 @@ final class AlertDueScheduler
         }
 
         return array_values(array_unique($out));
-    }
-
-    private function summary(VCalendar $calendar): string
-    {
-        foreach (['VEVENT', 'VTODO'] as $name) {
-            foreach ($calendar->select($name) as $comp) {
-                if (isset($comp->SUMMARY)) {
-                    return trim((string) $comp->SUMMARY->getValue());
-                }
-            }
-        }
-
-        return '';
     }
 }

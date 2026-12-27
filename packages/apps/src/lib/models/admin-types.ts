@@ -67,7 +67,8 @@ export type AdminUser = {
   email: string;
   displayName: string;
   groups: string[];
-  createdAt: string;
+  /** ISO 8601 UTC; null when the install did not record it. */
+  createdAt: string | null;
   enabled: boolean;
   /** Admin is a role per user, not membership of a Team (#1925). */
   isAdmin: boolean;

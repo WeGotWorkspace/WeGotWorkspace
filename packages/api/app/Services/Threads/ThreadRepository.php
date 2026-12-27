@@ -113,7 +113,7 @@ final class ThreadRepository
             return $this->replay($subject, $result['row']);
         }
 
-        $this->notifier->mentioned($type, $subject, $username, $body, $mentions);
+        $this->notifier->mentioned($type, $subject, $username, $body, $mentions, $storeUid);
 
         return ['entry' => $this->presenter->presentOne($result['row']), 'created' => true];
     }

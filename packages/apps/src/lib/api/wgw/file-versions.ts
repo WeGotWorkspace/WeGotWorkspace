@@ -13,6 +13,7 @@ import type {
   FileVersionRestoreResult,
   VersionErrorCode,
 } from "@/lib/versions/types";
+import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
 
 /**
  * Version history routes (Epic #2399, spec § API): list, content, the
@@ -96,7 +97,7 @@ export async function uploadFileVersionCheckpoints(
   });
   if (!res.ok) throw await failure(res, "POST /files/versions/checkpoints");
   const parsed = (await wgwReadJson(res)) as Partial<FileVersionCheckpointUploadResponse>;
-  const ids = parsed.data?.versionIds;
+  const ids = parsed.versionIds;
   if (!Array.isArray(ids) || ids.length !== body.checkpoints.length) {
     throw new UnexpectedApiResponseError("POST /files/versions/checkpoints returned no versionIds");
   }
@@ -119,8 +120,8 @@ const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/
 async function readVersion(res: Response, what: string): Promise<FileVersion> {
   if (!res.ok) throw await failure(res, what);
   const body = (await wgwReadJson(res)) as Partial<FileVersionDataResponse>;
-  if (!body.data?.versionId) throw new UnexpectedApiResponseError(`${what} returned no version`);
-  return body.data;
+  if (!body.versionId) throw new UnexpectedApiResponseError(`${what} returned no version`);
+  return withoutLegacyData(body as FileVersionDataResponse);
 }
 
 /** `POST files/versions`: seals the head under this name ("Name version" on Current). */
@@ -156,10 +157,10 @@ export async function restoreFileVersionOnServer(
   });
   if (!res.ok) throw await failure(res, "POST /files/versions/{id}/restore");
   const body = (await wgwReadJson(res)) as Partial<FileVersionRestoreResponse>;
-  if (!body.data?.restored) {
+  if (!body.restored) {
     throw new UnexpectedApiResponseError("POST /files/versions/{id}/restore returned no version");
   }
-  return body.data;
+  return withoutLegacyData(body as FileVersionRestoreResponse);
 }
 
 export type { FileVersion };

@@ -7,6 +7,8 @@ namespace Tests\Feature\Notify;
 use App\Models\CalendarObject;
 use App\Models\Notification;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\NotificationView;
+use App\Services\Notify\NotificationViews;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\Artisan;
@@ -42,10 +44,10 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $rows = Notification::query()->where('principal', 'bob')->where('action', 'alert_due')->get();
         $this->assertCount(1, $rows);
         $this->assertSame('/calendar', $rows[0]->navigate);
-        $this->assertSame('Standup', $rows[0]->title);
-        $this->assertSame('Sat 12 Sep · 12:15 – 13:15', $rows[0]->body);
+        $this->assertSame('Standup', $this->shown($rows[0])->title);
+        $this->assertSame('Sat 12 Sep · 12:15 – 13:15', $this->shown($rows[0])->body);
         $this->assertIsArray($rows[0]->data);
-        $this->assertSame('Standup', $rows[0]->data['summary'] ?? null);
+        $this->assertSame('Standup', $this->shown($rows[0])->data['summary'] ?? null);
 
         $again = app(AlertDueScheduler::class)->scan($now);
         $this->assertGreaterThanOrEqual(1, $again);
@@ -63,8 +65,8 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('principal', 'bob')->where('domain', 'tasks')->where('action', 'alert_due')->first();
         $this->assertNotNull($row);
         $this->assertSame('/tasks', $row->navigate);
-        $this->assertSame('Pay rent', $row->title);
-        $this->assertSame('Due Sat 12 Sep · 12:10', $row->body);
+        $this->assertSame('Pay rent', $this->shown($row)->title);
+        $this->assertSame('Due Sat 12 Sep · 12:10', $this->shown($row)->body);
     }
 
     public function test_date_only_task_alarm_stores_a_date_and_words_it_without_a_clock(): void
@@ -77,7 +79,7 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('principal', 'bob')->where('domain', 'tasks')->where('action', 'alert_due')->first();
         $this->assertNotNull($row);
         $this->assertSame('2026-12-08', $row->data['start'] ?? null);
-        $this->assertSame('Due Tue 8 Dec', $row->body);
+        $this->assertSame('Due Tue 8 Dec', $this->shown($row)->body);
     }
 
     public function test_daily_series_starting_in_2010_fires_a_reminder(): void
@@ -91,7 +93,7 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $this->assertGreaterThanOrEqual(1, $fired);
         $row = Notification::query()->where('principal', 'bob')->where('action', 'alert_due')->first();
         $this->assertNotNull($row);
-        $this->assertSame('Long daily reminder', $row->title);
+        $this->assertSame('Long daily reminder', $this->shown($row)->title);
     }
 
     public function test_a_due_alarm_fires_however_many_objects_have_an_alarm(): void
@@ -291,7 +293,19 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
      */
     private function alertTitles(): array
     {
-        return array_values(Notification::query()->where('principal', 'bob')->where('action', 'alert_due')
-            ->orderBy('id')->pluck('title')->map(static fn ($title): string => (string) $title)->all());
+        $rows = Notification::query()->where('principal', 'bob')->where('action', 'alert_due')->orderBy('id')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+
+        return array_values($rows->map(static fn (Notification $row): string => $views->of($row)->title)->all());
+    }
+
+    /** What the bell shows for this row: rows keep references, the text is resolved (#3034). */
+    private function shown(Notification $row): NotificationView
+    {
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+
+        return $views->of($row);
     }
 }

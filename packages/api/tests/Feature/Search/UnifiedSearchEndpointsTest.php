@@ -150,6 +150,27 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         ], $keys);
     }
 
+    public function test_unified_search_sends_modified_at_as_iso_and_the_unix_seconds_for_one_release(): void
+    {
+        app(WgwStorage::class)->files()->put('users/alice/dated.md', '# Dated doc');
+        $this->reindexAll();
+        $this->setModifiedTs('users/alice/dated.md', 1_791_201_600);
+
+        $result = $this->withBearer($this->issueBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query([
+                'sources' => ['file'],
+                'extensions' => ['md'],
+                'categories' => ['document'],
+                'limit' => 50,
+            ]))
+            ->assertOk()
+            ->json('data.results.0');
+
+        $this->assertSame('users/alice/dated.md', $result['sourceKey']);
+        $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', 1_791_201_600), $result['modifiedAt']);
+        $this->assertSame(1_791_201_600, $result['modifiedTime']);
+    }
+
     public function test_unified_search_file_results_carry_the_file_node_id_in_one_query(): void
     {
         $storage = app(WgwStorage::class);

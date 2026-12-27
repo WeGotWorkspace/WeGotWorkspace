@@ -130,8 +130,8 @@
       "sortOrder": { "type": "integer" },
       "categories": { "type": "array", "items": { "type": "string" } },
       "privacy": { "type": ["string", "null"] },
-      "created": { "type": ["string", "null"] },
-      "updated": { "type": ["string", "null"] },
+      "created": { "type": ["string", "null"], "format": "date-time" },
+      "updated": { "type": ["string", "null"], "format": "date-time" },
       "etag": { "$ref": "#/components/schemas/DavEtag" },
       "recurrenceRules": {
         "type": "array",
