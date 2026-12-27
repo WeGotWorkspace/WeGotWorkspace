@@ -32,7 +32,7 @@ final class MailImageSendersController
             ->map(static fn (MailImageSender $sender): array => ['id' => (string) $sender->id, 'address' => $sender->address])
             ->all();
 
-        return response()->json(['senders' => $senders]);
+        return response()->json(['list' => $senders]);
     }
 
     public function store(Request $request): JsonResponse
@@ -62,12 +62,12 @@ final class MailImageSendersController
         return response()->json(['id' => (string) $existing->id, 'address' => $existing->address]);
     }
 
-    public function destroy(Request $request, string $id): Response
+    public function destroy(Request $request, string $senderId): Response
     {
         // Someone else's id, one already gone or not a number is the same 204: the caller's list does not have it.
         $username = $this->username($request);
-        if (ctype_digit($id) && strlen($id) <= 18) {
-            MailImageSender::query()->where('username', $username)->where('id', (int) $id)->delete();
+        if (ctype_digit($senderId) && strlen($senderId) <= 18) {
+            MailImageSender::query()->where('username', $username)->where('id', (int) $senderId)->delete();
         }
 
         return response()->noContent();

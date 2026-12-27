@@ -1,0 +1,8 @@
+{
+  "AdminUserGroupList": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  }
+}

@@ -7,8 +7,8 @@ import {
   type BrowserServer,
   type CDPSession,
 } from "./helpers/live-test";
-import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
 import { DEFAULT_GOVERNOR_OPTIONS } from "../src/lib/traffic/request-governor";
+import { liveBellTiming } from "./helpers/bell-cadence-live";
 import type { Tab } from "./helpers/live-matrix";
 import { dropMesh } from "./helpers/mesh-spy";
 import {
@@ -30,20 +30,16 @@ import {
  * not make extra requests when it returns. The writer drops in some cells, a receiver in
  * others; the guest and the collaborator are among the receivers.
  *
- * The bound is read from the app's bell timing, so a later change to the bell (#2984) moves it
- * with the app: the longest interval of a visible tab (a held mesh link, or a user idle for a
- * while, which the receivers in these cells become) plus one pull.
+ * The bound is read from the running install's bell, as the browser reads it (`retry:` and the
+ * slow class in `X-WGW-Bell-Cadence`, #2984): the longest interval of a visible tab (a held mesh
+ * link, or a user idle for a while, which the receivers in these cells become) plus one pull.
+ * On `shared` that is the 15 s slow class.
  */
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
 type Who = "lead" | Receiver;
-const BELL_INTERVAL_MS = Math.max(
-  DEFAULT_PUSH_TIMING.retryMs * DEFAULT_PUSH_TIMING.meshLinkedFactor,
-  DEFAULT_PUSH_TIMING.idleRetryMs,
-);
 const PULL_MS = 1_500;
-const BOUND_MS = BELL_INTERVAL_MS + PULL_MS;
 /**
  * One token of the worker's traffic governor (#2291). A `/changes` pull is in its background
  * class, shared with the room polls; while the writer's links flap, the receiver's mesh polls
@@ -279,7 +275,8 @@ for (const cell of CELLS) {
       browserFor: own ? { [cell.victim]: own } : {},
     });
     let restored = false;
-    const bound = BOUND_MS + (cell.slackMs ?? 0);
+    const bell = await liveBellTiming();
+    const bound = bell.intervalMs + PULL_MS + (cell.slackMs ?? 0);
     let drop: Drop | null = null;
     try {
       const victim = world.people[cell.victim];
@@ -385,6 +382,7 @@ for (const cell of CELLS) {
       const summary =
         `${cell.mode} (${cell.victim} drops, ${cell.writer} writes): ${writes.length} changes, ` +
         `delay p50 ${percentile(delays, 50)} / p95 ${percentile(delays, 95)} / max ${Math.max(...delays)} ms; ` +
+        `bound ${bound} ms (bell ${bell.intervalMs}, slow class ${bell.slowClassMs ?? "none"}); ` +
         `late ${late.length}; victim missed ${victimMissed.length}; ` +
         `victim requests ${before} in 30 s before, ${during} during, ${after} in 30 s after`;
       test.info().annotations.push({ type: "drop", description: summary });

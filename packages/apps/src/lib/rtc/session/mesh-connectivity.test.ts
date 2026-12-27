@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { addPeerRelaySlot, type MeshConnectivityHost } from "@/lib/rtc/session/mesh-connectivity";
+import {
+  addPeerRelaySlot,
+  hostFromSurface,
+  type MeshConnectivityHost,
+  type MeshSurface,
+} from "@/lib/rtc/session/mesh-connectivity";
 import { RELAY_SLOT_STREAM_ID, relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 
 const OFFER_SDP = [
@@ -105,5 +110,25 @@ describe("addPeerRelaySlot", () => {
     await first;
     await expect(addPeerRelaySlot(host, "bob")).resolves.toBe("2");
     expect(sendOffer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("hostFromSurface", () => {
+  it("logs once when a peer is given up on, and passes every failed dial on (#2985)", () => {
+    const log = vi.fn();
+    const noteFailedDial = vi.fn();
+    const surface = {
+      options: { room: "room", signaling: {} },
+      log,
+      dialClock: { noteFailedDial, noteDialOk: vi.fn() },
+    } as unknown as MeshSurface;
+    const host = hostFromSurface(surface);
+    for (const count of [1, 2, 3]) host.noteDialFailed?.("peer", count);
+    expect(noteFailedDial.mock.calls).toEqual([
+      ["peer", 1],
+      ["peer", 2],
+      ["peer", 3],
+    ]);
+    expect(log.mock.calls).toEqual([["peer-given-up", { remoteId: "peer", count: 2 }]]);
   });
 });

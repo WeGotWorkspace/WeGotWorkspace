@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { parseApiErrorJson, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
@@ -9,8 +10,7 @@ import type {
 /** A failed request keeps the server's sentence and machine code (`mfa_required_for_policy`). */
 async function refused(res: Response, what: string): Promise<WgwRequestError> {
   const parsed = parseApiErrorJson((await res.text()).trim());
-  const message =
-    typeof parsed?.error === "string" ? parsed.error : `${what} failed (${res.status})`;
+  const message = apiErrorText(parsed) ?? `${what} failed (${res.status})`;
   const code = typeof parsed?.code === "string" ? parsed.code : undefined;
   return new WgwRequestError(message, res.status, code);
 }

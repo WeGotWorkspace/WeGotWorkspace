@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Installer;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\User;
@@ -11,7 +12,6 @@ use App\Services\Calendars\CalendarEventMapper;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use DateTimeImmutable;
 use DateTimeZone;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 
@@ -138,6 +138,6 @@ final class DevCalendarEventSeeder
 
     private function caldav(): CalPDO
     {
-        return new CalPDO(DB::connection('wgw')->getPdo());
+        return app(WgwCalendarBackendFactory::class)->calBackend();
     }
 }

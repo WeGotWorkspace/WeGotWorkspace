@@ -1,0 +1,227 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/ui/tooltip";
+import type { Task } from "@/lib/models/tasks-types";
+import {
+  parentCandidates,
+  subtaskRelatedTo,
+  taskSubtaskParts,
+  withParentUid,
+} from "@/lib/models/task-subtasks";
+import { defaultTasksLabels as L } from "@/tasks-core/src/tasks-labels";
+import { TasksParentSelect, TasksSubtasksSection } from "@/tasks-core/src/tasks-subtasks-section";
+
+function task(uid: string, parentUid?: string, extra: Partial<Task> = {}): Task {
+  return {
+    "@type": "Task",
+    id: `id-${uid}`,
+    taskListId: "inbox",
+    uid,
+    title: uid,
+    ...(parentUid ? { relatedTo: subtaskRelatedTo(parentUid) } : {}),
+    ...extra,
+  } as Task;
+}
+
+function renderSection(overrides: Partial<Parameters<typeof TasksSubtasksSection>[0]> = {}) {
+  const props = {
+    L,
+    subtasks: [task("draft", "p", { workflowStatus: "completed" }), task("send", "p")],
+    canMutate: () => true,
+    onToggleComplete: vi.fn(),
+    onOpen: vi.fn(),
+    onDelete: vi.fn(),
+    onAdd: vi.fn(),
+    ...overrides,
+  };
+  render(
+    <TooltipProvider>
+      <TasksSubtasksSection {...props} />
+    </TooltipProvider>,
+  );
+  return props;
+}
+
+describe("TasksSubtasksSection", () => {
+  it("lists the subtasks with their progress", () => {
+    renderSection();
+    expect(screen.getByRole("heading", { name: "Subtasks" })).toBeTruthy();
+    expect(screen.getByLabelText("1 of 2 subtasks done").textContent).toBe("1/2");
+    expect(screen.getByRole("button", { name: "Open draft" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open send" })).toBeTruthy();
+  });
+
+  it("ticks, opens and deletes a subtask", () => {
+    const props = renderSection();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mark complete: send" }));
+    expect(props.onToggleComplete).toHaveBeenCalledWith("id-send");
+    fireEvent.click(screen.getByRole("button", { name: "Open send" }));
+    expect(props.onOpen).toHaveBeenCalledWith("id-send");
+    fireEvent.click(screen.getByRole("button", { name: "Delete send" }));
+    expect(props.onDelete).toHaveBeenCalledWith("id-send");
+  });
+
+  it("adds a subtask on Enter and clears the field", () => {
+    const props = renderSection();
+    const field = screen.getByRole("textbox", { name: "Add a subtask" }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "  File invoice " } });
+    fireEvent.submit(field.closest("form")!);
+    expect(props.onAdd).toHaveBeenCalledWith("File invoice");
+    expect(field.value).toBe("");
+  });
+
+  it("holds the add field while the task is not saved yet", () => {
+    const props = renderSection({ addWaiting: true });
+    const field = screen.getByRole("textbox", { name: "Add a subtask" }) as HTMLInputElement;
+    expect(field.disabled).toBe(true);
+    fireEvent.submit(field.closest("form")!);
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing for a read-only task without subtasks", () => {
+    const { container } = render(
+      <TasksSubtasksSection
+        L={L}
+        subtasks={[]}
+        canMutate={() => false}
+        onToggleComplete={vi.fn()}
+        onOpen={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("leaves out delete and disables the box on a read-only subtask", () => {
+    renderSection({ canMutate: () => false, onAdd: undefined });
+    expect(screen.queryByRole("button", { name: "Delete send" })).toBeNull();
+    expect(
+      (screen.getByRole("checkbox", { name: "Mark complete: send" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+});
+
+describe("taskSubtaskParts", () => {
+  const all = [task("p"), task("a", "p"), task("b", "p"), task("g", "a")];
+
+  it("gives a top-level task its children and lets it add", () => {
+    const parts = taskSubtaskParts({ task: all[0]!, allTasks: all, writable: true });
+    expect(parts.subtasks.map((t) => t.uid)).toEqual(["a", "b"]);
+    expect(parts.parent).toBeNull();
+    expect(parts.canAdd).toBe(true);
+  });
+
+  it("gives a subtask its parent and no add field", () => {
+    const parts = taskSubtaskParts({ task: all[1]!, allTasks: all, writable: true });
+    expect(parts.parent?.uid).toBe("p");
+    expect(parts.subtasks.map((t) => t.uid)).toEqual(["g"]);
+    expect(parts.canAdd).toBe(false);
+  });
+
+  it("waits for a task that is still being created", () => {
+    const pending = task("x", undefined, { id: "pending-1" });
+    expect(
+      taskSubtaskParts({ task: pending, allTasks: [pending], writable: true }).addWaiting,
+    ).toBe(true);
+  });
+});
+
+describe("parentCandidates", () => {
+  it("offers open top-level tasks of the same list, never the task itself", () => {
+    const me = task("me");
+    const open = task("open");
+    const done = task("done", undefined, { workflowStatus: "completed" });
+    const child = task("child", "open");
+    const other = task("other", undefined, { taskListId: "team" });
+    expect(parentCandidates(me, [me, open, done, child, other]).map((t) => t.uid)).toEqual([
+      "open",
+    ]);
+  });
+
+  it("puts the current parent first, also when it is done", () => {
+    const parent = task("p", undefined, { workflowStatus: "completed" });
+    const me = task("me", "p");
+    const open = task("open");
+    expect(parentCandidates(me, [open, parent, me]).map((t) => t.uid)).toEqual(["p", "open"]);
+  });
+
+  it("offers nothing to a task with subtasks of its own (one level)", () => {
+    const me = task("me");
+    expect(parentCandidates(me, [me, task("kid", "me"), task("open")])).toEqual([]);
+  });
+
+  it("gives a read-only task no options", () => {
+    const me = task("me");
+    expect(
+      taskSubtaskParts({ task: me, allTasks: [me, task("open")], writable: false }).parentOptions,
+    ).toEqual([]);
+  });
+});
+
+describe("withParentUid", () => {
+  it("swaps the parent and keeps other relations", () => {
+    const sibling = { "@type": "Relation", relation: { sibling: true } } as const;
+    const me = task("me", "old", {});
+    me.relatedTo = { ...me.relatedTo, sib: sibling };
+    expect(withParentUid(me, "new")).toEqual({ sib: sibling, ...subtaskRelatedTo("new") });
+    expect(withParentUid(me, null)).toEqual({ sib: sibling });
+  });
+
+  it("keeps the other keys of a relation when the parent changes", () => {
+    const me = task("me");
+    me.relatedTo = {
+      P: { "@type": "Relation", relation: { parent: true, finishtostart: true } },
+    } as Task["relatedTo"];
+    expect(withParentUid(me, "Q")).toEqual({
+      P: { "@type": "Relation", relation: { finishtostart: true } },
+      ...subtaskRelatedTo("Q"),
+    });
+    expect(withParentUid(me, null)).toEqual({
+      P: { "@type": "Relation", relation: { finishtostart: true } },
+    });
+  });
+
+  it("merges parent into an existing relation of the new parent", () => {
+    const me = task("me");
+    me.relatedTo = { Q: { "@type": "Relation", relation: { sibling: true } } } as Task["relatedTo"];
+    expect(withParentUid(me, "Q")).toEqual({
+      Q: { "@type": "Relation", relation: { sibling: true, parent: true } },
+    });
+  });
+
+  it("is null when no relation is left", () => {
+    expect(withParentUid(task("me", "old"), null)).toBeNull();
+  });
+});
+
+describe("TasksParentSelect", () => {
+  it("shows the parent, or None", () => {
+    const parent = task("p", undefined, { title: "Ship invoice" });
+    const { rerender } = render(
+      <TasksParentSelect L={L} options={[parent]} parentUid="p" onChange={vi.fn()} />,
+    );
+    expect(screen.getByRole("combobox", { name: "Subtask of" }).textContent).toContain(
+      "Ship invoice",
+    );
+    rerender(<TasksParentSelect L={L} options={[parent]} parentUid={null} onChange={vi.fn()} />);
+    expect(screen.getByRole("combobox", { name: "Subtask of" }).textContent).toContain("None");
+  });
+
+  it("opens the parent from the button next to the field", () => {
+    const parent = task("p", undefined, { title: "Ship invoice" });
+    const onOpenParent = vi.fn();
+    render(
+      <TooltipProvider>
+        <TasksParentSelect
+          L={L}
+          options={[parent]}
+          parentUid="p"
+          onChange={vi.fn()}
+          onOpenParent={onOpenParent}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open parent: Ship invoice" }));
+    expect(onOpenParent).toHaveBeenCalled();
+  });
+});

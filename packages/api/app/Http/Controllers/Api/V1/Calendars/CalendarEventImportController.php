@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Calendars;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ImportResponse;
 use App\Services\Calendars\CalendarEventRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,8 +36,6 @@ final class CalendarEventImportController
             trim($calendarId),
         );
 
-        $status = count($result['list']) > 0 ? 201 : 400;
-
-        return response()->json($result, $status);
+        return ImportResponse::json($result);
     }
 }

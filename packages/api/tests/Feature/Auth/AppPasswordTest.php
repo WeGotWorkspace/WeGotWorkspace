@@ -95,11 +95,11 @@ final class AppPasswordTest extends WgwDatabaseTestCase
 
         $list = $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
             ->assertOk()
-            ->assertJsonCount(1, 'appPasswords')
-            ->assertJsonPath('appPasswords.0.id', $created->json('appPassword.id'));
+            ->assertJsonCount(1, 'list')
+            ->assertJsonPath('list.0.id', $created->json('appPassword.id'));
         $this->assertStringNotContainsString($plain, (string) $list->getContent());
         $this->assertStringNotContainsString($row->token_hash, (string) $list->getContent());
-        $this->assertSame(['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient', 'scope', 'available'], array_keys((array) $list->json('appPasswords.0')));
+        $this->assertSame(['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient', 'scope', 'available'], array_keys((array) $list->json('list.0')));
     }
 
     public function test_create_requires_the_account_password(): void
@@ -203,7 +203,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found');
         $this->withBearer($bobToken)->postJson('/api/v1/settings/app-passwords/revocations')->assertOk();
-        $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'appPasswords');
+        $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
 
         $this->assertNull(AppPassword::query()->whereKey($carolId)->value('revoked_at'));
         $this->dav('carol', $carolPassword)->assertStatus(207);
@@ -223,16 +223,16 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $this->dav('bob', $two)->assertStatus(207);
         $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
             ->assertOk()
-            ->assertJsonPath('appPasswords.0.name', 'Three')
-            ->assertJsonPath('appPasswords.1.name', 'Two')
-            ->assertJsonCount(2, 'appPasswords');
+            ->assertJsonPath('list.0.name', 'Three')
+            ->assertJsonPath('list.1.name', 'Two')
+            ->assertJsonCount(2, 'list');
 
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords/revocations')
             ->assertOk()
             ->assertJsonPath('ok', true);
         $this->dav('bob', $two)->assertStatus(401);
         $this->dav('bob', $three)->assertStatus(401);
-        $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'appPasswords');
+        $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
     }
 
     public function test_settings_routes_need_a_signed_in_account(): void

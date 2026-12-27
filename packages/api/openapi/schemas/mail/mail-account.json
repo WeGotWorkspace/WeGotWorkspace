@@ -24,7 +24,7 @@
       "imap": { "$ref": "#/components/schemas/MailAccountServer" },
       "smtp": { "$ref": "#/components/schemas/MailAccountServer" },
       "passwordSet": { "type": "boolean" },
-      "status": { "type": "string", "enum": ["ok", "needsAttention"], "description": "`needsAttention` after a login failed; fetching stops until a save or test succeeds." },
+      "status": { "type": "string", "enum": ["ok", "needs_attention"], "description": "`needs_attention` after a login failed; fetching stops until a save or test succeeds." },
       "lastError": { "type": ["string", "null"] },
       "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" }
     }

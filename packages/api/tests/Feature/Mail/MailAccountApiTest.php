@@ -205,7 +205,7 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')->postJson('/api/v1/mail/account/test')->assertStatus(422);
         $this->asUser('bob')->getJson('/api/v1/mail/account')
-            ->assertJsonPath('account.status', 'needsAttention')
+            ->assertJsonPath('account.status', 'needs_attention')
             ->assertJsonPath('account.lastError', 'auth_failed');
 
         $this->imap->password = 'mailbox-pass';

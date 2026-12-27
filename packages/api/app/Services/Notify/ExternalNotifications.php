@@ -53,8 +53,21 @@ final class ExternalNotifications
      */
     public function facts(Notification $row): ?array
     {
-        $data = is_array($row->data) && $row->data !== [] ? $row->data : null;
-        if ($data === null || ! $this->gate->isExternal((string) $row->principal)) {
+        return $this->filter((string) $row->principal, is_array($row->data) ? $row->data : null);
+    }
+
+    /**
+     * Facts as `$principal` may see them: without the path for someone from outside.
+     *
+     * @param  array<string, mixed>|null  $data
+     * @return array<string, mixed>|null
+     */
+    public function filter(string $principal, ?array $data): ?array
+    {
+        if ($data === null || $data === []) {
+            return null;
+        }
+        if (! $this->gate->isExternal($principal)) {
             return $data;
         }
         unset($data['path']);

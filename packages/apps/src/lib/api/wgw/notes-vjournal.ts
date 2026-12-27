@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { ApiError } from "@/lib/api/api-error";
 import type { NotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
 import type { Note } from "@/lib/models/note";
@@ -55,7 +56,10 @@ export type NotesVjournalNote = {
   title: string | null;
   body: string;
   categories: string[];
-  status: "FINAL" | "CANCELLED" | null;
+  /** Deprecated VJOURNAL STATUS (#3140): read `archived`. Cached rows may carry only this. */
+  status?: "FINAL" | "CANCELLED" | null;
+  /** Read-only until restored. Rows cached before #3140 lack it. */
+  archived?: boolean;
   etag: string;
   starred?: boolean;
   /** LAST-MODIFIED, else DTSTAMP, else calendarobjects.lastmodified. */
@@ -93,9 +97,9 @@ async function requestNotesJson(
     let code: string | undefined;
     let detail: string | undefined;
     try {
-      const body = (await res.json()) as { code?: unknown; error?: unknown };
+      const body = (await res.json()) as { code?: unknown };
       if (typeof body.code === "string") code = body.code;
-      if (typeof body.error === "string") detail = body.error;
+      detail = apiErrorText(body) ?? undefined;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
@@ -199,13 +203,13 @@ export async function listNoteChanges(
 export async function listNotes(opts: {
   notebookId?: string;
   starred?: boolean;
-  status?: "active" | "CANCELLED";
+  archived?: boolean;
   signal?: AbortSignal;
 }): Promise<NotesVjournalNote[]> {
   const params = new URLSearchParams();
   if (opts.notebookId) params.set("notebookId", opts.notebookId);
   if (opts.starred === true) params.set("starred", "true");
-  if (opts.status) params.set("status", opts.status);
+  if (opts.archived !== undefined) params.set("archived", String(opts.archived));
   const query = params.toString();
   const json = await requestNotesJson(
     `/notes/items${query ? `?${query}` : ""}`,
@@ -235,7 +239,7 @@ export async function createNote(
     title?: string | null;
     body?: string;
     categories?: string[];
-    status?: "FINAL" | "CANCELLED" | null;
+    archived?: boolean;
     uid?: string;
   },
   opts?: NotesRequestOpts,
@@ -254,7 +258,7 @@ export async function patchNote(
     categories?: string[];
     categoriesAdd?: string[];
     categoriesRemove?: string[];
-    status?: "FINAL" | "CANCELLED" | null;
+    archived?: boolean;
   },
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNote> {
@@ -393,7 +397,7 @@ export function noteFromVjournal(
     date: displayDate,
     ...(metadataUpdatedAt !== undefined ? { updatedAt: metadataUpdatedAt } : {}),
     starred: row.starred,
-    archived: row.status === "CANCELLED",
+    archived: row.archived ?? row.status === "CANCELLED",
     scope: notebook?.scope,
     groupSlug: notebook?.groupSlug,
     myRights: notebook?.myRights

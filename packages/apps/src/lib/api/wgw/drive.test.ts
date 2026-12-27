@@ -26,6 +26,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
 }));
 
 import {
+  driveEntryFromRest,
   createWgwDriveOperations,
   GUEST_STRUCTURE_UNAVAILABLE,
   GUEST_UPLOAD_UNAVAILABLE,
@@ -252,7 +253,7 @@ function mockSignedInFetch() {
     }
     if (path === "/files/shared-with-me" || path.startsWith("/files/shared-with-me?")) {
       return jsonResponse({
-        data: [
+        list: [
           {
             share: { path: sharedRootPath },
             fileNodeId: SHARE_ROOT_ID,
@@ -263,9 +264,7 @@ function mockSignedInFetch() {
     }
     if (path === "/files/context") {
       return jsonResponse(
-        {
-          data: { username: ACCOUNT_ID, name: "Bob", role: "user", roots: ["/users", "/groups"] },
-        },
+        { username: ACCOUNT_ID, name: "Bob", role: "user", roots: ["/users", "/groups"] },
         filesContextStatus,
       );
     }
@@ -274,7 +273,7 @@ function mockSignedInFetch() {
     }
     if (path.startsWith("/files/content") || path === "/files" || path.startsWith("/files?")) {
       if (path.startsWith("/files?") && path.includes("search=")) {
-        return jsonResponse({ data: { files: [] } });
+        return jsonResponse({ list: [], location: "/" });
       }
       if (path.startsWith("/files/content")) {
         throw new Error(`signed-in ops must not call ${path}`);
@@ -492,10 +491,8 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     wgwFetch.mockImplementation(async (path: string) => {
       if (path.startsWith("/files/children")) {
         return jsonResponse({
-          data: {
-            location: "/users/bob/Test",
-            files: [guestFileEntry("/users/bob/Test", "readme.md")],
-          },
+          location: "/users/bob/Test",
+          list: [guestFileEntry("/users/bob/Test", "readme.md")],
         });
       }
       if (path.startsWith("/files/content")) return new Response("guest", { status: 200 });
@@ -520,6 +517,47 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     expect(paths.some((path) => path === "/jmap")).toBe(false);
     expect(paths.some((path) => path === "/files/context")).toBe(false);
     expect(paths.some((path) => path === "/files/starred")).toBe(false);
+  });
+
+  it("reads the guest listing's top-level list and location (#3120)", async () => {
+    wgwIsGuestSession.mockReturnValue(true);
+    wgwGuestSharePath.mockReturnValue("/users/bob/Test");
+    wgwFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/files/children")) {
+        return jsonResponse({
+          location: "/users/bob/Test",
+          list: [
+            guestFileEntry("/users/bob/Test", "a.md"),
+            guestFileEntry("/users/bob/Test", "b.md"),
+          ],
+        });
+      }
+      return jsonResponse({});
+    });
+
+    const ops = createWgwDriveOperations("/users/bob/Test");
+    const listed = await ops.listDirectory("/users/bob/Test");
+    expect(listed.cwd).toBe("/users/bob/Test");
+    expect(listed.directory.location).toBe("/users/bob/Test");
+    const all = await ops.listAllDirectoryEntries?.("/users/bob/Test");
+    expect(all?.map((entry) => entry.name)).toEqual(["a.md", "b.md"]);
+  });
+
+  it("signed-in search reads the top-level list of GET /files?search= (#3120)", async () => {
+    const base = wgwFetch.getMockImplementation();
+    wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.startsWith("/files?") && path.includes("search=")) {
+        return jsonResponse({
+          location: "/",
+          list: [guestFileEntry("/users/bob", "found.md")],
+        });
+      }
+      return base!(path, init);
+    });
+
+    const ops = createWgwDriveOperations("/users/bob");
+    const found = await ops.search("found");
+    expect(found.map((entry) => entry.name)).toEqual(["found.md"]);
   });
 
   it("downloads a guest file through a guest ticket, never fetching content into a Blob", async () => {
@@ -621,10 +659,8 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     wgwFetch.mockImplementation(async (path: string) => {
       if (path === "/files/children?path=%2Fusers%2Fbob%2FTest") {
         return jsonResponse({
-          data: {
-            location: "/users/bob/Test",
-            files: [guestFileEntry("/users/bob/Test", "inside.md")],
-          },
+          location: "/users/bob/Test",
+          list: [guestFileEntry("/users/bob/Test", "inside.md")],
         });
       }
       if (
@@ -826,5 +862,34 @@ describe("Drive REST failures carry the HTTP status", () => {
       status: 503,
       message: "GET /files/children failed (503)",
     });
+  });
+});
+
+describe("driveEntryFromRest", () => {
+  const base = {
+    type: "file" as const,
+    path: "/users/alice/a.md",
+    name: "a.md",
+    size: 1,
+    permissions: 0,
+    myRights: {
+      mayView: true,
+      mayComment: true,
+      mayReview: true,
+      mayEditContent: true,
+      mayManageStructure: true,
+      mayShare: true,
+    },
+  };
+
+  it("reads the time from the ISO modifiedAt", () => {
+    const entry = driveEntryFromRest({ ...base, time: 1, modifiedAt: "2026-12-25T19:13:57Z" });
+    expect(entry.time).toBe(1_798_226_037);
+    expect("modifiedAt" in entry).toBe(false);
+  });
+
+  it("keeps time when a row has no modifiedAt", () => {
+    const row = { ...base, time: 42 } as unknown as Parameters<typeof driveEntryFromRest>[0];
+    expect(driveEntryFromRest(row).time).toBe(42);
   });
 });

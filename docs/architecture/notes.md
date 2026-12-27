@@ -85,7 +85,7 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 **Decision:**
 
 - **Vendor JMAP envelope** `urn:wgw:jmap:notes` on `POST /jmap` — `Notebook/get|changes|set` and `Note/get|changes|set|query`. Not IETF `urn:ietf:params:jmap:notes` (no such type).
-- **JMAP-shaped REST DTOs remain** — `Notebook`, `Note` (`id` = `UID`, `title`, `body`, `categories`, `notebookId`, `status`, `etag`) for non-sync CRUD.
+- **JMAP-shaped REST DTOs remain** — `Notebook`, `Note` (`id` = `UID`, `title`, `body`, `categories`, `notebookId`, `archived`, `etag`; the deprecated `status` until [#3146](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3146)) for non-sync CRUD.
 - **Dexie inbound:** the Notes app working set is Dexie. Live inbound is `Note/changes` → `Note/get` (account-wide fan-out). REST `GET /notes/*/changes` is reconnect / manual refresh / mock-tier fallback only. The UI does not remount from a full live GET.
 
 **Why:** Calendar-shaped sync. CalDAV VJOURNAL stays the document of record. REST `/notes/*` stays for CRUD.
@@ -184,13 +184,13 @@ IndexedDB may still hold the session (`pendingServerSave`). Do not throw that bu
 
 ## Decision 13 — Archive and search
 
-**Decision:** Archive = same notebook, `STATUS:CANCELLED` (active = `FINAL` or omitted). Search indexes `SUMMARY` + `DESCRIPTION` on note write. **Archived notes stay in the index** (user can find them) unless product later wants them excluded.
+**Decision:** Archive = same notebook, `STATUS:CANCELLED` (active = `FINAL` or omitted). The API says `archived: true|false` and filters with `?archived=`; the STATUS values stay inside the stored VJOURNAL ([#3140](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3140)). Search indexes `SUMMARY` + `DESCRIPTION` on note write. **Archived notes stay in the index** (user can find them) unless product later wants them excluded.
 
 **Why:** Cancelled is the RFC “this journal is no longer current” signal. Keeping archived notes findable matches “I archived it but I still search for it.”
 
 **Implication:** Chunk 5 **bulk-reindexes** imported notes (do not wait for per-row write hooks only).
 
-**Read-only ([#1535](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1535)):** An archived note does not change until it is restored. REST `PATCH` (title, body, tags, notebook, Yjs), the collab `PUT`, JMAP `Note/set` and MCP `note_write` refuse with `409 note_archived`. Restore (a `status`-only patch), delete and the personal star stay open. A collab peer on an archived note joins read-only. The app opens an archived note read-only, without a room, and an old link moves to the Archived view ([#1531](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1531)). Raw CalDAV is unchanged (Decision 17).
+**Read-only ([#1535](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1535)):** An archived note does not change until it is restored. REST `PATCH` (title, body, tags, notebook, Yjs), the collab `PUT`, JMAP `Note/set` and MCP `note_write` refuse with `409 note_archived`. Restore (an `archived`-only patch), delete and the personal star stay open. A collab peer on an archived note joins read-only. The app opens an archived note read-only, without a room, and an old link moves to the Archived view ([#1531](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1531)). Raw CalDAV is unchanged (Decision 17).
 
 ---
 
@@ -246,7 +246,7 @@ IndexedDB may still hold the session (`pendingServerSave`). Do not throw that bu
 | `SUMMARY`           | `title`           | Title comes from the collaborative document; `SUMMARY` is derived                   |
 | `DESCRIPTION`       | `body`            | Markdown; soft 2 MiB cap → 413                                                      |
 | `CATEGORIES`        | `categories`      | Tags                                                                                |
-| `STATUS`            | `status`          | `CANCELLED` = archived; active = `FINAL` or omitted                                 |
+| `STATUS`            | `archived`        | `CANCELLED` = `true`; `FINAL` or omitted = `false`                                  |
 | collection          | `notebookId`      | Exactly one notebook per note                                                       |
 | object etag         | `etag`            | Metadata PATCH sends this `If-Match`; the collaborative write checks the state ETag |
 
@@ -333,7 +333,7 @@ Old tree stays **read-only one release**; no dual-write. Drain FileNode Dexie ou
 
 | Topic                                    | Issue                                                                     |
 | ---------------------------------------- | ------------------------------------------------------------------------- |
-| Product Goal                             | [Product#88](https://github.com/WeGotWorkspace/Product/issues/88)       |
+| Product Goal                             | [Product#88](https://github.com/WeGotWorkspace/Product/issues/88)         |
 | Delivery Epic                            | [#662](https://github.com/WeGotWorkspace/wegotworkspace/issues/662)       |
 | Isolation + provisioner                  | [#663](https://github.com/WeGotWorkspace/wegotworkspace/issues/663)       |
 | REST + UID + stars + move                | [#664](https://github.com/WeGotWorkspace/wegotworkspace/issues/664)       |

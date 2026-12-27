@@ -36,6 +36,7 @@ final class VapidPushService
         private readonly InstallerVapidKeyGenerator $keys,
         private readonly WebPushSender $sender,
         private readonly PushEndpointPolicy $endpoints,
+        private readonly NotificationViews $views,
     ) {}
 
     public function publicKey(): string
@@ -133,9 +134,12 @@ final class VapidPushService
 
         $sent = 0;
         $this->failedEndpoints = [];
+        // One query for the rows, and one resolve per source for the batch (#3034).
+        $notifications = Notification::query()->whereIn('id', $due->pluck('notification_id')->all())->get()->keyBy('id');
+        $this->views->prime($notifications->values());
         try {
             foreach ($due as $delivery) {
-                $notification = Notification::query()->find($delivery->notification_id);
+                $notification = $notifications->get($delivery->notification_id);
                 if ($notification === null) {
                     $delivery->delete();
 
@@ -303,14 +307,15 @@ final class VapidPushService
      *     id: string,
      *     domain: string,
      *     action: string,
-     *     created_at: string
+     *     created_at: string,
+     *     data: array<string, mixed>|null
      * }
      */
     public function pushPayload(Notification $notification, string $scope = PushScopes::ROOT): array
     {
-        $copy = NotificationCopyFormatter::forNotification($notification);
-        $title = $copy['title'];
-        $body = (string) ($copy['body'] ?? '');
+        $view = $this->views->of($notification);
+        $title = $view->title;
+        $body = (string) ($view->body ?? '');
         // Normalised, so the link opens the app it was routed to.
         $path = PushScopes::navigateWithin((string) $notification->navigate, $scope);
         $tag = (string) ($notification->tag ?? $notification->id);
@@ -341,7 +346,7 @@ final class VapidPushService
             'created_at' => $notification->created_at->toIso8601ZuluString(),
             // The structured facts, so the device words times in its own time zone: the service
             // worker renders the OS notification from them, as a window renders the bell row.
-            'data' => app(ExternalNotifications::class)->facts($notification),
+            'data' => $view->data,
         ];
     }
 

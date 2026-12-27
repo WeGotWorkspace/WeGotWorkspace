@@ -67,7 +67,7 @@ function historyPageLimit(foreground: boolean): number {
 }
 
 /**
- * Every message of a channel, newest page first, paged with the `before` ULID cursor.
+ * Every message of a channel, newest page first, paged with the `cursor` the server answers as `nextCursor`.
  * `truncated` is true when the page cap stopped the walk with older pages left.
  */
 async function listWholeChannel(
@@ -75,18 +75,17 @@ async function listWholeChannel(
   maxPages: number = MAX_PAGES,
 ): Promise<{ rows: WgwChatMessage[]; truncated: boolean }> {
   const rows: WgwChatMessage[] = [];
-  let before: string | undefined;
+  let cursor: string | undefined;
   let truncated = false;
   for (let page = 0; page < maxPages; page++) {
     const result = await listChatMessages(channelId, {
-      ...(before ? { before } : {}),
+      ...(cursor ? { cursor } : {}),
       limit: PAGE_SIZE,
     });
     rows.push(...result.list);
-    if (!result.hasMore || result.list.length === 0) break;
+    if (!result.nextCursor || result.list.length === 0) break;
     if (page === maxPages - 1) truncated = true;
-    // Pages are ascending by ULID; the oldest id keys the next older window.
-    before = result.list.reduce((min, row) => (row.id < min ? row.id : min), result.list[0]!.id);
+    cursor = result.nextCursor;
   }
   return { rows, truncated };
 }
@@ -98,8 +97,9 @@ async function listSinceCursor(channelId: string, since: string): Promise<WgwCha
   for (let page = 0; page < MAX_PAGES; page++) {
     const result = await listChatMessages(channelId, { since: cursor, limit: PAGE_SIZE });
     rows.push(...result.list);
-    if (!result.hasMore || result.list.length === 0) break;
-    cursor = result.list.reduce((max, row) => (row.id > max ? row.id : max), cursor);
+    if (!result.nextCursor || result.list.length === 0) break;
+    // Paging forward, the server's cursor is the newest id of the page: it goes back as `since`.
+    cursor = result.nextCursor;
   }
   return rows;
 }

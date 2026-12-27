@@ -67,7 +67,8 @@ export type AdminUser = {
   email: string;
   displayName: string;
   groups: string[];
-  createdAt: string;
+  /** ISO 8601 UTC; null when the install did not record it. */
+  createdAt: string | null;
   enabled: boolean;
   /** Admin is a role per user, not membership of a Team (#1925). */
   isAdmin: boolean;
@@ -135,9 +136,9 @@ export type AdminMcpSettings = {
 
 export type AdminUpdateRelease = {
   version: string;
-  package_url: string;
-  checksum_sha256: string;
-  checksum_signature: string;
+  packageUrl: string;
+  checksumSha256: string;
+  checksumSignature: string;
 };
 
 export type AdminUpdateBackupItem = {

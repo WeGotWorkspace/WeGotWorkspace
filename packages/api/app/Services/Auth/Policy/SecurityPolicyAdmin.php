@@ -12,6 +12,7 @@ use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Models\UserMfa;
 use App\Services\Auth\AdminRoleResolver;
+use App\Services\Notify\AppPasswordNeededNotify;
 use Illuminate\Support\Carbon;
 
 /**
@@ -179,7 +180,7 @@ final class SecurityPolicyAdmin
 
         $groups = [];
         foreach ($deadlines as $username => $deadline) {
-            $when = $deadline->lessThanOrEqualTo($now) ? 'now' : 'from '.$deadline->copy()->utc()->format('j F Y');
+            $when = $deadline->lessThanOrEqualTo($now) ? 'now' : $deadline->copy()->utc()->format('Y-m-d');
             $groups[$when][] = $username;
         }
         foreach ($groups as $when => $recipients) {
@@ -188,10 +189,8 @@ final class SecurityPolicyAdmin
                 domain: self::NOTICE_DOMAIN,
                 action: self::NOTICE_ACTION,
                 target: 'security-policy',
-                data: [
+                data: AppPasswordNeededNotify::eventData((string) $when) + [
                     'recipients' => $recipients,
-                    'title' => 'Create an app password for your calendar and contacts apps',
-                    'body' => 'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords '.$when.'. Create one in Settings → Security.',
                     'navigate' => '/settings/security',
                     'tag' => 'security.app_password_needed',
                     // One row per policy change and deadline, so a later change notifies again.

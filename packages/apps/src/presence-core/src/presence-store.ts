@@ -26,6 +26,7 @@ import {
   type PresenceSnapshot,
   type PresenceUserStatus,
 } from "@/presence-core/src/presence-types";
+import { presenceMeshLinks } from "@/presence-core/src/presence-mesh-links";
 import {
   PrincipalTabCoordinator,
   type PrincipalRosterSnapshot,
@@ -224,28 +225,23 @@ export class PresenceStore implements MeshCheckNowPort {
     };
   };
 
-  /**
-   * True while the mesh has an open data channel to a peer of another user
-   * (#1943). Own other browsers do not count: they send no `check-now`. A
-   * follower window answers from the leader's relayed roster.
-   */
-  meshLinked = (): boolean => {
-    const session = this.session;
-    if (!session) return false;
-    const self = this.selfUsername.trim().toLowerCase();
-    return session.getRoomPeers().some((peer) => {
-      const username = (peer.user ?? "").trim().toLowerCase();
-      return username !== "" && username !== self && session.isLinked(peer.id);
-    });
-  };
+  /** An open data channel to another user's peer (#1943); a follower reads the leader's roster. */
+  meshLinked = (): boolean => presenceMeshLinks(this.session, this.selfUsername).linked;
 
-  /** Calls `listener` when {@link meshLinked} changes. */
+  /** Every other user's peer in the room is linked (#2984, `presenceMeshLinks`). */
+  meshComplete = (): boolean => presenceMeshLinks(this.session, this.selfUsername).complete;
+
+  /** Calls `listener` when {@link meshLinked} or {@link meshComplete} changes. */
   subscribeMeshLinked = (listener: () => void): (() => void) => {
-    let last = this.meshLinked();
+    const read = () => {
+      const { linked, complete } = presenceMeshLinks(this.session, this.selfUsername);
+      return `${linked}:${complete}`;
+    };
+    let last = read();
     return this.subscribe(() => {
-      const linked = this.meshLinked();
-      if (linked === last) return;
-      last = linked;
+      const next = read();
+      if (next === last) return;
+      last = next;
       listener();
     });
   };
@@ -553,6 +549,7 @@ export class PresenceStore implements MeshCheckNowPort {
       selfPeerId: null,
       linkedPeerIds: peers.filter((peer) => session.isLinked(peer.id)).map((peer) => peer.id),
       targetPeerIds,
+      roomFull: session.roomFull?.() ? true : undefined,
     });
   }
 

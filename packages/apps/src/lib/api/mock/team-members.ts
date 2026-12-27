@@ -33,7 +33,7 @@ function notFound(method: string, path: string): WgwRequestError {
 }
 
 /**
- * In-memory stand-in for `/api/v1/teams/{team}/…` with the server's rules: an unknown Team
+ * In-memory stand-in for `/api/v1/teams/{teamSlug}/…` with the server's rules: an unknown Team
  * or user is 404, only a member can be team admin (409), removing a member removes the role,
  * and a search needs two characters (400) and returns at most 20 people.
  */

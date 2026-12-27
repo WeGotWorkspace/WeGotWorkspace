@@ -1,5 +1,6 @@
 import type { NetClass } from "@/lib/rtc/net-probe";
 import type { TurnCredentials } from "@/lib/rtc/types";
+import { hasSignalErrorCode } from "@/lib/rtc/signaling/error-code";
 
 /**
  * Just-in-time relay request. Meet and the Docs HTTP fallback (#1095) both
@@ -54,8 +55,8 @@ export async function requestRelay(
     return { outcome: "issued", turn: response.turn };
   } catch (error) {
     const message = errorText(error);
-    if (message.includes("relay_unavailable")) return { outcome: "relay_unavailable" };
-    if (message.includes("relay_denied")) return { outcome: "relay_denied" };
+    if (hasSignalErrorCode(error, "relay_unavailable")) return { outcome: "relay_unavailable" };
+    if (hasSignalErrorCode(error, "relay_denied")) return { outcome: "relay_denied" };
     return { outcome: "error", error: message || "relay_failed" };
   }
 }

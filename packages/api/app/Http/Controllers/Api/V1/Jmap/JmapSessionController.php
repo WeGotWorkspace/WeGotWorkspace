@@ -66,7 +66,7 @@ final class JmapSessionController
                     'name' => $username,
                     'isPersonal' => true,
                     'isReadOnly' => false,
-                    'accountCapabilities' => array_diff_key($accountCapabilities, array_flip(JmapCapabilities::MAIL_ACCOUNT_URNS)),
+                    'accountCapabilities' => array_diff_key($capabilities->accountCapabilities($username), array_flip(JmapCapabilities::MAIL_ACCOUNT_URNS)),
                 ],
             ] + $mail['accounts'],
             'primaryAccounts' => $primary,
