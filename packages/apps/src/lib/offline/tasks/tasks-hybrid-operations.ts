@@ -25,7 +25,7 @@ import {
   putTask,
 } from "@/lib/api/wgw/tasks";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   applyTaskPatch,
   taskCreateFromTask,
@@ -70,7 +70,7 @@ function concurrencyEtag(task: Task, opts?: TasksMutationOpts): string | undefin
 function rethrowUnlessOfflineQueue(error: unknown, opts?: TasksMutationOpts): void {
   if (opts?.signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 const syncRunnerRegistry = new ConnectivitySyncRunnerRegistry<OutboxFlushResult>(TASKS_DOMAIN);
@@ -97,7 +97,7 @@ async function resolveCachedTask(
   try {
     return await getTask(taskId, opts);
   } catch (error) {
-    if (isFetchNetworkError(error)) return fromCache;
+    if (isServerUnreachableError(error)) return fromCache;
     throw error;
   }
 }
@@ -403,7 +403,7 @@ export function createHybridTasksOperations(username: string): TasksAPIOperation
           }
           return { members, fromCache: false };
         } catch (error) {
-          if (!isFetchNetworkError(error)) throw error;
+          if (!isServerUnreachableError(error)) throw error;
         }
       }
       return { members: await readCachedTaskListMembers(username, taskListId), fromCache: true };

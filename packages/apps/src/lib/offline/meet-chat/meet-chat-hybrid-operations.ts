@@ -40,7 +40,7 @@ import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { MEET_CHAT_DOMAIN } from "@/lib/offline/meet-chat/meet-chat-schema";
 import {
   ConnectivitySyncRunner,
@@ -110,7 +110,7 @@ function throwIfAborted(signal?: AbortSignal): void {
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
   if (signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 /**
@@ -125,7 +125,7 @@ function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
   if (status === 401 || status === 403) return false;
   if (status != null && status >= 500) return true;
   if (status != null) return false;
-  return isFetchNetworkError(error);
+  return isServerUnreachableError(error);
 }
 
 function buildOptimisticMessage(

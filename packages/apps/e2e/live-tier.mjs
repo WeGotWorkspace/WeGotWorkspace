@@ -185,6 +185,7 @@ export const liveTierSpecs = [
   "room-wake-drops",
   "room-wake-relay",
   "rtc-idle-poll",
+  "server-outage",
   "settings-calendar-availability",
   "settings-calendar-working-hours",
   "settings-dialog-stays-open",

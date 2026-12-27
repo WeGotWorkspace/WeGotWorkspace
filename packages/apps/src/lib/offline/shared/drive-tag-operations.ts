@@ -1,6 +1,6 @@
 import { normalizeApiVirtualPath } from "@/lib/files/drive-path-utils";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import type { OutboxFlushContext } from "@/lib/offline/core/outbox-flush";
@@ -149,7 +149,7 @@ export function createHybridSetTags(
         notify();
         return tags;
       } catch (error) {
-        if (opts?.signal?.aborted || !isFetchNetworkError(error)) throw error;
+        if (opts?.signal?.aborted || !isServerUnreachableError(error)) throw error;
       }
     }
     const tags = await applyAndQueueTags(username, domain, path, delta);
@@ -214,7 +214,7 @@ export function createHybridSetTagsBulk(
             notify();
             throw error;
           }
-          if (opts?.signal?.aborted || !isFetchNetworkError(error)) throw error;
+          if (opts?.signal?.aborted || !isServerUnreachableError(error)) throw error;
         }
       }
     }

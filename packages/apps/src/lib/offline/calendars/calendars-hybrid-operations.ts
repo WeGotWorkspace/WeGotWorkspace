@@ -38,7 +38,7 @@ import {
   fetchCalendarSchedulingNotifications,
   respondCalendarSchedulingNotification,
 } from "@/lib/api/wgw/calendar-scheduling";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   ConnectivitySyncRunner,
   ConnectivitySyncRunnerRegistry,
@@ -72,7 +72,7 @@ import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-err
 
 function rethrowUnlessOfflineQueue(error: unknown): void {
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 function requireOnline(action: string): void {
