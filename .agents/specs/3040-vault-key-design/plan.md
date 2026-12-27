@@ -25,7 +25,7 @@ Draws from the "E2EE vault: ready to build" milestone (#3041, #3042, #3043) and 
 - Collab saves send rendered text plus the full Yjs state, framed. `path: packages/apps/src/lib/collab/docs-collab-server-io.ts:206`, `packages/api/app/Services/Collab/FramedPayload.php:9`
 - The server writes the sidecar as opaque bytes, then indexes the text and records a version. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:214`, `:232`
 - `doc_yjs_state` holds hashes only. `path: packages/api/database/migrations/wgw/2026_10_18_000650_wgw_create_doc_yjs_state.php:31`
-- The browser picks y-indexeddb or memory for a collab room per storage policy. `path: packages/apps/src/lib/collab/collab-room-backend.ts:14`
+- The browser picks y-indexeddb or memory for a collab room per storage policy. `path: packages/apps/src/lib/collab/collab-room-backend.ts:15`
 - A localStorage registry keeps pending room paths. `path: packages/apps/src/lib/collab/docs-collab-pending-registry.ts:1`
 - Sheets gzip the sidecar on the client. `path: packages/apps/src/lib/collab/collab-sidecar-gzip.ts:1`
 - Comment threads are plaintext VJOURNAL with an anchor quote. `path: packages/api/app/Services/Docs/DocsThreadRepository.php:82`
