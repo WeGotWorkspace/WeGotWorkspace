@@ -4,6 +4,7 @@ import { ListItem } from "@/list-item/src/list-item";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailAccount, MailThread } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
 import { workspaceListRowPropsEqual } from "@/workspace-list/src/workspace-list-row-props";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
@@ -48,6 +49,7 @@ export const MailListRow = memo(function MailListRow({
 }: MailListRowProps) {
   const unread = threadUnread(thread);
   const draft = threadIsDraft(thread);
+  const narrow = useIsMobile();
   const correspondent = threadCorrespondent(thread, myEmails);
   const people = draft
     ? thread.messages[0].to.map(addressLabel).join(", ")
@@ -95,7 +97,10 @@ export const MailListRow = memo(function MailListRow({
       footer={
         account ? <span className="mail-list__mailbox">{mailAccountLabel(account, L)}</span> : null
       }
-      leading={<UserAvatar displayName={addressLabel(correspondent)} compact size="md" />}
+      // Phones: the smaller mark puts the row text on the line of the header title.
+      leading={
+        <UserAvatar displayName={addressLabel(correspondent)} compact size={narrow ? "xs" : "md"} />
+      }
       isActive={false}
       isSelected={false}
       selectionMode={false}
