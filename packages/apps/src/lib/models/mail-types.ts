@@ -164,10 +164,43 @@ export type MailAPIOperations = {
    */
   loadOlder?: (mailboxId: string) => Promise<boolean>;
   /**
+   * A search on the server, so it skips no mail: one request per mailbox (Email/query with the
+   * parsed search, Trash and Spam left out). The found mail joins the list; resolves the ids of
+   * the conversations it found. `cursor` null starts over, the page's cursor asks for more.
+   */
+  searchMail?: (
+    query: MailServerSearch,
+    cursor: MailSearchCursor | null,
+  ) => Promise<MailSearchPage>;
+  /**
    * Changes queued on this device that the server later refused for good, told once each.
    * Answers the unsubscribe.
    */
   subscribeNotices?: (listener: (notices: MailNotice[]) => void) => () => void;
+};
+
+/** What of a search the server can check (tags are this device's own). */
+export type MailServerSearch = {
+  terms: string[];
+  from: string[];
+  to: string[];
+  subject: string[];
+  isUnread: boolean;
+  isStarred: boolean;
+  hasAttachment: boolean;
+};
+
+/** Where each mailbox's results go on; a mailbox that has no more is left out. */
+export type MailSearchCursor = Record<string, number>;
+
+export type MailSearchPage = {
+  threadIds: string[];
+  /** Null when no mailbox has more. */
+  cursor: MailSearchCursor | null;
+  /** A mailbox's server could not search all of it, or did not answer. */
+  incomplete: boolean;
+  /** No connection: only mail on this device was searched. */
+  offline: boolean;
 };
 
 /** A queued change the server refused for good (#401 outbox). */

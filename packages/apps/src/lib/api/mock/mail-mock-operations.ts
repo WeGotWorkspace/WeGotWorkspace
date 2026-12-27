@@ -17,6 +17,8 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     inlineImageUrl: async () =>
       "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=",
     loadOlder: async () => false,
+    // Storybook holds all its mail: the search on this device finds everything.
+    searchMail: async () => ({ threadIds: [], cursor: null, incomplete: false, offline: false }),
     subscribeNotices: () => () => {},
     createMailbox: async ({ accountId, parentId, name }) => ({
       id: `${accountId}:f-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,

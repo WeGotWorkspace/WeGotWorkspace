@@ -1387,6 +1387,79 @@ test.describe("Mail against Dovecot (#401)", () => {
     expect(mine[0].mailboxIds[sent]).toBe(true);
   });
 
+  test("a search on a shared device finds old mail through the server, one request per mailbox", async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    const subject = `${RUN} search minutes`;
+    const word = `quokka${Date.now().toString(36)}`;
+    const accountId = await personalAccount(OWNER);
+    const archive = await roleMailbox(OWNER, accountId, "archive").catch(() =>
+      roleMailbox(OWNER, accountId, "inbox"),
+    );
+    // Old mail whose word sits deep in the body: past the preview, so only the server finds it.
+    const body = `${"Filler line about nothing much.\n".repeat(400)}The ${word} plan.`;
+    const created = await jmap(OWNER, [
+      [
+        "Email/set",
+        {
+          accountId,
+          create: {
+            m: {
+              mailboxIds: { [archive]: true },
+              keywords: { $seen: true },
+              // A note the account stored itself: a message's sender is the account's own address.
+              from: [{ name: ALICE.name, email: ALICE.email }],
+              to: [{ name: BOB.name, email: BOB.email }],
+              subject,
+              receivedAt: "2019-03-01T10:00:00Z",
+              bodyValues: { t: { value: body } },
+              textBody: [{ partId: "t", type: "text/plain" }],
+            },
+          },
+        },
+        "e",
+      ],
+    ]);
+    expect(
+      result<{ created?: Record<string, unknown> }>(created, "e").created?.m,
+      JSON.stringify(created).slice(0, 400),
+    ).toBeTruthy();
+    const session = (await api(OWNER, "GET", "/jmap/session")).json as {
+      accounts: Record<string, { accountCapabilities: Record<string, unknown> }>;
+    };
+    const mailboxes = Object.values(session.accounts).filter(
+      (account) => "urn:ietf:params:jmap:mail" in account.accountCapabilities,
+    ).length;
+
+    const context = await openUser(browser, OWNER);
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        "wgw.device.storagePolicy",
+        JSON.stringify({ version: 1, profile: "shared", modes: {}, budgets: {} }),
+      );
+    });
+    const page = await context.newPage();
+    try {
+      await openMail(page);
+      const searches: string[] = [];
+      page.on("request", (request) => {
+        const sent = request.postData() ?? "";
+        if (request.method() === "POST" && sent.includes(`"text":"${word}"`)) {
+          searches.push(JSON.parse(sent).methodCalls[0][1].accountId as string);
+        }
+      });
+      await page.getByPlaceholder("Search mail").fill(word);
+      await expect(row(page, subject)).toBeVisible({ timeout: 30_000 });
+      // Typing stopped once: one request per mailbox, each mailbox once.
+      await page.waitForTimeout(1_500);
+      expect(searches).toHaveLength(mailboxes);
+      expect(new Set(searches).size).toBe(mailboxes);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {
     test.setTimeout(180_000);
     await api(OWNER, "DELETE", "/teams/team/mail/account");
