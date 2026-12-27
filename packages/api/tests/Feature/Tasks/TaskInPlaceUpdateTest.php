@@ -149,7 +149,7 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 
         $task = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json();
         $etag = (string) $task['etag'];
-        unset($task['etag']);
+        unset($task['etag'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
         $task['title'] = 'Renamed again';
         $task['recurrenceRules'] = $rules;
         unset($task['recurrenceRulesLegacy']);
@@ -167,7 +167,7 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 
         $task = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json();
         $etag = (string) $task['etag'];
-        unset($task['etag'], $task['recurrenceRulesLegacy']);
+        unset($task['etag'], $task['recurrenceRulesLegacy'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
         $task['title'] = 'Renamed 4';
         $task['recurrenceRules'] = $converted;
         $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, $task)->assertOk();
