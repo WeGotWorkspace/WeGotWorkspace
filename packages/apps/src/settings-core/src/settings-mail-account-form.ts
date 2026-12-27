@@ -29,16 +29,15 @@ export const mailAccountLabels = {
   saved: "Mailbox saved",
   moreOptions: (name: string) => `More options: ${name}`,
   dialogTitle: "Mailbox",
-  dialogDescription:
-    "Saving signs in to the incoming and the outgoing mail server first. Nothing is saved if that fails.",
-  name: "Your name",
-  email: "Email address",
-  incoming: "Incoming mail (IMAP)",
-  outgoing: "Outgoing mail (SMTP)",
+  testedBeforeSaving: "Both servers are tested before saving",
+  name: "Name",
+  email: "Email",
+  incoming: "Incoming · IMAP",
+  outgoing: "Outgoing · SMTP",
+  useIncomingLogin: "Use incoming login",
   host: "Mail server",
   imapHostPlaceholder: "imap.example.com",
   smtpHostPlaceholder: "smtp.example.com",
-  smtpPasswordHint: "Empty uses the incoming password",
   securitySsl: "SSL/TLS",
   securityStarttls: "STARTTLS",
   tag: {
@@ -180,9 +179,13 @@ export function mailAccountUpdateFromForm(
       security: values.smtp.security,
       port: portOf("smtp", values.smtp),
       username: smtpUser || null,
-      // Absent keeps a separately stored SMTP password (or uses the IMAP one); null would
-      // drop the stored one.
-      ...(values.smtp.password ? { password: values.smtp.password } : {}),
+      // A typed one replaces it. With its own username, absent keeps the stored one; without,
+      // null drops it so the incoming login signs in ("Use incoming login").
+      ...(values.smtp.password
+        ? { password: values.smtp.password }
+        : smtpUser
+          ? {}
+          : { password: null }),
     },
   };
 }

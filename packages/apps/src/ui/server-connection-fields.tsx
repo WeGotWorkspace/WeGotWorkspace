@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
@@ -85,10 +85,14 @@ export type ServerConnectionFieldsProps = {
   /** The password field is showing (a new password is being typed). */
   replacingPassword: boolean;
   onReplacePassword: () => void;
+  /** Off: no username and password rows (the outgoing server signs in with the incoming login). */
+  showLogin?: boolean;
+  /** A row right under the server row (a "Use incoming login" switch). */
+  afterServer?: ReactNode;
 };
 
 /**
- * The rows both mail dialogs share: server, port with its security, username and password.
+ * The rows both mail dialogs share: the server with its port and security, username and password.
  * Anything only one of them has (a From address) goes after it, as the dialog's own row.
  */
 export function ServerConnectionFields({
@@ -105,26 +109,37 @@ export function ServerConnectionFields({
   passwordStored,
   replacingPassword,
   onReplacePassword,
+  showLogin = true,
+  afterServer,
 }: ServerConnectionFieldsProps) {
   const hostId = useId();
   const portId = useId();
   const usernameId = useId();
   return (
     <>
-      <FieldLabelRow layout="inline" fill label={hostLabel} description={hostHint} htmlFor={hostId}>
-        <Input
-          id={hostId}
-          {...NO_AUTOFILL}
-          spellCheck={false}
-          placeholder={hostPlaceholder}
-          value={values.host}
-          onChange={(event) => onChange({ host: event.currentTarget.value })}
-        />
-      </FieldLabelRow>
-      <FieldLabelRow layout="inline" label="Port" description={portHint} htmlFor={portId}>
-        <span className="server-connection-fields__port">
+      {/* One row per server, as a mail app shows it: address, then port and security. */}
+      <FieldLabelRow
+        layout="inline"
+        fill
+        label={hostLabel}
+        labelClassName="sr-only"
+        className="server-connection-fields__server"
+        description={hostHint ?? portHint}
+        htmlFor={hostId}
+      >
+        <span className="server-connection-fields__server-controls">
+          <Input
+            id={hostId}
+            {...NO_AUTOFILL}
+            spellCheck={false}
+            placeholder={hostPlaceholder}
+            value={values.host}
+            onChange={(event) => onChange({ host: event.currentTarget.value })}
+          />
           <Input
             id={portId}
+            aria-label="Port"
+            className="server-connection-fields__port"
             inputMode="numeric"
             spellCheck={false}
             placeholder={portPlaceholder}
@@ -143,30 +158,35 @@ export function ServerConnectionFields({
           </Select>
         </span>
       </FieldLabelRow>
-      <FieldLabelRow
-        layout="inline"
-        fill
-        label="Username"
-        description={usernameHint}
-        htmlFor={usernameId}
-      >
-        <Input
-          id={usernameId}
-          {...NO_AUTOFILL}
-          spellCheck={false}
-          placeholder={usernamePlaceholder}
-          value={values.username}
-          onChange={(event) => onChange({ username: event.currentTarget.value })}
-        />
-      </FieldLabelRow>
-      <SecretFieldRow
-        label="Password"
-        value={values.password}
-        onChange={(password) => onChange({ password })}
-        stored={passwordStored}
-        replacing={replacingPassword}
-        onReplace={onReplacePassword}
-      />
+      {afterServer}
+      {showLogin ? (
+        <>
+          <FieldLabelRow
+            layout="inline"
+            fill
+            label="Username"
+            description={usernameHint}
+            htmlFor={usernameId}
+          >
+            <Input
+              id={usernameId}
+              {...NO_AUTOFILL}
+              spellCheck={false}
+              placeholder={usernamePlaceholder}
+              value={values.username}
+              onChange={(event) => onChange({ username: event.currentTarget.value })}
+            />
+          </FieldLabelRow>
+          <SecretFieldRow
+            label="Password"
+            value={values.password}
+            onChange={(password) => onChange({ password })}
+            stored={passwordStored}
+            replacing={replacingPassword}
+            onReplace={onReplacePassword}
+          />
+        </>
+      ) : null}
     </>
   );
 }

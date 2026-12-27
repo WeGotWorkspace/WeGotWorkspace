@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { EllipsisVertical } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
@@ -38,6 +38,7 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
 import { RecordDialog } from "@/ui/record-dialog";
+import { Switch } from "@/ui/switch";
 import { ServerConnectionFields } from "@/ui/server-connection-fields";
 import "./settings-incoming-email-pane.css";
 
@@ -328,7 +329,23 @@ function MailAccountDialog({
   );
   const [replacing, setReplacing] = useState({ imap: true, smtp: true });
   const [failure, setFailure] = useState<string | null>(null);
+  const sameLoginId = useId();
+  // Empty outgoing username and password: the outgoing server signs in with the incoming login.
+  const [ownLogin, setOwnLogin] = useState(false);
+  const sameLogin = !ownLogin && values.smtp.username === "" && values.smtp.password === "";
+  const setSameLogin = (same: boolean) => {
+    setOwnLogin(!same);
+    if (same) {
+      setValues((current) => ({
+        ...current,
+        smtp: { ...current.smtp, username: "", password: "" },
+      }));
+    } else {
+      setReplacing((current) => ({ ...current, smtp: true }));
+    }
+  };
   useResetOnOpen(open, () => {
+    setOwnLogin(false);
     setValues(mailAccountToForm(account, prefill));
     setReplacing({ imap: !account, smtp: !account });
     setFailure(null);
@@ -359,8 +376,16 @@ function MailAccountDialog({
       hostLabel={labels.host}
       hostPlaceholder={kind === "imap" ? labels.imapHostPlaceholder : labels.smtpHostPlaceholder}
       portPlaceholder={String(usualMailPort(kind, values[kind].security))}
-      // An empty outgoing username uses the incoming one: the field shows which.
+      // Outgoing with its own login: the incoming username shows until one is typed.
       usernamePlaceholder={kind === "smtp" ? values.imap.username : undefined}
+      showLogin={kind === "imap" || !sameLogin}
+      afterServer={
+        kind === "smtp" ? (
+          <FieldLabelRow layout="inline" label={labels.useIncomingLogin} htmlFor={sameLoginId}>
+            <Switch id={sameLoginId} checked={sameLogin} onCheckedChange={setSameLogin} />
+          </FieldLabelRow>
+        ) : null
+      }
       passwordStored={account !== null}
       replacingPassword={replacing[kind]}
       onReplacePassword={() => setReplacing((current) => ({ ...current, [kind]: true }))}
@@ -373,7 +398,7 @@ function MailAccountDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      description={labels.dialogDescription}
+      footerNote={labels.testedBeforeSaving}
       failure={failure}
       busy={busy === "save"}
       saveLabel={account ? labels.save : labels.connect}

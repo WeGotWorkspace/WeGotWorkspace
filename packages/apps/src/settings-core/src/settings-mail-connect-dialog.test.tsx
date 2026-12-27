@@ -313,7 +313,13 @@ describe("Connect mailbox dialog", () => {
         username: "bob",
         password: "mailbox-pass",
       },
-      smtp: { host: "out.example.org", security: "starttls", port: 587, username: null },
+      smtp: {
+        host: "out.example.org",
+        security: "starttls",
+        port: 587,
+        username: null,
+        password: null,
+      },
     });
   });
 
