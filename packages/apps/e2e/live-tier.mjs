@@ -58,6 +58,7 @@ export const liveTierSpecs = [
   "docs-docx-save-as-markdown",
   "docs-download-word",
   "docs-home-browse",
+  "docs-home-sync-dot",
   "docs-import-word-file",
   "docs-inbound-sync",
   "docs-invited-guest-no-offline",

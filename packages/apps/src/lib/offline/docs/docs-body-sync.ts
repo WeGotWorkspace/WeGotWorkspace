@@ -93,6 +93,9 @@ export async function syncDocsBodiesFromTree(
     kept,
   );
 
+  // A newer request stopped this run while it listed: it must not replace the newer run's queue.
+  if (signal?.aborted) return emptyProgress();
+
   const pacer = backgroundSyncPacer();
   // Rows show "syncing offline" only for the Docs in this queue, until each one is done.
   const run = beginDocsBodyRun(

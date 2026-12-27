@@ -80,7 +80,6 @@ export function useDocsHomeOfflineAvailability(
       setBodyRunQueued(new Set());
       return undefined;
     }
-    setBodyRunQueued(snapshotDocsBodyQueue(username));
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsubscribe = subscribeDocsBodyRunState(() => {
       if (timer) return;
@@ -90,6 +89,8 @@ export function useDocsHomeOfflineAvailability(
         setRefreshToken((value) => value + 1);
       }, BODY_RUN_REFRESH_MS);
     });
+    // After subscribing, so a run that begins in between is not missed.
+    setBodyRunQueued(snapshotDocsBodyQueue(username));
     return () => {
       unsubscribe();
       if (timer) clearTimeout(timer);
