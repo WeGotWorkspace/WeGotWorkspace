@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Collab;
 
+use App\Services\Collab\DocCollabDocumentService;
 use App\Services\Collab\Log\CollabUpdateLog;
 use App\Storage\WgwStorage;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Sleep;
 use Tests\Support\SendsCollabLog;
 use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
@@ -104,6 +107,20 @@ final class CollabUpdateLogEndpointsTest extends WgwDatabaseTestCase
         $this->assertSame("\x01old", $this->sidecar());
         $this->assertSame("# Log v3\n", $this->text());
         $this->assertFalse((bool) $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->headers->get('X-Wgw-External-Write'));
+    }
+
+    public function test_a_held_document_lock_refuses_the_log_load_instead_of_racing(): void
+    {
+        $this->seedDocument("# Log\n", "\x01base");
+
+        $lock = Cache::lock(DocCollabDocumentService::documentLockKey('users/alice/docs/.log.md.yjs'), 60);
+        $this->assertTrue($lock->get());
+        Sleep::fake(syncWithCarbon: true);
+
+        $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->assertStatus(503);
+
+        $lock->release();
+        $this->withBearer($this->token)->get($this->url().'&format=yjs_log')->assertOk();
     }
 
     public function test_fold_needs_a_precondition(): void

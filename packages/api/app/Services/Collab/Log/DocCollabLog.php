@@ -45,6 +45,8 @@ final class DocCollabLog
             $position = $nodeId === null ? new CollabLogPosition : $this->log->position($nodeId);
             $entries = $nodeId === null ? [] : $this->log->readEntries($this->log->entries($nodeId, $position->epoch));
             $header = $this->header($position, $base, $documentKey);
+            $externalWrite = $base !== null && $this->states->isExternalWrite($documentKey, $base);
+            $versionHeaders = $this->documents->versionHeaders($request, $room, null, (string) $base);
         } finally {
             $lock->release();
         }
@@ -52,8 +54,8 @@ final class DocCollabLog
         return [
             'body' => CollabLogFrame::encode($header, (string) $base, $entries),
             'etag' => $position->documentTag($base),
-            'externalWrite' => $base !== null && $this->states->isExternalWrite($documentKey, $base),
-            'versionHeaders' => $this->documents->versionHeaders($request, $room, null, (string) $base),
+            'externalWrite' => $externalWrite,
+            'versionHeaders' => $versionHeaders,
         ];
     }
 
