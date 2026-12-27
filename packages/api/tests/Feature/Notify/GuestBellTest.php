@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationInboxMarkers;
+use App\Services\Notify\NotificationReferencesRewrite;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -120,16 +121,20 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertSame(1, Notification::query()->where('principal', 'bob')->count(), 'the owner keeps his');
     }
 
-    public function test_revoking_the_share_clears_rows_written_before_references(): void
+    public function test_revoking_the_share_clears_rows_written_before_references_once_migrated(): void
     {
         $shareId = $this->shareWithAliceComment();
         $rootId = $this->ulid('HA');
         $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'HB', 'answer');
-        // A row as it was stored before #3034: the path and the text, no node.
-        Notification::query()->where('principal', 'alice')->update(['data' => json_encode([
+        // A row as it was stored before #3034: the path and the text, no node. The
+        // migration of #3034 rewrites it to point at the node, which the sweep follows.
+        Notification::query()->where('principal', 'alice')->update(['navigate' => '/docs', 'data' => json_encode([
             'actor' => 'Bob', 'path' => self::PATH, 'fileName' => 'plan.md', 'snippet' => 'answer', 'threadId' => $rootId,
+            'messageId' => $rootId, 'kind' => 'comment', 'isReply' => true,
         ], JSON_THROW_ON_ERROR)]);
+        app(NotificationReferencesRewrite::class)->run();
+        $this->assertNotNull(Notification::query()->where('principal', 'alice')->first()?->data['nodeId'] ?? null);
 
         $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
 

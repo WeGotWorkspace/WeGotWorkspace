@@ -6,6 +6,7 @@ namespace App\Database\Migrations;
 
 use App\Dav\Storage\DavPayloadCodec;
 use App\Dav\Storage\PlainDavPayloadCodec;
+use App\Services\Notify\NotificationViews;
 use Illuminate\Contracts\Container\Container;
 
 /**
@@ -30,6 +31,10 @@ final class UpdaterProcessBindings
         // Calendar and card payloads are read through the codec (#3037).
         if (! $app->bound(DavPayloadCodec::class)) {
             $app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
+        }
+        // Notification rows are read through their sources (#3034).
+        if (! $app->bound(NotificationViews::class)) {
+            NotificationViews::register($app);
         }
     }
 }
