@@ -45,9 +45,10 @@ final class FileVersionsController
         if ($limit !== null && (! is_string($limit) || preg_match('/^[1-9][0-9]{0,5}$/', $limit) !== 1)) {
             throw new ApiHttpException(400, 'limit must be a positive integer.', 'bad_request');
         }
-        $before = $request->query('before');
+        // before: the old name of cursor, accepted one release (#3141).
+        $before = $request->query('cursor', $request->query('before'));
         if ($before !== null && (! is_string($before) || $before === '')) {
-            throw new ApiHttpException(400, 'before is not a cursor from this list.', 'bad_request');
+            throw new ApiHttpException(400, 'cursor is not a cursor from this list.', 'bad_request');
         }
         $node = $this->access->nodeFor($nodeId, $this->actors->requirePrincipal($request));
         $page = $this->history->page($node, $before, min((int) ($limit ?? VersionHistory::PAGE_DEFAULT), VersionHistory::PAGE_MAX));
@@ -56,7 +57,7 @@ final class FileVersionsController
 
         return ListResponse::json(
             $versions,
-            extra: ['nextBefore' => $page['nextBefore']],
+            extra: ['nextCursor' => $page['nextBefore'], 'nextBefore' => $page['nextBefore']],
             legacy: ['data' => ['versions' => $versions, 'nextBefore' => $page['nextBefore']]],
         );
     }

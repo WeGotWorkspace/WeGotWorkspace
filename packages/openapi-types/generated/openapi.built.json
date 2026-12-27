@@ -7436,7 +7436,8 @@
                     "newState",
                     "created",
                     "updated",
-                    "destroyed"
+                    "destroyed",
+                    "hasMoreChanges"
                 ],
                 "properties": {
                     "oldState": {
@@ -7462,6 +7463,10 @@
                         "items": {
                             "$ref": "#/components/schemas/JmapId"
                         }
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "Always false: one answer covers every task list."
                     }
                 },
                 "additionalProperties": false
@@ -7766,7 +7771,7 @@
             },
             "UnifiedSearchResponse": {
                 "type": "object",
-                "description": "REST response for GET /search/results, including offset/hasMore pagination.",
+                "description": "REST response for GET /search/results, paged with cursor and nextCursor.",
                 "required": [
                     "list",
                     "query",
@@ -7774,7 +7779,8 @@
                     "offset",
                     "hasMore",
                     "sources",
-                    "filters"
+                    "filters",
+                    "nextCursor"
                 ],
                 "properties": {
                     "list": {
@@ -7790,10 +7796,14 @@
                         "type": "integer"
                     },
                     "offset": {
-                        "type": "integer"
+                        "type": "integer",
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
                     },
                     "hasMore": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
                     },
                     "sources": {
                         "type": "array",
@@ -7847,6 +7857,13 @@
                         "additionalProperties": false,
                         "deprecated": true,
                         "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
                     }
                 },
                 "additionalProperties": false
@@ -11134,7 +11151,8 @@
                     "newState",
                     "created",
                     "updated",
-                    "destroyed"
+                    "destroyed",
+                    "hasMoreChanges"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -11163,6 +11181,10 @@
                         "items": {
                             "$ref": "#/components/schemas/JmapId"
                         }
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "Always false: one answer covers every channel."
                     }
                 },
                 "description": "JMAP-shaped incremental sync response for channel collections."
@@ -11316,7 +11338,7 @@
                 "type": "object",
                 "required": [
                     "list",
-                    "hasMore"
+                    "nextCursor"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -11328,7 +11350,15 @@
                     },
                     "hasMore": {
                         "type": "boolean",
-                        "description": "True when more messages exist beyond the requested cursor window."
+                        "deprecated": true,
+                        "description": "Old paging, kept one release (#3141); use `nextCursor`."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end."
                     }
                 }
             },
@@ -12443,7 +12473,8 @@
                 "required": [
                     "peers",
                     "messages",
-                    "rosterSig"
+                    "rosterSig",
+                    "hasMoreChanges"
                 ],
                 "properties": {
                     "peers": {
@@ -12461,6 +12492,10 @@
                     "rosterSig": {
                         "type": "string",
                         "description": "Roster signature to echo as `?sig=` on the next poll."
+                    },
+                    "hasMoreChanges": {
+                        "type": "boolean",
+                        "description": "True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today."
                     },
                     "ticket": {
                         "type": "string",
@@ -14708,7 +14743,8 @@
                 "type": "object",
                 "required": [
                     "list",
-                    "nextBefore"
+                    "nextBefore",
+                    "nextCursor"
                 ],
                 "properties": {
                     "list": {
@@ -14723,12 +14759,20 @@
                             "string",
                             "null"
                         ],
-                        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
+                        "description": "Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.",
+                        "deprecated": true
                     },
                     "data": {
                         "$ref": "#/components/schemas/FileVersionList",
                         "deprecated": true,
                         "description": "Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page."
                     }
                 },
                 "additionalProperties": false
@@ -17915,6 +17959,29 @@
                 "example": {
                     "urn:uuid:c4cf6038-5da0-41be-9c2d-d8cb9b4af90f": true
                 }
+            },
+            "DriveSearchResponse": {
+                "description": "A file search, paged with cursor and nextCursor.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/DriveListingResponse"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "nextCursor"
+                        ],
+                        "properties": {
+                            "nextCursor": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
+                            }
+                        }
+                    }
+                ]
             }
         },
         "responses": {
@@ -19531,14 +19598,15 @@
                         }
                     },
                     {
-                        "name": "limit",
+                        "name": "cursor",
                         "in": "query",
                         "schema": {
-                            "type": "integer"
-                        }
+                            "type": "string"
+                        },
+                        "description": "Opaque cursor: the `nextCursor` of the previous page."
                     },
                     {
-                        "name": "offset",
+                        "name": "limit",
                         "in": "query",
                         "schema": {
                             "type": "integer"
@@ -19551,7 +19619,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/DriveListingResponse"
+                                    "$ref": "#/components/schemas/DriveSearchResponse"
                                 }
                             }
                         }
@@ -21233,9 +21301,19 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page; leave out for the first page.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
                         "name": "offset",
                         "in": "query",
-                        "description": "Results to skip.",
+                        "deprecated": true,
+                        "description": "Old paging, accepted one release (#3141); use `cursor`. Results to skip.",
                         "schema": {
                             "type": "integer",
                             "minimum": 0
@@ -25741,12 +25819,21 @@
                         "description": "Return messages after this ULID cursor (exclusive), ascending."
                     },
                     {
-                        "name": "before",
+                        "name": "cursor",
                         "in": "query",
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+                        "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "deprecated": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Old name of `cursor`, kept one release (#3141)."
                     },
                     {
                         "name": "limit",
@@ -30383,10 +30470,19 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page; leave out for the newest versions.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "before",
                         "in": "query",
+                        "deprecated": true,
                         "required": false,
-                        "description": "Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
+                        "description": "Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
                         "schema": {
                             "type": "string"
                         }

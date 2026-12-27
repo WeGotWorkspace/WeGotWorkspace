@@ -321,18 +321,18 @@ export async function listChatChannelChanges(
 export type ListChatMessagesOptions = MeetChatRequestOpts & {
   /** Return messages after this ULID cursor (exclusive), ascending. */
   since?: string;
-  /** Return messages before this ULID cursor (exclusive) — history backfill. */
-  before?: string;
+  /** The `nextCursor` of the previous page: return messages before it (exclusive) — history backfill. */
+  cursor?: string;
   limit?: number;
 };
 
 export async function listChatMessages(
   channelId: string,
   opts?: ListChatMessagesOptions,
-): Promise<ChatMessageListResponse> {
+): Promise<Pick<ChatMessageListResponse, "list" | "nextCursor">> {
   const params = new URLSearchParams();
   if (opts?.since) params.set("since", opts.since);
-  if (opts?.before) params.set("before", opts.before);
+  if (opts?.cursor) params.set("cursor", opts.cursor);
   if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
   const query = params.size > 0 ? `?${params.toString()}` : "";
   const json = (await requestChatJson(
@@ -343,7 +343,8 @@ export async function listChatMessages(
   )) as ChatMessageListResponse;
   return {
     list: Array.isArray(json?.list) ? json.list : [],
-    hasMore: json?.hasMore === true,
+    nextCursor:
+      typeof json?.nextCursor === "string" && json.nextCursor !== "" ? json.nextCursor : null,
   };
 }
 

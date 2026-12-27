@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/wgw/http";
 import type {
   WgwDriveDirectoryEntry,
+  WgwDriveSearchResponse,
   WgwDriveListingResponse,
   WgwDriveRestEntry,
   WgwDriveStarsResponse,
@@ -78,15 +79,15 @@ function isHiddenStorageKey(sourceKey: string): boolean {
  * viewer can read, resolved to the same entries a folder listing returns.
  */
 async function listAllDriveFiles(
-  input: { offset: number; limit: number },
+  input: { cursor?: string | null; limit: number },
   opts?: { signal?: AbortSignal },
-): Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }> {
+): Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }> {
   // Asked next to the search, but a failed search still surfaces first.
   const userRequest = fetchDriveUser(opts);
   userRequest.catch(() => undefined);
   const page = await fetchWgwUnifiedSearch({
     sources: ["file"],
-    offset: input.offset,
+    cursor: input.cursor ?? null,
     limit: input.limit,
     signal: opts?.signal,
   });
@@ -103,8 +104,7 @@ async function listAllDriveFiles(
   return {
     entries: entries.filter((entry) => entry.type !== "dir" && isVisibleDriveEntry(entry)),
     // The index pages over every result, folders included.
-    nextOffset: input.offset + page.results.length,
-    hasMore: page.hasMore,
+    nextCursor: page.nextCursor,
   };
 }
 
@@ -292,14 +292,23 @@ function createSharedDriveOperations(): Pick<
 > {
   return {
     async search(query, opts) {
-      const params = new URLSearchParams();
-      params.set("search", query.trim());
-      params.set("limit", String(Math.min(100, opts?.limit ?? 100)));
-      const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
-      if (!res.ok)
-        throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
-      const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry);
+      // The server answers at most 100 matches a page; follow `nextCursor` until `limit` is met.
+      const want = Math.max(1, opts?.limit ?? 100);
+      const found: WgwDriveDirectoryEntry[] = [];
+      let cursor: string | null = null;
+      do {
+        const params = new URLSearchParams();
+        params.set("search", query.trim());
+        params.set("limit", String(Math.min(100, want - found.length)));
+        if (cursor) params.set("cursor", cursor);
+        const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
+        if (!res.ok)
+          throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
+        const payload = (await wgwReadJson(res)) as WgwDriveSearchResponse;
+        found.push(...payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry));
+        cursor = payload.nextCursor ?? null;
+      } while (cursor && found.length < want);
+      return found;
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });
