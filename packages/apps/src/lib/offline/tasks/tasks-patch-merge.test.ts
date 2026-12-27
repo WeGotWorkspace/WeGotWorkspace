@@ -3,6 +3,7 @@ import type { Task, TaskPatch } from "@/lib/models/tasks-types";
 import {
   applyTaskPatch,
   coalesceTaskPatches,
+  taskCreateFromTask,
   withExplicitAlertsClear,
 } from "@/lib/offline/tasks/tasks-patch-merge";
 import { offsetReminderAlert, taskAlertsFromList } from "@/tasks-core/src/tasks-task-utils";
@@ -126,5 +127,31 @@ describe("participants merge per id (#2172)", () => {
 
     const empty = applyTaskPatch(unassigned, { participants: { "u:carol": null } });
     expect("participants" in empty).toBe(false);
+  });
+});
+
+describe("taskCreateFromTask (#3145)", () => {
+  it("writes recurrence in the RFC 8984 form and never the legacy copy", () => {
+    const cached = {
+      ...taskWithAlert(),
+      recurrenceRules: [
+        { "@type": "RecurrenceRule", frequency: "yearly", byDay: ["-1FR"], byMonth: [3] },
+      ],
+      recurrenceRulesLegacy: [
+        { "@type": "RecurrenceRule", frequency: "yearly", byDay: ["-1FR"], byMonth: [3] },
+      ],
+    } as unknown as Task;
+
+    const body = taskCreateFromTask(cached, "work");
+
+    expect(body.recurrenceRules).toEqual([
+      {
+        "@type": "RecurrenceRule",
+        frequency: "yearly",
+        byDay: [{ "@type": "NDay", day: "fr", nthOfPeriod: -1 }],
+        byMonth: ["3"],
+      },
+    ]);
+    expect(body).not.toHaveProperty("recurrenceRulesLegacy");
   });
 });

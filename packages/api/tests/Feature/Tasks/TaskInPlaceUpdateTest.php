@@ -112,6 +112,26 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
     }
 
     /**
+     * #3145: an older app sends the rule it read in the legacy form. The same
+     * rule in the other form is no change, so SEQUENCE and the RRULE stay.
+     */
+    public function test_the_same_rule_in_the_legacy_form_is_no_change(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-2\r\nDTSTAMP:20260101T000000Z\r\n"
+            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 'seq-2.ics', $ics);
+        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
+
+        $this->patchTask($url, ['title' => 'Renamed', 'recurrenceRules' => [
+            ['@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['-1FR'], 'byMonth' => [3]],
+        ]]);
+
+        $stored = $this->storedTodo('seq-2.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\n", $stored);
+    }
+
+    /**
      * @param  array<string, mixed>  $patch
      */
     private function patchTask(string $url, array $patch): void
