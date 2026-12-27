@@ -47,6 +47,21 @@ A Mail app (`mail-core`) that reads and sends mail through the user's existing p
 - **UI.** `mail-core` from `feat/mail-ui` keeps its pipeline: `operations` → controller → panes, and panes never import `@/lib/api/wgw`. Showing it in the app needs a UI review by the product lead.
 - **File size.** No counted source file over 800 lines.
 
+## Decisions since 2026-12-22
+
+Made with the product lead while the chunks were built. Where they differ from the constraints above, these win.
+
+- **Connect in three steps.** Minimal input is the rule. Step 1 asks only name, address and password; the server finds the servers itself, in this order: the bundled provider catalog, the domain's own autoconfig, RFC 6186 SRV records, the catalog by MX host, guesses on the domain the MX hosts belong to (a domain hosted at a provider the catalog does not know), then guesses on the address domain. The domain is never sent to a third party (no live ISPDB lookup). Ports of each candidate list are checked at once before any login, so the password only goes to servers that answer. A server that refuses the password keeps the user on step 1. Step 2 asks only the IMAP and SMTP host names and tries the usual ports, TLS modes and username forms. Step 3 is the full manual form. Every probe goes through the outbound-host guard.
+- **Microsoft personal accounts.** Outlook.com, Hotmail, Live and MSN turned off password sign-in for IMAP. Discovery answers `notSupported` for them without sending the password, and the dialog says they are not supported yet (OAuth is phase 2).
+- **Unified views.** The top of the Mail sidebar has Unread (all mailboxes, live count), All inboxes, All drafts, All sent, Trash and Spam across mailboxes. Each mailbox keeps its own folders below.
+- **Folder roles.** Settings → Mail maps Inbox, Sent, Drafts, Trash, Spam and Archive per mailbox, filled from SPECIAL-USE and name rules, with a server-side override and a "create folder" action. Changing Sent resets the Sent-copy probe.
+- **Compose.** Reply, Reply all and Forward open in the compose dialog; there is no inline composer. The Send menu has Save as draft (also Cmd+S).
+- **Remote images.** Default "Ask". Per message: load images, or always load from this sender (stored per user on the server). They load only through our HMAC-signed image proxy, with the outbound guard, a shared disk cache (1 to 30 days, LRU cap, negative cache) and a long private max-age. Inline `cid:` images always show.
+- **Attachments to Drive.** The attachment button splits into Download, Save to Drive (the mailbox's default folder) and Save to Drive… (the Drive picker). The default folder is set per mailbox in Settings → Mail; a personal mailbox defaults to "Mail attachments" in the personal Drive, a Team mailbox to the Team Drive. A folder in Trash or an archive does not count. The copy happens on the server.
+- **Full mailbox offline.** No cap on messages or folders. The per-mailbox windows live in the user's Settings → Mail.
+- **Offline drafts.** A draft saved without a connection is queued in the outbox, survives a reload, is adopted by another tab's open compose, is stored once in Drafts, and stays through Send then Undo, with its files. A save that still fails shows an error and keeps the dialog open; it is never lost quietly.
+- **Snooze and Send later.** Both run on the server, on the per-minute scheduler (`schedule:run` from cron), so they survive a reload and work with the app closed.
+
 ## Edge cases
 
 - UIDVALIDITY changes while the app is offline with queued flag changes: the queued rows fail as `notFound` and the user sees which ones were not applied.

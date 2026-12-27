@@ -67,7 +67,9 @@ Considered: PR #792 (closed, 2026-10-26) — not reopened; it is built on `ext-i
 
 ## Open decisions
 
-None. Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal mailbox per user and one Team mailbox per Team; no OAuth in this Epic (phase 2); compose with the shared rich-text editor.
+- **Cron vs zero-config install (product lead decides).** Snooze, Send later and the mail fetch need the per-minute scheduler, which clashes with installing without any setup. Options: (1) Admin Health warns when the scheduler has not run for a few minutes and shows the cron line to copy; (2) a due run piggybacks on a response (after the response is sent) when the last run is over 60 seconds old, which works while anyone uses the app and does nothing when nobody visits; (3) the installer sets or checks the cron where the host allows it. Nothing is built for this until it is decided.
+
+Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal mailbox per user and one Team mailbox per Team; no OAuth in this Epic (phase 2); compose with the shared rich-text editor. Later decisions are in spec.md, "Decisions since 2026-12-22".
 
 ## Invariants
 
