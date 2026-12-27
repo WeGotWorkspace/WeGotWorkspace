@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
@@ -25,6 +25,11 @@ const MAIL_FORMAT_BAR_GROUPS: readonly TextEditorFormatBarGroup[] = [
 
 export type MailComposeFormProps = {
   draft: MailComposeDraft;
+  /**
+   * The draft as it is now. Given when `draft` is not rendered again for each keystroke in the
+   * text (the compose window), so a change to another field keeps the latest text.
+   */
+  latestDraft?: () => MailComposeDraft | null;
   onChange: (draft: MailComposeDraft) => void;
   accounts: readonly MailAccount[];
   contacts: readonly MailAddress[];
@@ -56,6 +61,7 @@ function attachmentsFromFiles(files: FileList): MailAttachment[] {
 /** The fields of a message being written: From, recipients, subject, text and files. */
 export function MailComposeForm({
   draft,
+  latestDraft,
   onChange,
   accounts,
   contacts,
@@ -71,17 +77,23 @@ export function MailComposeForm({
   // Fast typing can fire two changes before the parent re-renders; each merges into the latest draft.
   const latest = useRef(draft);
   latest.current = draft;
+  const latestDraftRef = useRef(latestDraft);
+  latestDraftRef.current = latestDraft;
+  const current = useCallback(
+    (): MailComposeDraft => latestDraftRef.current?.() ?? latest.current,
+    [],
+  );
   const patch = (next: Partial<MailComposeDraft>) => {
-    latest.current = { ...latest.current, ...next };
+    latest.current = { ...current(), ...next };
     onChange(latest.current);
   };
   // The editor holds the text; the draft follows it as HTML plus the plain-text part.
   const onBodyUpdate = useCallback(
     ({ editor, content }: { editor: Editor; content: string }) => {
-      latest.current = { ...latest.current, html: content, text: plainTextFromEditor(editor) };
+      latest.current = { ...current(), html: content, text: plainTextFromEditor(editor) };
       onChange(latest.current);
     },
-    [onChange],
+    [current, onChange],
   );
   const editorRef = useRef<Editor | null>(null);
   const onEditorReady = useCallback(
@@ -97,19 +109,58 @@ export function MailComposeForm({
   const signatureText = (id: string | null | undefined) =>
     prefs.signatures.find((signature) => signature.id === id)?.text ?? null;
   const chooseSignature = (id: string | null) => {
-    const from = signatureText(latest.current.signatureId);
+    const from = signatureText(current().signatureId);
     patch({ signatureId: id });
     if (editorRef.current) swapComposeSignature(editorRef.current, from, signatureText(id));
   };
   const changeFrom = (accountId: string) => {
-    const current = latest.current.signatureId;
+    const signatureId = current().signatureId;
     patch({ accountId });
     // A signature that is not for the new mailbox gives way to that mailbox's first one.
-    if (current === undefined) return;
-    const fits = signaturesFor(prefs, accountId).some((signature) => signature.id === current);
+    if (signatureId === undefined) return;
+    const fits = signaturesFor(prefs, accountId).some((signature) => signature.id === signatureId);
     if (!fits) chooseSignature(defaultSignatureFor(prefs, accountId)?.id ?? null);
   };
   const offered = signaturesFor(prefs, draft.accountId);
+
+  // The editor is made once per session: typing re-renders neither it nor its format bar.
+  const attachLabel = L.composeAttach;
+  const formatBar = useMemo(
+    () => ({
+      groups: MAIL_FORMAT_BAR_GROUPS,
+      showPrint: false,
+      trailing: (
+        <IconButton
+          label={attachLabel}
+          icon={<Paperclip />}
+          variant="ghost"
+          onClick={() => fileInput.current?.click()}
+        />
+      ),
+    }),
+    [attachLabel],
+  );
+  const { composeBodyPlaceholder, composeBodyLabel } = L;
+  const editorElement = useMemo(
+    () => (
+      <TextEditor
+        className="mail-compose__body"
+        format="html"
+        // Read when the editor starts; it holds the text from then on.
+        content={current().html}
+        sheetVariant="inline"
+        placeholder={composeBodyPlaceholder}
+        ariaLabel={composeBodyLabel}
+        formatBar={formatBar}
+        onUpdate={onBodyUpdate}
+        onEditorReady={onEditorReady}
+        // The body never takes the caret by itself: a reply asks for it in `onEditorReady`, and a
+        // new message keeps it in To, where the person may already be typing (#3102).
+        autofocus={false}
+      />
+    ),
+    [composeBodyLabel, composeBodyPlaceholder, current, formatBar, onBodyUpdate, onEditorReady],
+  );
 
   return (
     <div className="mail-compose">
@@ -222,31 +273,7 @@ export function MailComposeForm({
         />
       </div>
 
-      <TextEditor
-        className="mail-compose__body"
-        format="html"
-        content={draft.html}
-        sheetVariant="inline"
-        placeholder={L.composeBodyPlaceholder}
-        ariaLabel={L.composeBodyLabel}
-        formatBar={{
-          groups: MAIL_FORMAT_BAR_GROUPS,
-          showPrint: false,
-          trailing: (
-            <IconButton
-              label={L.composeAttach}
-              icon={<Paperclip />}
-              variant="ghost"
-              onClick={() => fileInput.current?.click()}
-            />
-          ),
-        }}
-        onUpdate={onBodyUpdate}
-        onEditorReady={onEditorReady}
-        // The body never takes the caret by itself: a reply asks for it in `onEditorReady`, and a
-        // new message keeps it in To, where the person may already be typing (#3102).
-        autofocus={false}
-      />
+      {editorElement}
 
       {draft.attachments.length > 0 ? (
         <div className="mail-compose__attachments">

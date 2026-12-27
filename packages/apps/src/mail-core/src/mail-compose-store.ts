@@ -1,4 +1,5 @@
 import { useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
+import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailComposeState } from "@/mail-core/src/use-mail-compose";
 
 /**
@@ -35,9 +36,40 @@ export function useMailComposeStoreInstance(): MailComposeStore {
   return store;
 }
 
-/** The whole compose state: for the compose window, which shows every keystroke. */
-export function useMailComposeState(store: MailComposeStore): MailComposeState | null {
-  return useSyncExternalStore(store.subscribe, () => store.current);
+/** True when two drafts differ in more than the text: the editor shows the text by itself. */
+function draftFieldsChanged(a: MailComposeDraft, b: MailComposeDraft): boolean {
+  for (const key of Object.keys(b) as (keyof MailComposeDraft)[]) {
+    if (key === "html" || key === "text") continue;
+    if (a[key] !== b[key]) return true;
+  }
+  return Object.keys(a).length !== Object.keys(b).length;
+}
+
+/**
+ * The compose state for the compose window. Typing in the text changes nothing it shows (the
+ * editor holds the text), so the window renders again only for recipients, subject, files,
+ * From, signature and the save state (and why a save failed). The `html` and `text` it sees can be behind: read the
+ * latest draft from `store.current`.
+ */
+export function useMailComposeView(store: MailComposeStore): MailComposeState | null {
+  const last = useRef<MailComposeState | null>(null);
+  const read = () => {
+    const state = store.current;
+    const prev = last.current;
+    if (
+      state &&
+      prev &&
+      prev.sessionKey === state.sessionKey &&
+      prev.saveState === state.saveState &&
+      prev.saveError === state.saveError &&
+      prev.draftThreadId === state.draftThreadId &&
+      !draftFieldsChanged(prev.draft, state.draft)
+    ) {
+      return prev;
+    }
+    return (last.current = state);
+  };
+  return useSyncExternalStore(store.subscribe, read);
 }
 
 /** What the workspace needs of the open draft: changes when a draft opens, closes or changes From. */

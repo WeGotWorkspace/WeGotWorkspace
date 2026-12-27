@@ -1,9 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import { Tag } from "@/tag/src/tag";
 import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
-import { useMailComposeState, type MailComposeStore } from "@/mail-core/src/mail-compose-store";
+import { useMailComposeView, type MailComposeStore } from "@/mail-core/src/mail-compose-store";
 import { canSendDraft, type MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailSendButton } from "@/mail-core/src/mail-send-button";
@@ -21,6 +21,8 @@ import {
 export type MailComposeDialogProps = {
   /** Open while a draft is set. */
   draft: MailComposeDraft | null;
+  /** The draft as it is now, when `draft` may be behind on the text (see `MailComposeWindow`). */
+  latestDraft?: () => MailComposeDraft | null;
   saveState?: MailDraftSaveState;
   /** Why the last save failed, shown with the form. */
   saveError?: string | null;
@@ -51,6 +53,7 @@ function isSaveShortcut(event: KeyboardEvent): boolean {
 /** The compose window: new messages, replies and forwards. */
 export function MailComposeDialog({
   draft,
+  latestDraft,
   saveState = "idle",
   saveError = null,
   accounts,
@@ -66,6 +69,13 @@ export function MailComposeDialog({
   const { confirmDialog, requestConfirm } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
   const saving = useRef(false);
+  // The form's changes go up through one stable callback, so the editor is not rendered again.
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+  const onFormChange = useCallback((next: MailComposeDraft) => {
+    setError(null);
+    changeRef.current(next);
+  }, []);
 
   const saveDraft = () => {
     if (!onSaveDraft || saving.current) return;
@@ -124,10 +134,8 @@ export function MailComposeDialog({
               </DialogHeader>
               <MailComposeForm
                 draft={draft}
-                onChange={(next) => {
-                  setError(null);
-                  onChange(next);
-                }}
+                latestDraft={latestDraft}
+                onChange={onFormChange}
                 accounts={accounts}
                 contacts={contacts}
                 L={L}
@@ -173,18 +181,20 @@ export function MailComposeDialog({
 
 export type MailComposeWindowProps = Omit<
   MailComposeDialogProps,
-  "draft" | "saveState" | "saveError"
+  "draft" | "latestDraft" | "saveState" | "saveError"
 > & {
   store: MailComposeStore;
 };
 
 /** The compose window on the open draft's store: a keystroke re-renders this window, never the workspace around it. */
 export function MailComposeWindow({ store, ...props }: MailComposeWindowProps) {
-  const compose = useMailComposeState(store);
+  const compose = useMailComposeView(store);
+  const latestDraft = useCallback(() => store.current?.draft ?? null, [store]);
   return (
     <MailComposeDialog
       key={compose?.sessionKey ?? "closed"}
       draft={compose?.draft ?? null}
+      latestDraft={latestDraft}
       saveState={compose?.saveState}
       saveError={compose?.saveError}
       {...props}
