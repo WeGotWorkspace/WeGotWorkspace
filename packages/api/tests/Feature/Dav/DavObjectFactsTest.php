@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Dav;
 
 use App\Dav\Server\WgwCalendarBackendFactory;
+use App\Dav\Storage\DavPayloadCodec;
 use App\Models\Addressbook;
 use App\Models\CalendarObject;
 use App\Models\Notification;
@@ -317,6 +318,32 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame('group', $db->table('card_kinds')->value('kind'));
         $this->assertSame(0, app(CalendarObjectFacts::class)->refresh());
         $this->assertSame(0, app(CardKindIndex::class)->refresh());
+    }
+
+    public function test_the_previous_releases_updater_process_can_run_the_backfills(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $this->seedEventViaPdo('bob', 'before.ics', $this->eventIcs($now, alarm: true));
+        $this->seedCardViaPdo('bob', 'team.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:team\r\nKIND:group\r\nFN:Team\r\nEND:VCARD\r\n");
+        $db = DB::connection('wgw');
+        foreach (['calendarobject_facts', 'calendarobject_fact_state', 'card_kinds', 'calendarobject_alarm_checks', 'card_search_text'] as $table) {
+            $db->table($table)->delete();
+        }
+
+        // The old updater migrates in its own process, which booted 0.1.138's
+        // providers: the payload codec is not bound there (#3189).
+        unset($this->app[DavPayloadCodec::class]);
+        $this->assertFalse($this->app->bound(DavPayloadCodec::class));
+
+        foreach (['2026_12_23_001100_wgw_create_dav_object_facts', '2026_12_24_001100_wgw_create_calendarobject_alarm_checks', '2026_12_25_001100_wgw_create_card_search_text'] as $name) {
+            $migration = require base_path('database/migrations/wgw/'.$name.'.php');
+            $migration->up();
+        }
+
+        $id = (int) CalendarObject::query()->where('uri', 'before.ics')->value('id');
+        $this->assertSame([$id], $this->ids(app(CalendarObjectFacts::class), CalendarObjectFacts::ALARM));
+        $this->assertSame('group', $db->table('card_kinds')->value('kind'));
+        $this->assertSame(1, $db->table('card_search_text')->count());
     }
 
     private function eventIcs(DateTimeImmutable $now, bool $alarm): string

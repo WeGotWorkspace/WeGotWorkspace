@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Database\Migrations\UpdaterProcessBindings;
 use App\Database\Migrations\WgwMigration;
 use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Contacts\CardKindIndex;
@@ -47,6 +48,8 @@ return new class extends WgwMigration
             });
         }
 
+        // An older release's updater may run this in its own process.
+        UpdaterProcessBindings::ensure(app());
         // Filled through the index itself, so the backfill and later reads
         // agree on what a fact is. Each refresh reads the whole backlog.
         if ($this->wgwHasTable('calendarobjects')) {
