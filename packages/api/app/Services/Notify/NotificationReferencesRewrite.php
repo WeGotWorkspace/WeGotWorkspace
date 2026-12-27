@@ -4,25 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Notify;
 
-use App\Models\CalendarCollectionMeta;
-use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\DocsThreadIndex;
 use App\Models\DriveShare;
 use App\Models\JmapFileNode;
 use App\Models\Notification;
-use App\Models\Principal;
 use App\Models\ThreadIndex;
 use App\Services\Calendars\CalendarObjectFacts;
-use App\Services\Calendars\CalendarPrincipalAddresses;
-use App\Services\Calendars\CalendarRepository;
-use App\Services\Calendars\CalendarSchedulingObjects;
-use App\Services\Calendars\CollectionKind;
 use App\Services\Docs\Conversion\DocsThreadJournalConverter;
-use App\Services\Jmap\FileNodes\FileNodeIndexService;
-use App\Services\Notes\NotebookRepository;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
-use App\Services\Tasks\TaskListRepository;
 use App\Services\Tasks\TaskLocator;
 use App\Services\Tasks\Threads\TaskThreadSubject;
 use App\Services\Threads\ThreadAuthorNames;
@@ -30,9 +20,6 @@ use App\Services\Threads\ThreadEntryStore;
 use App\Storage\StoragePaths;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
-use Sabre\DAV\Sharing\Plugin as SharingPlugin;
-use Sabre\VObject\Component\VCalendar;
-use Sabre\VObject\Component\VEvent;
 
 /**
  * Rewrites notification rows written before #3034 into the shape new rows
@@ -64,37 +51,19 @@ final class NotificationReferencesRewrite
         'calendar.shared', 'notes.shared', 'tasks.list_shared',
     ];
 
-    /** Which collections a share row is about, by its domain. */
-    private const COLLECTION_KINDS = [
-        'calendar' => CollectionKind::EventCalendar,
-        'notes' => CollectionKind::Notebook,
-        'tasks' => CollectionKind::TaskList,
-    ];
-
-    /** The key that holds a share row's api id, by its domain. */
-    private const COLLECTION_ID_KEYS = [
-        'calendar' => 'calendarId',
-        'notes' => 'notebookId',
-        'tasks' => 'taskListId',
-    ];
-
     private bool $meetFactsFresh = false;
 
     public function __construct(
         private readonly NotificationViews $views,
         private readonly NotificationInboxMarkers $markers,
-        private readonly FileNodeIndexService $fileNodes,
         private readonly StoragePaths $paths,
+        private readonly NotificationUsernames $usernames,
+        private readonly NotificationCalendarRecovery $calendar,
         private readonly CalendarObjectFacts $facts,
-        private readonly CalendarSchedulingObjects $scheduling,
-        private readonly CalendarPrincipalAddresses $addresses,
         private readonly TaskLocator $tasks,
         private readonly IcsJmapTaskConverter $taskConverter,
         private readonly ThreadEntryStore $threads,
         private readonly DocsThreadJournalConverter $docsConverter,
-        private readonly CalendarRepository $calendars,
-        private readonly NotebookRepository $notebooks,
-        private readonly TaskListRepository $taskLists,
     ) {}
 
     /**
@@ -180,7 +149,7 @@ final class NotificationReferencesRewrite
     /** A row still holds copied text, or a title or body that is not the neutral line. */
     private function needsRewrite(Notification $row): bool
     {
-        $data = self::dataOf($row);
+        $data = NotificationRowFacts::dataOf($row);
         foreach (self::TEXT_KEYS as $key) {
             if (array_key_exists($key, $data)) {
                 return true;
@@ -209,9 +178,9 @@ final class NotificationReferencesRewrite
             'tasks.mentioned' => $this->tasksMentioned($rows),
             'tasks.assigned', 'tasks.status_changed' => $this->withActor($rows),
             'calendar.alert_due', 'tasks.alert_due' => $this->alertDue($rows),
-            'calendar.invite' => $this->invite($rows),
-            'calendar.rsvp' => $this->rsvp($rows),
-            'calendar.shared', 'notes.shared', 'tasks.list_shared' => $this->collectionShared($rows),
+            'calendar.invite' => $this->calendar->invite($rows),
+            'calendar.rsvp' => $this->calendar->rsvp($rows),
+            'calendar.shared', 'notes.shared', 'tasks.list_shared' => $this->calendar->collectionShared($rows),
             default => [],
         };
     }
@@ -226,10 +195,10 @@ final class NotificationReferencesRewrite
     {
         $out = [];
         foreach ($rows as $row) {
-            $data = self::dataOf($row);
-            $messageId = self::nonEmpty($data['messageId'] ?? null)
-                ?? self::after((string) $row->tag, 'chat.message:')
-                ?? self::after((string) $row->tag, 'chat.mentioned:');
+            $data = NotificationRowFacts::dataOf($row);
+            $messageId = NotificationRowFacts::nonEmpty($data['messageId'] ?? null)
+                ?? NotificationRowFacts::after((string) $row->tag, 'chat.message:')
+                ?? NotificationRowFacts::after((string) $row->tag, 'chat.mentioned:');
             $out[(string) $row->id] = $messageId === null ? null : [...$data, 'messageId' => $messageId];
         }
 
@@ -249,12 +218,12 @@ final class NotificationReferencesRewrite
             $this->facts->refresh();
             $this->meetFactsFresh = true;
         }
-        $actors = $this->usernamesByDisplayName(array_map(static fn (Notification $row): string => (string) (self::dataOf($row)['actor'] ?? ''), $rows));
+        $actors = $this->usernames->byDisplayName(array_map(static fn (Notification $row): string => (string) (NotificationRowFacts::dataOf($row)['actor'] ?? ''), $rows));
         $uidsByRoom = [];
         $out = [];
         foreach ($rows as $row) {
-            $data = self::dataOf($row);
-            $room = self::nonEmpty($data['room'] ?? null);
+            $data = NotificationRowFacts::dataOf($row);
+            $room = NotificationRowFacts::nonEmpty($data['room'] ?? null);
             if ($room === null) {
                 $out[(string) $row->id] = null;
 
@@ -305,7 +274,7 @@ final class NotificationReferencesRewrite
     {
         $shareIds = [];
         foreach ($rows as $row) {
-            $shareId = self::after((string) $row->tag, 'docs.shared:');
+            $shareId = NotificationRowFacts::after((string) $row->tag, 'docs.shared:');
             if ($shareId !== null) {
                 $shareIds[] = $shareId;
             }
@@ -314,17 +283,17 @@ final class NotificationReferencesRewrite
         $shares = $shareIds === [] ? [] : DriveShare::query()->whereIn('id', array_values(array_unique($shareIds)))->get()->keyBy('id')->all();
         $keys = [];
         foreach ($rows as $row) {
-            $share = $shares[(string) self::after((string) $row->tag, 'docs.shared:')] ?? null;
+            $share = $shares[(string) NotificationRowFacts::after((string) $row->tag, 'docs.shared:')] ?? null;
             $keys[] = $share === null ? null : $this->storageKey($share->path);
-            $keys[] = $this->storageKey(self::dataOf($row)['path'] ?? null);
+            $keys[] = $this->storageKey(NotificationRowFacts::dataOf($row)['path'] ?? null);
         }
-        $nodes = $this->fileNodes->liveNodeIdsByKey(array_values(array_filter($keys, static fn (?string $key): bool => $key !== null)));
-        $actors = $this->usernamesByDisplayName(array_map(static fn (Notification $row): string => (string) (self::dataOf($row)['actor'] ?? ''), $rows));
+        $nodes = $this->liveNodeIdsByKey(array_values(array_filter($keys, static fn (?string $key): bool => $key !== null)));
+        $actors = $this->usernames->byDisplayName(array_map(static fn (Notification $row): string => (string) (NotificationRowFacts::dataOf($row)['actor'] ?? ''), $rows));
 
         $out = [];
         foreach ($rows as $row) {
-            $data = self::dataOf($row);
-            $shareId = self::after((string) $row->tag, 'docs.shared:');
+            $data = NotificationRowFacts::dataOf($row);
+            $shareId = NotificationRowFacts::after((string) $row->tag, 'docs.shared:');
             $share = $shareId === null ? null : ($shares[$shareId] ?? null);
             $nodeId = $nodes[(string) ($share === null ? '' : $this->storageKey($share->path))]
                 ?? $nodes[(string) $this->storageKey($data['path'] ?? null)]
@@ -363,7 +332,7 @@ final class NotificationReferencesRewrite
         $out = [];
         foreach ($rows as $row) {
             $nodeId = $nodes[(string) $row->id] ?? null;
-            $out[(string) $row->id] = $nodeId === null ? null : [...self::dataOf($row), 'nodeId' => $nodeId];
+            $out[(string) $row->id] = $nodeId === null ? null : [...NotificationRowFacts::dataOf($row), 'nodeId' => $nodeId];
         }
 
         return $out;
@@ -383,7 +352,7 @@ final class NotificationReferencesRewrite
         $nodes = $this->docNodes($rows);
         $roots = [];
         foreach ($rows as $row) {
-            $root = self::nonEmpty(self::dataOf($row)['subjectId'] ?? null);
+            $root = NotificationRowFacts::nonEmpty(NotificationRowFacts::dataOf($row)['subjectId'] ?? null);
             if ($root !== null) {
                 $roots[$root] = $root;
                 $roots[strtoupper($root)] = strtoupper($root);
@@ -397,7 +366,7 @@ final class NotificationReferencesRewrite
 
         $out = [];
         foreach ($rows as $row) {
-            $data = self::dataOf($row);
+            $data = NotificationRowFacts::dataOf($row);
             $nodeId = $nodes[(string) $row->id] ?? null;
             $root = strtoupper((string) ($data['subjectId'] ?? ''));
             $messageId = $nodeId === null ? null : $this->pickMention(
@@ -495,7 +464,7 @@ final class NotificationReferencesRewrite
             $reader = (string) $reader;
             $taskIds = [];
             foreach ($readerRows as $row) {
-                $taskId = self::nonEmpty(self::dataOf($row)['subjectId'] ?? null);
+                $taskId = NotificationRowFacts::nonEmpty(NotificationRowFacts::dataOf($row)['subjectId'] ?? null);
                 if ($taskId !== null) {
                     $taskIds[] = $taskId;
                 }
@@ -517,7 +486,7 @@ final class NotificationReferencesRewrite
                 array_values($entries),
             )))));
             foreach ($readerRows as $row) {
-                $data = self::dataOf($row);
+                $data = NotificationRowFacts::dataOf($row);
                 $key = $keyOf[(string) ($data['subjectId'] ?? '')] ?? null;
                 $entry = $key === null ? null : $this->pickMention($entries[$key] ?? [], $reader, $data, $names, null);
                 $out[(string) $row->id] = $entry === null ? null : [...$data, 'entryId' => $entry['id'], 'actorUsername' => $entry['author']];
@@ -625,7 +594,7 @@ final class NotificationReferencesRewrite
             if (preg_match('/[?&]id=(fn-[0-9a-f]{32})(?:&|$)/', (string) $row->navigate, $match) === 1) {
                 $fromNavigate[(string) $row->id] = $match[1];
             }
-            $key = $this->storageKey(self::dataOf($row)['path'] ?? null);
+            $key = $this->storageKey(NotificationRowFacts::dataOf($row)['path'] ?? null);
             if ($key !== null) {
                 $keys[(string) $row->id] = $key;
             }
@@ -635,7 +604,7 @@ final class NotificationReferencesRewrite
             ->whereNull('deleted_at')
             ->pluck('node_id')
             ->all()), true);
-        $byKey = $this->fileNodes->liveNodeIdsByKey(array_values(array_unique($keys)));
+        $byKey = $this->liveNodeIdsByKey(array_values(array_unique($keys)));
         $out = [];
         foreach ($rows as $row) {
             $id = (string) $row->id;
@@ -664,10 +633,10 @@ final class NotificationReferencesRewrite
      */
     private function withActor(array $rows): array
     {
-        $actors = $this->usernamesByDisplayName(array_map(static fn (Notification $row): string => (string) (self::dataOf($row)['actor'] ?? ''), $rows));
+        $actors = $this->usernames->byDisplayName(array_map(static fn (Notification $row): string => (string) (NotificationRowFacts::dataOf($row)['actor'] ?? ''), $rows));
         $out = [];
         foreach ($rows as $row) {
-            $data = self::dataOf($row);
+            $data = NotificationRowFacts::dataOf($row);
             $actor = $actors[trim((string) ($data['actor'] ?? ''))] ?? null;
             unset($data['actorUsername']);
             $out[(string) $row->id] = $actor === null ? $data : [...$data, 'actorUsername' => $actor];
@@ -694,7 +663,7 @@ final class NotificationReferencesRewrite
                 $dedupe = substr($dedupe, strlen($principal));
             }
             $uid = self::alertUid((string) $row->tag, $prefix) ?? self::alertUid($dedupe, $prefix);
-            $out[(string) $row->id] = $uid === null ? null : [...self::dataOf($row), 'uid' => $uid];
+            $out[(string) $row->id] = $uid === null ? null : [...NotificationRowFacts::dataOf($row), 'uid' => $uid];
         }
 
         return $out;
@@ -714,294 +683,28 @@ final class NotificationReferencesRewrite
     }
 
     /**
-     * The uid from `navigate` (`?invite=`), else `tag`; the organizer from the
-     * recipient's copy of the event, its ORGANIZER mapped to an account.
+     * Files and folders for many storage keys in one query.
      *
-     * @param  list<Notification>  $rows
-     * @return array<string, array<string, mixed>|null>
+     * @param  list<string>  $keys
+     * @return array<string, string> storage key → node id; keys without a live node are left out
      */
-    private function invite(array $rows): array
+    private function liveNodeIdsByKey(array $keys): array
     {
-        $uids = [];
-        /** @var array<string, list<string>> $uidsByReader */
-        $uidsByReader = [];
-        foreach ($rows as $row) {
-            $uid = self::queryParam((string) $row->navigate, 'invite') ?? self::after((string) $row->tag, 'calendar.invite:');
-            if ($uid !== null) {
-                $uids[(string) $row->id] = $uid;
-                $uidsByReader[strtolower((string) $row->principal)][] = $uid;
-            }
-        }
-        /** @var array<string, string> $organizerAddress mailto by "reader uid" */
-        $organizerAddress = [];
-        foreach ($uidsByReader as $reader => $readerUids) {
-            foreach ($this->scheduling->attendeeCopies((string) $reader, array_values(array_unique($readerUids))) as $uid => $copy) {
-                $event = $this->firstEvent($this->scheduling->parse($copy['object']));
-                $organizer = $event !== null && isset($event->ORGANIZER) ? trim((string) $event->ORGANIZER) : '';
-                if ($organizer !== '') {
-                    $organizerAddress[$reader.' '.$uid] = $organizer;
-                }
-            }
-        }
-        $usernames = $this->usernamesForAddresses(array_values(array_unique($organizerAddress)));
-
-        $out = [];
-        foreach ($rows as $row) {
-            $uid = $uids[(string) $row->id] ?? null;
-            $address = $uid === null ? null : ($organizerAddress[strtolower((string) $row->principal).' '.$uid] ?? null);
-            $organizer = $address === null ? null : ($usernames[$address] ?? null);
-            $out[(string) $row->id] = $organizer === null ? null : [...self::dataOf($row), 'uid' => $uid, 'organizerUsername' => $organizer];
-        }
-
-        return $out;
-    }
-
-    /**
-     * The attendee from `tag` (`calendar.rsvp:<uid>:<attendee>`); without
-     * that shape, the one attendee on the organizer's event whose CN or
-     * address is the stored actor and whose PARTSTAT is the stored status.
-     *
-     * @param  list<Notification>  $rows
-     * @return array<string, array<string, mixed>|null>
-     */
-    private function rsvp(array $rows): array
-    {
-        $out = [];
-        /** @var array<string, list<Notification>> $fallback by reader */
-        $fallback = [];
-        foreach ($rows as $row) {
-            $data = self::dataOf($row);
-            $uid = self::nonEmpty($data['uid'] ?? null);
-            if ($uid === null) {
-                $out[(string) $row->id] = null;
-
-                continue;
-            }
-            $attendee = self::after((string) $row->tag, 'calendar.rsvp:'.$uid.':');
-            if ($attendee !== null) {
-                $out[(string) $row->id] = [...$data, 'attendee' => strtolower($attendee)];
-
-                continue;
-            }
-            $fallback[strtolower((string) $row->principal)][] = $row;
-        }
-        foreach ($fallback as $reader => $readerRows) {
-            $uids = array_values(array_unique(array_map(static fn (Notification $row): string => (string) self::dataOf($row)['uid'], $readerRows)));
-            $events = $this->scheduling->organizerEvents((string) $reader, $uids);
-            foreach ($readerRows as $row) {
-                $data = self::dataOf($row);
-                $found = $events[(string) $data['uid']] ?? null;
-                $event = $found === null ? null : $this->firstEvent($this->scheduling->parse($found['object']));
-                $attendee = $event === null ? null : $this->attendeeOf($event, trim((string) ($data['actor'] ?? '')), strtolower((string) ($data['participationStatus'] ?? '')));
-                $out[(string) $row->id] = $attendee === null ? null : [...$data, 'attendee' => $attendee];
-            }
-        }
-
-        return $out;
-    }
-
-    /** The one attendee whose CN or address is $actor and whose PARTSTAT is $status: a username, else the address. */
-    private function attendeeOf(VEvent $event, string $actor, string $status): ?string
-    {
-        if ($actor === '' || ! isset($event->ATTENDEE)) {
-            return null;
-        }
-        $matches = [];
-        foreach ($event->ATTENDEE as $line) {
-            $address = strtolower(trim((string) $line));
-            $cn = trim((string) ($line['CN'] ?? ''));
-            $bare = str_starts_with($address, 'mailto:') ? substr($address, strlen('mailto:')) : $address;
-            $partstat = strtolower(trim((string) ($line['PARTSTAT'] ?? '')));
-            if (($cn === $actor || $bare === strtolower($actor)) && $partstat === $status) {
-                $matches[$address] = $bare;
-            }
-        }
-        if (count($matches) !== 1) {
-            return null;
-        }
-        $address = (string) array_key_first($matches);
-        $username = $this->usernamesForAddresses([$address])[$address] ?? null;
-
-        return $username ?? $matches[$address];
-    }
-
-    /**
-     * The calendar the row is about: of the recipient's inbound shares, the
-     * one whose owner instance's api id today is the stored key, among
-     * collections of the row's kind. None or several: the neutral line.
-     *
-     * @param  list<Notification>  $rows
-     * @return array<string, array<string, mixed>|null>
-     */
-    private function collectionShared(array $rows): array
-    {
-        $actors = $this->usernamesByDisplayName(array_map(static fn (Notification $row): string => (string) (self::dataOf($row)['actor'] ?? ''), $rows));
-        /** @var array<string, list<Notification>> $byReader */
-        $byReader = [];
-        foreach ($rows as $row) {
-            $byReader[strtolower((string) $row->principal)][] = $row;
-        }
-        $out = [];
-        foreach ($byReader as $reader => $readerRows) {
-            $calendarIds = CalendarInstance::query()
-                ->where('principaluri', 'principals/'.$reader)
-                ->whereIn('access', [SharingPlugin::ACCESS_READ, SharingPlugin::ACCESS_READWRITE])
-                ->pluck('calendarid')
-                ->map(static fn ($id): int => (int) $id)
-                ->unique()
-                ->values()
-                ->all();
-            $owners = $calendarIds === [] ? [] : array_values(CalendarInstance::query()
-                ->whereIn('calendarid', $calendarIds)
-                ->where('access', SharingPlugin::ACCESS_SHAREDOWNER)
-                ->orderBy('id')
-                ->get()
-                ->all());
-            $kinds = $calendarIds === [] ? [] : CalendarCollectionMeta::query()
-                ->whereIn('calendarid', $calendarIds)
-                ->pluck('kind', 'calendarid')
-                ->all();
-            foreach ($readerRows as $row) {
-                $data = self::dataOf($row);
-                $domain = (string) $row->domain;
-                $key = self::nonEmpty($data[self::COLLECTION_ID_KEYS[$domain] ?? 'collectionId'] ?? null)
-                    ?? self::nonEmpty($data['collectionId'] ?? null);
-                $kind = self::COLLECTION_KINDS[$domain] ?? null;
-                $actor = $actors[trim((string) ($data['actor'] ?? ''))] ?? null;
-                /** @var array<int, string> $candidates owner principal uri by calendar id */
-                $candidates = [];
-                foreach ($owners as $owner) {
-                    $calendarId = (int) $owner->calendarid;
-                    if ($key === null || $kind === null || ($kinds[$calendarId] ?? null) !== $kind->value) {
-                        continue;
-                    }
-                    if ($this->apiIdFor($kind, $owner) === $key) {
-                        $candidates[$calendarId] = strtolower((string) $owner->principaluri);
-                    }
-                }
-                if (count($candidates) > 1 && $actor !== null) {
-                    $candidates = array_filter($candidates, static fn (string $uri): bool => $uri === 'principals/'.$actor);
-                }
-                if (count($candidates) !== 1) {
-                    $out[(string) $row->id] = null;
-
-                    continue;
-                }
-                unset($data['actorUsername']);
-                $facts = [...$data, 'internalCalendarId' => (int) array_key_first($candidates)];
-                if ($actor !== null) {
-                    $facts['actorUsername'] = $actor;
-                }
-                $out[(string) $row->id] = $facts;
-            }
-        }
-
-        return $out;
-    }
-
-    private function apiIdFor(CollectionKind $kind, CalendarInstance $owner): string
-    {
-        return match ($kind) {
-            CollectionKind::Notebook => $this->notebooks->apiIdForInstance($owner),
-            CollectionKind::TaskList => $this->taskLists->apiIdForInstance($owner),
-            default => $this->calendars->apiIdForInstance($owner),
-        };
-    }
-
-    /**
-     * Usernames by the display name a row stored: one user whose display
-     * name it is; else the user whose username it is (a label falls back to
-     * the username when the display name is empty). No single match: left out.
-     *
-     * @param  list<string>  $labels
-     * @return array<string, string> username by label
-     */
-    private function usernamesByDisplayName(array $labels): array
-    {
-        $labels = array_values(array_unique(array_filter(array_map('trim', $labels), static fn (string $label): bool => $label !== '')));
-        if ($labels === []) {
+        if ($keys === []) {
             return [];
         }
-        /** @var array<string, list<string>> $byName */
-        $byName = [];
-        foreach (Principal::query()
-            ->where('uri', 'like', 'principals/%')
-            ->where('uri', 'not like', 'principals/groups/%')
-            ->whereIn('displayname', $labels)
-            ->get(['uri', 'displayname']) as $principal) {
-            $username = self::usernameOf((string) $principal->uri);
-            if ($username !== null) {
-                $byName[trim((string) $principal->displayname)][] = $username;
-            }
-        }
-        $out = [];
-        $rest = [];
-        foreach ($labels as $label) {
-            $found = array_values(array_unique($byName[$label] ?? []));
-            if (count($found) === 1) {
-                $out[$label] = $found[0];
-            } elseif ($found === []) {
-                $rest[] = $label;
-            }
-        }
-        if ($rest !== []) {
-            foreach (Principal::query()
-                ->whereIn('uri', array_map(static fn (string $label): string => 'principals/'.strtolower($label), $rest))
-                ->get(['uri', 'displayname']) as $principal) {
-                $username = self::usernameOf((string) $principal->uri);
-                if ($username !== null && trim((string) $principal->displayname) === '') {
-                    foreach ($rest as $label) {
-                        if (strtolower($label) === $username) {
-                            $out[$label] = $username;
-                        }
-                    }
-                }
-            }
+
+        $ids = [];
+        $rows = JmapFileNode::query()
+            ->whereIn('storage_key', array_values(array_unique($keys)))
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->get(['storage_key', 'node_id']);
+        foreach ($rows as $row) {
+            $ids[(string) $row->storage_key] ??= (string) $row->node_id;
         }
 
-        return $out;
-    }
-
-    /**
-     * Local usernames for calendar addresses (`mailto:`); groups and outside
-     * addresses are left out.
-     *
-     * @param  list<string>  $addresses
-     * @return array<string, string> username by address as given
-     */
-    private function usernamesForAddresses(array $addresses): array
-    {
-        if ($addresses === []) {
-            return [];
-        }
-        $out = [];
-        foreach ($this->addresses->principalUrisForMailtos($addresses) as $address => $uri) {
-            $username = $uri === null ? null : self::usernameOf($uri);
-            if ($username !== null) {
-                $out[(string) $address] = $username;
-            }
-        }
-
-        return $out;
-    }
-
-    private function firstEvent(?VCalendar $calendar): ?VEvent
-    {
-        if ($calendar === null) {
-            return null;
-        }
-        $first = null;
-        foreach ($calendar->select('VEVENT') as $event) {
-            if (! $event instanceof VEvent) {
-                continue;
-            }
-            if (! isset($event->{'RECURRENCE-ID'})) {
-                return $event;
-            }
-            $first ??= $event;
-        }
-
-        return $first;
+        return $ids;
     }
 
     private function storageKey(mixed $virtualPath): ?string
@@ -1012,49 +715,5 @@ final class NotificationReferencesRewrite
         $key = $this->paths->virtualToStorageKey($virtualPath);
 
         return $key === '' ? null : $key;
-    }
-
-    private static function usernameOf(string $principalUri): ?string
-    {
-        if (! str_starts_with($principalUri, 'principals/')) {
-            return null;
-        }
-        $username = strtolower(substr($principalUri, strlen('principals/')));
-
-        return $username === '' || str_contains($username, '/') ? null : $username;
-    }
-
-    /** What follows $prefix in $value, when $value starts with it and something follows. */
-    private static function after(string $value, string $prefix): ?string
-    {
-        if (! str_starts_with($value, $prefix)) {
-            return null;
-        }
-
-        return self::nonEmpty(substr($value, strlen($prefix)));
-    }
-
-    private static function queryParam(string $url, string $name): ?string
-    {
-        $query = parse_url($url, PHP_URL_QUERY);
-        if (! is_string($query) || $query === '') {
-            return null;
-        }
-        parse_str($query, $params);
-
-        return self::nonEmpty($params[$name] ?? null);
-    }
-
-    private static function nonEmpty(mixed $value): ?string
-    {
-        return is_string($value) && trim($value) !== '' ? trim($value) : null;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function dataOf(Notification $row): array
-    {
-        return is_array($row->data) ? $row->data : [];
     }
 }
