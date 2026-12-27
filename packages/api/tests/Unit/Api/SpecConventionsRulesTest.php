@@ -85,6 +85,7 @@ final class SpecConventionsRulesTest extends TestCase
             '/tasks/lists' => ['post' => ['operationId' => 'createTaskList', 'responses' => ['201' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
             '/tasks/lists/{taskListId}' => ['delete' => ['operationId' => 'deleteTaskList', 'responses' => ['204' => ['description' => 'Gone']]]],
             '/auth/token' => ['post' => ['operationId' => 'createAuthToken', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/things' => ['post' => ['operationId' => 'createAdminThing', 'responses' => ['204' => ['description' => 'Done']]]],
             '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
             '/admin/update-jobs' => ['post' => ['operationId' => 'startUpdateJob', 'responses' => ['202' => $this->json(['type' => 'object'])]]],
         ]);
@@ -92,7 +93,8 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame([
             'DELETE /tasks/items/{taskId} 200 OkResponse',
             'POST /admin/search/jobs job start without 202',
-            'POST /tasks/items create answers 200',
+            'POST /admin/things create without 201',
+            'POST /tasks/items create without 201',
             'PUT /tasks/items/{taskId} 200 ok-only body',
         ], $violations['status-code']);
     }

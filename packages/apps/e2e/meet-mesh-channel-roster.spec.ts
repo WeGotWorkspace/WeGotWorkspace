@@ -114,7 +114,7 @@ async function setUp(group: string): Promise<string> {
 
 /** 200/201, or 400 "already …" for an account a previous run created. */
 async function ensureCreated(res: { status: number; json: unknown }): Promise<void> {
-  if (res.status === 200 || res.status === 201) return;
+  if (res.status === 200 || res.status === 201 || res.status === 204) return;
   const error = (res.json as { error?: string } | null)?.error ?? "";
   if (res.status === 400 && /already/i.test(error)) return;
   throw new Error(`Setup ${res.status}: ${JSON.stringify(res.json)}`);

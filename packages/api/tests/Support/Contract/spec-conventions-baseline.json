@@ -24,10 +24,10 @@
     "paging": [],
     "status-code": [
         "DELETE /rooms/{roomId}/participants/{participantId} 200 OkResponse",
-        "POST /rooms/{roomId}/events create answers 200",
+        "POST /rooms/{roomId}/events create without 201",
         "POST /rooms/{roomId}/messages 200 OkResponse",
-        "POST /rooms/{roomId}/messages create answers 200",
-        "POST /rooms/{roomId}/participants create answers 200",
-        "POST /rooms/{roomId}/relay create answers 200"
+        "POST /rooms/{roomId}/messages create without 201",
+        "POST /rooms/{roomId}/participants create without 201",
+        "POST /rooms/{roomId}/relay create without 201"
     ]
 }

@@ -31,7 +31,7 @@ final class SpecConventions
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
-        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body; a background job started → 202; anything else → 200. A create* POST that answers 200 on purpose (it issues a token, returns what already exists, or returns the parent) goes in SpecConventions::CREATE_ANSWERS_200 with its reason.',
+        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body; a background job started → 202; anything else → 200. A create* POST that answers without 201 on purpose (it issues a token, returns what already exists, returns the parent, or has nothing to return) goes in SpecConventions::CREATE_WITHOUT_201 with its reason.',
     ];
 
     /** Query parameters and answer fields of paging styles other than cursor/nextCursor (#3141). */
@@ -81,8 +81,12 @@ final class SpecConventions
         'GET /settings/state',
     ];
 
-    /** create* POSTs that answer 200 on purpose, with the reason (#3143). */
-    private const CREATE_ANSWERS_200 = [
+    /**
+     * create* POSTs that answer without 201 on purpose, with the reason (#3143).
+     * The /rooms/... RTC signaling POSTs stay in the baseline: the RTC client reads
+     * RtcSendEventResponse = OkResponse & RtcPollResponse, so they keep OkResponse and 200.
+     */
+    private const CREATE_WITHOUT_201 = [
         'createAuthToken', 'createNativeToken', 'createAuthGuestSession', 'createFilesShareSession', // issue tokens: an OAuth token answer is 200 (RFC 6749 §5.1)
         'createFilesRoom', // resolves the existing collab room of a document
         'createLinkPreview', // the same link answers the same stored preview
@@ -91,6 +95,10 @@ final class SpecConventions
         'createFilesStar', // starring twice is the same star; answers the node
         'createSettingsTotp', // starts a setup; nothing exists until it is confirmed
         'createCalendarRsvp', // a reply to an existing invitation
+        'createAdminUser', 'createAdminGroup', // answer 204: the old body was only {ok: true}; #3143 adds no fields
+        'createAuthGuestSignInLink', 'createAuthPasswordReset', // the same 204 for every address, so nothing leaks
+        'createCspReport', // a report sink
+        'createNotesItemStar', // starring twice is the same star, like createFilesStar
         'createThreadEntryReaction', 'createFilesThreadReaction', 'createChatMessageReaction', 'createFilesThreadReply', // answer the parent with the reaction or reply in it
     ];
 
@@ -164,8 +172,8 @@ final class SpecConventions
                 }
             }
             $successes = array_values(array_filter(array_map('strval', array_keys($responses)), fn (string $status) => $status[0] === '2'));
-            if ($method === 'post' && is_string($id) && str_starts_with($id, 'create') && $successes === ['200'] && ! in_array($id, self::CREATE_ANSWERS_200, true)) {
-                $found['status-code'][] = "{$key} create answers 200";
+            if ($method === 'post' && is_string($id) && str_starts_with($id, 'create') && $successes !== [] && array_intersect(['201', '202'], $successes) === [] && ! in_array($id, self::CREATE_WITHOUT_201, true)) {
+                $found['status-code'][] = "{$key} create without 201";
             }
             if ($method === 'post' && preg_match('~/[a-z-]*jobs$~', $key) === 1 && ! in_array('202', $successes, true)) {
                 $found['status-code'][] = "{$key} job start without 202";
