@@ -1,7 +1,9 @@
 import { ImageOff } from "lucide-react";
-import { Button } from "@/button/src/button";
-import { Callout } from "@/callout/src/callout";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
+import {
+  SegmentedControl,
+  type SegmentedControlOption,
+} from "@/segmented-control/src/segmented-control";
 
 export type MailRemoteImagesBannerProps = {
   L: MailUILabels;
@@ -9,13 +11,15 @@ export type MailRemoteImagesBannerProps = {
   onLoad?: () => void;
   /** Add the sender to the list, then load. Absent: no such button (no sender or no list). */
   onAlways?: () => void;
-  /** The list cannot change now (offline): the button shows disabled with the reason. */
+  /** The list cannot change now (offline): that choice is left out and the line says why. */
   alwaysOffline?: boolean;
 };
 
+type Choice = "load" | "always";
+
 /**
- * The slim notice above a message whose remote images are held back: the suite's `Callout`,
- * with Load images and Always from this sender when the setting is Ask.
+ * The quiet line above a message whose remote images are held back: a mark, why, and with the
+ * setting Ask the two ways to load them as one segmented control.
  */
 export function MailRemoteImagesBanner({
   L,
@@ -23,40 +27,29 @@ export function MailRemoteImagesBanner({
   onAlways,
   alwaysOffline = false,
 }: MailRemoteImagesBannerProps) {
-  const actions =
-    onLoad || onAlways ? (
-      <span className="mail-html__notice-actions">
-        {onLoad ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            label={L.loadRemoteImages}
-            onClick={onLoad}
-          />
-        ) : null}
-        {onAlways ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            label={L.alwaysFromSender}
-            disabled={alwaysOffline}
-            title={alwaysOffline ? L.alwaysFromSenderOffline : undefined}
-            onClick={onAlways}
-          />
-        ) : null}
-      </span>
-    ) : undefined;
+  const options: SegmentedControlOption<Choice>[] = [
+    ...(onLoad ? [{ value: "load" as const, label: L.loadRemoteImages }] : []),
+    ...(onAlways && !alwaysOffline
+      ? [{ value: "always" as const, label: L.alwaysFromSender }]
+      : []),
+  ];
   return (
     <div className="mail-html__notice" role="status">
-      <Callout
-        severity="info"
-        icon={<ImageOff className="callout__icon" aria-hidden />}
-        title={L.remoteImagesBlocked}
-        message={onAlways && alwaysOffline ? L.alwaysFromSenderOffline : undefined}
-        action={actions}
-      />
+      <ImageOff className="mail-html__notice-icon" aria-hidden />
+      <span className="mail-html__notice-text">
+        {L.remoteImagesBlocked}
+        {onAlways && alwaysOffline ? ` ${L.alwaysFromSenderOffline}` : null}
+      </span>
+      {options.length > 0 ? (
+        <SegmentedControl<Choice>
+          className="mail-html__notice-actions"
+          size="sm"
+          value={null}
+          aria-label={L.remoteImagesBlocked}
+          options={options}
+          onChange={(choice) => (choice === "load" ? onLoad?.() : onAlways?.())}
+        />
+      ) : null}
     </div>
   );
 }

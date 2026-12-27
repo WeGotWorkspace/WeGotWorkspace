@@ -265,10 +265,6 @@
   @apply flex flex-wrap gap-2 pb-2;
 }
 
-.mail-compose__tools {
-  @apply flex items-center gap-2 pt-1;
-}
-
 .mail-compose__error {
   @apply py-1 text-sm;
   color: var(--color-error);
@@ -301,6 +297,19 @@
 
 .mail-compose-dialog .mail-compose__body {
   @apply min-h-0 flex-1 overflow-y-auto;
+}
+
+/*
+ * The format bar as Docs shows it: bare buttons, no wash or line. It stays on top while the
+ * text scrolls, on the dialog's own surface so the text goes under it; Attach at its end.
+ */
+.mail-compose__body > .text-editor-format-bar {
+  position: sticky;
+  top: 0;
+  padding-inline: 0;
+  border-bottom: 0;
+  box-shadow: none;
+  background: var(--background, var(--workspace-surface));
 }
 
 .mail-recipients {
@@ -370,20 +379,22 @@
 }
 
 /* Remote images held back: the suite's Callout, slim, above the message. */
+/* Remote images held back: one quiet line, no card; its choices as one segmented control. */
 .mail-html__notice {
-  @apply mb-2;
+  @apply mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm;
+  color: var(--mail-quiet-text);
 }
 
-.mail-html__notice .callout {
-  @apply px-3 py-2 text-sm;
+.mail-html__notice-icon {
+  @apply size-4 shrink-0;
 }
 
-.mail-html__notice .callout__body {
-  @apply flex-wrap gap-2;
+.mail-html__notice-text {
+  @apply min-w-0 flex-1;
 }
 
 .mail-html__notice-actions {
-  @apply flex flex-wrap items-center gap-1;
+  @apply shrink-0;
 }
 
 .mail-tag-hint {

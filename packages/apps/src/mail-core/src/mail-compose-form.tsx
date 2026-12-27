@@ -229,7 +229,18 @@ export function MailComposeForm({
         sheetVariant="inline"
         placeholder={L.composeBodyPlaceholder}
         ariaLabel={L.composeBodyLabel}
-        formatBar={{ groups: MAIL_FORMAT_BAR_GROUPS, showPrint: false }}
+        formatBar={{
+          groups: MAIL_FORMAT_BAR_GROUPS,
+          showPrint: false,
+          trailing: (
+            <IconButton
+              label={L.composeAttach}
+              icon={<Paperclip />}
+              variant="ghost"
+              onClick={() => fileInput.current?.click()}
+            />
+          ),
+        }}
         onUpdate={onBodyUpdate}
         onEditorReady={onEditorReady}
         // The body never takes the caret by itself: a reply asks for it in `onEditorReady`, and a
@@ -254,29 +265,21 @@ export function MailComposeForm({
         </div>
       ) : null}
 
-      <div className="mail-compose__tools">
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          data-testid="mail-compose-file-input"
-          onChange={(event) => {
-            if (event.target.files?.length) {
-              patch({
-                attachments: [...draft.attachments, ...attachmentsFromFiles(event.target.files)],
-              });
-            }
-            event.target.value = "";
-          }}
-        />
-        <IconButton
-          label={L.composeAttach}
-          icon={<Paperclip />}
-          variant="outline"
-          onClick={() => fileInput.current?.click()}
-        />
-      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        data-testid="mail-compose-file-input"
+        onChange={(event) => {
+          if (event.target.files?.length) {
+            patch({
+              attachments: [...draft.attachments, ...attachmentsFromFiles(event.target.files)],
+            });
+          }
+          event.target.value = "";
+        }}
+      />
     </div>
   );
 }

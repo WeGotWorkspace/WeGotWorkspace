@@ -115,12 +115,10 @@ describe("MailHtmlFrame remote images", () => {
     await waitFor(() => expect(srcDoc()).toContain(LOCAL));
   });
 
-  it("offline: Always from this sender is disabled with the reason; Load images still works", () => {
+  it("offline: Always from this sender is left out with the reason; Load images still works", () => {
     connectivity.online = false;
     frame({ imageSenders: createMemoryMailImageSenders() });
-    expect(
-      (screen.getByRole("button", { name: L.alwaysFromSender }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: L.alwaysFromSender })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(L.alwaysFromSenderOffline);
     expect(
       (screen.getByRole("button", { name: L.loadRemoteImages }) as HTMLButtonElement).disabled,

@@ -131,6 +131,7 @@ export function TextEditor({
         className={formatBarConfig.className}
         onInsertImage={onInsertImage}
         fontsDialog={formatBarConfig.fontsDialog}
+        trailing={floating ? undefined : formatBarConfig.trailing}
         floating={floating}
       />
     ) : null;
