@@ -55,7 +55,7 @@ final class CollabEndpointsTest extends WgwDatabaseTestCase
     {
         $this->getJson('/api/v1/rooms/'.$this->roomId().'/configuration')
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in to join document collaboration.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in to join document collaboration.');
     }
 
     public function test_two_users_exchange_signaling_messages(): void
@@ -169,7 +169,7 @@ final class CollabEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->getJson('/api/v1/rooms/'.$roomId.'/events?peerId='.$firstPeerId.'&since=0')
             ->assertNotFound()
-            ->assertExactJson(['error' => 'unknown_peer', 'code' => 'unknown_peer', 'message' => 'Unknown peer — refresh and join again']);
+            ->assertProblem('unknown_peer', 'unknown_peer', 'Unknown peer — refresh and join again');
     }
 
     public function test_leaving_a_peer_that_is_already_gone_answers_ok(): void

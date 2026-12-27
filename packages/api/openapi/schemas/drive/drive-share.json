@@ -412,7 +412,7 @@
   },
   "DriveShareConflictError": {
     "allOf": [
-      { "$ref": "#/components/schemas/Error" },
+      { "$ref": "#/components/schemas/ProblemDetails" },
       {
         "type": "object",
         "required": ["code"],
