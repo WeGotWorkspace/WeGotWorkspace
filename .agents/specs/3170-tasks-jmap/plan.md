@@ -8,7 +8,7 @@ Tasks becomes the last client app to move from its own REST API to JMAP. The ser
 
 ## Budget
 
-This draws from the API milestone's contract work (Epic #3081 / #3134 style, one strict surface for the CLI) and from the request budget, where it is a net saving: one `Task/changes` + `/get` request replaces a list `/changes` + N full list re-lists. It displaces the planned REST `GET /tasks/items/changes`, which was never built (`packages/api/docs/tasks/jmap-tasks-summary.md:28`, `docs/architecture/tasks.md:188`) and is now dropped. It also displaces conformance item B6 (task progress fields), which this work closes.
+This draws from the API milestone's contract work (Epic #3081 / #3134 style, one strict surface for the CLI) and from the request budget, where it is a net saving: one `Task/changes` + `/get` request replaces a list `/changes` + N full list re-lists. It displaces the planned REST `GET /tasks/items/changes`, which was never built (`packages/api/docs/tasks/jmap-tasks-summary.md:28`, `docs/architecture/tasks.md:188`) and is now dropped. It also displaces the RT-T7 part of conformance item B6 (task progress fields), which this work closes; the rest of B6 stays open.
 
 ## Non-goals
 
@@ -59,7 +59,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 ## Dependencies
 
-1. Chunk A (wire shape) and chunk B (TaskList methods) are independent. A waits for the open decision below.
+1. Chunk A (wire shape) and chunk B (TaskList methods) are independent.
 2. Chunk C (Task methods) needs A (mapper) and B (dispatcher registration, capability provider).
 3. Chunk D (apps data layer) needs C on main.
 4. Chunk E (other client consumers, e2e helpers) needs D.
@@ -74,11 +74,11 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 - CalDAV clients keep seeing the same VTODO data through every chunk. A wrong mapper change rewrites STATUS, ATTENDEE or RELATED-TO for Apple Reminders and other clients. Proof: path: packages/api/tests/Feature/Tasks/TasksCalDavInteropTest.php
 - After chunks A–C, the REST API is unchanged, so the shipped app keeps working without chunk D. A wrong change to the shared `TaskMapper` breaks the live app before it switches. Proof: path: packages/api/tests/Feature/Tasks/TasksTasksTest.php, path: packages/api/tests/Feature/Tasks/TasksClientUidCreateTest.php
-- Calendar JMAP keeps its behaviour when shared state or dispatcher code is generalised in chunk C. A wrong change to the state table or codec breaks `CalendarEvent/changes`. Proof: path: packages/api/tests/Feature/Jmap/JmapCalendarMethodsTest.php
+- Calendar JMAP keeps its behaviour when chunk C adds the Task methods next to it (shared dispatcher and codec; the state table is a new one, spec decision 6). A wrong change to the dispatcher or codec breaks `CalendarEvent/changes`. Proof: path: packages/api/tests/Feature/Jmap/JmapCalendarMethodsTest.php
 - Guests keep Tasks, and a guest still cannot create a personal list. A wrong gate either hides Tasks from Project collaborators or lets guests create lists. Proof: path: packages/api/tests/Feature/Jmap/JmapCapabilityGatingTest.php, path: packages/api/tests/Feature/Tasks/TasksAccessControlTest.php
 - A pushed `Task` state equals the state `Task/get` returns. Otherwise every push looks stale, and the client syncs in a loop. Proof: path: packages/api/tests/Feature/Jmap/JmapPushStateGoldenTest.php
-- After chunk D, offline writes queued before the upgrade still flush. A wrong Dexie upgrade drops or mis-shapes queued REST rows. Proof: path: packages/apps/src/lib/offline/tasks/tasks-outbox-flush.test.ts, path: packages/apps/e2e/tasks-sync-matrix.spec.ts
-- After chunk E, the Calendar due overlay and the Home dashboard still show due tasks. They read the tasks store that chunk D reshapes. Proof: path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.test.tsx
+- After chunk D, offline writes queued before the switch still flush. A wrong flush-time translation in the adapter drops or mis-shapes queued rows. Proof: path: packages/apps/src/lib/offline/tasks/tasks-outbox-flush.test.ts, path: packages/apps/e2e/tasks-sync-matrix.spec.ts
+- After chunk E, the Calendar due overlay and the Home dashboard still show due tasks. They read the tasks store that chunk D now fills from JMAP through the adapter. Proof: path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.test.tsx
 - After chunk F, import, live text and the members picker still work. A route deletion that is too broad removes them. Proof: path: packages/api/tests/Feature/Tasks/TasksImportTest.php, path: packages/api/tests/Feature/Tasks/TaskTextCollaborationTest.php, path: packages/api/tests/Feature/Tasks/TaskListMembersTest.php
 - MCP task tools keep working, because they bypass HTTP. Proof: path: packages/api/tests/Feature/Mcp/McpTasksToolsTest.php
 
@@ -89,7 +89,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-a-task-wire-shape`
 - **Skill:** api
 - **Inputs:** REST body fields — path: packages/api/app/Services/Tasks/Conversion/IcsToJmapTaskConverter.php:130-183; status map — path: packages/api/app/Services/Tasks/Conversion/TaskConversionSupport.php:28-43; mapper — path: packages/api/app/Services/Tasks/TaskMapper.php; -07 §4 Task properties.
-- **Done when:** a `JmapTaskMapper` turns stored VTODO into the -07 Task shape (`taskListIds`, `progress` string, `percentComplete`, `sortOrder`, `useDefaultAlerts: false`, shared tags as `keywords`; no `etag`, `icsProps` or `workflowStatus`), and back for writes. Unit tests cover each RT-T* case in `TaskRoundTripLossTest` for the new fields. The REST mapper output is byte-identical.
+- **Done when:** a `JmapTaskMapper` turns stored VTODO into the -07 Task shape (`taskListIds`, `progress` string, `percentComplete`, `sortOrder`, `useDefaultAlerts: false`, shared tags as `keywords`; no `etag`, `icsProps` or `workflowStatus`), and back for writes. Unit tests cover each RT-T* case in `TaskRoundTripLossTest` for the new fields. The REST mapper output is byte-identical. (`wgw:etag` is added to `Task/get` in chunk C, not by this mapper.)
 - **Verify with:** `cmd: pnpm test:api-done-gate`
 - **Parallel with:** chunk-b-tasklist-methods
 
@@ -107,7 +107,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-c-task-methods`
 - **Skill:** api
 - **Inputs:** changes template — path: packages/api/app/Services/Jmap/Methods/CalendarEventChangesMethod.php; deltas — path: packages/api/app/Services/Calendars/CalendarEventQuerySupport.php:283-312; state rows — path: packages/api/app/Services/Calendars/JmapCalendarEventStateService.php:116-152; chunk A mapper.
-- **Done when:** `Task/get|changes|set|query|queryChanges` pass feature tests. One task edit yields exactly that id in `Task/changes.updated`. A destroy appears in `destroyed`. `ifInState` mismatch gives `stateMismatch`. A move via `taskListIds` patch works, and is refused for multi-VTODO objects. A client-`uid` resend returns the existing task. Query filters and sorts follow spec decision 7, and `expandRecurrences: true` gives `invalidArguments`. Payload bounds tests mirror `JmapCalendarPayloadBoundsTest`. The state-row choice (new table vs generalised) is made here and recorded in docs.
+- **Done when:** `Task/get|changes|set|query|queryChanges` pass feature tests. One task edit yields exactly that id in `Task/changes.updated`. A destroy appears in `destroyed`. `ifInState` mismatch gives `stateMismatch`. A stale `wgw:ifMatch` etag refuses only that id with `wgw:etagMismatch` (current `wgw:etag` included) while the other ids apply; `wgw:etag` is returned by `Task/get`. A move via `taskListIds` patch works, and is refused for multi-VTODO objects. A client-`uid` resend returns the existing task. Query filters and sorts follow spec decision 7, and `expandRecurrences: true` gives `invalidArguments`. Payload bounds tests mirror `JmapCalendarPayloadBoundsTest`. State rows live in a new `jmap_task_states` table (spec decision 6).
 - **Verify with:** `cmd: pnpm test:api-done-gate`
 - **Parallel with:** none
 
@@ -116,7 +116,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-d-apps-data-layer`
 - **Skill:** workspace
 - **Inputs:** client template — path: packages/apps/src/lib/jmap-client/calendars/JmapCalendarsClient.ts; capability check — path: packages/apps/src/lib/jmap-client/core/JmapClient.ts:68-77; outbox — path: packages/apps/src/lib/offline/tasks/tasks-outbox-flush.ts; hybrid ops — path: packages/apps/src/lib/offline/tasks/tasks-hybrid-operations.ts; Dexie — path: packages/apps/src/lib/offline/tasks/tasks-schema.ts; inbound — path: packages/apps/src/lib/offline/tasks/tasks-inbound-sync.ts:76-117.
-- **Done when:** `JmapTasksClient` and `JmapTasksAdapter` exist. Every task and task-list read and write in `lib/offline/tasks/*` and `lib/api/wgw/tasks.ts` goes over `/jmap`, except import, text and members. The Dexie schema bump (inside 40–49) rewrites rows and queued outbox payloads to the JMAP shape. The inbound round is one request (`Task/changes` + back-referenced `Task/get` + `TaskList/changes`). Conflicts map from `stateMismatch`, and the refused-assignee retry keys on the SetError. The existing tasks Vitest suite passes, rewritten to the JMAP shape. The tasks e2e suite passes against the real API.
+- **Done when:** `JmapTasksClient` and `JmapTasksAdapter` exist. Every task and task-list read and write in `lib/offline/tasks/*` and `lib/api/wgw/tasks.ts` goes over `/jmap`, except import, text and members. The adapter maps JMAP ↔ the app's Task and TaskList models (spec decision 9); Dexie rows, indexes and queued payloads keep today's shape, with no schema bump. The inbound round is one request (`Task/changes` + back-referenced `Task/get` + `TaskList/changes`). Queued etags go out as `wgw:ifMatch`, conflicts map from the per-id `wgw:etagMismatch` SetError to the existing conflict dialog, the adapter maps `myRights.mayWrite` to an explicit `mayWriteAll` and the `wgw:` TaskList fields back to their unprefixed names, and the refused-assignee retry keys on the SetError. The existing tasks Vitest suite passes; adapter tests cover every mapped field both ways and a queued REST-era row of each op kind. The tasks e2e suite passes against the real API.
 - **Verify with:** `cmd: pnpm test:apps-done-gate`, `cmd: pnpm --dir packages/apps exec playwright test e2e/tasks-sync-matrix.spec.ts e2e/tasks-push.spec.ts e2e/tasks-inbound-sync.spec.ts`
 - **Parallel with:** none
 
@@ -125,7 +125,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-e-apps-consumers`
 - **Skill:** workspace
 - **Inputs:** dashboard — path: packages/apps/src/wegotworkspace/src/dashboard/use-dashboard-data.ts; settings picker — path: packages/apps/src/lib/app-picker-collections.ts; due overlay — path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.ts.
-- **Done when:** the dashboard, due overlay and settings picker read the JMAP-shaped store or client. No file under `packages/apps/src` or `packages/apps/e2e` calls `/tasks/items` or `/tasks/tasklists`, except import, text and members (checked with a grep in the PR). The e2e helpers that seed tasks over REST (`e2e/helpers/tasks-matrix.ts`) use JMAP.
+- **Done when:** the dashboard, due overlay and settings picker read the app's Task and TaskList models (the adapter maps JMAP at the client boundary). No file under `packages/apps/src` or `packages/apps/e2e` calls `/tasks/items` or `/tasks/tasklists`, except import, text and members (checked with a grep in the PR). The e2e helpers that seed tasks over REST (`e2e/helpers/tasks-matrix.ts`) use JMAP.
 - **Verify with:** `cmd: pnpm test:apps-done-gate`
 - **Parallel with:** none
 
@@ -142,8 +142,8 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 - **id:** `chunk-g-docs`
 - **Skill:** document
-- **Inputs:** stale lines — path: docs/architecture/jmap-push.md:383, path: docs/architecture/jscalendar-conformance.md:107.
-- **Done when:** `docs/architecture/tasks.md`, `jmap-push.md` (tasks has an adapter and a JMAP state), `jscalendar-conformance.md` (B6 closed; shared-`keywords` deviation) and `packages/apps/docs/offline-platform.md` describe the JMAP path. `packages/api/docs/tasks/jmap-tasks-summary.md` points at -07.
+- **Inputs:** stale lines — path: docs/architecture/jmap-push.md:383, path: docs/architecture/jscalendar-conformance.md:103-104, path: docs/architecture/jscalendar-conformance.md:431.
+- **Done when:** `docs/architecture/tasks.md`, `jmap-push.md` (tasks has an adapter and a JMAP state), `jscalendar-conformance.md` (RT-T7 closed, B6 partly; deviations: shared `keywords`, `failed` stored as cancelled) and `packages/apps/docs/offline-platform.md` describe the JMAP path. `packages/api/docs/tasks/jmap-tasks-summary.md` points at -07.
 - **Verify with:** `cmd: pnpm run check:agent-docs`
 - **Parallel with:** chunk-f-rest-gone
 
@@ -160,7 +160,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 - [ ] API: feature test first per method (owner, sharee, Team, guest, Inbox), then implement → `composer done-gate`.
 - [ ] API: the CalDAV interop suite stays unchanged and green through every chunk.
-- [ ] Apps: the Vitest data-layer suite is rewritten to the JMAP shape, and the Dexie upgrade has a test with queued REST-era rows.
+- [ ] Apps: adapter tests cover each mapped field both ways, and queued REST-era rows of each op kind flush through the adapter.
 - [ ] E2E: the tasks Playwright suite against the real API, including offline/reload/second-tab cases.
 
 ## Doc updates (only if user wants)

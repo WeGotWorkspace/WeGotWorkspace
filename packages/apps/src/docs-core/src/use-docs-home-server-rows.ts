@@ -104,20 +104,22 @@ function browseSource(args: DocsHomeServerRowsArgs): ServerSource | null {
     // name, say), so a later page may hold the first row.
     load: async (signal) => {
       const results: WgwUnifiedSearchResult[] = [];
+      let cursor: string | null = null;
       for (;;) {
         const data = await fetcher({
           sources: [...DOCS_HOME_SOURCES],
           extensions: [...(args.kind ?? DOCS_HOME_KIND).listExtensions],
           categories: [...(args.kind ?? DOCS_HOME_KIND).searchCategories],
           limit: DOCS_HOME_PAGE_SIZE,
-          offset: results.length,
+          cursor,
           ...(pathPrefix ? { pathPrefix } : {}),
           ...(query ? { q: query } : {}),
           signal,
         });
         const page = data.results ?? [];
         results.push(...page);
-        if (signal.aborted || !data.hasMore || page.length === 0) break;
+        cursor = data.nextCursor;
+        if (signal.aborted || cursor === null || page.length === 0) break;
       }
       return mapDocsHomeResults(results, args.username, args);
     },

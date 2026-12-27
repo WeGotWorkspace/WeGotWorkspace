@@ -22,7 +22,8 @@ final class ChatMessagesController
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $since = $request->query('since');
-        $before = $request->query('before');
+        // `before` is the old name of `cursor`, kept one release (#3141).
+        $before = $request->query('cursor') ?? $request->query('before');
         $limit = $request->query('limit');
 
         return response()->json($this->messages->list(

@@ -23,8 +23,8 @@ export type WgwUnifiedSearchResult = {
 export type WgwUnifiedSearchData = {
   query: string;
   limit: number;
-  offset: number;
-  hasMore: boolean;
+  /** Send it back as `cursor` for the next page; null on the last page (#3141). */
+  nextCursor: string | null;
   sources: string[];
   filters?: {
     categories?: string[];
@@ -46,7 +46,8 @@ export type WgwUnifiedSearchParams = {
   /** Search query; omit (or leave empty) for browse mode over the filtered set. */
   q?: string;
   limit?: number;
-  offset?: number;
+  /** The previous page's `nextCursor`; leave out for the first page. */
+  cursor?: string | null;
   sources?: string[];
   categories?: string[];
   extensions?: string[];
@@ -64,7 +65,7 @@ export async function fetchWgwUnifiedSearch(
   const qs = new URLSearchParams();
   if (query) qs.set("q", query);
   if (typeof params.limit === "number") qs.set("limit", String(params.limit));
-  if (typeof params.offset === "number") qs.set("offset", String(params.offset));
+  if (params.cursor) qs.set("cursor", params.cursor);
   for (const source of params.sources ?? []) qs.append("sources[]", source);
   for (const category of params.categories ?? []) qs.append("categories[]", category);
   for (const extension of params.extensions ?? []) qs.append("extensions[]", extension);
@@ -93,16 +94,14 @@ export async function fetchWgwUnifiedSearch(
     list,
     query: echoedQuery,
     limit,
-    offset,
-    hasMore,
+    nextCursor,
     sources,
     filters,
   } = (await wgwReadJson(res)) as WgwUnifiedSearchResponse;
   return {
     query: echoedQuery,
     limit,
-    offset,
-    hasMore,
+    nextCursor: nextCursor ?? null,
     sources,
     ...(filters ? { filters } : {}),
     results: list,

@@ -5296,14 +5296,15 @@
             }
           },
           {
-            "name": "limit",
+            "name": "cursor",
             "in": "query",
             "schema": {
-              "type": "integer"
-            }
+              "type": "string"
+            },
+            "description": "Opaque cursor: the `nextCursor` of the previous page."
           },
           {
-            "name": "offset",
+            "name": "limit",
             "in": "query",
             "schema": {
               "type": "integer"
@@ -5316,7 +5317,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DriveListingResponse"
+                  "$ref": "#/components/schemas/DriveSearchResponse"
                 }
               }
             }
@@ -5762,10 +5763,19 @@
             }
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; leave out for the newest versions.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
+            "deprecated": true,
             "required": false,
-            "description": "Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
+            "description": "Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
             "schema": {
               "type": "string"
             }
@@ -9204,9 +9214,19 @@
             }
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; leave out for the first page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
-            "description": "Results to skip.",
+            "deprecated": true,
+            "description": "Old paging, accepted one release (#3141); use `cursor`. Results to skip.",
             "schema": {
               "type": "integer",
               "minimum": 0
@@ -13199,12 +13219,21 @@
             "description": "Return messages after this ULID cursor (exclusive), ascending."
           },
           {
-            "name": "before",
+            "name": "cursor",
             "in": "query",
             "schema": {
               "type": "string"
             },
-            "description": "Return messages before this ULID cursor (exclusive), for history backfill."
+            "description": "Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "deprecated": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Old name of `cursor`, kept one release (#3141)."
           },
           {
             "name": "limit",

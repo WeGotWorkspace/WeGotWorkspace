@@ -60,7 +60,7 @@ export async function fetchFileVersions(
   options: { before?: string | null; limit?: number; signal?: AbortSignal } = {},
 ): Promise<FileVersionList> {
   const query = new URLSearchParams({ nodeId });
-  if (options.before) query.set("before", options.before);
+  if (options.before) query.set("cursor", options.before);
   if (options.limit) query.set("limit", String(options.limit));
   const res = await wgwFetch(`/files/versions?${query.toString()}`, { signal: options.signal });
   if (!res.ok) throw await failure(res, "GET /files/versions");
@@ -68,7 +68,8 @@ export async function fetchFileVersions(
   if (!Array.isArray(body.list)) {
     throw new UnexpectedApiResponseError("GET /files/versions returned no versions");
   }
-  return { versions: body.list, nextBefore: body.nextBefore ?? null };
+  // nextBefore is the app's name for the server's nextCursor (#3141).
+  return { versions: body.list, nextBefore: body.nextCursor ?? null };
 }
 
 /**

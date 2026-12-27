@@ -435,8 +435,8 @@ function isHiddenDrivePath(path: string): boolean {
  */
 export async function listAllCachedDriveFiles(
   username: string,
-  input: { offset: number; limit: number },
-): Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }> {
+  input: { cursor?: string | null; limit: number },
+): Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const rows = await driveEntriesTable(db).toArray();
   const files = rows
@@ -444,10 +444,12 @@ export async function listAllCachedDriveFiles(
     .map(parseEntryRow)
     .filter((entry) => !isHiddenDrivePath(entry.path))
     .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path));
-  const end = input.offset + input.limit;
+  // The cache's own cursor is a position; a server cursor (the browser went
+  // offline between pages) starts over at the newest file.
+  const offset = Number(/^offline:(\d+)$/.exec(input.cursor ?? "")?.[1] ?? 0);
+  const end = offset + input.limit;
   return {
-    entries: files.slice(input.offset, end),
-    nextOffset: Math.min(end, files.length),
-    hasMore: end < files.length,
+    entries: files.slice(offset, end),
+    nextCursor: end < files.length ? `offline:${end}` : null,
   };
 }
