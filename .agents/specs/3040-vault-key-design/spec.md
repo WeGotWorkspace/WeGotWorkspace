@@ -4,7 +4,7 @@ Source: #3040 (body-hash: c1df8a23)
 
 Technical translation of #3040 (Epic #3031, milestone "E2EE vault: ready to build"). It also answers every question of #3047 (how vault files are kept on devices) and chooses the approach that #3043 (verifiable web code) asks for. Written against `origin/main` on 2026-12-27. Design only: the PR that adds these files changes no code. Building is the later milestone "E2EE vault v1".
 
-The product decisions in this spec were taken by the product lead on 2026-12-27 (comment on #3040). They are marked **Decided by product lead 2026-12-27**. Everything else is a technical default chosen here and open to review; points with product impact that are not settled are in [Open questions](#open-questions), not guessed.
+The product decisions in this spec were taken by the product lead on 2026-12-27: D1 to D7 before the spec was written, and D8 to D15, the answers to the spec's first eight open questions, after review (both in comments on #3040). They are marked **Decided by product lead 2026-12-27**. Everything else is a technical default chosen here and open to review; the remaining technical questions are in [Open questions](#open-questions).
 
 ## Goal
 
@@ -19,7 +19,7 @@ In one paragraph: every file version gets a random content key. Content keys are
 - Server-side encryption at rest with a key we hold: Epic #3030.
 - Public links with the key in the URL fragment, and controlled public links (later; see D6).
 - Content search inside a vault (later, client-side encrypted index; see D3).
-- Turning an existing folder into a vault in place, and turning a vault back into a plain folder (#348). See [Open questions](#open-questions), Q7.
+- Turning a vault back into a plain folder (#348). Turning an existing folder into a vault is in v1 (D14).
 - Hiding file sizes, the folder tree, timestamps the server sets, or who is a member.
 - Defending a device that is unlocked and in use by an attacker, or a member who copies what they can read (the "analog hole"). Both stay outside the threat model, as #349 stated.
 
@@ -74,16 +74,17 @@ Mechanics are in section 5 and section 6. The product lead must sign off this ch
 
 ### D4. Devices: ciphertext offline in native clients, online only in the browser
 
-**Decided by product lead 2026-12-27.** The rule for every vault client:
+**Decided by product lead 2026-12-27**, and refined the same day by D8 (opening vault files in other apps). The rule for every vault client:
 
-> Vault content is never stored readable on a device.
+> Vault content is readable on a device only while a member has it open, and the client removes that copy afterwards.
 
-- Native clients may keep vault files offline, as ciphertext only. The device key lives in Keychain with Data Protection (Apple) or Keystore (Android). Files are decrypted in memory.
-- Thumbnails, Quick Look, Spotlight and Windows Search indexing, and File Provider caches are off for vault folders.
+- Native clients may keep vault files offline, as ciphertext only. The device key lives in Keychain with Data Protection (Apple) or Keystore (Android). Files are decrypted when a member opens them, in memory or, for another app, into a short-lived copy (D8).
+- Thumbnails, Quick Look previews, Spotlight and Windows Search indexing are off for vault folders. The File Provider (or its Windows counterpart) keeps only ciphertext placeholders for closed files.
 - The browser has no offline vault in v1: online only.
 - A removed member's client wipes its local vault copy at the next contact with the server.
+- Said honestly to customers: copies that another app makes by itself while a file is open (autosave, crash recovery) are outside the client's control and are protected by the device's disk encryption, as for any end-to-end encrypted drive.
 
-How each client meets the rule is in section 8. One consequence for opening vault files in other desktop apps is open: [Q1](#open-questions).
+How each client meets the rule is in section 8.
 
 ### D5. Removing a member: lazy rotation
 
@@ -98,6 +99,50 @@ How each client meets the rule is in section 8. One consequence for opening vaul
 **Decided by product lead 2026-12-27.** A vault does without: content search, version diffs, AI and MCP tools, server-made zip downloads and thumbnails, and dedup by hash. Versions are kept as whole encrypted blobs.
 
 Exception: **live co-editing of Docs and Sheets is in v1, end-to-end encrypted.** Yjs updates and snapshots are encrypted on the client; the collab server only relays and stores opaque bytes. This moves E2EE collaboration (ISMS ACT-83) from "later" into vault v1. Design in section 9.
+
+### D8. Opening vault files in other apps (was Q1)
+
+**Decided by product lead 2026-12-27.**
+
+- **Native client:** exposes vault files to other apps (Finder, Explorer, Word and so on) on demand. Closed files are ciphertext placeholders. Opening one decrypts it into a short-lived copy in an app-private folder excluded from backups; the client removes that copy after the other app closes it, or after a short timeout. Spotlight and Windows Search indexing and thumbnails stay off for vault folders. This is why D4's rule speaks of "while a member has it open".
+- **Browser:** vault files open in the app's own viewer. Downloading is an explicit action with a warning that the file then lives outside the vault.
+- A per-vault strict mode "own viewer only" may come later.
+
+### D9. Comments, suggestions and mentions in vault Docs and Sheets (was Q2)
+
+**Decided by product lead 2026-12-27.** They are encrypted with the document key. The server learns only that a member was mentioned (the mentioning client names the mentioned users) and sends a neutral notification: "You were mentioned in a document in vault X". The client decrypts the text when the member opens it. Details in section 9.
+
+### D10. Escrow recovery needs one admin (was Q3)
+
+**Decided by product lead 2026-12-27.** One escrow admin can recover a member in v1. Every use is shown to the members of that vault. Approval by two admins may come later as an option.
+
+### D11. No separate sharing inside a vault (was Q4)
+
+**Decided by product lead 2026-12-27.** Subfolders and files in a vault cannot have their own shares or members; a smaller group means a separate vault. Turning an existing folder into a vault first ends every share on its subfolders and files, after a confirm dialog that lists them (D14).
+
+### D12. "Native client or verified browser only" per vault (was Q5)
+
+**Decided by product lead 2026-12-27.** A vault setting, off by default, that allows only the native client or a browser with the verification extension (#3043). A plain browser that opens such a vault is told to use the app or install the extension. Section 10.
+
+### D13. Who may create a vault (was Q6)
+
+**Decided by product lead 2026-12-27.** Any member may create a vault. An organisation setting lets admins limit that to admins, or to people they name. In SaaS, vaults are free for everyone, with no plan gate or limit.
+
+### D14. Turning an existing folder into a vault (was Q7)
+
+**Decided by product lead 2026-12-27.** Allowed in v1:
+
+1. Shares below the folder end first, after the confirm dialog of D11.
+2. The converting device encrypts every file, with visible progress; the work is chunked and resumable (shared-hosting constraint).
+3. Old versions are deleted. The dialog says so beforehand, so people can save them first.
+4. Search, AI and thumbnail data for those files is removed on the server.
+5. The dialog states when backup copies expire (#38): until then the server's backups still hold the old plaintext.
+
+Moving a single file into a vault works the same way, per file.
+
+### D15. A reset identity is accepted automatically (was Q8)
+
+**Decided by product lead 2026-12-27.** An identity recovered through escrow by an admin is accepted by other members' clients automatically. They see a notice naming who recovered it and when, backed by the signed key log. Strict vaults (D12) may require confirmation later.
 
 ## Technical design
 
@@ -142,7 +187,7 @@ personal recovery key (random 256-bit, kept by the person)
 
 Choices made here:
 
-- **"Folder key" is the vault key.** The decision names a folder key. In v1 a vault has one membership, set on its top folder, so subfolders do not get keys of their own: every node in the vault uses the vault key of the epoch it was written in. Subfolders with their own, narrower membership are [Q4](#open-questions).
+- **"Folder key" is the vault key.** The decision names a folder key. In v1 a vault has one membership, set on its top folder, so subfolders do not get keys of their own: every node in the vault uses the vault key of the epoch it was written in. Subfolders never have their own members or shares (D11).
 - **A content key per file version, not per file.** Every upload or save is a new random key. Versions are whole encrypted blobs (D7), so a new version never has to reuse a nonce under an old key, and lazy rotation (D5) follows by itself: anything written after a removal uses the new epoch.
 - **Epoch chain.** Each new vault key wraps the previous one. A new member is wrapped only the current vault key and can open every older epoch through the chain. A removed member knows the old epochs, which is what D5 accepts, but not the new one.
 - **Recovery copy sealed to a public key.** The recovery key does not encrypt the server copy directly. HKDF turns it into the seed of an X-Wing key pair, whose public key is part of the signed enrolment log entry (and repeated in every identity rotation entry). The server copy of the identity private keys, KEM and signing, is HPKE-sealed to that public key. Any of the person's devices can therefore re-seal the copy after an identity rotation (section 5) without knowing the recovery key, and a lost device cannot open the new copy. Re-sealing and recovery use only the recovery public key from the signed log, never one the server hands out separately, so a modified server cannot swap in its own recovery key and receive the rotated identity.
@@ -176,7 +221,7 @@ A server that shows different logs to different people (a split view) is not cau
 | Device removed | The entry names the transfer-key fingerprint of the matching "device added" entry. Signed by the identity signing key, on the device that does the rotation, written in the same append as the rotation entry. The set of devices to remove never comes from the server: the device lists the person's devices from the key log, showing only fields from the signed "device added" entries (the signed label, the transfer-key fingerprint as the identifier, and the entry's position in the log), and the person confirms which are gone. Labels and dates from the server registry are never shown in that list. A removal that the person or an admin asked for in the registry while no device was available is shown in that list as a suggestion, not applied by itself, so a server that withholds or invents a removal is visible. |
 | Recovery with the recovery key | Nothing new for the identity: the key is the same. The recovered device writes its own "device added" entry, with its transfer public key and label, signed by the identity key the recovery key opened. It then shows the device list from the key log and the person confirms which devices are gone; it writes the signed "device removed" entries for those and the rotation entry in one append (section 5). Using the recovery key while the person still holds another device removes nothing that the person did not confirm. |
 | Identity rotation (after a device is removed, section 5) | Both the old identity key (on a remaining or recovered device) and the new one. Other members' clients move their pin to the new key without a warning, because the old key vouches for it, and wrap new epochs only for the new key from then on. The entry also carries the recovery public key (unchanged), the hash of the re-sealed recovery copy, and the fingerprints of the transfer keys the new bundle was sealed to, so each device can check it is in that set and a removed device is not. |
-| Identity reset (all devices and the recovery key lost; escrow recovery) | The new identity key, and counter-signed by the escrow admin who did the recovery. Written together with a "device added" entry for the new device. A reset retires every device of the old identity: the remaining set of the new identity contains only devices added after the reset entry, so no pre-reset transfer key can ever receive a bundle. Other members see "identity of X was reset by the organisation"; whether their clients accept the new key automatically or ask each member is [Q8](#open-questions). |
+| Identity reset (all devices and the recovery key lost; escrow recovery) | The new identity key, and counter-signed by the escrow admin who did the recovery. Written together with a "device added" entry for the new device. A reset retires every device of the old identity: the remaining set of the new identity contains only devices added after the reset entry, so no pre-reset transfer key can ever receive a bundle. Other members' clients accept it automatically and show a notice: "the identity of X was recovered by escrow admin Y on date Z" (D15). |
 | Organisation escrow key, its rotation, adding or removing an escrow admin | An escrow admin's identity key. This alone is not trusted for wrapping: admin status is the server's word, so each vault manager also signs the escrow key into the vault's membership chain (section 6). |
 
 **Safety numbers.** Each pair of members can compare a short number derived from both identity keys, in person or over a call, as in Signal. A member whose number was compared shows "verified"; a later change of that key shows a blocking warning instead of a soft one.
@@ -185,7 +230,8 @@ A server that shows different logs to different people (a split view) is not cau
 
 ### 4. Vault membership, sharing and roles
 
-- Membership is set on the vault's top folder. Roles follow today's Drive rights: read, comment, write, and manage (who may add and remove members).
+- Membership is set on the vault's top folder. Roles follow today's Drive rights: read, comment, write, and manage (who may add and remove members). Nothing inside the vault can be shared separately (D11); the share dialog on a node inside a vault points to the vault's members.
+- **Creating a vault:** any member, unless an organisation admin limited it to admins or named people (D13). No plan gate in SaaS.
 - **Adding a member**: a manager's client verifies the new member's identity key (section 3), wraps the current vault key for it, and posts the signed membership entry and the wrapped key together. The server stores them only together.
 - **Members without keys yet** (progressive enrolment, from #339): a person can be invited before they have enrolled. They are listed as "waiting for setup"; once they enrol, the next online manager's client wraps the key for them. One member without keys never blocks the vault.
 - **Guest members**: guests (`users.origin = guest`, Epic #2840) sign in with an email link and have no password. They enrol like anyone else: identity key, device key, recovery key. Their identity is shown with a "guest" badge, and the share dialog nudges the inviter to compare safety numbers, because an email-link sign-in is a weaker proof of who they are. Guests are never escrow admins. Escrow covers guests when it is on.
@@ -245,7 +291,7 @@ A server that shows different logs to different people (a split view) is not cau
 2. An escrow admin's client, for each vault of that person with escrow on, unwraps the current vault key with the escrow key, checks the person is still a member, wraps the vault key for the new identity key, and counter-signs the identity reset entry.
 3. Vaults with escrow off are listed to the person as lost; other members can re-invite them, which wraps the current key and therefore opens all epochs again through the chain.
 
-Every use of the escrow key leaves a log entry that the vault's members see in the vault's activity, naming the escrow admin. Whether recovery should need two escrow admins (a quorum) is [Q3](#open-questions).
+Every use of the escrow key leaves a log entry that the vault's members see in the vault's activity, naming the escrow admin. One escrow admin is enough in v1 (D10).
 
 Turning the escrow off only stops new wraps. It does not unshare anything the escrow admin already read. The settings say so.
 
@@ -260,23 +306,24 @@ Turning the escrow off only stops new wraps. It does not unshare anything the es
 5. Existing files keep their keys. Docs and Sheets start a new document key generation at their next save (section 9).
 6. "Re-encrypt everything" later re-encrypts old content keys and blobs from a remaining member's device, chunked and resumable, because of the shared-hosting constraint (no queue workers, 30 to 60 second requests).
 
-### 8. Devices and the rule "never stored readable" (#3047)
+### 8. Devices and the rule "readable only while open" (#3047)
 
 Answers to #3047, one by one:
 
 | Question in #3047 | Answer |
 |---|---|
 | Offline at all in the first clients? | Native: yes, ciphertext only (D4). Browser: no, online only in v1 (D4). |
-| Never written readable to IndexedDB, y-indexeddb, the service worker cache or a temp file? | Yes, for every client. Browser: vault plaintext only in memory (JS heap, `Blob` URLs revoked after use); vault Docs and Sheets use the in-memory collab backend (`collab-room-backend.ts`), never y-indexeddb; vault API responses are excluded from service worker caching; nothing about a vault goes into `localStorage`, including the pending-save room registry (`wgw:collab-pending-rooms`), which would otherwise hold a room name. Native: decrypted to memory; files handed to the OS are ciphertext. |
+| Never written readable to IndexedDB, y-indexeddb, the service worker cache or a temp file? | Browser: never; vault plaintext only in memory (JS heap, `Blob` URLs revoked after use); vault Docs and Sheets use the in-memory collab backend (`collab-room-backend.ts`), never y-indexeddb; vault API responses are excluded from service worker caching; nothing about a vault goes into `localStorage`, including the pending-save room registry (`wgw:collab-pending-rooms`), which would otherwise hold a room name. Native: decrypted to memory, or, when a member opens a vault file in another app, into a short-lived copy that the client removes after close or a short timeout (D8). Closed files handed to the OS are ciphertext placeholders. |
 | Where does the device key live? | Keychain with Data Protection (Apple), Keystore (Android). Browser: a non-extractable key on an `own` device, and it only protects identity keys, not vault content (section 5). |
-| Native side effects | Off for vault folders: thumbnails, Quick Look previews, Spotlight and Windows Search indexing, File Provider caches. Vault folders are not exposed as readable files in Finder or Explorer; how a member then opens a vault file in another desktop app is [Q1](#open-questions). |
+| Native side effects | Off for vault folders: thumbnails, Quick Look previews, Spotlight and Windows Search indexing. Vault folders appear in Finder and Explorer through the File Provider with ciphertext placeholders; a file is decrypted on demand when opened and the decrypted copy is evicted after close or a short timeout (D8). Copies another app makes itself (autosave, recovery) are covered by disk encryption only. |
 | A removed member's device | At the next contact the server answers vault requests with a "removed" signal; the client deletes its local ciphertext, keys and caches for that vault, then confirms. The same happens after device removal, account sign-out everywhere and a disabled account. A device that never contacts the server again keeps ciphertext, which it can still open only with keys it already had (D5 honesty). |
 
 Further rules:
 
 - The offline copy in native clients follows the device storage policy (#2642), including `maxFileSizeBytes`, as #3047 asks: a vault does not get its own size setting.
 - Crash reports, logs and analytics from any client never include vault names or content. Tests assert this for the web client's error reporter.
-- The browser's download of a vault file is the one exit: the person explicitly saves a plaintext file. That is a user action, like printing, and is allowed.
+- The browser opens vault files in the app's own viewer. Download is the one exit there: an explicit action with a warning that the file then lives outside the vault (D8). Like printing, it is allowed.
+- The short-lived copy for another app: an app-private folder excluded from backups and from indexing, removed when the other app closes the file (File Provider close or eviction signal) or after a timeout, and swept at client start in case the client crashed.
 
 ### 9. End-to-end encrypted co-editing of Docs and Sheets
 
@@ -306,7 +353,7 @@ That the server is already Yjs-blind makes E2EE collab a change at the edges, no
 | HTTP mailbox `yjs` / `yjs-sv` payload `u` | base64 of plain bytes | base64 of the encrypted frame. Server code unchanged: it already treats `u` as opaque. The 64 KiB cap is on the JSON mailbox payload (`CollabYjsMailbox.php:45`), and today's splitter fills frames up to 63 KiB encoded (`docs-collab-http-wire.ts:8`). For vault rooms the splitter works before encryption and sizes each piece so that the encrypted frame, with envelope header, nonce, tag and base64, still fits under that cap. |
 | Sidecar snapshot (`.yjs`) | plain Yjs state (gzipped for Sheets) | Yjs state, gzipped for Sheets, then encrypted with the document key; envelope header names the generation |
 | Rendered body (`.md`, `.ycsv`, …) | plain text, indexed and versioned | an ordinary vault file version: new content key, segmented encryption. Native clients and downloads open it like any vault file. |
-| Comment threads, suggestions and mentions | plain VJOURNAL on the server, `anchorText` quotes the document | see [Q2](#open-questions) |
+| Comment threads, suggestions and mentions | plain VJOURNAL on the server, `anchorText` quotes the document | Body, anchor quote and anchor offsets encrypted with the document key (D9). Thread ids, authors and times stay visible. The mentioning client sends the mentioned usernames next to the ciphertext, so the server can notify without reading. |
 
 **Room ids and signaling.** Vault rooms are keyed by node id (`n_` + node id), never by path, and `collab_peers.room_path` stores the node id for them. `CollabJoinAuthorizer` checks vault membership by node id. The signed collab ticket (`CollabTicketCodec.php:8`) and the client-side update guard stay as they are; they decide who may write, and the server still refuses `yjs` mailbox messages from read peers. Signaling messages (SDP, ICE) stay in plaintext; the E2E layer does not trust DTLS fingerprints that the server could swap.
 
@@ -324,7 +371,7 @@ That the server is already Yjs-blind makes E2EE collab a change at the edges, no
 
 **MCP and AI.** `docs_read`, `docs_write`, `drive_read` and `docs_search` refuse vault nodes with a clear error ("this file is in an end-to-end encrypted vault"), and the server search index has no vault documents to find. This belongs to the folder flag of #3042.
 
-**Notifications.** Under #3034 notification rows store references only. For vault documents the server cannot word the line (it cannot read the name); the row carries the node id, the server sends the neutral title, and the web client words the line on the device when it has the vault key. Web Push shows the neutral line.
+**Notifications.** Under #3034 notification rows store references only. For vault documents the server cannot word the line (it cannot read the document name, the comment or the vault's name, which is an encrypted folder name like any other, D3); the row carries the node id and the vault id. The bell in the web app and the native client, which hold the vault key, word it as decided in D9: "You were mentioned in a document in vault X", and decrypt the document name and comment text when the member opens it. Web Push is worded without the keys, so it shows "You were mentioned in a document in a vault"; see [Q13](#open-questions).
 
 ### 10. Verifiable web code (#3043): recommendation
 
@@ -345,7 +392,7 @@ That the server is already Yjs-blind makes E2EE collab a change at the edges, no
 4. A verification extension that compares every loaded file with the logged manifest for the version the page claims, and shows green, red or unknown.
 5. The vault screens show the build's manifest hash and a "how to verify" link; a CLI lets an auditor check a running instance.
 
-What we tell customers: with the extension or the native client, the vault protects against us; in a plain browser it protects against a stolen database or backup, and against us only as long as nobody changes the code we serve. Whether a vault manager may require "native client or verified browser only" for a vault is [Q5](#open-questions). Self-hosted installs serve their own code; there the operator is the customer and the same tools let their auditors check it.
+What we tell customers: with the extension or the native client, the vault protects against us; in a plain browser it protects against a stolen database or backup, and against us only as long as nobody changes the code we serve. A vault manager can require "native client or verified browser only" for a vault (D12): the web app checks for the extension's signal before unlocking such a vault and otherwise tells the person to use the app or install the extension. The server enforces nothing here (it cannot tell a verified browser from a lying one); the check protects members against served code, not against the members themselves. Self-hosted installs serve their own code; there the operator is the customer and the same tools let their auditors check it.
 
 ### 11. Names, metadata and search
 
@@ -372,7 +419,8 @@ What we tell customers: with the extension or the native client, the vault prote
 - **A rotating client posts an epoch that leaves a member out**: the server refuses it (complete wrap set, section 7); a remaining member whose client still cannot unwrap the current epoch gets it wrapped again by a manager.
 - **Last manager leaves**: the server refuses removing the last manager; an organisation admin can make another member a manager only by a membership entry signed by a remaining manager, or through escrow (logged).
 - **Vault with escrow off and every member lost every key**: the content is gone for good. The vault settings show this risk when escrow is turned off.
-- **Moving a file from normal Drive into a vault**: the client downloads, encrypts and uploads it as a new vault file, then deletes the original. The server had the original in plaintext, which the move dialog says.
+- **Moving a file from normal Drive into a vault**: as a conversion of one file (D14): the client downloads, encrypts and uploads it as a new vault file, deletes the original and its old versions, and the server removes its search, AI and thumbnail data. The dialog says the server had it in plaintext and when backup copies expire (#38).
+- **Converting a folder whose conversion is interrupted** (tab closed, device offline): the conversion resumes from the last finished file on the same or another member's device; until it ends the folder shows "converting" and already-converted files are vault files.
 - **Moving a file out of a vault**: the client decrypts and uploads a plaintext copy; the dialog says it leaves the vault's protection.
 - **Copy between two vaults**: the client re-encrypts under the target vault; content keys are never shared between vaults.
 - **Guest whose invitation link expired before enrolment**: stays "waiting for setup"; a new invitation does not change any key.
@@ -390,27 +438,20 @@ What we tell customers: with the extension or the native client, the vault prote
 | Shared-hosting constraint | Every long operation is client-triggered, chunked and resumable | Nothing dropped. |
 | #340 collab encryption | Encrypt body and sidecar at the client boundary; no persistent server process; no server reindex on save | Distributing the content key over WebRTC between peers: the document key is wrapped in the key store instead, so a member editing alone can still open the document. |
 | #345 WebDAV signalling | Old clients must not mistake vault nodes for plain files | Serving vaults over WebDAV with a placeholder body (section 11). |
-| #346 enablement model | | Admin policy and per-user opt-in: see [Q6](#open-questions). |
+| #346 enablement model | An organisation setting that can limit who creates vaults (D13) | Admin "required" policy and per-user opt-in. |
 | #347 guest links | | Key in the URL fragment: no public links in v1 (D6); guests are members. |
-| #348 turning a vault off | | Later ([Q7](#open-questions)). |
+| #348 turning a vault off | | Later. Turning a folder into a vault is in v1 (D14). |
 | #342 to #344 client-side content index | | Later (D3). Names only in v1. |
 
 ## Open questions
 
-Product impact first. None of these blocks the issues #3041, #3042 and #3043; each is tied to the build chunk it blocks in `plan.md`.
-
-1. **Q1. Opening a vault file in another desktop app.** D4 forbids readable copies on disk, and File Provider caches are off. Then Word, Preview or Photoshop cannot open a vault file from Finder, because they need a readable file. Options: (a) vault files open only in the native client's own viewer, and editing a vault file in another app is not possible in v1; (b) a narrow exception: a decrypted copy in an app-private, excluded-from-backup temporary folder, deleted when the app closes it, which breaks the letter of the rule; (c) vault folders are web-only for documents that need another app. Recommendation: (a) for v1, with Docs and Sheets editable in WeGotWorkspace itself. Needs the product lead.
-2. **Q2. Comments, suggestions and @mentions in vault Docs and Sheets.** Today threads are plaintext on the server with a quote of the anchored text, and mentions notify by parsing the body on the server. Options: (a) encrypt thread bodies and anchors with the document key, keep thread ids, authors and times visible, and let the mentioning client name the mentioned users so the server can notify without reading; (b) no comments in vault documents in v1. Recommendation: (a). Needs the product lead, because it decides whether vault Docs feel the same as other Docs.
-3. **Q3. Escrow quorum.** One escrow admin can recover a member, and through that read the vault. Requiring two escrow admins (split key, for example Shamir 2-of-n over the escrow private key) is safer and costs a second person at every recovery. Recommendation: one admin in v1, with the member-visible log entry; quorum later. Needs the product lead.
-4. **Q4. Subfolders with narrower membership inside a vault.** v1 has one member list per vault. Should a subfolder be shareable with fewer people? That would need a key per subfolder and more rotations. Recommendation: no in v1; make a second vault instead.
-5. **Q5. "Native or verified browser only" per vault.** Should a vault manager be able to require it? It turns the weakest point (served web code) into a policy, at the cost of locking out members without the extension. Recommendation: offer it as a vault setting, off by default.
-6. **Q6. Who may create a vault.** #346 proposed an admin policy (disabled, available, required) times opt-in per user. Recommendation for v1: an organisation setting "vaults allowed" (default off in self-hosted, on per plan in SaaS) and any member may create a vault when allowed. Also open: whether the vault is a paid feature in SaaS.
-7. **Q7. Existing folders.** Convert a plain folder into a vault in place (client-side, chunked, resumable; the server had the plaintext), or only allow new, empty vaults in v1 with a "move into vault" action? Recommendation: new vaults only, plus move (edge cases). Turning a vault off stays later.
-8. **Q8. Identity reset accepted by other members.** After an escrow recovery, should other members' clients accept the new identity key automatically when it carries the escrow admin's counter-signature, or ask each member? Recommendation: accept automatically and show a notice, unless that member had verified the old key by safety number, then ask.
-
-Technical questions, no product impact:
+The product questions Q1 to Q8 were answered by the product lead on 2026-12-27 and are now D8 to D15. What remains is technical and has no product impact. None of these blocks #3041, #3042 or #3043; each is tied to the build chunk it blocks in `plan.md`.
 
 9. **Q9. Libraries per platform.** Web: X-Wing and ML-DSA are not in WebCrypto in every browser; candidates are `@noble/post-quantum` with `@noble/curves`, and an HPKE library that accepts an external KEM. Apple: CryptoKit offers ML-KEM, ML-DSA and an X-Wing HPKE suite in its newest OS releases only (to verify against the minimum OS the native client supports). Android: Bouncy Castle. Decide per platform, with test vectors shared across all three, and check audit status.
 10. **Q10. Ciphertext size padding.** Sizes are visible by decision; padding sizes to buckets would hide exact sizes at a storage cost. Not needed for D3; noted for later.
 11. **Q11. Split-view detection for the key log.** Gossip of log heads between members' clients, or an external witness. Later; v1 relies on pinning and safety numbers.
 12. **Q12. Device keys in browsers without hardware backing.** A non-extractable WebCrypto key can still be used by malware in that browser profile. Accepted under the threat model (an unlocked device in use is out of scope); noted so the security page states it.
+
+Raised by the answers above, with product impact:
+
+13. **Q13. The vault name in push notifications.** D9's wording names the vault ("in vault X"), but vault names are encrypted (D3), so a Web Push or native push sent by the server cannot contain it; only the bell, worded on a device that holds the vault key, can. Options: (a) push says "in a vault" and the bell says "in vault X"; (b) the native client wakes on push and words the notification locally (possible on Apple and Android with a notification service extension; not in the browser); (c) keep vault top-folder names readable to the server. Recommendation: (a) in v1, (b) for native clients when push to native clients is built. Needs the product lead.

@@ -73,18 +73,12 @@ Also considered and rejected:
 
 ## Open decisions
 
-Product questions from spec.md "Open questions". Each blocks only the chunk named; #3041, #3042 and #3043 are not blocked.
+The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 and are now D8 to D15 in spec.md. Q9 and Q13 block only the chunk named; #3041, #3042 and #3043 are not blocked. Q10 to Q12 are later work and block nothing.
 
-- [ ] Q1 Opening a vault file in another desktop app. Blocks `v-native`.
-- [ ] Q2 Comments, suggestions and mentions in vault Docs and Sheets. Blocks `v-collab`.
-- [ ] Q3 Escrow quorum. Blocks `v-escrow`.
-- [ ] Q4 Subfolders with narrower membership. Blocks `v-membership`.
-- [ ] Q5 "Native or verified browser only" per vault. Blocks `v-membership`.
-- [ ] Q6 Who may create a vault, and whether it is paid. Blocks `v-membership`.
-- [ ] Q7 Convert existing folders or new vaults only. Blocks `v-files`.
-- [ ] Q8 Accepting a reset identity automatically. Blocks `v-identity`.
 - [ ] Q9 Crypto libraries per platform and their audit status. Blocks `v-crypto-core`.
+- [ ] Q13 The vault name in push notifications. Blocks `v-collab` (push wording only; the bell is decided).
 - [x] D1 to D7: decided by the product lead on 2026-12-27 (spec.md, Product decisions). D1 still needs the formal sign-off on this PR.
+- [x] D8 to D15 (were Q1 to Q8): decided by the product lead on 2026-12-27. They add `v-convert`, on-demand decryption in `v-native`, the strict vault setting and the creation setting in `v-membership`, and neutral mention notifications in `v-collab`.
 
 ## Invariants
 
@@ -93,6 +87,8 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - A folder without the #3042 flag behaves exactly as today: search, diffs, sniffing, dedup, chat checks, MCP and zip. Proof: `cmd: pnpm test:api-done-gate`.
 - In a folder with the #3042 flag the server never reads file bytes. A feature that still reads them shows garbage or leaks. Proof: `path: packages/api/tests/Feature/Drive/OpaqueFolderTest.php` assertion `test_no_feature_reads_bytes_in_an_opaque_folder` (new; one case per feature in #3042).
 - The release build is reproducible and every script has SRI. A non-deterministic build makes the manifest unverifiable. Proof: `cmd: pnpm --dir packages/apps build:verify` (new; builds twice and compares hashes, checks SRI on every script and style in `index.html`).
+- A decrypted copy made for another app is removed after close or the timeout, and any leftover is swept at client start. A copy that stays makes the device rule false. Proof: `cmd: files-client test suite, case "vault open-in-app copy is removed after close, after timeout and after a crash"` (new, native client repository).
+- Converting a folder ends every share below it, deletes old versions and removes search, AI and thumbnail data, and resumes after an interruption. Proof: `path: packages/api/tests/Feature/Vault/VaultConversionTest.php` assertion `test_conversion_leaves_no_share_version_or_derived_data` (new).
 - No vault plaintext reaches IndexedDB, localStorage, the service worker cache or y-indexeddb in the browser. Proof: `path: packages/apps/src/lib/offline/core/offline-storage-gate.test.ts` (extended with a vault domain that must write nothing durable), and `path: packages/apps/e2e/vault-no-plaintext-at-rest.spec.ts` assertion `vault session leaves no sentinel in any browser store` (new).
 - The server stores no vault name or content in plaintext. Proof: `path: packages/api/tests/Feature/Vault/VaultSentinelTest.php` assertion `test_no_table_or_disk_file_contains_the_sentinel` (new; a client fixture uploads a file, a doc save and comments with a sentinel name and body; every table and the disk are searched).
 - Keys are wrapped only for members whose membership entry verifies. A client that trusts the server's member list wraps for an injected member. Proof: `path: packages/apps/src/lib/crypto/vault-membership.test.ts` assertion `refuses to wrap for an unsigned member` (new).
@@ -155,7 +151,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-membership`
 - **Skill:** api, apps-ui, security, testing
 - **Inputs:** spec sections 2, 4 and 7.
-- **Done when:** vault creation; signed membership chain with one-head compare-and-set and signatures checked against the key current at that log position; the generic key store; epochs with the chain and a complete wrap set; progressive enrolment; guest members; internal links and the "request access" flow; removal with lazy rotation by compare-and-set; vault settings.
+- **Done when:** vault creation, open to any member unless an organisation setting limits it to admins or named people (D13), with no plan gate in SaaS; no shares on nodes inside a vault (D11); the per-vault "native client or verified browser only" setting, off by default, with the web app's extension check and the message to use the app or install the extension (D12); signed membership chain with one-head compare-and-set and signatures checked against the key current at that log position; the generic key store; epochs with the chain and a complete wrap set; progressive enrolment; guest members; internal links and the "request access" flow; removal with lazy rotation by compare-and-set; vault settings.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/crypto/vault-membership.test.ts src/lib/crypto/vault-rotation.test.ts`; `pnpm test:api-done-gate`.
 - **Parallel with:** none
 
@@ -164,7 +160,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-files`
 - **Skill:** api, apps-ui, workspace, testing
 - **Inputs:** spec sections 11 and 12; storage by ID from `p1-storage-by-id`; the folder flag from `p2-opaque-folder`.
-- **Done when:** upload and download with segmented encryption over the chunked upload API; whole-blob versions; encrypted names and metadata; the name list endpoint; local name search merged into the search UI; vaults absent from WebDAV; move in, move out and copy between vaults.
+- **Done when:** upload and download with segmented encryption over the chunked upload API; whole-blob versions; encrypted names and metadata; the name list endpoint; local name search merged into the search UI; vaults absent from WebDAV; the browser's own viewer and download with a warning (D8); move out and copy between vaults. Moving a file in uses the per-file path of `v-convert`.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Vault/VaultSentinelTest.php`; e2e `vault-no-plaintext-at-rest.spec.ts`.
 - **Parallel with:** `v-collab`, `v-escrow`, `v-wipe`
 
@@ -173,7 +169,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-collab`
 - **Skill:** workspace, api, security, testing
 - **Inputs:** collab today — spec section 9 and What exists (mailbox, room ids, saves, backends, pending registry, gzip); #2446 keeps the server Yjs-blind — `path: .agents/specs/2446-incremental-collab-saves/spec.md:16`.
-- **Done when:** document keys with generations; encrypted sync, awareness and mailbox payloads; node-id room ids and `room_path`; encrypted sidecar and body saves; memory-only rooms and no pending registry for vaults; in-session rollback check; MCP refusal; notifications worded on the device; comments as decided in Q2. Split into a pure lib part (frame encryption, key generations) and an orchestrator part, per [collab-hooks.md](../../skills/workspace/collab-hooks.md).
+- **Done when:** document keys with generations; encrypted sync, awareness and mailbox payloads; node-id room ids and `room_path`; encrypted sidecar and body saves; memory-only rooms and no pending registry for vaults; in-session rollback check; MCP refusal; comments, suggestions and mentions encrypted with the document key, the mentioning client naming the mentioned users, and the neutral mention notification "You were mentioned in a document in vault X" worded on the device (D9; push wording per Q13). Split into a pure lib part (frame encryption, key generations) and an orchestrator part, per [collab-hooks.md](../../skills/workspace/collab-hooks.md).
 - **Verify with:** `pnpm test:apps-done-gate`; e2e two members co-edit a vault Doc and a vault Sheet over data channels and over the HTTP fallback, and the sentinel test finds nothing on the server.
 - **Parallel with:** `v-files`, `v-escrow`, `v-wipe`
 
@@ -200,9 +196,18 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-native`
 - **Skill:** security, testing
 - **Inputs:** spec sections 5 and 8; the native contract — [native-clients.md](../../../docs/architecture/native-clients.md).
-- **Done when:** the crypto core vectors pass; Keychain or Keystore device keys; offline ciphertext store under the device storage policy; thumbnails, Quick Look, Spotlight, Windows Search and File Provider caches off for vault folders; opening files as decided in Q1; `NativeContract::VERSION` raised so old clients skip vault nodes.
-- **Verify with:** the native client's test suite; a manual check that no vault name or content appears in Spotlight, the thumbnail cache or the File Provider store.
+- **Done when:** the crypto core vectors pass; Keychain or Keystore device keys; offline ciphertext store under the device storage policy; thumbnails, Quick Look, Spotlight and Windows Search indexing off for vault folders; File Provider ciphertext placeholders with decryption on demand into a short-lived, backup-excluded copy removed after close, after a timeout and at client start (D8); `NativeContract::VERSION` raised so old clients skip vault nodes.
+- **Verify with:** the native client's test suite; a manual check that no vault name or content appears in Spotlight or the thumbnail cache, and that no decrypted copy is left after a file is closed.
 - **Parallel with:** follows `v-identity`, `v-membership` and `v-files`
+
+### Chunk V9: Turning a folder into a vault
+
+- **id:** `v-convert`
+- **Skill:** api, apps-ui, workspace, security, testing
+- **Inputs:** spec D11 and D14; the folder flag from `p2-opaque-folder`; version blobs — `path: packages/api/app/Services/Versions/VersionBlobs.php:1`; backup expiry from WeGotWorkspace/saas-infra#38 and Epic #3030.
+- **Done when:** a confirm dialog that lists every share below the folder and ends them; client-side encryption of every file with visible progress, chunked and resumable on any member's device; old versions deleted after the dialog said so; search, AI and thumbnail data removed on the server; the dialog states when backup copies expire; the same flow per file when a file is moved into a vault.
+- **Verify with:** `vendor/bin/phpunit tests/Feature/Vault/VaultConversionTest.php`; e2e conversion interrupted halfway and resumed on a second device.
+- **Parallel with:** follows `v-files`; parallel with `v-collab`, `v-escrow`, `v-wipe`
 
 ### Chunk V: Cross-chunk verify
 
