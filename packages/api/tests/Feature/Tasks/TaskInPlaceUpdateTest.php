@@ -157,6 +157,23 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
         $stored = $this->storedTodo('seq-3.ics');
         $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
         $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        // The web app converts a pre-#3145 cached rule to the RFC 8984 form, still without byHour.
+        $converted = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => [['@type' => 'NDay', 'day' => 'mo']]]];
+        $this->patchTask($url, ['title' => 'Renamed 3', 'recurrenceRules' => $converted]);
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        $task = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json();
+        $etag = (string) $task['etag'];
+        unset($task['etag'], $task['recurrenceRulesLegacy']);
+        $task['title'] = 'Renamed 4';
+        $task['recurrenceRules'] = $converted;
+        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, $task)->assertOk();
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
     }
 
     /**

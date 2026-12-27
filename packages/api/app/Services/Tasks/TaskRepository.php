@@ -623,15 +623,17 @@ final class TaskRepository
         // copy a client may echo back is read-only.
         unset($task[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES]);
         if (isset($task['recurrenceRules']) && is_array($task['recurrenceRules'])) {
-            $legacy = $existingTask[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES] ?? null;
-            if (is_array($legacy) && isset($existingTask['recurrenceRules']) && $task['recurrenceRules'] == $legacy) {
-                // The legacy form lacks byHour and the like; echoing it back is no change.
+            $toRfc = static fn (array $rules): array => array_map(
+                static fn (mixed $rule): mixed => is_array($rule) ? ICalendarRecurrence::toRfc8984Rule($rule) : $rule,
+                $rules,
+            );
+            $task['recurrenceRules'] = $toRfc($task['recurrenceRules']);
+            $legacy = $existingTask !== null ? ($existingTask[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES] ?? null) : null;
+            if (is_array($legacy) && isset($existingTask['recurrenceRules']) && $task['recurrenceRules'] == $toRfc($legacy)) {
+                // The legacy form lacks byHour and the like; echoing it back, in either
+                // form, is no change.
                 $task['recurrenceRules'] = $existingTask['recurrenceRules'];
             }
-            $task['recurrenceRules'] = array_map(
-                static fn (mixed $rule): mixed => is_array($rule) ? ICalendarRecurrence::toRfc8984Rule($rule) : $rule,
-                $task['recurrenceRules'],
-            );
         }
 
         if (! isset($task['uid']) || ! is_string($task['uid']) || trim($task['uid']) === '') {
