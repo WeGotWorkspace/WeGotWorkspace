@@ -3,6 +3,7 @@ import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import { Tag } from "@/tag/src/tag";
 import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
+import { useMailComposeState, type MailComposeStore } from "@/mail-core/src/mail-compose-store";
 import { canSendDraft, type MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailSendButton } from "@/mail-core/src/mail-send-button";
@@ -167,5 +168,26 @@ export function MailComposeDialog({
       </Dialog>
       {confirmDialog}
     </>
+  );
+}
+
+export type MailComposeWindowProps = Omit<
+  MailComposeDialogProps,
+  "draft" | "saveState" | "saveError"
+> & {
+  store: MailComposeStore;
+};
+
+/** The compose window on the open draft's store: a keystroke re-renders this window, never the workspace around it. */
+export function MailComposeWindow({ store, ...props }: MailComposeWindowProps) {
+  const compose = useMailComposeState(store);
+  return (
+    <MailComposeDialog
+      key={compose?.sessionKey ?? "closed"}
+      draft={compose?.draft ?? null}
+      saveState={compose?.saveState}
+      saveError={compose?.saveError}
+      {...props}
+    />
   );
 }

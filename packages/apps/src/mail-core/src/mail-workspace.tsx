@@ -16,7 +16,7 @@ import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-a
 import { useDocumentTitle } from "@/lib/document-title";
 import { cn } from "@/lib/utils";
 import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
-import { MailComposeDialog } from "@/mail-core/src/mail-compose-dialog";
+import { MailComposeWindow } from "@/mail-core/src/mail-compose-dialog";
 import { MailDetailActionBar } from "@/mail-core/src/mail-detail-action-bar";
 import { MailMoveDialog } from "@/mail-core/src/mail-move-dialog";
 import { MailListPanel } from "@/mail-core/src/mail-list-panel";
@@ -102,13 +102,14 @@ function MailWorkspaceScoped({
     if (id !== null && hiddenMailboxIds.has(id)) setView(MAIL_VIEW_ALL_INBOXES);
   }, [view, hiddenMailboxIds, setView, filteredOut]);
 
-  const openDraft = composer.compose?.draft;
-  const { changeDraft } = composer;
+  const openAccountId = composer.compose?.accountId;
+  const { changeDraft, composeStore } = composer;
   useEffect(() => {
+    const openDraft = composeStore.current?.draft;
     if (!openDraft || data.accounts.length === 0) return;
     if (data.accounts.some((account) => account.id === openDraft.accountId)) return;
     changeDraft({ ...openDraft, accountId: data.accounts[0].id });
-  }, [openDraft, data.accounts, changeDraft]);
+  }, [openAccountId, composeStore, data.accounts, changeDraft]);
 
   // A filter that keeps no mailbox has nothing to send from; what was typed is kept as a draft.
   const composeOpen = Boolean(composer.compose);
@@ -408,11 +409,8 @@ function MailWorkspaceScoped({
           );
         }}
       />
-      <MailComposeDialog
-        key={composer.compose?.sessionKey ?? "closed"}
-        draft={composer.compose?.draft ?? null}
-        saveState={composer.compose?.saveState}
-        saveError={composer.compose?.saveError}
+      <MailComposeWindow
+        store={composer.composeStore}
         accounts={data.accounts}
         contacts={data.contacts}
         L={L}

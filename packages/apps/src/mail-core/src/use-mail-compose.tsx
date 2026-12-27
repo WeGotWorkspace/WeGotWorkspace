@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import { defaultMailAccountId, defaultSignatureFor } from "@/lib/mail-prefs";
@@ -14,6 +14,10 @@ import {
   type MailComposeDraft,
   type MailComposeMode,
 } from "@/mail-core/src/mail-compose-model";
+import {
+  useMailComposeSession,
+  useMailComposeStoreInstance,
+} from "@/mail-core/src/mail-compose-store";
 import { addressLabel, lastMessage } from "@/mail-core/src/mail-thread-utils";
 import { useMailDraftAutosave } from "@/mail-core/src/use-mail-draft-autosave";
 import type { MailListState } from "@/mail-core/src/use-mail-list";
@@ -78,9 +82,11 @@ function useKeptAccounts(accounts: readonly MailAccount[]): readonly MailAccount
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
   const { L, prefs, data, session, setThreads, myEmails, show, operations } = shell;
-  const [compose, setCompose] = useState<MailComposeState | null>(null);
-  const composeRef = useRef(compose);
-  composeRef.current = compose;
+  // The draft is kept in a store, not in state: typing re-renders the compose window only.
+  const composeStore = useMailComposeStoreInstance();
+  const composeRef = composeStore;
+  const setCompose = composeStore.set;
+  const compose = useMailComposeSession(composeStore);
   /** Opens a draft in the compose window: new mail, replies and forwards alike. */
   const startCompose = useCallback((draft: MailComposeDraft, draftThreadId: string | null) => {
     setCompose({
@@ -116,7 +122,6 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
 
   const { clearSaveTimer, persistDraft, changeDraft, lastSaveErrorRef } = useMailDraftAutosave({
     shell,
-    compose,
     composeRef,
     setCompose,
     accountAddress,
@@ -279,7 +284,9 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   });
 
   return {
+    /** The open draft's session (null when closed); the draft itself is in `composeStore`. */
     compose,
+    composeStore,
     openNew,
     openAnswer,
     editDraft,

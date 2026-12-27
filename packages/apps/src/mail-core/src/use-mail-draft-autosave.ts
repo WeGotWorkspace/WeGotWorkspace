@@ -3,7 +3,6 @@ import {
   useEffect,
   useRef,
   type Dispatch,
-  type MutableRefObject,
   type SetStateAction,
 } from "react";
 import type { MailAddress, MailThread } from "@/lib/models/mail-types";
@@ -15,6 +14,7 @@ import {
   nextMailLocalId,
   type MailComposeDraft,
 } from "@/mail-core/src/mail-compose-model";
+import type { MailComposeStore } from "@/mail-core/src/mail-compose-store";
 import type { MailComposeState } from "@/mail-core/src/use-mail-compose";
 import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
@@ -27,14 +27,12 @@ const SAVED_FLASH_MS = 1500;
  */
 export function useMailDraftAutosave({
   shell,
-  compose,
   composeRef,
   setCompose,
   accountAddress,
 }: {
   shell: MailShellState;
-  compose: MailComposeState | null;
-  composeRef: MutableRefObject<MailComposeState | null>;
+  composeRef: MailComposeStore;
   setCompose: Dispatch<SetStateAction<MailComposeState | null>>;
   accountAddress: (accountId: string) => MailAddress;
 }) {
@@ -137,20 +135,34 @@ export function useMailDraftAutosave({
     [clearSaveTimer, persistQuietly, setCompose],
   );
 
-  // "Saved" is shown briefly, then the field goes quiet again.
-  const saveState = compose?.saveState;
-  const draftThreadId = compose?.draftThreadId;
+  // "Saved" is shown briefly, then the field goes quiet again. Watched on the store, so it does
+  // not re-render the workspace.
   useEffect(() => {
-    if (saveState !== "saved") return;
-    const timer = setTimeout(
-      () =>
-        setCompose((prev) =>
-          prev && prev.saveState === "saved" ? { ...prev, saveState: "idle" } : prev,
-        ),
-      SAVED_FLASH_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [saveState, draftThreadId, setCompose]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let last: { saveState?: string; draftThreadId?: string | null } = {};
+    const check = () => {
+      const state = composeRef.current;
+      const saveState = state?.saveState;
+      const draftThreadId = state?.draftThreadId;
+      if (saveState === last.saveState && draftThreadId === last.draftThreadId) return;
+      last = { saveState, draftThreadId };
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (saveState !== "saved") return;
+      timer = setTimeout(
+        () =>
+          setCompose((prev) =>
+            prev && prev.saveState === "saved" ? { ...prev, saveState: "idle" } : prev,
+          ),
+        SAVED_FLASH_MS,
+      );
+    };
+    const unsubscribe = composeRef.subscribe(check);
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [composeRef, setCompose]);
 
   return { clearSaveTimer, persistDraft, changeDraft, lastSaveErrorRef };
 }

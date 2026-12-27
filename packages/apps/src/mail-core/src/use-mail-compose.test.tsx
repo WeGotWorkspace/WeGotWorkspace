@@ -68,7 +68,7 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     act(() => hook.result.current.openNew("me"));
     act(() =>
       hook.result.current.changeDraft({
-        ...hook.result.current.compose!.draft,
+        ...hook.result.current.composeStore.current!.draft,
         subject: "Written on the train",
         text: "Hello",
       }),
@@ -83,7 +83,7 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     );
     await act(() => result.current.closeCompose());
     expect(result.current.compose).not.toBeNull();
-    expect(result.current.compose).toMatchObject({ saveState: "failed", saveError: reason });
+    expect(result.current.composeStore.current).toMatchObject({ saveState: "failed", saveError: reason });
     expect(show).not.toHaveBeenCalledWith(defaultMailLabels.toastDraftSaved);
     // The draft never reached Drafts: it does not stay listed there.
     expect(threads()).toEqual([]);
@@ -92,18 +92,18 @@ describe("useMailCompose: a draft that cannot be saved", () => {
   it("any other failure gets the general sentence", async () => {
     const { result } = opened(() => Promise.reject(new MailError("serverFail", "boom")));
     await act(() => result.current.closeCompose());
-    expect(result.current.compose?.saveError).toBe(defaultMailLabels.composeSaveFailed);
+    expect(result.current.composeStore.current?.saveError).toBe(defaultMailLabels.composeSaveFailed);
   });
 
   it("an autosave that went through says Draft saved, not Saving", async () => {
     vi.useFakeTimers();
     try {
       const { result } = opened(() => Promise.resolve());
-      expect(result.current.compose?.saveState).toBe("saving");
+      expect(result.current.composeStore.current?.saveState).toBe("saving");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_500);
       });
-      expect(result.current.compose?.saveState).toBe("saved");
+      expect(result.current.composeStore.current?.saveState).toBe("saved");
     } finally {
       vi.useRealTimers();
     }
@@ -118,10 +118,10 @@ describe("useMailCompose: a draft that cannot be saved", () => {
         await vi.advanceTimersByTimeAsync(1_500);
       });
       act(() =>
-        result.current.changeDraft({ ...result.current.compose!.draft, text: "Hello again" }),
+        result.current.changeDraft({ ...result.current.composeStore.current!.draft, text: "Hello again" }),
       );
       await act(async () => finish());
-      expect(result.current.compose?.saveState).toBe("saving");
+      expect(result.current.composeStore.current?.saveState).toBe("saving");
     } finally {
       vi.useRealTimers();
     }
@@ -135,7 +135,7 @@ describe("useMailCompose: a draft that cannot be saved", () => {
       closing = result.current.closeCompose();
     });
     act(() =>
-      result.current.changeDraft({ ...result.current.compose!.draft, text: "Typed meanwhile" }),
+      result.current.changeDraft({ ...result.current.composeStore.current!.draft, text: "Typed meanwhile" }),
     );
     await act(async () => finishers[0]!());
     await act(async () => finishers[1]?.());

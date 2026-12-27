@@ -19,7 +19,7 @@ vi.mock("@/mail-core/src/mail-sidebar-model", () => ({
   useMailSidebarModel: () => ({ primaryItems: [], accountSections: [], tagEntries: [] }),
 }));
 vi.mock("@/mail-core/src/mail-list-panel", () => ({ MailListPanel: () => ({}) }));
-vi.mock("@/mail-core/src/mail-compose-dialog", () => ({ MailComposeDialog: () => null }));
+vi.mock("@/mail-core/src/mail-compose-dialog", () => ({ MailComposeWindow: () => null }));
 vi.mock("@/lib/document-title", () => ({ useDocumentTitle: () => undefined }));
 vi.mock("@/workspace-app/src/workspace-app", () => ({
   WorkspaceApp: ({
@@ -92,7 +92,11 @@ const designOnly = {
   mailboxes: [full.mailboxes[1]],
 } as unknown as MailUIData;
 
-function shell(view: string, setView = vi.fn(), composer: object = { compose: null }) {
+function shell(
+  view: string,
+  setView = vi.fn(),
+  composer: object = { compose: null, composeStore: { current: null } },
+) {
   return {
     shell: {
       L: {},
@@ -155,7 +159,11 @@ describe("MailWorkspace", () => {
   it("saves and closes an open draft when the filter keeps no mailbox", () => {
     const closeCompose = vi.fn();
     controller.mockReturnValue(
-      shell("mb:me:inbox", vi.fn(), { compose: { draft: { accountId: "me" } }, closeCompose }),
+      shell("mb:me:inbox", vi.fn(), {
+        compose: { sessionKey: "s1", accountId: "me" },
+        composeStore: { current: { draft: { accountId: "me" } } },
+        closeCompose,
+      }),
     );
     scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
     render(<MailWorkspace {...props(full)} />);
@@ -166,7 +174,12 @@ describe("MailWorkspace", () => {
     const changeDraft = vi.fn();
     const draft = { accountId: "me" };
     controller.mockReturnValue(
-      shell("all-inboxes", vi.fn(), { compose: { draft }, changeDraft, closeCompose: vi.fn() }),
+      shell("all-inboxes", vi.fn(), {
+        compose: { sessionKey: "s1", accountId: "me" },
+        composeStore: { current: { draft } },
+        changeDraft,
+        closeCompose: vi.fn(),
+      }),
     );
     scoped = designOnly;
     render(<MailWorkspace {...props(full)} />);
