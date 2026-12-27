@@ -357,10 +357,10 @@ function MailAccountDialog({
       }
       securityOptions={SECURITY_OPTIONS}
       hostLabel={labels.host}
-      hostHint={kind === "imap" ? labels.imapHostHint : labels.smtpHostHint}
+      hostPlaceholder={kind === "imap" ? labels.imapHostPlaceholder : labels.smtpHostPlaceholder}
       portPlaceholder={String(usualMailPort(kind, values[kind].security))}
-      portHint={labels.portHint}
-      usernameHint={kind === "imap" ? labels.usernameHint : labels.smtpUsernameHint}
+      // An empty outgoing username uses the incoming one: the field shows which.
+      usernamePlaceholder={kind === "smtp" ? values.imap.username : undefined}
       passwordStored={account !== null}
       replacingPassword={replacing[kind]}
       onReplacePassword={() => setReplacing((current) => ({ ...current, [kind]: true }))}
@@ -369,6 +369,7 @@ function MailAccountDialog({
 
   return (
     <RecordDialog
+      className="settings-mail-account__dialog"
       open={open}
       onOpenChange={onOpenChange}
       title={title}
@@ -379,7 +380,7 @@ function MailAccountDialog({
       busyLabel={account ? labels.saving : labels.connecting}
       onSave={submit}
     >
-      <FieldLabelRow layout="inline" fill label={labels.name} description={labels.nameHint}>
+      <FieldLabelRow layout="inline" fill label={labels.name}>
         <Input
           aria-label={labels.name}
           {...NO_AUTOFILL}
@@ -390,7 +391,7 @@ function MailAccountDialog({
           }}
         />
       </FieldLabelRow>
-      <FieldLabelRow layout="inline" fill label={labels.email} description={labels.emailHint}>
+      <FieldLabelRow layout="inline" fill label={labels.email}>
         <Input
           aria-label={labels.email}
           type="email"

@@ -78,6 +78,8 @@ export type ServerConnectionFieldsProps = {
   portPlaceholder?: string;
   portHint?: string;
   usernameHint?: string;
+  /** Shown in an empty username field, e.g. the incoming username an empty outgoing one uses. */
+  usernamePlaceholder?: string;
   /** A password is already stored on the server. */
   passwordStored: boolean;
   /** The password field is showing (a new password is being typed). */
@@ -99,6 +101,7 @@ export function ServerConnectionFields({
   portPlaceholder,
   portHint,
   usernameHint,
+  usernamePlaceholder,
   passwordStored,
   replacingPassword,
   onReplacePassword,
@@ -151,6 +154,7 @@ export function ServerConnectionFields({
           id={usernameId}
           {...NO_AUTOFILL}
           spellCheck={false}
+          placeholder={usernamePlaceholder}
           value={values.username}
           onChange={(event) => onChange({ username: event.currentTarget.value })}
         />

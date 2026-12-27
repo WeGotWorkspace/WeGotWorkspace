@@ -141,12 +141,14 @@ function Searching({ flow, text }: { flow: MailConnectFlow; text: string }) {
 function TextRow({
   label,
   description,
+  placeholder,
   value,
   onChange,
   type = "text",
 }: {
   label: string;
   description?: string;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   type?: "text" | "email" | "password";
@@ -160,6 +162,7 @@ function TextRow({
           ? { variant: "password" as const, autoComplete: "current-password" }
           : { ...NO_AUTOFILL, type })}
         spellCheck={false}
+        placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
@@ -174,7 +177,6 @@ function SignInStep({ flow }: { flow: MailConnectFlow }) {
       <p className="settings-incoming-email__note">{labels.signIn.intro}</p>
       <TextRow
         label={mailAccountLabels.name}
-        description={mailAccountLabels.nameHint}
         value={signIn.name}
         onChange={(name) => setSignIn((current) => ({ ...current, name }))}
       />
@@ -209,13 +211,13 @@ function ServersStep({ flow }: { flow: MailConnectFlow }) {
       <p className="settings-incoming-email__note">{labels.servers.intro}</p>
       <TextRow
         label={labels.servers.imapHost}
-        description={labels.servers.imapHostHint}
+        placeholder={mailAccountLabels.imapHostPlaceholder}
         value={hosts.imap}
         onChange={(imap) => setHosts((current) => ({ ...current, imap }))}
       />
       <TextRow
         label={labels.servers.smtpHost}
-        description={labels.servers.smtpHostHint}
+        placeholder={mailAccountLabels.smtpHostPlaceholder}
         value={hosts.smtp}
         onChange={(smtp) => setHosts((current) => ({ ...current, smtp }))}
       />
@@ -238,12 +240,14 @@ function ManualStep({ flow }: { flow: MailConnectFlow }) {
       }
       securityOptions={SECURITY_OPTIONS}
       hostLabel={mailAccountLabels.host}
-      hostHint={kind === "imap" ? mailAccountLabels.imapHostHint : mailAccountLabels.smtpHostHint}
-      portPlaceholder={String(usualMailPort(kind, manual[kind].security))}
-      portHint={mailAccountLabels.portHint}
-      usernameHint={
-        kind === "imap" ? mailAccountLabels.usernameHint : mailAccountLabels.smtpUsernameHint
+      hostPlaceholder={
+        kind === "imap"
+          ? mailAccountLabels.imapHostPlaceholder
+          : mailAccountLabels.smtpHostPlaceholder
       }
+      portPlaceholder={String(usualMailPort(kind, manual[kind].security))}
+      // An empty outgoing username uses the incoming one: the field shows which.
+      usernamePlaceholder={kind === "smtp" ? manual.imap.username : undefined}
       // A new account has no stored password: both password fields show.
       passwordStored={false}
       replacingPassword

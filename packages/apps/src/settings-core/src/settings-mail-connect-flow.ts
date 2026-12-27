@@ -31,9 +31,7 @@ export const mailConnectLabels = {
     intro:
       "We could not find your mail servers. Your mail provider lists their names, often as imap.… and smtp.…",
     imapHost: "Incoming mail server",
-    imapHostHint: "For example imap.example.com",
     smtpHost: "Outgoing mail server",
-    smtpHostHint: "For example smtp.example.com",
     searching: "Trying your mail servers…",
     required: "Fill in both mail servers.",
   },

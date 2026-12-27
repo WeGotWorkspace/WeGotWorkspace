@@ -58,10 +58,21 @@
 }
 
 /* Settings → Mail: the incoming and outgoing servers in one dialog (#401). */
+/* Its rows' labels in full ink: only the section headings are quiet. */
+.settings-mail-account__dialog.settings-mail-account__dialog {
+  --field-label-color: var(--workspace-foreground);
+}
+
+/* A quiet heading over its rows (the rows' labels keep full ink), a wide gap between sections. */
 .settings-mail-account__section {
-  margin: 0.75rem 0 0;
+  margin: 1.5rem 0 0;
   font-size: var(--text-sm, 0.875rem);
   font-weight: 600;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}
+
+.settings-mail-account__section + * {
+  margin-top: 0.25rem;
 }
 
 /* Settings → Mail: the steps of the Connect mailbox dialog (#401). */
