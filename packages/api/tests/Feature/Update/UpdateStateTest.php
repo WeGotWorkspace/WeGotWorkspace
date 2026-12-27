@@ -119,6 +119,19 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('APP_KEY', (string) file_get_contents($path));
     }
 
+    public function test_a_backup_that_is_not_a_readable_zip_is_not_served(): void
+    {
+        $dir = $this->dataRoot.'/updates/backup';
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        file_put_contents($dir.'/backup-20200101120000-from-0.0.1-to-0.0.2.zip', "APP_KEY=base64:planted\n");
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('is not served');
+        app(UpdateStateService::class)->backupAbsolutePath('backup-20200101120000-from-0.0.1-to-0.0.2.zip');
+    }
+
     public function test_a_legacy_backup_whose_env_cannot_be_removed_is_not_served(): void
     {
         $this->skipWhenRootIgnoresModeBits();

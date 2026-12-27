@@ -225,9 +225,8 @@ final class UpdateRunnerBackupArchive
 
     /**
      * Drops the .env entry that archives made before #3039 hold; also run
-     * before a download is served. False only when the entry is there and
-     * could not be removed; a file that is not a readable ZIP was not written
-     * by the updater and is left alone.
+     * before a download is served. False when the backup cannot be shown
+     * to be free of it: not a readable ZIP, or the entry could not be removed.
      */
     public function removeLegacyEnvEntry(string $path): bool
     {
@@ -240,7 +239,7 @@ final class UpdateRunnerBackupArchive
         if ($zip->open($path) !== true) {
             $this->store->appendLog('Could not open the backup '.basename($path).' to check it for packages/api/.env.');
 
-            return true;
+            return false;
         }
         if ($zip->locateName(self::LEGACY_ENV_ENTRY) === false) {
             $zip->close();
@@ -248,8 +247,8 @@ final class UpdateRunnerBackupArchive
             return true;
         }
         $mtime = @filemtime($path);
-        $zip->deleteName(self::LEGACY_ENV_ENTRY);
-        if (! @$zip->close()) {
+        $deleted = $zip->deleteName(self::LEGACY_ENV_ENTRY);
+        if (! @$zip->close() || ! $deleted) {
             $this->store->appendLog('Could not remove packages/api/.env from the old backup '.basename($path).'.');
 
             return false;
