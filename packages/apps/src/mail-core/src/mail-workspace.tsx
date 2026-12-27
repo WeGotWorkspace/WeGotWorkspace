@@ -1,3 +1,4 @@
+import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
 import { FolderPlus, Mail, PenSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -236,9 +237,7 @@ function MailWorkspaceScoped({
                 {sidebar.accountSections.map((section) => (
                   <SidebarSection
                     key={section.account.id}
-                    title={
-                      section.account.kind === "personal" ? L.sectionPersonal : section.account.name
-                    }
+                    title={mailAccountLabel(section.account, L)}
                     collapsed={section.collapsed}
                     onToggleCollapsed={section.onToggleCollapsed}
                     items={section.items.map((item) => ({

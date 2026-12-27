@@ -4,7 +4,7 @@ import { ListItem } from "@/list-item/src/list-item";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailAccount, MailThread } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
-import { CollectionColorDot } from "@/ui/collection-color-dot";
+import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
 import { workspaceListRowPropsEqual } from "@/workspace-list/src/workspace-list-row-props";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import {
@@ -91,14 +91,9 @@ export const MailListRow = memo(function MailListRow({
       date={formatListDateTime(threadDate(thread))}
       icons={icons}
       text={threadPreview(thread) || null}
-      /* Suite list norm: where the item lives sits at its foot, dot and name, as in Notes. */
+      /* Suite list norm: where the item lives sits at its foot, as in Notes; named as the sidebar names it. */
       footer={
-        account ? (
-          <span className="mail-list__mailbox">
-            <CollectionColorDot color={account.color} />
-            <span className="mail-list__mailbox-name">{account.name}</span>
-          </span>
-        ) : null
+        account ? <span className="mail-list__mailbox">{mailAccountLabel(account, L)}</span> : null
       }
       leading={<UserAvatar displayName={addressLabel(correspondent)} compact size="md" />}
       isActive={false}

@@ -45,13 +45,9 @@
   @apply inline-flex items-center;
 }
 
-/* Row foot in a mixed list: the mailbox's colour dot and name. */
+/* Row foot in a mixed list: the mailbox's name, as the sidebar names it. */
 .mail-list__mailbox {
-  @apply inline-flex min-w-0 items-center gap-1.5;
-}
-
-.mail-list__mailbox-name {
-  @apply truncate;
+  @apply block min-w-0 truncate;
 }
 
 /* The filter button: a dot while a quick filter is on. */
