@@ -152,26 +152,23 @@ export async function readTask(taskId: string, user = OWNER): Promise<Answer> {
 
 /** Creates a task from a REST-era body (`taskListIds` or `taskListId`); 201 with the stored task. */
 export async function writeNewTask(body: Record<string, unknown>, user = OWNER): Promise<Answer> {
-  const responses = await tasksJmap(
-    [
+  const set = resultOf(
+    await tasksJmap(
       [
-        "Task/set",
-        { accountId: user, create: { c: taskCreateToJmap(body as unknown as TaskCreate) } },
-        "s",
+        [
+          "Task/set",
+          { accountId: user, create: { c: taskCreateToJmap(body as unknown as TaskCreate) } },
+          "s",
+        ],
       ],
-      [
-        "Task/get",
-        { accountId: user, "#ids": { resultOf: "s", name: "Task/set", path: "/created/c/id" } },
-        "g",
-      ],
-    ],
-    user,
+      user,
+    ),
+    "s",
   );
-  const set = resultOf(responses, "s");
   const notCreated = (set.notCreated as Record<string, Record<string, unknown>> | null)?.c;
   if (notCreated) return refused(notCreated);
-  const task = (resultOf(responses, "g").list as JmapTask[])[0]!;
-  return { status: 201, json: taskFromJmap(task) };
+  // A back-reference to `/created/c/id` is one id, not the list Task/get takes: read it next.
+  return readTask(set.created!.c!.id, user).then((read) => ({ ...read, status: 201 }));
 }
 
 /** Patches a task from a REST-era patch, guarded by `ifMatch` when given; 200 with the stored task. */
