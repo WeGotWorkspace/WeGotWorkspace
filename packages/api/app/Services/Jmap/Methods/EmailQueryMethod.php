@@ -61,11 +61,13 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
 
     public function handle(string $username, array $args): array
     {
-        $account = $this->mailAccounts->account($username, $args);
         $filter = $args['filter'] ?? null;
         if ($filter !== null && ! is_array($filter)) {
             throw new JmapMethodException('invalidArguments', 'filter must be an object or null.');
         }
+        // A condition this server cannot apply is refused before any account or IMAP work.
+        $this->refuseUnknownConditions($filter, 0);
+        $account = $this->mailAccounts->account($username, $args);
         $ascending = $this->ascending($args['sort'] ?? null);
         $position = $args['position'] ?? 0;
         if (! is_int($position)) {
@@ -267,6 +269,26 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
             'hasAttachment' => $query->where('has_attachment', (bool) $value),
             default => null,
         };
+    }
+
+    /** @param  array<string, mixed>|null  $filter */
+    private function refuseUnknownConditions(?array $filter, int $depth): void
+    {
+        if ($filter === null || $depth > 8) {
+            return;
+        }
+        if (isset($filter['operator'])) {
+            foreach (is_array($filter['conditions'] ?? null) ? $filter['conditions'] : [] as $condition) {
+                $this->refuseUnknownConditions(is_array($condition) ? $condition : null, $depth + 1);
+            }
+
+            return;
+        }
+        foreach (array_keys($filter) as $name) {
+            if (! in_array($name, self::CONDITIONS, true)) {
+                throw new JmapMethodException('unsupportedFilter', 'Unsupported filter condition '.$name.'.');
+            }
+        }
     }
 
     private function mailboxRow(MailAccount $account, mixed $id): int

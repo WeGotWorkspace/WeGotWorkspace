@@ -35892,6 +35892,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 }
             },
@@ -35954,6 +35957,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "422": {
                         "description": "`code` is `invalidProperties` (not an email address) or `limit_reached` (1000 senders already).",
@@ -36068,6 +36074,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
                     }
@@ -36169,6 +36178,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 }
             }

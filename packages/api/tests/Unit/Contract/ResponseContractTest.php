@@ -65,6 +65,7 @@ final class ResponseContractTest extends TestCase
     public function test_the_baseline_only_names_operations_in_the_contract(): void
     {
         $contract = ResponseContract::shared();
+        $this->addToAssertionCount(1); // the baseline may be empty
         foreach (array_keys(ContractRecorder::baselineMismatches()) as $key) {
             [$method, $path] = explode(' ', $key);
             $this->assertTrue($contract->hasOperation($method, $path), $key);
