@@ -1,0 +1,132 @@
+{
+    "n": 10000,
+    "engine": "sqlite 3.54.1",
+    "cells": [
+        {
+            "variant": "like_current",
+            "cell": "1-rare",
+            "median_ms": 7.81,
+            "p95_ms": 8.51,
+            "avg_hits": 1
+        },
+        {
+            "variant": "like_current",
+            "cell": "1-common",
+            "median_ms": 6.46,
+            "p95_ms": 8.92,
+            "avg_hits": 225
+        },
+        {
+            "variant": "like_current",
+            "cell": "2-rare",
+            "median_ms": 7.67,
+            "p95_ms": 8.45,
+            "avg_hits": 0
+        },
+        {
+            "variant": "like_current",
+            "cell": "2-common",
+            "median_ms": 5.98,
+            "p95_ms": 8.26,
+            "avg_hits": 2
+        },
+        {
+            "variant": "like_current",
+            "cell": "3-rare",
+            "median_ms": 6.72,
+            "p95_ms": 7.68,
+            "avg_hits": 0
+        },
+        {
+            "variant": "like_current",
+            "cell": "3-common",
+            "median_ms": 7.29,
+            "p95_ms": 8.59,
+            "avg_hits": 0
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "1-rare",
+            "median_ms": 50.8,
+            "p95_ms": 57.52,
+            "avg_hits": 8
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "1-common",
+            "median_ms": 35.96,
+            "p95_ms": 49.9,
+            "avg_hits": 1883
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "2-rare",
+            "median_ms": 53.39,
+            "p95_ms": 62.62,
+            "avg_hits": 10
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "2-common",
+            "median_ms": 44.74,
+            "p95_ms": 61.68,
+            "avg_hits": 338
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "3-rare",
+            "median_ms": 44.96,
+            "p95_ms": 51.44,
+            "avg_hits": 16
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "3-common",
+            "median_ms": 57.43,
+            "p95_ms": 70.43,
+            "avg_hits": 312
+        },
+        {
+            "variant": "fts5",
+            "cell": "1-rare",
+            "median_ms": 0.01,
+            "p95_ms": 0.01,
+            "avg_hits": 8
+        },
+        {
+            "variant": "fts5",
+            "cell": "1-common",
+            "median_ms": 0.97,
+            "p95_ms": 2.03,
+            "avg_hits": 1880
+        },
+        {
+            "variant": "fts5",
+            "cell": "2-rare",
+            "median_ms": 0.04,
+            "p95_ms": 0.06,
+            "avg_hits": 6
+        },
+        {
+            "variant": "fts5",
+            "cell": "2-common",
+            "median_ms": 0.16,
+            "p95_ms": 0.47,
+            "avg_hits": 335
+        },
+        {
+            "variant": "fts5",
+            "cell": "3-rare",
+            "median_ms": 0.08,
+            "p95_ms": 0.09,
+            "avg_hits": 4
+        },
+        {
+            "variant": "fts5",
+            "cell": "3-common",
+            "median_ms": 0.26,
+            "p95_ms": 0.3,
+            "avg_hits": 312
+        }
+    ]
+}

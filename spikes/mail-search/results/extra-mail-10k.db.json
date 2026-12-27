@@ -1,0 +1,61 @@
+{
+    "n": 10000,
+    "top": [
+        [
+            "email",
+            10000
+        ],
+        [
+            "name",
+            10000
+        ],
+        [
+            "polyergic",
+            9960
+        ]
+    ],
+    "cells": [
+        {
+            "variant": "like_with_body",
+            "cell": "1-verycommon",
+            "median_ms": 41.19,
+            "p95_ms": 67.49,
+            "avg_hits": 3723
+        },
+        {
+            "variant": "like_with_body",
+            "cell": "1-prefix3",
+            "median_ms": 21.69,
+            "p95_ms": 27.39,
+            "avg_hits": 7698
+        },
+        {
+            "variant": "fts5",
+            "cell": "1-verycommon",
+            "median_ms": 4.03,
+            "p95_ms": 4.25,
+            "avg_hits": 9986
+        },
+        {
+            "variant": "fts5",
+            "cell": "1-prefix3",
+            "median_ms": 3.74,
+            "p95_ms": 7.64,
+            "avg_hits": 5178
+        },
+        {
+            "variant": "fts5_limit200",
+            "cell": "1-verycommon",
+            "median_ms": 3.69,
+            "p95_ms": 4.32,
+            "avg_hits": 200
+        },
+        {
+            "variant": "fts5_limit200",
+            "cell": "1-prefix3",
+            "median_ms": 4.09,
+            "p95_ms": 6.63,
+            "avg_hits": 200
+        }
+    ]
+}
