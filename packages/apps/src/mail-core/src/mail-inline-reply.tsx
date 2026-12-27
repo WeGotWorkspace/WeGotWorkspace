@@ -13,6 +13,8 @@ import { addressLabel } from "@/mail-core/src/mail-thread-utils";
 export type MailInlineReplyProps = {
   draft: MailComposeDraft;
   saveState?: MailDraftSaveState;
+  /** Why the last save failed, shown with the form. */
+  saveError?: string | null;
   accounts: readonly MailAccount[];
   contacts: readonly MailAddress[];
   L: MailUILabels;
@@ -27,6 +29,7 @@ export type MailInlineReplyProps = {
 export function MailInlineReply({
   draft,
   saveState = "idle",
+  saveError = null,
   accounts,
   contacts,
   L,
@@ -49,6 +52,8 @@ export function MailInlineReply({
       <Tag label={L.composeSaving} tone="pending" dot />
     ) : saveState === "saved" ? (
       <Tag label={L.composeDraftSaved} tone="success" dot />
+    ) : saveState === "failed" ? (
+      <Tag label={L.composeNotSaved} tone="danger" dot />
     ) : null;
   const who = draft.to.map(addressLabel).join(", ");
   return (
@@ -63,7 +68,7 @@ export function MailInlineReply({
         contacts={contacts}
         L={L}
         variant="inline"
-        error={error}
+        error={error ?? saveError}
         autoFocusBody
         status={saveTag}
       />
