@@ -71,7 +71,7 @@ export function buildMailHtmlDocument(
   ].join("; ");
   const style = `
     :root { color-scheme: light; }
-    html { overflow-x: auto; }
+    html { overflow: hidden; }
     html, body { margin: 0; padding: 0; }
     body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1c1c; background: #fff;
       overflow-wrap: anywhere; padding: 16px; }

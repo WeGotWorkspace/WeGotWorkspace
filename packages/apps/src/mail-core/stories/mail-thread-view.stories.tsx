@@ -24,7 +24,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The newest message is open; older ones are one-line rows. Reply reports which message. */
+/** The newest message is open; older ones are one-line rows. Reply answers the conversation. */
 export const Conversation: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement, args }) => {

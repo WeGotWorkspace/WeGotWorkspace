@@ -169,52 +169,30 @@
 /* Attachments */
 
 .mail-attachment {
-  @apply inline-flex items-center gap-1 rounded-md pe-1 text-sm;
-  border: 1px solid var(--mail-hairline);
-  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
+  @apply relative inline-block;
+  width: min(100%, 20rem);
 }
 
-.mail-attachment__main {
-  @apply inline-flex min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5;
+/* The suite file tile (as in Meet chat); a click downloads the file. */
+.mail-attachment__tile {
+  @apply w-full text-start;
+  color: inherit;
 }
 
-button.mail-attachment__main:hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+/* Room for the corner button, so a long name ends before it. */
+.mail-attachment[data-corner="true"] .mail-attachment__tile {
+  padding-right: 2.75rem;
 }
 
-.mail-attachment__icon {
-  @apply size-4 shrink-0;
-  color: var(--mail-quiet-text);
+.mail-attachment__tile:focus-visible {
+  @apply outline-none ring-2 ring-ring;
 }
 
-.mail-attachment__name {
-  @apply truncate;
-  max-width: 14rem;
-}
-
-.mail-attachment__size {
-  @apply text-xs;
-  color: var(--mail-quiet-text);
-}
-
-.mail-attachment__remove,
-.mail-attachment__menu {
-  @apply inline-flex size-6 items-center justify-center rounded-md;
-  color: var(--mail-quiet-text);
-}
-
-/* The menu half of the split chip: a hairline between it and the download half. */
-.mail-attachment__menu {
-  @apply -ms-1 self-stretch rounded-s-none;
-  height: auto;
-  border-inline-start: 1px solid var(--mail-hairline);
-}
-
-.mail-attachment__remove:hover,
-.mail-attachment__menu:hover,
-.mail-attachment__menu[data-state="open"] {
-  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
-  color: var(--workspace-foreground);
+/* The file's menu (a message) or its remove button (compose), in the tile's top right corner. */
+.mail-attachment__corner {
+  @apply absolute z-10;
+  top: 0.125rem;
+  right: 0.125rem;
 }
 
 /* Every file of a message at once: Download all, with Save all to Drive beside it. */
@@ -276,7 +254,7 @@ button.mail-attachment__main:hover {
 }
 
 .mail-compose__subject {
-  @apply w-full min-w-0 flex-1 resize-none bg-transparent py-1.5 outline-none;
+  @apply min-w-0 flex-1;
 }
 
 .mail-compose__body {
@@ -301,16 +279,37 @@ button.mail-attachment__main:hover {
   color: var(--mail-quiet-text);
 }
 
+/*
+ * Compose (new, reply, forward): wider than the 36rem norm and a fixed height, so the text
+ * has room from the start; the body scrolls inside. Full height on phones, as the event editor.
+ */
 .mail-compose-dialog {
-  max-width: 44rem;
+  --modal-max-width: 44rem;
+  --modal-max-height: 80vh;
+  height: 100dvh;
+}
+
+@media (max-width: 767px) {
+  .mail-compose-dialog {
+    --modal-max-height: 100dvh;
+  }
+}
+
+.mail-compose-dialog .mail-compose {
+  @apply min-h-0 flex-1;
+}
+
+.mail-compose-dialog .mail-compose__body {
+  @apply min-h-0 flex-1 overflow-y-auto;
 }
 
 .mail-recipients {
   @apply relative flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
 }
 
-.mail-recipients__input {
-  @apply min-w-32 flex-1 bg-transparent py-1.5 outline-none;
+/* The suite ghost field, sized to share the row with the address tags. */
+.mail-recipients .mail-recipients__input {
+  @apply w-auto min-w-32 flex-1;
 }
 
 .mail-recipients__list {

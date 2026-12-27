@@ -163,6 +163,7 @@ export function MailComposeForm({
         </label>
         <Input
           id="mail-compose-subject"
+          variant="ghost"
           size="sm"
           className="mail-compose__subject"
           value={draft.subject}

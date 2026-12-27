@@ -1,7 +1,7 @@
 import { useMailPrefs } from "@/lib/mail-prefs";
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Forward, Pencil, Reply, ReplyAll } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
+import { ChevronDown, ChevronUp, Download, Pencil } from "lucide-react";
+import { Button } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailAddress, MailImageSenders, MailMessage } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
@@ -20,9 +20,6 @@ export type MailMessageCardProps = {
   myEmails: ReadonlySet<string>;
   expanded: boolean;
   onToggle: () => void;
-  onReply: () => void;
-  onReplyAll: () => void;
-  onForward: () => void;
   /** Only for a draft: opens it in the compose window. */
   onEditDraft?: () => void;
   onDownload?: (attachmentId: string) => void;
@@ -60,9 +57,6 @@ export function MailMessageCard({
   myEmails,
   expanded,
   onToggle,
-  onReply,
-  onReplyAll,
-  onForward,
   onEditDraft,
   onDownload,
   imageSenders,
@@ -109,23 +103,15 @@ export function MailMessageCard({
         </button>
         <span className="mail-message__date">{date}</span>
         <span className="mail-message__actions">
-          {message.draft ? (
-            onEditDraft ? (
-              <Button
-                type="button"
-                variant="outline"
-                label={L.editDraft}
-                icon={<Pencil />}
-                onClick={onEditDraft}
-              />
-            ) : null
-          ) : (
-            <>
-              <IconButton label={L.reply} icon={<Reply />} onClick={onReply} />
-              <IconButton label={L.replyAll} icon={<ReplyAll />} onClick={onReplyAll} />
-              <IconButton label={L.forward} icon={<Forward />} onClick={onForward} />
-            </>
-          )}
+          {message.draft && onEditDraft ? (
+            <Button
+              type="button"
+              variant="outline"
+              label={L.editDraft}
+              icon={<Pencil />}
+              onClick={onEditDraft}
+            />
+          ) : null}
         </span>
       </header>
 
@@ -176,7 +162,9 @@ export function MailMessageCard({
               attachment={attachment}
               downloadLabel={L.download}
               onOpen={() => onDownload?.(attachment.id)}
-              menu={attachmentMenu?.([attachment.id])}
+              menu={withDownload(attachmentMenu?.([attachment.id]), L.download, () =>
+                onDownload?.(attachment.id),
+              )}
               menuLabel={L.attachmentMore(attachment.name)}
             />
           ))}
@@ -186,11 +174,26 @@ export function MailMessageCard({
               onDownloadAll={() => {
                 for (const attachment of message.attachments) onDownload(attachment.id);
               }}
-              menu={attachmentMenu?.(message.attachments.map((attachment) => attachment.id))}
+              menu={withDownload(
+                attachmentMenu?.(message.attachments.map((attachment) => attachment.id)),
+                L.downloadAll,
+                () => {
+                  for (const attachment of message.attachments) onDownload(attachment.id);
+                },
+              )}
             />
           ) : null}
         </section>
       ) : null}
     </article>
   );
+}
+
+/** A file menu ends with Download (Save to Drive, Save as…, Download), as the tile's click does. */
+function withDownload(
+  entries: DropdownMenuEntry[] | undefined,
+  label: string,
+  onClick: () => void,
+): DropdownMenuEntry[] {
+  return [...(entries ?? []), { id: "download", label, icon: <Download aria-hidden />, onClick }];
 }

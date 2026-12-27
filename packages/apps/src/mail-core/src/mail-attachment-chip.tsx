@@ -1,7 +1,9 @@
-import { ChevronDown, FileText, X } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import type { MailAttachment } from "@/lib/models/mail-types";
+import { IconButton } from "@/button/src/button";
+import { FileTileContent } from "@/drive-core/src/drive-file-tile-content";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
-import { formatBytes } from "@/mail-core/src/mail-thread-utils";
+import { DialogCloseButton } from "@/ui/dialog-close-button";
 
 export type MailAttachmentChipProps = {
   attachment: MailAttachment;
@@ -11,15 +13,16 @@ export type MailAttachmentChipProps = {
   /** In a message: downloads the file. */
   onOpen?: () => void;
   downloadLabel?: string;
-  /**
-   * More for the file, in a menu beside the name (Save to Drive): a split button like Send's,
-   * with the download as its main part.
-   */
+  /** More for the file (Save to Drive, Save as…, Download), behind a button in the corner. */
   menu?: DropdownMenuEntry[];
   menuLabel?: string;
 };
 
-/** A file on a message or a draft: icon, name and size. */
+/**
+ * A file on a message or a draft, drawn as the suite file tile (as Meet chat shows a shared
+ * file): extension avatar, name over size. A click downloads it; the corner holds its menu
+ * in a message and its remove button in compose.
+ */
 export function MailAttachmentChip({
   attachment,
   onRemove,
@@ -30,48 +33,47 @@ export function MailAttachmentChip({
   menuLabel,
 }: MailAttachmentChipProps) {
   const content = (
-    <>
-      <FileText className="mail-attachment__icon" aria-hidden />
-      <span className="mail-attachment__name">{attachment.name}</span>
-      <span className="mail-attachment__size">{formatBytes(attachment.sizeBytes)}</span>
-    </>
+    <FileTileContent id={attachment.id} name={attachment.name} sizeBytes={attachment.sizeBytes} />
   );
+  const corner =
+    menu && menu.length > 0 ? (
+      <DropdownMenu
+        align="end"
+        items={menu}
+        trigger={
+          <IconButton
+            className="mail-attachment__corner"
+            label={menuLabel ?? `More for ${attachment.name}`}
+            icon={<MoreHorizontal />}
+            variant="ghost"
+            size="md"
+          />
+        }
+      />
+    ) : onRemove ? (
+      <DialogCloseButton
+        className="mail-attachment__corner"
+        label={removeLabel ?? `Remove ${attachment.name}`}
+        size="md"
+        variant="ghost"
+        onClick={onRemove}
+      />
+    ) : null;
   return (
-    <span className="mail-attachment">
+    <span className="file-tile-host mail-attachment" data-corner={corner ? "true" : undefined}>
       {onOpen ? (
-        <button type="button" className="mail-attachment__main" onClick={onOpen}>
-          {/* The action is part of the name; the visible text stays inside it. */}
-          <span className="sr-only">{downloadLabel ?? "Download"} </span>
+        <button
+          type="button"
+          className="drive-file-tile mail-attachment__tile"
+          aria-label={`${downloadLabel ?? "Download"} ${attachment.name}`}
+          onClick={onOpen}
+        >
           {content}
         </button>
       ) : (
-        <span className="mail-attachment__main">{content}</span>
+        <span className="drive-file-tile mail-attachment__tile">{content}</span>
       )}
-      {menu && menu.length > 0 ? (
-        <DropdownMenu
-          align="end"
-          items={menu}
-          trigger={
-            <button
-              type="button"
-              className="mail-attachment__menu"
-              aria-label={menuLabel ?? `More for ${attachment.name}`}
-            >
-              <ChevronDown className="size-3.5" aria-hidden />
-            </button>
-          }
-        />
-      ) : null}
-      {onRemove ? (
-        <button
-          type="button"
-          className="mail-attachment__remove"
-          onClick={onRemove}
-          aria-label={removeLabel ?? `Remove ${attachment.name}`}
-        >
-          <X className="size-3.5" aria-hidden />
-        </button>
-      ) : null}
+      {corner}
     </span>
   );
 }

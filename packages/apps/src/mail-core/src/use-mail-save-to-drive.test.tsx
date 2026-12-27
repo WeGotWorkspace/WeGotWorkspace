@@ -72,9 +72,6 @@ function Harness({
         myEmails={new Set()}
         expanded
         onToggle={vi.fn()}
-        onReply={vi.fn()}
-        onReplyAll={vi.fn()}
-        onForward={vi.fn()}
         onDownload={onDownload}
         attachmentMenu={attachmentMenuFor?.("t")}
       />

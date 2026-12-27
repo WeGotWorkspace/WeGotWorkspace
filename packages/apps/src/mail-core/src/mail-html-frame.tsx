@@ -35,8 +35,8 @@ const NO_IMAGES: readonly MailRemoteImage[] = [];
  * tab). Remote images follow the setting (never, ask, always) and the list of senders whose
  * images always load; allowed images are fetched by the app through the image proxy and shown
  * as `blob:` URLs, so the frame itself never reaches the network. The message's own
- * `cid:` images show as `blob:` URLs whatever that setting is. The frame grows to its content,
- * so the message scrolls with the conversation, not inside a box.
+ * `cid:` images show as `blob:` URLs whatever that setting is. The frame grows to its content
+ * and zooms a too-wide message to fit, so it never scrolls inside a box of its own.
  */
 export function MailHtmlFrame({
   html,
@@ -74,8 +74,15 @@ export function MailHtmlFrame({
     let observer: ResizeObserver | null = null;
     const measure = () => {
       const doc = element.contentDocument;
-      if (!doc?.documentElement) return;
-      setHeight(Math.ceil(doc.documentElement.scrollHeight));
+      const root = doc?.documentElement;
+      if (!root || !doc.body) return;
+      // No scrollbar in the frame: it grows to the message's height, and a message wider than
+      // the pane (a fixed 600px newsletter on a phone) is zoomed out to fit instead.
+      doc.body.style.zoom = "";
+      const wide = root.scrollWidth;
+      const fits = root.clientWidth;
+      if (wide > fits + 1) doc.body.style.zoom = String(fits / wide);
+      setHeight(Math.ceil(root.scrollHeight));
     };
     const attach = () => {
       measure();

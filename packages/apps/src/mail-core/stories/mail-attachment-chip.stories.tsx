@@ -51,7 +51,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Download stays the chip's main part; the chevron holds Save to Drive and Save to Drive…. */
+/** A click on the tile downloads it; the corner menu holds Save to Drive, Save as… and Download. */
 export const SaveToDrive: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement, args }) => {

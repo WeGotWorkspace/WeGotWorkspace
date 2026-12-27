@@ -87,8 +87,16 @@ export function threadParticipantsLabel(
 }
 
 /** First line of the newest message, for the second line of a row. */
+/** Runs of a decoration character (`*****`, `=====`, `-----`) that plain-text mail draws as rules. */
+const PREVIEW_RULE = /([*=_~#+-])\1{2,}/g;
+
+/** The list's one line of the newest message: its first words, without plain-text rules. */
 export function threadPreview(thread: MailThread): string {
-  return lastMessage(thread).body.find((line) => line.trim().length > 0) ?? "";
+  for (const line of lastMessage(thread).body) {
+    const text = line.replace(PREVIEW_RULE, " ").replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  return "";
 }
 
 export function formatBytes(bytes: number): string {

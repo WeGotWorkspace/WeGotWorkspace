@@ -102,9 +102,6 @@ export function MailThreadView({
             myEmails={myEmails}
             expanded={open.has(message.id)}
             onToggle={() => toggle(message.id)}
-            onReply={() => onReply(message.id)}
-            onReplyAll={() => onReplyAll(message.id)}
-            onForward={() => onForward(message.id)}
             onEditDraft={onEditDraft}
             onDownload={onDownload}
             imageSenders={imageSenders}

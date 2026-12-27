@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Archive,
+  Clock,
   FolderInput,
   Forward,
   Inbox,
@@ -13,9 +14,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { ActionBar, type ActionBarAction } from "@/action-bar/src/action-bar";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { MailMailboxRole, MailThread } from "@/lib/models/mail-types";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailPickTimeDialog } from "@/mail-core/src/mail-pick-time-dialog";
+import { mailSnoozeEntries } from "@/mail-core/src/mail-snooze-entries";
 import { MailSnoozeMenu } from "@/mail-core/src/mail-thread-menus";
 import { threadUnread } from "@/mail-core/src/mail-thread-utils";
 import { isSnoozed } from "@/mail-core/src/mail-views";
@@ -43,7 +46,10 @@ export type MailDetailActionBarProps = {
   onSnooze: (until: Date | null) => void;
 };
 
-/** Actions on the open conversation: answer on the left; file, flag and snooze on the right. */
+/**
+ * Actions on the open conversation: answer on the left; file, flag and snooze on the right.
+ * On a small screen every action sits in the More (…) menu, Snooze as a submenu.
+ */
 export function MailDetailActionBar({
   thread,
   role,
@@ -65,6 +71,7 @@ export function MailDetailActionBar({
   onSnooze,
 }: MailDetailActionBarProps) {
   const [picking, setPicking] = useState(false);
+  const narrow = useIsMobile();
   const inArchiveLike = role === "archive" || role === "trash" || role === "spam";
   const answerable = role !== "drafts";
 
@@ -125,26 +132,38 @@ export function MailDetailActionBar({
       : { id: "spam", label: L.markSpam, icon: <OctagonAlert />, onClick: onSpam },
   ];
 
+  const snooze = {
+    L,
+    now,
+    snoozed: isSnoozed(thread, now),
+    onSnooze,
+    onPickTime: () => setPicking(true),
+  };
+  const narrowActions: ActionBarAction[] = [
+    ...leftActions,
+    { id: "snooze", label: L.snooze, icon: <Clock />, submenu: mailSnoozeEntries(snooze) },
+    ...rightActions,
+  ].map((action) => ({ ...action, collapseOnNarrow: true }));
+
   return (
     <>
-      <ActionBar
-        onBack={onBack}
-        backLabel={backLabel}
-        leftActions={leftActions}
-        rightActions={rightActions}
-        rightMenuLabel={L.moreActions}
-        rightLeading={
-          <>
-            <MailSnoozeMenu
-              L={L}
-              now={now}
-              snoozed={isSnoozed(thread, now)}
-              onSnooze={onSnooze}
-              onPickTime={() => setPicking(true)}
-            />
-          </>
-        }
-      />
+      {narrow ? (
+        <ActionBar
+          onBack={onBack}
+          backLabel={backLabel}
+          rightActions={narrowActions}
+          rightMenuLabel={L.moreActions}
+        />
+      ) : (
+        <ActionBar
+          onBack={onBack}
+          backLabel={backLabel}
+          leftActions={leftActions}
+          rightActions={rightActions}
+          rightMenuLabel={L.moreActions}
+          rightLeading={<MailSnoozeMenu {...snooze} />}
+        />
+      )}
       <MailPickTimeDialog
         open={picking}
         title={L.snoozeUntil}

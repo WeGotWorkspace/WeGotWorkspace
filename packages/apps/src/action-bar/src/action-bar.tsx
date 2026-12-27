@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 import { ArrowLeft, MoreHorizontal, X } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { ICON_BUTTON_ACTIVE_CLASSNAME, type ButtonSeverity } from "@/button/src/button.shared";
-import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
+import {
+  DropdownMenu,
+  type DropdownMenuEntry,
+  type DropdownMenuSubmenuEntry,
+} from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { cn } from "@/lib/utils";
 import "@/action-bar/src/action-bar.css";
@@ -40,6 +44,11 @@ export type ActionBarAction = {
    * max-width 767px) hide the button and list the action in the overflow menu.
    */
   collapseOnNarrow?: boolean;
+  /**
+   * In the More menu, opens these rows in place of the list (one level deep, e.g. Snooze
+   * presets) instead of running `onClick`.
+   */
+  submenu?: DropdownMenuSubmenuEntry[];
 };
 
 export type ActionBarRightLeadingPlacement = "start" | "after-first";
@@ -266,15 +275,26 @@ function renderCompactDropdown(
       <DropdownMenu
         align={align}
         sideOffset={10}
-        items={actions.map((action) => ({
-          id: action.id,
-          label: action.label,
-          icon: <span className="action-bar__menu-item-icon">{action.icon}</span>,
-          onClick: action.onClick,
-          checked: action.active,
-          disabled: action.disabled,
-          severity: action.severity === "danger" ? ("danger" as const) : undefined,
-        }))}
+        items={actions.map((action, index): DropdownMenuEntry =>
+          action.submenu
+            ? {
+                type: "submenu",
+                id: action.id ?? `submenu-${index}`,
+                label: action.label,
+                icon: <span className="action-bar__menu-item-icon">{action.icon}</span>,
+                disabled: action.disabled,
+                items: action.submenu,
+              }
+            : {
+                id: action.id,
+                label: action.label,
+                icon: <span className="action-bar__menu-item-icon">{action.icon}</span>,
+                onClick: action.onClick,
+                checked: action.active,
+                disabled: action.disabled,
+                severity: action.severity === "danger" ? ("danger" as const) : undefined,
+              },
+        )}
         contentClassName="min-w-[11rem] p-1.5"
         trigger={
           <IconButton
