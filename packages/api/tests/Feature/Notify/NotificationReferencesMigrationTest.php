@@ -13,8 +13,10 @@ use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationNeutralTitle;
 use App\Services\Notify\NotificationReferencesRewrite;
+use App\Services\Notify\NotificationViews;
 use App\Support\WgwSettings;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -298,6 +300,18 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
         $this->assertContains(['notification_references_rewrite_failed', 'meet.started'], $warnings);
     }
 
+    public function test_the_previous_releases_updater_process_can_run_it(): void
+    {
+        $this->setUpCalendarsFixtures();
+        $this->seedSharedTeamForEveryone();
+        $channelId = $this->chatChannel('General');
+        $this->postChat($channelId, 'AA', 'hey @bob please look', ['bob']);
+
+        // The old updater swaps the files and migrates in its own process, which
+        // registered the old provider: the views and their sources are not bound.
+        $this->assertMigratesLikeNew('bob', $this->row('bob', 'chat', 'mentioned'), ['channelScope'], lost: ['channelScope'], oldUpdaterProcess: true);
+    }
+
     public function test_kinds_without_a_source_are_untouched(): void
     {
         $this->setUpCalendarsFixtures();
@@ -356,8 +370,9 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
      * @param  array<string, mixed>  $columns  columns that differed before #3034
      * @param  list<string>  $lost  facts the migration cannot recover
      * @param  list<string>  $readFromSource  references a rewritten row leaves to the source (the author of a comment)
+     * @param  bool  $oldUpdaterProcess  migrate without the views bound, as the previous release's updater does
      */
-    private function assertMigratesLikeNew(string $reader, Notification $row, array $newKeys, array $legacy = [], array $columns = [], array $lost = [], array $readFromSource = []): void
+    private function assertMigratesLikeNew(string $reader, Notification $row, array $newKeys, array $legacy = [], array $columns = [], array $lost = [], array $readFromSource = [], bool $oldUpdaterProcess = false): void
     {
         $kind = $row->domain.'.'.$row->action;
         $before = $this->inboxItem($reader, $row);
@@ -378,6 +393,10 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
         ksort($legacyData);
         $this->assertSame($legacyData, $served, $kind.' is served from its stored text before the migration');
 
+        if ($oldUpdaterProcess) {
+            unset($this->app[NotificationViews::class], $this->app[ExternalNotifications::class]);
+            $this->assertFalse($this->app->bound(NotificationViews::class));
+        }
         $this->migrate();
 
         $after = $this->fresh($row);

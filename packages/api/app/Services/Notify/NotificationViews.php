@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 use App\Models\Notification;
+use App\Services\Notify\Sources\AlertDueNotificationSource;
+use App\Services\Notify\Sources\CalendarSchedulingNotificationSource;
+use App\Services\Notify\Sources\ChatNotificationSource;
+use App\Services\Notify\Sources\CollectionSharedNotificationSource;
+use App\Services\Notify\Sources\DocsNotificationSource;
+use App\Services\Notify\Sources\MeetNotificationSource;
+use App\Services\Notify\Sources\TaskMentionNotificationSource;
+use App\Services\Notify\Sources\TaskNoticeNotificationSource;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -19,11 +28,44 @@ use Illuminate\Support\Facades\Log;
  */
 final class NotificationViews
 {
+    /**
+     * Each kind that stores references names its source here (#3034).
+     *
+     * @var list<class-string<NotificationSource>>
+     */
+    public const SOURCES = [
+        AlertDueNotificationSource::class,
+        CalendarSchedulingNotificationSource::class,
+        ChatNotificationSource::class,
+        CollectionSharedNotificationSource::class,
+        DocsNotificationSource::class,
+        MeetNotificationSource::class,
+        TaskMentionNotificationSource::class,
+        TaskNoticeNotificationSource::class,
+    ];
+
     /** @var array<string, NotificationSource> by kind */
     private array $sources = [];
 
     /** @var array<string, NotificationView> by row id and facts hash */
     private array $views = [];
+
+    /**
+     * Binds the sources and the views, scoped to one request or job. Called by
+     * the app's service provider, and by the references migration when the
+     * previous release's updater runs it in its own process, where the new
+     * provider's bindings were never registered.
+     */
+    public static function register(Container $app): void
+    {
+        $app->tag(self::SOURCES, NotificationSource::TAG);
+        // Who is from outside is asked once per request or job: the inbox and its views share it.
+        $app->scoped(ExternalNotifications::class);
+        $app->scoped(self::class, static fn (Container $app): self => new self(
+            $app->tagged(NotificationSource::TAG),
+            $app->make(ExternalNotifications::class),
+        ));
+    }
 
     /**
      * @param  iterable<NotificationSource>  $sources
