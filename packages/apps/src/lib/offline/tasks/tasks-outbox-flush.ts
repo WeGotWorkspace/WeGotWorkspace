@@ -12,11 +12,17 @@ import {
   deleteTask,
   deleteTaskList,
   getTask,
+  moveTask,
   patchTask,
   patchTaskList,
-  putTask,
   TasksRequestError,
 } from "@/lib/api/wgw/tasks";
+import { sendTaskWrites, type TaskWrite, type TaskWriteOutcome } from "@/lib/api/wgw/tasks-jmap";
+import {
+  cachedCollectionAudience,
+  cachedItemAudience,
+  wakeAfterCollectionWrite,
+} from "@/lib/offline/core/collection-check-now";
 import {
   runOutboxFlush,
   type OutboxFlushContext,
@@ -24,6 +30,7 @@ import {
 } from "@/lib/offline/core/outbox-flush";
 import {
   getOutboxMutation,
+  listOutboxMutationsForDomain,
   rebaseQueuedEntityRows,
   settleSentOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
@@ -45,7 +52,7 @@ import {
   upsertTaskListInCache,
   writeTasksBootstrapToCache,
 } from "@/lib/offline/tasks/tasks-offline-store";
-import { taskCreateFromTask, taskEtag } from "@/lib/offline/tasks/tasks-patch-merge";
+import { taskEtag } from "@/lib/offline/tasks/tasks-patch-merge";
 
 export type OutboxFlushResult = {
   etagMismatches: string[];
@@ -112,6 +119,110 @@ function taskIdFromRow(row: OfflineOutboxRow): string {
   }
 }
 
+/** A row sent ahead in the batch: the row as it was sent, and what became of it. */
+type PresentRow = {
+  sent: OfflineOutboxRow;
+  outcome: TaskWriteOutcome | { ok: false; error: unknown };
+};
+
+/** Shape of a local id (`createLocalEntityId`): a task or a list the server has not seen. */
+const LOCAL_ID = /^local-(list-)?[0-9a-f]{32}$/;
+const TASK_OPS = new Set(["create", "update", "move", "delete"]);
+/** The server's `maxObjectsInSet`. */
+const MAX_WRITES_PER_BATCH = 200;
+
+/**
+ * The write a row asks for, when it can go in a batch: it names no local id
+ * (those wait for their create to land) and carries no assignees (a refused
+ * assignee has its own retry per row).
+ */
+function batchableWrite(row: OfflineOutboxRow): TaskWrite | null {
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(row.payload) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const local = (id: unknown) => typeof id !== "string" || id === "" || LOCAL_ID.test(id);
+  if (row.op === "create") {
+    const body = payload.body as TaskCreate | undefined;
+    if (!body || body.participants !== undefined) return null;
+    if (Object.keys(body.taskListIds ?? {}).some((id) => local(id))) return null;
+    return { kind: "create", body };
+  }
+  const taskId = payload.taskId;
+  if (local(taskId)) return null;
+  const id = taskId as string;
+  if (row.op === "update") {
+    const patch = payload.patch as TaskPatch | undefined;
+    if (!patch || patch.participants !== undefined) return null;
+    return { kind: "update", taskId: id, patch, ifMatch: row.ifInState };
+  }
+  if (row.op === "move") {
+    if (local(payload.taskListId)) return null;
+    return {
+      kind: "move",
+      taskId: id,
+      taskListId: String(payload.taskListId),
+      ifMatch: row.ifInState,
+    };
+  }
+  if (row.op === "delete") return { kind: "delete", taskId: id, ifMatch: row.ifInState };
+  return null;
+}
+
+/**
+ * Sends the first queued write of each task in one `Task/set` (#3170), so ten
+ * offline edits to ten tasks are one request, not ten. Only rows before the
+ * first list op are taken (a list write may be what a later task write
+ * needs), and only one row per task (a second write starts from the first
+ * one's answer). The runner then settles each sent row with its outcome, in
+ * order, exactly as if it had sent it itself; every other row goes as before.
+ * A request that fails as a whole fails each sent row the same way.
+ */
+async function presendTaskWrites(username: string): Promise<Map<string, PresentRow>> {
+  const sent = new Map<string, PresentRow>();
+  const rows = await listOutboxMutationsForDomain(username, TASKS_DOMAIN);
+  const seen = new Set<string>();
+  const picked: { row: OfflineOutboxRow; write: TaskWrite }[] = [];
+  for (const row of rows) {
+    if (!TASK_OPS.has(row.op)) break;
+    const entityId = tasksOutboxTaskId(row);
+    if (!entityId) break;
+    if (seen.has(entityId)) continue;
+    seen.add(entityId);
+    const write = batchableWrite(row);
+    if (write) picked.push({ row, write });
+    if (picked.length >= MAX_WRITES_PER_BATCH) break;
+  }
+  // One write costs one request either way.
+  if (picked.length < 2) return sent;
+
+  const before = picked.flatMap(({ write }) =>
+    write.kind === "create" ? [] : [cachedItemAudience("tasks", write.taskId)],
+  );
+  let outcomes: TaskWriteOutcome[];
+  try {
+    outcomes = await sendTaskWrites(picked.map(({ write }) => write));
+  } catch (error) {
+    for (const { row } of picked) sent.set(row.id, { sent: row, outcome: { ok: false, error } });
+    return sent;
+  }
+  picked.forEach(({ row }, index) => sent.set(row.id, { sent: row, outcome: outcomes[index] }));
+  const landedLists = outcomes.flatMap((outcome) =>
+    outcome.ok && outcome.task ? [outcome.task.taskListId] : [],
+  );
+  wakeAfterCollectionWrite([...before, cachedCollectionAudience("tasks", landedLists)]);
+  return sent;
+}
+
+/** The sent row's task, or its failure thrown as the single request would have thrown it. */
+function landedTask(present: PresentRow): Task {
+  const { outcome } = present;
+  if (!outcome.ok) throw outcome.error;
+  return outcome.task!;
+}
+
 /** Sends one Tasks row; resolving plainly lets the runner remove it. */
 async function sendTasksRow(
   username: string,
@@ -119,14 +230,21 @@ async function sendTasksRow(
   payload: Record<string, unknown>,
   row: OfflineOutboxRow,
   context: OutboxFlushContext,
+  presentRows: Map<string, PresentRow>,
 ): Promise<OutboxSendOutcome> {
+  const present = presentRows.get(row.id);
+  presentRows.delete(row.id);
   if (row.op === "create") {
     const body = payload.body as TaskCreate;
     const tempId = String(payload.tempTaskId ?? "");
-    const task = await createTask(body);
+    const task = present ? landedTask(present) : await createTask(body);
     await followLandedTaskWrite(username, row.id, tempId || task.id, task);
   } else if (row.op === "update") {
     const taskId = String(payload.taskId ?? "");
+    if (present) {
+      // Settled against the row as it was sent: a change made since is sent again.
+      return settleLandedTaskRow(username, present.sent, taskId, landedTask(present), context);
+    }
     const patch = payload.patch as TaskPatch;
     let task: Task;
     let refused = false;
@@ -150,31 +268,17 @@ async function sendTasksRow(
   } else if (row.op === "move") {
     const taskId = String(payload.taskId ?? "");
     const taskListId = String(payload.taskListId ?? "");
-    const localTask = await getTaskFromCache(username, taskId);
-    if (!localTask) {
-      throw new Error(`Task ${taskId} missing from cache for move flush`);
-    }
-    let task: Task;
-    let refused = false;
-    try {
-      task = await putTask(taskId, taskCreateFromTask(localTask, taskListId), {
-        ifMatch: row.ifInState,
-      });
-    } catch (error) {
-      if (!isInvalidParticipant(error)) throw error;
-      // The cached copy holds an assignee the server refused: move the server copy
-      // instead. A failed read keeps the row queued.
-      refused = true;
-      const server = await getTask(taskId);
-      task = await putTask(taskId, taskCreateFromTask(server, taskListId), {
-        ifMatch: taskEtag(server),
-      });
-    }
+    // A move patches `taskListIds` only: the task's other fields stay as the
+    // server has them, and queued edits go as their own rows.
+    const task = present
+      ? landedTask(present)
+      : await moveTask(taskId, taskListId, { ifMatch: row.ifInState });
     // Undo may have pointed the row back while it was sent: then send it again.
-    return settleLandedTaskRow(username, row, taskId, task, context, refused);
+    return settleLandedTaskRow(username, present?.sent ?? row, taskId, task, context);
   } else if (row.op === "delete") {
     const taskId = String(payload.taskId ?? "");
-    await deleteTask(taskId, { ifMatch: row.ifInState });
+    if (present) landedTask(present);
+    else await deleteTask(taskId, { ifMatch: row.ifInState });
     await removeTaskFromCache(username, taskId);
   } else if (row.op === "listCreate") {
     const body = payload.body as TaskListCreate;
@@ -227,6 +331,7 @@ export async function flushTasksOutbox(username: string): Promise<OutboxFlushRes
   }
 
   const etagMismatches: string[] = [];
+  const presentRows = await presendTaskWrites(username);
   // Tasks with a write that failed in this flush: their later writes wait, so
   // they are not sent from a version or to an id that write never produced.
   const held = new Set<string>();
@@ -241,7 +346,8 @@ export async function flushTasksOutbox(username: string): Promise<OutboxFlushRes
       return entityId && held.has(entityId) ? null : row;
     },
     parse: (row) => JSON.parse(row.payload) as Record<string, unknown>,
-    send: (payload, row, context) => sendTasksRow(username, cached, payload, row, context),
+    send: (payload, row, context) =>
+      sendTasksRow(username, cached, payload, row, context, presentRows),
     onFailure: async ({ row, error }) => {
       const entityId = tasksOutboxTaskId(row);
       if (entityId) held.add(entityId);

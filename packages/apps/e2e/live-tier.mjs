@@ -314,4 +314,5 @@ export const pwaTierSpecPattern =
  * Storybook or live tier. `chat-message-request-budget` (#2986) counts what
  * one chat message costs its readers.
  */
-export const trafficTierSpecPattern = /(traffic-budget|chat-message-request-budget)\.spec\.ts/;
+export const trafficTierSpecPattern =
+  /(traffic-budget|chat-message-request-budget|tasks-request-count)\.spec\.ts/;

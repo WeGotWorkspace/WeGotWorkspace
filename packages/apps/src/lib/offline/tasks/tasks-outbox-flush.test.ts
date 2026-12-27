@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createTasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { TasksRequestError } from "@/lib/api/wgw/tasks";
+import type { TaskWrite } from "@/lib/api/wgw/tasks-jmap";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import {
   enqueueCoalescedTaskUpdate,
@@ -29,14 +30,17 @@ const bootstrap = createTasksAppBootstrap({
 });
 const task = bootstrap.data.tasks[0]!;
 
-const { createTask, deleteTask, deleteTaskList, getTask, patchTask, putTask } = vi.hoisted(() => ({
-  createTask: vi.fn(),
-  deleteTask: vi.fn(),
-  deleteTaskList: vi.fn(),
-  getTask: vi.fn(),
-  patchTask: vi.fn(),
-  putTask: vi.fn(),
-}));
+const { createTask, deleteTask, deleteTaskList, getTask, patchTask, moveTask, batches } =
+  vi.hoisted(() => ({
+    createTask: vi.fn(),
+    deleteTask: vi.fn(),
+    deleteTaskList: vi.fn(),
+    getTask: vi.fn(),
+    patchTask: vi.fn(),
+    moveTask: vi.fn(),
+    /** Each batched `Task/set` the flush sent, as its writes. */
+    batches: [] as TaskWrite[][],
+  }));
 
 vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/tasks")>();
@@ -46,9 +50,38 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
     patchTask,
     getTask,
     deleteTask,
-    putTask,
+    moveTask,
     deleteTaskList,
     TasksRequestError: actual.TasksRequestError,
+  };
+});
+
+// A batch answers each write as the single call would: the tests keep driving
+// the per-write mocks, and `batches` records what went out together.
+vi.mock("@/lib/api/wgw/tasks-jmap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/wgw/tasks-jmap")>();
+  return {
+    ...actual,
+    sendTaskWrites: vi.fn(async (writes: TaskWrite[]) => {
+      batches.push(writes);
+      return Promise.all(
+        writes.map(async (write) => {
+          try {
+            const answer =
+              write.kind === "create"
+                ? await createTask(write.body)
+                : write.kind === "update"
+                  ? await patchTask(write.taskId, write.patch, { ifMatch: write.ifMatch })
+                  : write.kind === "move"
+                    ? await moveTask(write.taskId, write.taskListId, { ifMatch: write.ifMatch })
+                    : (await deleteTask(write.taskId, { ifMatch: write.ifMatch }), null);
+            return { ok: true, task: answer ?? null };
+          } catch (error) {
+            return { ok: false, error };
+          }
+        }),
+      );
+    }),
   };
 });
 
@@ -58,8 +91,9 @@ describe("flushTasksOutbox", () => {
     patchTask.mockReset();
     getTask.mockReset();
     deleteTask.mockReset();
-    putTask.mockReset();
+    moveTask.mockReset();
     deleteTaskList.mockReset();
+    batches.length = 0;
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
     await db.outbox.clear();
     await tasksItemsTable(db).clear();
@@ -376,19 +410,12 @@ describe("flushTasksOutbox", () => {
       if (first === "update") await enqueueMove();
       patchTask.mockRejectedValue(refused());
       getTask.mockResolvedValue({ ...task, etag: "e0" });
-      putTask.mockImplementation(async (_id: string, body: { participants?: object }) => {
-        if (body.participants && "u:bob" in body.participants) {
-          throw new TasksRequestError("PUT failed (422)", 422, "invalid_participant");
-        }
-        return { ...task, taskListId: "work", etag: "e1" };
-      });
+      moveTask.mockResolvedValue({ ...task, taskListId: "work", etag: "e1" });
 
       await flushTasksOutbox(username);
 
-      const bodies = putTask.mock.calls.map((call) => call[1] as { participants?: object });
-      const last = bodies[bodies.length - 1]!;
-      expect(last).toMatchObject({ taskListIds: { work: true } });
-      expect(last.participants && "u:bob" in last.participants).toBeFalsy();
+      // A move patches `taskListIds` only, so it never carries the refused assignee.
+      expect(moveTask).toHaveBeenCalledWith(task.id, "work", expect.anything());
       expect(await listOutboxMutations(username)).toEqual([]);
       expect((await cachedTask())?.participants).toBeUndefined();
     },
@@ -446,16 +473,12 @@ describe("flushTasksOutbox", () => {
       ifInState: "e0",
     });
     await enqueueCoalescedTaskUpdate(username, task.id, { title: "Renamed" }, "e0");
-    putTask.mockResolvedValue({ ...task, taskListId: "work", title: "Renamed", etag: "e1" });
+    moveTask.mockResolvedValue({ ...task, taskListId: "work", etag: "e1" });
     patchTask.mockResolvedValue({ ...task, taskListId: "work", title: "Renamed", etag: "e2" });
 
     const result = await flushTasksOutbox(username);
 
-    expect(putTask).toHaveBeenCalledWith(
-      task.id,
-      expect.objectContaining({ taskListIds: { work: true }, title: "Renamed" }),
-      { ifMatch: "e0" },
-    );
+    expect(moveTask).toHaveBeenCalledWith(task.id, "work", { ifMatch: "e0" });
     expect(patchTask).toHaveBeenCalledWith(task.id, { title: "Renamed" }, { ifMatch: "e1" });
     expect(result.etagMismatches).toEqual([]);
     expect(await listOutboxMutations(username)).toEqual([]);
@@ -471,11 +494,11 @@ describe("flushTasksOutbox", () => {
       ifInState: "e0",
     });
     let answerFirst!: (value: unknown) => void;
-    putTask.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
-    putTask.mockResolvedValueOnce({ ...task, etag: "e2" });
+    moveTask.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    moveTask.mockResolvedValueOnce({ ...task, etag: "e2" });
 
     const flushing = flushTasksOutbox(username);
-    await vi.waitFor(() => expect(putTask).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(moveTask).toHaveBeenCalledOnce());
     // Undo offline rewrites the queued row in place (see queueOfflineMove).
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
     const row = await db.outbox.get("queued-move");
@@ -487,12 +510,8 @@ describe("flushTasksOutbox", () => {
     answerFirst({ ...task, taskListId: "work", etag: "e1" });
     await flushing;
 
-    expect(putTask).toHaveBeenCalledTimes(2);
-    expect(putTask.mock.calls[1]).toEqual([
-      task.id,
-      expect.objectContaining({ taskListIds: { [task.taskListId]: true } }),
-      { ifMatch: "e1" },
-    ]);
+    expect(moveTask).toHaveBeenCalledTimes(2);
+    expect(moveTask.mock.calls[1]).toEqual([task.id, task.taskListId, { ifMatch: "e1" }]);
     expect(await listOutboxMutations(username)).toEqual([]);
   });
 
@@ -510,7 +529,7 @@ describe("flushTasksOutbox", () => {
       ifInState: "e0",
     });
     await enqueueCoalescedTaskUpdate(username, task.id, { title: "Renamed" }, "e0");
-    putTask.mockResolvedValue({ ...task, taskListId: "work", title: "Moved only", etag: "e1" });
+    moveTask.mockResolvedValue({ ...task, taskListId: "work", title: "Moved only", etag: "e1" });
     patchTask.mockRejectedValue(new TypeError("Failed to fetch"));
 
     await flushTasksOutbox(username);
@@ -592,7 +611,7 @@ describe("flushTasksOutbox", () => {
       ifInState: "e0",
     });
     await enqueueCoalescedTaskUpdate(username, task.id, { title: "Renamed" }, "e0");
-    putTask.mockRejectedValue(new TasksRequestError("PUT /tasks/items failed (412)", 412));
+    moveTask.mockRejectedValue(new TasksRequestError("Task/set update failed", 412));
 
     const result = await flushTasksOutbox(username);
 
@@ -600,7 +619,7 @@ describe("flushTasksOutbox", () => {
     expect(patchTask).not.toHaveBeenCalled();
   });
 
-  it("moves a task created offline with the due fields only the create answer has", async () => {
+  it("moves a task created offline to the id its create got, sending only the list", async () => {
     const tempId = "local-move";
     // The optimistic row of an older app version had no due flags.
     await upsertTaskInCache(
@@ -634,20 +653,12 @@ describe("flushTasksOutbox", () => {
       etag: "e1",
     };
     createTask.mockResolvedValue(created);
-    putTask.mockResolvedValue({ ...created, taskListId: "work", etag: "e2" });
+    moveTask.mockResolvedValue({ ...created, taskListId: "work", etag: "e2" });
 
     await flushTasksOutbox(username);
 
-    expect(putTask).toHaveBeenCalledWith(
-      "server-2",
-      expect.objectContaining({
-        taskListIds: { work: true },
-        due: "2026-11-08T09:00:00",
-        showWithoutTime: false,
-        timeZone: "Europe/Amsterdam",
-      }),
-      { ifMatch: "e1" },
-    );
+    // A move is a patch of `taskListIds`: the server keeps its own due fields.
+    expect(moveTask).toHaveBeenCalledWith("server-2", "work", { ifMatch: "e1" });
     expect(await listOutboxMutations(username)).toEqual([]);
   });
 
@@ -671,5 +682,106 @@ describe("flushTasksOutbox", () => {
     );
     expect(cached?.data.taskLists.map((list) => list.id)).not.toContain("work");
     expect(await listOutboxMutations(username)).toEqual([]);
+  });
+
+  describe("one Task/set for many queued writes (#3170)", () => {
+    const ids = Array.from({ length: 10 }, (_, index) => `srv-${index}`);
+
+    async function queueEdits() {
+      for (const id of ids) {
+        await upsertTaskInCache(username, { ...task, id, etag: `e-${id}` }, false);
+        await enqueueCoalescedTaskUpdate(username, id, { title: `Edited ${id}` }, `e-${id}`);
+      }
+    }
+
+    it("sends ten offline edits of ten tasks as one batch", async () => {
+      await queueEdits();
+      patchTask.mockImplementation(async (id: string) => ({ ...task, id, etag: `n-${id}` }));
+
+      const result = await flushTasksOutbox(username);
+
+      expect(batches).toHaveLength(1);
+      expect(batches[0]!.map((write) => write.kind === "update" && write.taskId)).toEqual(ids);
+      expect(batches[0]![0]).toMatchObject({
+        ifMatch: "e-srv-0",
+        patch: { title: "Edited srv-0" },
+      });
+      expect(patchTask).toHaveBeenCalledTimes(ids.length);
+      expect(result.etagMismatches).toEqual([]);
+      expect(await listOutboxMutations(username)).toEqual([]);
+      const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+      expect(JSON.parse((await tasksItemsTable(db).get("srv-3"))!.data)).toMatchObject({
+        etag: "n-srv-3",
+      });
+    });
+
+    it("refuses only the task whose etag is stale; the others land", async () => {
+      await queueEdits();
+      patchTask.mockImplementation(async (id: string) => {
+        if (id === "srv-4") throw new TasksRequestError("Task/set update failed", 412);
+        return { ...task, id, etag: `n-${id}` };
+      });
+
+      const result = await flushTasksOutbox(username);
+
+      expect(batches).toHaveLength(1);
+      expect(result.etagMismatches).toEqual(["srv-4"]);
+      const outbox = await listOutboxMutations(username);
+      expect(outbox.map((row) => JSON.parse(row.payload).taskId)).toEqual(["srv-4"]);
+    });
+
+    it("keeps a task's second write for after the batch, from the etag the first produced", async () => {
+      await queueEdits();
+      await enqueueOutboxMutation(username, {
+        id: "second-move",
+        domain: TASKS_DOMAIN,
+        op: "move",
+        payload: JSON.stringify({ taskId: "srv-0", taskListId: "work" }),
+        ifInState: "e-srv-0",
+      });
+      patchTask.mockImplementation(async (id: string) => ({ ...task, id, etag: `n-${id}` }));
+      moveTask.mockResolvedValue({ ...task, id: "srv-0", taskListId: "work", etag: "m-srv-0" });
+
+      await flushTasksOutbox(username);
+
+      expect(batches).toHaveLength(1);
+      expect(batches[0]!.some((write) => write.kind === "move")).toBe(false);
+      expect(moveTask).toHaveBeenCalledWith("srv-0", "work", { ifMatch: "n-srv-0" });
+      expect(await listOutboxMutations(username)).toEqual([]);
+    });
+
+    it("does not batch writes queued after a list write", async () => {
+      await upsertTaskInCache(username, { ...task, id: "srv-a", etag: "e-a" }, false);
+      await upsertTaskInCache(username, { ...task, id: "srv-b", etag: "e-b" }, false);
+      await enqueueOutboxMutation(username, {
+        id: "queued-list-delete",
+        domain: TASKS_DOMAIN,
+        op: "listDelete",
+        payload: JSON.stringify({ taskListId: "work", onDestroyRemoveContents: false }),
+      });
+      await enqueueCoalescedTaskUpdate(username, "srv-a", { title: "A" }, "e-a");
+      await enqueueCoalescedTaskUpdate(username, "srv-b", { title: "B" }, "e-b");
+      deleteTaskList.mockResolvedValue(undefined);
+      patchTask.mockImplementation(async (id: string) => ({ ...task, id, etag: `n-${id}` }));
+
+      await flushTasksOutbox(username);
+
+      expect(batches).toEqual([]);
+      expect(patchTask).toHaveBeenCalledTimes(2);
+      expect(await listOutboxMutations(username)).toEqual([]);
+    });
+
+    it("leaves every write queued with its error when the batch never reaches the server", async () => {
+      await queueEdits();
+      const { sendTaskWrites } = await import("@/lib/api/wgw/tasks-jmap");
+      vi.mocked(sendTaskWrites).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      await flushTasksOutbox(username);
+
+      expect(patchTask).not.toHaveBeenCalled();
+      const outbox = await listOutboxMutations(username);
+      expect(outbox).toHaveLength(ids.length);
+      expect(outbox.every((row) => row.retries === 1)).toBe(true);
+    });
   });
 });
