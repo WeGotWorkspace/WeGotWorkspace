@@ -106,6 +106,23 @@ final class JmapTaskMapperTest extends TestCase
         }
     }
 
+    /** #3145: JMAP reads RFC 8984 rules only; the REST legacy copy is not sent or taken. */
+    public function test_recurrence_rules_read_in_the_rfc_8984_form_only(): void
+    {
+        $task = $this->read("RRULE:FREQ=MONTHLY;BYDAY=-1FR;BYMONTH=3\r\n");
+
+        $this->assertSame([['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]], $task['recurrenceRules'][0]['byDay']);
+        $this->assertSame(['3'], $task['recurrenceRules'][0]['byMonth']);
+        $this->assertArrayNotHasKey('recurrenceRulesLegacy', $task);
+
+        try {
+            JmapTaskMapper::toRestPayload(['recurrenceRulesLegacy' => []]);
+            $this->fail('Expected invalidProperties.');
+        } catch (ApiHttpException $e) {
+            $this->assertSame(['recurrenceRulesLegacy'], $e->invalidProperties());
+        }
+    }
+
     public function test_keywords_must_be_a_set_of_true_values(): void
     {
         foreach ([['a', 'b'], ['a' => false], 'a', ['' => true]] as $bad) {
@@ -200,6 +217,15 @@ final class JmapTaskMapperTest extends TestCase
     {
         $ics = $this->todo("STATUS:IN-PROCESS\r\nPERCENT-COMPLETE:40\r\nCATEGORIES:a,b\r\nX-APPLE-SORT-ORDER:3\r\n"
             ."SEQUENCE:2\r\nRELATED-TO;RELTYPE=PARENT:p0\r\nX-KEEP:1\r\n");
+        $jmap = $this->read($ics);
+        unset($jmap['id'], $jmap['taskListIds'], $jmap['uid'], $jmap['@type']);
+
+        $this->assertSame($ics, $this->patchJmap($ics, $jmap));
+    }
+
+    public function test_an_unchanged_recurring_jmap_task_writes_back_the_same_ics(): void
+    {
+        $ics = $this->todo("STATUS:NEEDS-ACTION\r\nRRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3;BYHOUR=9\r\n");
         $jmap = $this->read($ics);
         unset($jmap['id'], $jmap['taskListIds'], $jmap['uid'], $jmap['@type']);
 

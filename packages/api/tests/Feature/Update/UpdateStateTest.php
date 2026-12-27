@@ -106,6 +106,48 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         $this->assertSame([], $snapshot['backups']);
     }
 
+    public function test_a_downloaded_legacy_backup_holds_no_env(): void
+    {
+        $planted = $this->plantBackup(withLegacyEnv: true);
+
+        $path = app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $this->assertFalse($zip->locateName('packages-api.env'));
+        $zip->close();
+        $this->assertStringNotContainsString('APP_KEY', (string) file_get_contents($path));
+    }
+
+    public function test_a_backup_that_is_not_a_readable_zip_is_not_served(): void
+    {
+        $dir = $this->dataRoot.'/updates/backup';
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        file_put_contents($dir.'/backup-20200101120000-from-0.0.1-to-0.0.2.zip', "APP_KEY=base64:planted\n");
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('is not served');
+        app(UpdateStateService::class)->backupAbsolutePath('backup-20200101120000-from-0.0.1-to-0.0.2.zip');
+    }
+
+    public function test_a_legacy_backup_whose_env_cannot_be_removed_is_not_served(): void
+    {
+        $this->skipWhenRootIgnoresModeBits();
+        $planted = $this->plantBackup(withLegacyEnv: true);
+        $dir = dirname($planted);
+        chmod($dir, 0555);
+        try {
+            app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+            $this->fail('Expected the download to be refused.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('is not served', $e->getMessage());
+        } finally {
+            chmod($dir, 0775);
+        }
+    }
+
     /**
      * @return array<string, string>
      */

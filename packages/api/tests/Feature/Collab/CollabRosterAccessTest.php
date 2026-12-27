@@ -143,7 +143,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
                 'reason' => 'precheck',
             ])
             ->assertStatus(503)
-            ->assertExactJson(['error' => 'relay_unavailable', 'code' => 'relay_unavailable']);
+            ->assertProblem('relay_unavailable', 'relay_unavailable');
     }
 
     private function roomId(): string

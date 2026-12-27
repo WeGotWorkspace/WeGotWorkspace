@@ -108,7 +108,7 @@ The outbox free/busy report (`POST` a `VFREEBUSY` `METHOD:REQUEST` to `/calendar
 
 ## Operations
 
-- Cache: file store `availability` under `storage/framework/cache/availability`, one entry per (owner, week, fingerprint), 5 minutes.
+- Cache: file store `availability` under `storage/framework/cache/availability`, one entry per (owner, week, fingerprint), 5 minutes. Titles and locations are stored only for calendars set to "Title and location" and events that are not private (#3038).
 - `php artisan wgw:availability:prune-cache` deletes expired entries; the scheduler runs it hourly.
 - Logs: `calendar.availability.object_skipped` (an object that could not be read; `reason` `recurrence_limit` for a series over the instance limit), `calendar.availability.slow` (a call over 500 ms).
 

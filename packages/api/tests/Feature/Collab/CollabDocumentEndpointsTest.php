@@ -139,7 +139,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $response = $this->withBearer($token)->putCollaboration($url, $markdown, $yjs);
 
         if ($markdown === null && $yjs === null) {
-            $response->assertStatus(400)->assertExactJson(['error' => 'nothing_to_save', 'code' => 'nothing_to_save']);
+            $response->assertStatus(400)->assertProblem('nothing_to_save', 'nothing_to_save');
             $this->assertFalse($storage->fileExists($documentKey));
             $this->assertFalse($storage->fileExists($sidecarKey));
 
@@ -270,7 +270,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode(self::ROOM), 'nope')
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found']);
+            ->assertProblem('not_found', 'not_found');
     }
 
     public function test_document_room_with_spaces_is_supported(): void
@@ -353,7 +353,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode('/users/alice/docs/photo.png'))
             ->assertBadRequest()
-            ->assertExactJson(['error' => 'invalid_document_path', 'code' => 'invalid_document_path']);
+            ->assertProblem('invalid_document_path', 'invalid_document_path');
     }
 
     public function test_a_frame_that_does_not_parse_is_invalid_body(): void
@@ -406,7 +406,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->putCollaboration($url, '# over', $atCap."\x00")
             ->assertStatus(413)
-            ->assertExactJson(['error' => 'yjs_too_large', 'code' => 'yjs_too_large']);
+            ->assertProblem('yjs_too_large', 'yjs_too_large');
     }
 
     public function test_a_spreadsheet_gets_the_sheet_caps_and_docs_keep_theirs(): void
@@ -427,7 +427,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
         $this->withBearer($token)
             ->putCollaboration($sheet, '#', $sheetYjs."\x00")
             ->assertStatus(413)
-            ->assertExactJson(['error' => 'yjs_too_large', 'code' => 'yjs_too_large']);
+            ->assertProblem('yjs_too_large', 'yjs_too_large');
         $this->withBearer($token)
             ->putCollaboration($doc, $bigText, 'x')
             ->assertStatus(413)

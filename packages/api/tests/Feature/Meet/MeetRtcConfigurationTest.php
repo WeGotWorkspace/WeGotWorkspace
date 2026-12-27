@@ -109,7 +109,7 @@ final class MeetRtcConfigurationTest extends WgwDatabaseTestCase
         $this->withoutBearer()
             ->getJson($this->meetRoomPath('/configuration'))
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 
     public function test_guest_session_key_reads_rtc_configuration(): void

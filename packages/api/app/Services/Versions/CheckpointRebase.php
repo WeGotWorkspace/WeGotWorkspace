@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Versions;
 
+use App\Http\Support\ApiProblem;
+
 /**
  * 409 on a checkpoint upload (spec § Offline, Rebase): the base was thinned
  * or adopted away (`base_missing`), or its content is not the browser's
@@ -23,9 +25,9 @@ final class CheckpointRebase extends \RuntimeException
             : 'The base version has changed.');
     }
 
-    /** @return array{error: string, code: string, headVersionId: string|null} */
+    /** @return array<string, mixed> Problem details (#3142) with the current head. */
     public function body(): array
     {
-        return ['error' => $this->getMessage(), 'code' => $this->reason, 'headVersionId' => $this->headVersionId];
+        return ApiProblem::body(409, $this->getMessage(), $this->reason, ['headVersionId' => $this->headVersionId]);
     }
 }
