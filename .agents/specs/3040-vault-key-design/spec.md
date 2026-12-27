@@ -1,0 +1,386 @@
+Source: #3040 (body-hash: c1df8a23)
+
+# End-to-end encrypted vault in Drive: key design, recovery, devices and first clients
+
+Technical translation of #3040 (Epic #3031, milestone "E2EE vault: ready to build"). It also answers every question of #3047 (how vault files are kept on devices) and chooses the approach that #3043 (verifiable web code) asks for. Written against `origin/main` on 2026-12-27. Design only: the PR that adds these files changes no code. Building is the later milestone "E2EE vault v1".
+
+The product decisions in this spec were taken by the product lead on 2026-12-27 (comment on #3040). They are marked **Decided by product lead 2026-12-27**. Everything else is a technical default chosen here and open to review; points with product impact that are not settled are in [Open questions](#open-questions), not guessed.
+
+## Goal
+
+A vault is a Drive folder whose file contents and file names only its members can read. WeGotWorkspace (the SaaS operator, or the host of a self-hosted install) stores and relays ciphertext and never holds a key that opens it. Members work in the web app and in the native files client from day one, can co-edit Docs and Sheets live inside the vault, can recover from a lost device, and, when the vault's admin left organisation escrow on, the organisation can recover a member who lost everything.
+
+In one paragraph: every file version gets a random content key. Content keys are wrapped by the vault key of the current epoch. Vault keys are wrapped for each member's identity key, a hybrid ML-KEM-768 + X25519 key pair, and, when escrow is on, for the organisation's escrow key. Each device holds the member's identity private key encrypted under a key that never leaves the device. A random personal recovery key opens a server-held copy of the identity private key. Names are encrypted with the vault key; sizes and the tree stay visible. Docs and Sheets in a vault exchange encrypted Yjs updates; the server relays and stores opaque bytes.
+
+## Non-goals
+
+- Building any of it (#3040 non-goal).
+- Calendars, contacts, notes, chat and mail in a vault (#3031 out of scope).
+- Server-side encryption at rest with a key we hold: Epic #3030.
+- Public links with the key in the URL fragment, and controlled public links (later; see D6).
+- Content search inside a vault (later, client-side encrypted index; see D3).
+- Turning an existing folder into a vault in place, and turning a vault back into a plain folder (#348). See [Open questions](#open-questions), Q7.
+- Hiding file sizes, the folder tree, timestamps the server sets, or who is a member.
+- Defending a device that is unlocked and in use by an attacker, or a member who copies what they can read (the "analog hole"). Both stay outside the threat model, as #349 stated.
+
+## Affected packages
+
+- `packages/api`: key directory and transparency log, device registry for browsers, vault membership and key store tables and endpoints, vault node rules (no WebDAV, no server reading), collab room rules for vault documents, MCP refusals, OpenAPI.
+- `packages/apps`: crypto core (`lib/crypto/`), enrolment, unlock, recovery and device approval UI, vault upload/download, name decryption and local name search, encrypted collab transport and saves, escrow admin UI, verification of the running build.
+- Native files client (repository `files-client`): the same crypto core and key formats, offline ciphertext store, OS integration rules.
+- Release tooling: reproducible build, signed release manifest, browser verification extension (#3043).
+- `docs`: an architecture doc `docs/architecture/vault.md` when building starts (not in this PR).
+
+## Threat model
+
+| Attacker | Protected? | How |
+|---|---|---|
+| Someone with the server's disks, database or backups (including us) | Yes: contents and names | Only ciphertext and wrapped keys are stored. No key that opens them is on the server. |
+| The operator running modified server code that is not served to clients (API, collab relay, storage) | Yes: contents and names. No: availability, metadata (sizes, tree, times, who and when) | Clients verify signatures on keys and memberships (sections 3 and 4). Rollback and dropping of messages are only partly detectable (section 9). |
+| The operator serving modified web app code | Only for members who verify the build (section 10) or use the native client | #3043. In the browser this is the weakest point and is said so in the product. |
+| A removed member | Only for files added after removal | Lazy rotation (D5). What they could read before stays possibly copied. |
+| A lost or stolen device, locked | Yes | Local data is ciphertext under a device key in Keychain or Keystore (D4). |
+| A device unlocked and in use by an attacker | No | Non-goal. |
+| The employer | No, when escrow is on | Escrow is the organisation's key (D1). With escrow off, the employer cannot read the vault either. |
+
+## Product decisions
+
+### D1. Recovery: personal recovery key plus per-vault organisation escrow, default on
+
+**Decided by product lead 2026-12-27.** Each member has a personal recovery key. Per vault, the admin who sets it up chooses whether the organisation holds an escrow key; the default is on. WeGotWorkspace never holds a key, in SaaS or self-hosted.
+
+What it means:
+
+- A member who loses every device can recover alone with their recovery key.
+- A member who also lost the recovery key can be recovered by the organisation, but only for vaults with escrow on. In a vault with escrow off, that member's access is lost for good; the other members still have the files.
+- With escrow on, the vault protects against us, not against the employer. The vault settings say so in one line.
+
+Mechanics are in section 5 and section 6. The product lead must sign off this choice before the spec PR is merged (#3040 acceptance criterion).
+
+### D2. First clients: web app and native files client at the same time
+
+**Decided by product lead 2026-12-27.** Both clients get the vault in v1. Consequence: #3043 (verifiable web code) is on the critical path. The approach chosen for #3043 is in section 10 and is a recommendation for review.
+
+### D3. Names hidden, sizes and tree visible, name search on the client
+
+**Decided by product lead 2026-12-27.**
+
+- File and folder names are encrypted. This needs #3041 (files stored under an ID).
+- Sizes and the tree (which node is in which folder) stay visible in v1.
+- Name search keeps working: the client (web and native) loads the vault's encrypted name list, decrypts it in memory, searches locally, and shows the hits merged with server results in the one search UI.
+- No readable names are written to disk in the browser.
+- No blind index and no searchable encryption.
+- Content search inside a vault comes later as a client-side index. Today's server content indexing does not apply to vault files.
+
+### D4. Devices: ciphertext offline in native clients, online only in the browser
+
+**Decided by product lead 2026-12-27.** The rule for every vault client:
+
+> Vault content is never stored readable on a device.
+
+- Native clients may keep vault files offline, as ciphertext only. The device key lives in Keychain with Data Protection (Apple) or Keystore (Android). Files are decrypted in memory.
+- Thumbnails, Quick Look, Spotlight and Windows Search indexing, and File Provider caches are off for vault folders.
+- The browser has no offline vault in v1: online only.
+- A removed member's client wipes its local vault copy at the next contact with the server.
+
+How each client meets the rule is in section 8. One consequence for opening vault files in other desktop apps is open: [Q1](#open-questions).
+
+### D5. Removing a member: lazy rotation
+
+**Decided by product lead 2026-12-27.** Server access ends at once. The vault gets a new key for files added or changed later; existing files keep their key. A "re-encrypt everything" action, run on a remaining member's device, is a later feature. The product says honestly that a former member may have kept what they could read.
+
+### D6. Links: internal links by file ID only
+
+**Decided by product lead 2026-12-27.** Internal links (by node ID) work in v1. They grant nothing: a non-member who opens one sees "request access". No public links with the key in the URL fragment in v1; outsiders are added as guest members. Controlled public links (expiry, password, admin overview) come later.
+
+### D7. What a vault does without in v1, and the one exception
+
+**Decided by product lead 2026-12-27.** A vault does without: content search, version diffs, AI and MCP tools, server-made zip downloads and thumbnails, and dedup by hash. Versions are kept as whole encrypted blobs.
+
+Exception: **live co-editing of Docs and Sheets is in v1, end-to-end encrypted.** Yjs updates and snapshots are encrypted on the client; the collab server only relays and stores opaque bytes. This moves E2EE collaboration (ISMS ACT-83) from "later" into vault v1. Design in section 9.
+
+## Technical design
+
+### 1. Algorithms
+
+Technical defaults, not product choices. Hybrid post-quantum from the start, because this programme was triggered by reported weaknesses in elliptic-curve cryptography: every public-key operation must stay safe if either the classical or the post-quantum half breaks.
+
+| Use | Algorithm | Why |
+|---|---|---|
+| Key encapsulation (wrapping a key for a person, a device or the escrow key) | HPKE (RFC 9180) base mode with the hybrid KEM X-Wing (ML-KEM-768 + X25519, `draft-connolly-cfrg-xwing-kem`), HKDF-SHA256, AES-256-GCM | One standard combiner instead of a home-made one; secure if either ML-KEM-768 or X25519 holds. |
+| Signatures (identity keys, device approvals, membership changes, key-log entries) | Composite Ed25519 + ML-DSA-65: both signatures are made, both must verify | Same "either half holds" rule as the KEM. Signatures are not at risk from "store now, decrypt later", but a forged membership change would be, at the time it is made. |
+| Content, names, Yjs updates, key wrapping under a symmetric key | AES-256-GCM | Native in WebCrypto, CryptoKit and Android; 256-bit keys keep a margin against quantum search. |
+| Key derivation from a random secret | HKDF-SHA256 | All secrets in this design are random 256-bit values, never passwords (section 5), so no slow KDF is needed. |
+| Hashes in logs and manifests | SHA-256 | |
+
+Every ciphertext carries a versioned envelope header (taken over from #336): magic bytes, format version, suite id, key id (which key wraps or encrypts it), and for streams the segment size. A client refuses a suite id it does not know instead of guessing. New suites are added by version, never by changing the meaning of an existing id.
+
+Library choice per platform, and whether each has been audited, is open: [Q9](#open-questions).
+
+### 2. Key hierarchy
+
+```text
+member identity key pair (hybrid KEM + hybrid signing), one per person
+  └── wraps ── vault key, epoch n (random 256-bit), one per vault per epoch
+                 ├── wraps ── vault key, epoch n-1 (chain back to epoch 1)
+                 ├── encrypts ── names and per-node metadata of nodes written in epoch n
+                 ├── wraps ── content key (random 256-bit), one per file version
+                 │              └── encrypts ── the file bytes (segmented AES-256-GCM)
+                 └── wraps ── document key (random 256-bit), one per Doc or Sheet per generation
+                                └── encrypts ── Yjs updates, awareness, snapshots (section 9)
+organisation escrow key pair (hybrid KEM), one per organisation, when any vault uses escrow
+  └── wraps ── vault key, epoch n, of each vault with escrow on
+device key (symmetric, never leaves the device), one per device
+  └── encrypts ── the member's identity private key on that device
+personal recovery key (random 256-bit, kept by the person)
+  └── encrypts ── a server-held copy of the identity private key
+```
+
+Choices made here:
+
+- **"Folder key" is the vault key.** The decision names a folder key. In v1 a vault has one membership, set on its top folder, so subfolders do not get keys of their own: every node in the vault uses the vault key of the epoch it was written in. Subfolders with their own, narrower membership are [Q4](#open-questions).
+- **A content key per file version, not per file.** Every upload or save is a new random key. Versions are whole encrypted blobs (D7), so a new version never has to reuse a nonce under an old key, and lazy rotation (D5) follows by itself: anything written after a removal uses the new epoch.
+- **Epoch chain.** Each new vault key wraps the previous one. A new member is wrapped only the current vault key and can open every older epoch through the chain. A removed member knows the old epochs, which is what D5 accepts, but not the new one.
+- **Generic key store**, taken over from #336: one table of wrapped keys (`resource_type`, `resource_id`, `principal`, `key_id`, `wrapped_key`, `envelope_version`). Resource types: `vault_epoch`, `content`, `document`. Principals: a user's identity key id, the escrow key id, or a vault epoch. No plaintext key is ever stored on the server.
+
+### 3. Identity keys, distribution and verification
+
+Each person who uses a vault has one identity: a hybrid KEM key pair (others wrap vault keys for it) and a hybrid signing key pair (they sign what they change). It is made on their first device at enrolment (section 5).
+
+**Distribution.** The server publishes identity public keys in a key directory. A client never takes a public key from the directory without checking it as follows.
+
+**Key log (key transparency, minimal form).** Every change to the directory (a new identity, a new device approved, an identity reset, an escrow key) is an entry in an append-only log per organisation. Each entry is signed by the key that authorises it (see below) and holds the hash of the previous entry. The server publishes the head hash. Clients:
+
+- remember, per organisation, the last head they saw and check that each new head extends it (no entry removed or rewritten);
+- remember, per person, the identity key they last used (pinning) and show a warning when it changes;
+- verify each entry's signature before using the key in it.
+
+A server that shows different logs to different people (a split view) is not caught by this alone; that needs gossip between clients or an external witness, which is later. Members who want certainty compare safety numbers (below).
+
+**Who signs what.**
+
+| Entry | Signed by |
+|---|---|
+| New identity (first enrolment) | The new identity key itself (self-signed). Trust comes from the safety number or from the first use being pinned. |
+| New device for an existing identity | The identity signing key, on a device that already has it (section 5). |
+| Recovery with the recovery key | Nothing new: the identity key is the same, only a device is added, signed by the identity key the recovery key opened. |
+| Identity reset (all devices and the recovery key lost; escrow recovery) | The new identity key, and counter-signed by the escrow admin who did the recovery. Other members see "identity of X was reset by the organisation" and must accept before their client wraps keys for it. |
+| Organisation escrow key | The escrow admin's identity key. |
+
+**Safety numbers.** Each pair of members can compare a short number derived from both identity keys, in person or over a call, as in Signal. A member whose number was compared shows "verified"; a later change of that key shows a blocking warning instead of a soft one.
+
+**Membership is signed too.** The server could otherwise add a member (or a fake user) to a vault and wait for clients to wrap the vault key for it. Every change to a vault's member list is an entry signed by a vault manager's identity key, chained like the key log. A client wraps keys only for members whose addition it can verify back to the vault's creation entry. An organisation admin who is not a vault member cannot add themselves cryptographically; they can only reach a vault through escrow, which is logged (section 6).
+
+### 4. Vault membership, sharing and roles
+
+- Membership is set on the vault's top folder. Roles follow today's Drive rights: read, comment, write, and manage (who may add and remove members).
+- **Adding a member**: a manager's client verifies the new member's identity key (section 3), wraps the current vault key for it, and posts the signed membership entry and the wrapped key together. The server stores them only together.
+- **Members without keys yet** (progressive enrolment, from #339): a person can be invited before they have enrolled. They are listed as "waiting for setup"; once they enrol, the next online manager's client wraps the key for them. One member without keys never blocks the vault.
+- **Guest members**: guests (`users.origin = guest`, Epic #2840) sign in with an email link and have no password. They enrol like anyone else: identity key, device key, recovery key. Their identity is shown with a "guest" badge, and the share dialog nudges the inviter to compare safety numbers, because an email-link sign-in is a weaker proof of who they are. Guests are never escrow admins. Escrow covers guests when it is on.
+- **Read and comment members** hold the vault key like writers do. Who may change content stays enforced by the server (it refuses uploads and saves from readers), not by cryptography. A reader with a modified client could make ciphertext that decrypts, but the server will not store or relay it as a write. This matches today's update guard model for collab.
+- **Internal links** (D6) are `/drive/node/<node id>` style links. Opening one runs the normal access check; a non-member gets "request access", and a manager who approves goes through "adding a member". A Drive "request access" flow does not exist yet and is part of v1 (plan, chunk `v-sharing`).
+
+### 5. Devices, enrolment, unlock and personal recovery
+
+**Unlock does not depend on the account password.** Federated (SSO) users and guests have no password, and a password-derived key would be open to offline guessing from the server copy (#337 asked for strength rules for that reason). Instead:
+
+- **Device key.** Each device makes a random symmetric device key that never leaves it:
+  - macOS and iOS: Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, protected by the Secure Enclave where the device has one.
+  - Android: Keystore, hardware-backed where available, user authentication required to use it.
+  - Browser: a non-extractable WebCrypto AES-GCM key in IndexedDB, only on a device whose storage profile is `own` (`docs/architecture/storage-policy.md`). On a `shared` profile, or with Drive storage `off`, nothing is kept: keys live in tab memory and every new session must unlock again with an approval or the recovery key.
+- The identity private keys are stored on the device encrypted under the device key. That is key material, not vault content, so the browser may keep it in IndexedDB on an `own` device without breaking D4. The vault content itself stays online only in the browser.
+- **Device registry.** Every device that holds an identity key is listed (browser devices get rows next to `native_devices`), with a label and last use. The person can remove one; an admin can remove one for a person.
+
+**Enrolment (first device).** The client makes the identity key pairs and the personal recovery key, then shows a blocking step: "Save your recovery key. We cannot recover it for you." The step needs the person to type back part of the key or confirm a download; it is not a settings toggle (#337). The server receives the identity public keys, the self-signed log entry, and the identity private key encrypted under the recovery key.
+
+**Recovery key format.** 256 random bits, shown as groups of characters from an unambiguous alphabet with a checksum, offered as a printable sheet and as a file. It is not derived from anything the person chose.
+
+**A new device, two ways.**
+
+1. **Approval from a device the person already has.** The new device makes a one-time HPKE key pair and shows a short code. The existing device sees a request listing the new device's label, the person compares the code, and the existing device encrypts the identity private keys to the one-time key and signs a "device added" entry. The server only carries the encrypted bundle.
+2. **Recovery key.** The new device fetches the server copy, decrypts it with the recovery key, and signs its own "device added" entry with the recovered identity key.
+
+**Lost device.** Removing a device from the registry stops its tokens at once (today's native device sign-out). The lost device still knows the identity private key and the vault keys it had. So removing a device also rotates the person's identity key (a new key, signed by the old one from a remaining device) and starts a lazy rotation in every vault the person is in, exactly as for a removed member (section 7). If the person has no remaining device, they rotate after recovering with the recovery key.
+
+**Admin sign-out of a person** (sign-out everywhere, disabled account) ends server access; the clients wipe at next contact (section 8). It does not delete the person's keys.
+
+### 6. Organisation escrow
+
+**Shape.** One escrow key pair per organisation (per tenant in SaaS, never global across tenants), made when the first vault with escrow on is created, or earlier by an admin in the organisation's security settings.
+
+- The escrow key pair is made on the device of an organisation admin, who becomes the first **escrow admin**. The private key is wrapped for each escrow admin's identity key and stored on the server, and is also offered once as an offline escrow kit (printable and file, same format as a recovery key) for the organisation to keep in a safe.
+- WeGotWorkspace never sees the escrow private key. In SaaS, our staff cannot become escrow admins of a customer organisation.
+- Adding another escrow admin is done by an existing one, who wraps the escrow private key for the new admin and signs the log entry.
+
+**Per vault.** When escrow is on for a vault (the default, D1), every vault epoch key is also wrapped for the escrow public key, by the client that makes the epoch. Clients check, before wrapping, that the escrow public key comes from a signed log entry. When the vault manager turns escrow off, the escrow wraps of that vault are deleted on the server; the UI says that an escrow admin who already used them may have kept keys. Turning escrow on later makes the next online manager wrap all epochs for escrow.
+
+**Recovery with escrow.** A person who lost every device and their recovery key:
+
+1. An admin resets the person's vault identity. The person enrols a new identity (new keys, new recovery key) on a new device.
+2. An escrow admin's client, for each vault of that person with escrow on, unwraps the current vault key with the escrow key, checks the person is still a member, wraps the vault key for the new identity key, and counter-signs the identity reset entry.
+3. Vaults with escrow off are listed to the person as lost; other members can re-invite them, which wraps the current key and therefore opens all epochs again through the chain.
+
+Every use of the escrow key leaves a log entry that the vault's members see in the vault's activity, naming the escrow admin. Whether recovery should need two escrow admins (a quorum) is [Q3](#open-questions).
+
+Turning the escrow off only stops new wraps. It does not unshare anything the escrow admin already read. The settings say so.
+
+### 7. Removing a member and rotating
+
+**Decided by product lead 2026-12-27** (D5); mechanics:
+
+1. A manager removes the member. The server ends their access at once, deletes the key store rows wrapped for them, records a signed membership entry, and marks the vault "rotation pending".
+2. The next remaining member's client that opens the vault (any member with write or manage) makes vault key epoch n+1, wraps it for every remaining member and for escrow when on, wraps epoch n under n+1, and posts it. The server accepts it only if the vault is still at epoch n (compare-and-set), so two clients racing produce one epoch.
+3. While rotation is pending, clients do not write new content with epoch n: the client that wants to write does the rotation first.
+4. Existing files keep their keys. Docs and Sheets start a new document key generation at their next save (section 9).
+5. "Re-encrypt everything" later re-encrypts old content keys and blobs from a remaining member's device, chunked and resumable, because of the shared-hosting constraint (no queue workers, 30 to 60 second requests).
+
+### 8. Devices and the rule "never stored readable" (#3047)
+
+Answers to #3047, one by one:
+
+| Question in #3047 | Answer |
+|---|---|
+| Offline at all in the first clients? | Native: yes, ciphertext only (D4). Browser: no, online only in v1 (D4). |
+| Never written readable to IndexedDB, y-indexeddb, the service worker cache or a temp file? | Yes, for every client. Browser: vault plaintext only in memory (JS heap, `Blob` URLs revoked after use); vault Docs and Sheets use the in-memory collab backend (`collab-room-backend.ts`), never y-indexeddb; vault API responses are excluded from service worker caching; nothing about a vault goes into `localStorage`, including the pending-save room registry (`wgw:collab-pending-rooms`), which would otherwise hold a room name. Native: decrypted to memory; files handed to the OS are ciphertext. |
+| Where does the device key live? | Keychain with Data Protection (Apple), Keystore (Android). Browser: a non-extractable key on an `own` device, and it only protects identity keys, not vault content (section 5). |
+| Native side effects | Off for vault folders: thumbnails, Quick Look previews, Spotlight and Windows Search indexing, File Provider caches. Vault folders are not exposed as readable files in Finder or Explorer; how a member then opens a vault file in another desktop app is [Q1](#open-questions). |
+| A removed member's device | At the next contact the server answers vault requests with a "removed" signal; the client deletes its local ciphertext, keys and caches for that vault, then confirms. The same happens after device removal, account sign-out everywhere and a disabled account. A device that never contacts the server again keeps ciphertext, which it can still open only with keys it already had (D5 honesty). |
+
+Further rules:
+
+- The offline copy in native clients follows the device storage policy (#2642), including `maxFileSizeBytes`, as #3047 asks: a vault does not get its own size setting.
+- Crash reports, logs and analytics from any client never include vault names or content. Tests assert this for the web client's error reporter.
+- The browser's download of a vault file is the one exit: the person explicitly saves a plaintext file. That is a user action, like printing, and is allowed.
+
+### 9. End-to-end encrypted co-editing of Docs and Sheets
+
+**Decided by product lead 2026-12-27** that this is in v1 (D7). How collab works today, from reading `main`:
+
+- Peers form a WebRTC mesh with HTTP signaling, all in plain PHP request and response; there is no Yjs or websocket server process (`DocCollabSignalingService.php:19`, `docs/architecture/jmap-push.md:22`).
+- Sync and awareness frames travel on data channels (`use-docs-collab-mesh.ts:152`). When a channel is not up within 5 seconds, Yjs updates go through the server mailbox in `collab_messages` as base64 in JSON (`docs-collab-http-fallback.ts:15`, `CollabYjsMailbox.php:20`). The server checks shape, size (64 KiB) and rate, and refuses updates from read peers; it never decodes them. Awareness is not relayed over HTTP (`RtcSignalingPolicy.php:94`).
+- Room ids are `f_` + base64url of the path (`RoomIdCodec.php:12`); `collab_peers.room_path` stores the path in plaintext (`2026_11_21_000955_wgw_collab_peers_room_path.php:22`).
+- Saves: the client renders the document text (`.md`, `.txt`, `.csv`, `.ycsv`) and sends it framed together with the full `Y.encodeStateAsUpdate` (`docs-collab-server-io.ts:206`, `FramedPayload.php:9`). The server writes the text, and the Yjs state to the hidden sidecar `.{name}.yjs` (`CollabSidecarPaths.php:37`, `DocCollabDocumentService.php:214`), then indexes the text for search and records a version (`DocCollabDocumentService.php:232`). Sheets gzip the sidecar on the client (`collab-sidecar-gzip.ts:1`).
+- `doc_yjs_state` holds only hashes (sha256 of the text, sha1 of the sidecar) for external-write detection (`2026_10_18_000650_wgw_create_doc_yjs_state.php:27`). No compaction exists; every save is a full snapshot.
+- In the browser, rooms persist in y-indexeddb, or in memory on shared devices and `off` storage (`collab-room-backend.ts:14`).
+- The server never parses Yjs. Word export and Markdown conversion run in the browser (`.agents/specs/1618-docs-word-download/spec.md:10`). What needs plaintext on the server is the text body: search indexing, versions with text, external-write hashes, MCP `docs_read`/`docs_write`/`drive_read`, and the comment threads (`DocsThreadRepository.php:82`, `docs_thread_index.doc_path`).
+
+That the server is already Yjs-blind makes E2EE collab a change at the edges, not a new architecture.
+
+**Document key.** Each vault Doc or Sheet has a document key: random, 256-bit, wrapped by the vault key of the current epoch, stored in the key store under `resource_type = document` with a generation number. Random and wrapped, not derived from the vault key, so a rotation does not silently change it and old snapshots stay readable with the generation they name. A new generation starts:
+
+- after a vault rotation (section 7), at the next save by a member who has the new epoch;
+- after 2^31 messages under one generation (a nonce safety limit for random 96-bit GCM nonces; in practice never reached).
+
+**What is encrypted.**
+
+| Data | Today | In a vault |
+|---|---|---|
+| Yjs sync step 1 (state vector), step 2 and update messages on the data channel | plain binary tail | AES-256-GCM with the document key; random nonce; associated data = vault id, node id, document generation, message type, sender peer id |
+| Awareness (names, cursors, selections) | plain on the data channel | same encryption as updates |
+| HTTP mailbox `yjs` / `yjs-sv` payload `u` | base64 of plain bytes | base64 of the encrypted frame. Server code unchanged: it already treats `u` as opaque. The 64 KiB cap applies to the ciphertext. |
+| Sidecar snapshot (`.yjs`) | plain Yjs state (gzipped for Sheets) | Yjs state, gzipped for Sheets, then encrypted with the document key; envelope header names the generation |
+| Rendered body (`.md`, `.ycsv`, …) | plain text, indexed and versioned | an ordinary vault file version: new content key, segmented encryption. Native clients and downloads open it like any vault file. |
+| Comment threads, suggestions and mentions | plain VJOURNAL on the server, `anchorText` quotes the document | see [Q2](#open-questions) |
+
+**Room ids and signaling.** Vault rooms are keyed by node id (`n_` + node id), never by path, and `collab_peers.room_path` stores the node id for them. `CollabJoinAuthorizer` checks vault membership by node id. The signed collab ticket (`CollabTicketCodec.php:8`) and the client-side update guard stay as they are; they decide who may write, and the server still refuses `yjs` mailbox messages from read peers. Signaling messages (SDP, ICE) stay in plaintext; the E2E layer does not trust DTLS fingerprints that the server could swap.
+
+**Saves.** The client sends, framed as today: the encrypted body as a new file version, and the encrypted sidecar. The server writes both as opaque bytes. For vault nodes it does not call search indexing, does not keep text in versions (whole encrypted blobs, D7), and does not read either part. `doc_yjs_state` keeps working on ciphertext hashes: an external write (a native client uploading a new body version) changes the body hash, and the web client then decrypts the new body and rebuilds Yjs from it locally, as it does today (`docs-collab-external-write.ts:15`).
+
+**Snapshots and compaction are client work.** Every save is already a full snapshot, so v1 needs no compaction. When incremental saves (#2446) arrive, the client that holds the document decrypts the stored updates, merges them, and uploads a new encrypted base; the server only stores and deletes blobs by id, which #2446 already plans (`.agents/specs/2446-incremental-collab-saves/spec.md:14`).
+
+**Browser persistence.** No y-indexeddb for vault rooms (D4): unsaved edits live only in the tab. The save queue (2 seconds debounce, at most 3) stays; closing a tab with unsaved vault edits asks first.
+
+**What the server can still do and see.** Who is in a room and when (it authorises joins), message sizes and timing, node ids, ciphertext sizes. It can delay, drop or replay messages and serve an older snapshot. Replaying Yjs updates is harmless (they are idempotent). Dropping or rolling back is detected only in part: each snapshot names the document generation and the client keeps, in memory, the highest state vector it saw this session, so a snapshot that goes back during a session is refused. Across sessions a rollback is not detected in v1.
+
+**Authors.** All members share the document key, so a member with a modified client could make updates that look like another member's Yjs client id. Signing every update is too costly for typing; v1 does not prevent it, as today the update guard trusts the ticket's peer id.
+
+**Exports and conversions.** Word download, Markdown conversion and Word import already run in the browser and keep working on the decrypted document. Server-side conversion of vault files does not exist and is not added.
+
+**MCP and AI.** `docs_read`, `docs_write`, `drive_read` and `docs_search` refuse vault nodes with a clear error ("this file is in an end-to-end encrypted vault"), and the server search index has no vault documents to find. This belongs to the folder flag of #3042.
+
+**Notifications.** Under #3034 notification rows store references only. For vault documents the server cannot word the line (it cannot read the name); the row carries the node id, the server sends the neutral title, and the web client words the line on the device when it has the vault key. Web Push shows the neutral line.
+
+### 10. Verifiable web code (#3043): recommendation
+
+**Flagged for review.** D2 puts the web app on the critical path. In the browser, the vault protects against us only while the code we serve is the code we published. The options from #3043:
+
+| Option | What it proves | Cost | Weak spot |
+|---|---|---|---|
+| A. Signed release manifest + Subresource Integrity | Each script and style loaded by `index.html` matches a hash in a manifest we signed | Low: Vite can emit SRI; CSP is already enforcing with `script-src 'self' 'wasm-unsafe-eval'` and no inline script (`SecurityHeaderPolicy.php:40`, `WebRootDeny.php:144`) | `index.html` itself is served by us: a changed `index.html` can change the hashes. Alone, it proves nothing against the server. |
+| B. Reproducible builds | Anyone can rebuild a release from the source tag and get the same files | Medium: pin toolchain, deterministic chunk names, no build timestamps | Proves the published manifest matches the source, not that a given browser got those files. |
+| C. Browser extension that checks hashes (as Meta's Code Verify for WhatsApp Web) | That the files this browser loaded match the published manifest for that release | Medium: one extension for Chromium and Firefox, Safari later | Only for people who install it. |
+| D. Vault in the native client only | No served code | None for the web | Breaks D2. |
+
+**Recommendation: A + B + C together, plus a transparency log.**
+
+1. Reproducible build of `packages/apps`, checked in CI by building twice.
+2. A release manifest (version, hash of every file including `index.html`) signed with the project's release key and recorded in a public transparency log (Sigstore Rekor), so a manifest made only for one tenant would be visible.
+3. SRI on every script and style, CSP stays enforcing.
+4. A verification extension that compares every loaded file with the logged manifest for the version the page claims, and shows green, red or unknown.
+5. The vault screens show the build's manifest hash and a "how to verify" link; a CLI lets an auditor check a running instance.
+
+What we tell customers: with the extension or the native client, the vault protects against us; in a plain browser it protects against a stolen database or backup, and against us only as long as nobody changes the code we serve. Whether a vault manager may require "native client or verified browser only" for a vault is [Q5](#open-questions). Self-hosted installs serve their own code; there the operator is the customer and the same tools let their auditors check it.
+
+### 11. Names, metadata and search
+
+- **Stored per node** (vault key of the node's epoch, AES-256-GCM, associated data = vault id and node id so a name cannot be moved to another node): name, media type, client-side modified time. The server keeps: node id, parent node id, size of the ciphertext, server timestamps, version count, owner and members.
+- Files are stored under their node id (#3041); a vault node never has a readable name in `jmap_file_nodes`, `storage_key`, `drive_shares`, `drive_starred_items`, `search_documents`, notifications or logs.
+- **Name list endpoint**: one call returns, for a vault, every node id with its parent and its encrypted name. The client decrypts in memory and keeps no copy on disk in the browser; the native client may keep the encrypted list in its ciphertext store.
+- **Search UI**: the client runs the local name search over the decrypted list and merges the hits into the existing search results; vault hits are marked with the vault. No server content index, no blind index (D3).
+- **Server features off** for vault folders through the #3042 flag: content search, version diffs, MIME sniffing, blob reuse by sha256, chat image checks, MCP tools, server zip.
+- **No WebDAV for vaults.** #349 served vault files over WebDAV with a placeholder body (#345). This spec keeps vaults out of WebDAV entirely: DAV clients cannot decrypt, and a placeholder body would look like data loss. The native files client uses JMAP, as it does today (`docs/architecture/native-clients.md`).
+
+### 12. File content encryption
+
+- Segmented AES-256-GCM, 1 MiB plaintext segments, nonce = segment counter with a final-segment flag (the STREAM construction), so segments cannot be reordered, dropped or cut off at the end undetected. The content key is new per version, so counter nonces never repeat.
+- Segments line up with the chunked upload API (#1500), so large files are encrypted and uploaded piece by piece without holding the file in memory.
+- Whole-blob versions (D7); no dedup by hash (D7): equal files in different vaults or versions look different.
+
+## Edge cases
+
+- **Member is in many vaults and loses a device**: one identity rotation, then lazy rotation in each vault, done by whoever opens each vault next.
+- **Two managers remove members at the same time**: compare-and-set on the epoch; the losing client re-reads and rotates again from the new state.
+- **Last manager leaves**: the server refuses removing the last manager; an organisation admin can make another member a manager only by a membership entry signed by a remaining manager, or through escrow (logged).
+- **Vault with escrow off and every member lost every key**: the content is gone for good. The vault settings show this risk when escrow is turned off.
+- **Moving a file from normal Drive into a vault**: the client downloads, encrypts and uploads it as a new vault file, then deletes the original. The server had the original in plaintext, which the move dialog says.
+- **Moving a file out of a vault**: the client decrypts and uploads a plaintext copy; the dialog says it leaves the vault's protection.
+- **Copy between two vaults**: the client re-encrypts under the target vault; content keys are never shared between vaults.
+- **Guest whose invitation link expired before enrolment**: stays "waiting for setup"; a new invitation does not change any key.
+- **Removed member still in a live editing session**: the server ends their peer at the next poll or ticket refresh (every request re-checks access, `DocCollabSignalingService.php:149`); the other peers drop the data channel when the roster no longer lists the peer, and the next save starts a new document generation.
+- **Old app version opening a vault** (installed native client before the vault exists): the server marks vault nodes so that old clients that cannot read the envelope skip them; the native contract version (`NativeContract::VERSION`) is raised.
+- **Browser tab with an unlocked vault on a device that gets removed**: at the next request the server answers "removed"; the tab drops its keys and decrypted data from memory.
+
+## Taken over from #349, and consciously dropped
+
+| From | Kept | Dropped, and why |
+|---|---|---|
+| #336 key derivation and envelope | Versioned envelope on every ciphertext; generic key store table; no plaintext key stored | Argon2id and PBKDF2 from a passphrase: no secret in this design comes from a password (section 5), so there is nothing to stretch. |
+| #337 enrolment and recovery | Blocking "save your recovery key" step; escrow per tenant, never global; encrypted identity private key on the server for new devices | Passphrase strength rules: the server copy is encrypted with a random 256-bit recovery key, not a passphrase. |
+| #339 members and revocation | Epochs; removal bumps the epoch at once; progressive enrolment; no queue workers | Eager re-key of old files on removal: D5 chose lazy rotation; re-encrypt everything is later. |
+| Shared-hosting constraint | Every long operation is client-triggered, chunked and resumable | Nothing dropped. |
+| #340 collab encryption | Encrypt body and sidecar at the client boundary; no persistent server process; no server reindex on save | Distributing the content key over WebRTC between peers: the document key is wrapped in the key store instead, so a member editing alone can still open the document. |
+| #345 WebDAV signalling | Old clients must not mistake vault nodes for plain files | Serving vaults over WebDAV with a placeholder body (section 11). |
+| #346 enablement model | | Admin policy and per-user opt-in: see [Q6](#open-questions). |
+| #347 guest links | | Key in the URL fragment: no public links in v1 (D6); guests are members. |
+| #348 turning a vault off | | Later ([Q7](#open-questions)). |
+| #342 to #344 client-side content index | | Later (D3). Names only in v1. |
+
+## Open questions
+
+Product impact first. None of these blocks the issues #3041, #3042 and #3043; each is tied to the build chunk it blocks in `plan.md`.
+
+1. **Q1. Opening a vault file in another desktop app.** D4 forbids readable copies on disk, and File Provider caches are off. Then Word, Preview or Photoshop cannot open a vault file from Finder, because they need a readable file. Options: (a) vault files open only in the native client's own viewer, and editing a vault file in another app is not possible in v1; (b) a narrow exception: a decrypted copy in an app-private, excluded-from-backup temporary folder, deleted when the app closes it, which breaks the letter of the rule; (c) vault folders are web-only for documents that need another app. Recommendation: (a) for v1, with Docs and Sheets editable in WeGotWorkspace itself. Needs the product lead.
+2. **Q2. Comments, suggestions and @mentions in vault Docs and Sheets.** Today threads are plaintext on the server with a quote of the anchored text, and mentions notify by parsing the body on the server. Options: (a) encrypt thread bodies and anchors with the document key, keep thread ids, authors and times visible, and let the mentioning client name the mentioned users so the server can notify without reading; (b) no comments in vault documents in v1. Recommendation: (a). Needs the product lead, because it decides whether vault Docs feel the same as other Docs.
+3. **Q3. Escrow quorum.** One escrow admin can recover a member, and through that read the vault. Requiring two escrow admins (split key, for example Shamir 2-of-n over the escrow private key) is safer and costs a second person at every recovery. Recommendation: one admin in v1, with the member-visible log entry; quorum later. Needs the product lead.
+4. **Q4. Subfolders with narrower membership inside a vault.** v1 has one member list per vault. Should a subfolder be shareable with fewer people? That would need a key per subfolder and more rotations. Recommendation: no in v1; make a second vault instead.
+5. **Q5. "Native or verified browser only" per vault.** Should a vault manager be able to require it? It turns the weakest point (served web code) into a policy, at the cost of locking out members without the extension. Recommendation: offer it as a vault setting, off by default.
+6. **Q6. Who may create a vault.** #346 proposed an admin policy (disabled, available, required) times opt-in per user. Recommendation for v1: an organisation setting "vaults allowed" (default off in self-hosted, on per plan in SaaS) and any member may create a vault when allowed. Also open: whether the vault is a paid feature in SaaS.
+7. **Q7. Existing folders.** Convert a plain folder into a vault in place (client-side, chunked, resumable; the server had the plaintext), or only allow new, empty vaults in v1 with a "move into vault" action? Recommendation: new vaults only, plus move (edge cases). Turning a vault off stays later.
+8. **Q8. Identity reset accepted by other members.** After an escrow recovery, should other members' clients accept the new identity key automatically when it carries the escrow admin's counter-signature, or ask each member? Recommendation: accept automatically and show a notice, unless that member had verified the old key by safety number, then ask.
+
+Technical questions, no product impact:
+
+9. **Q9. Libraries per platform.** Web: X-Wing and ML-DSA are not in WebCrypto in every browser; candidates are `@noble/post-quantum` with `@noble/curves`, and an HPKE library that accepts an external KEM. Apple: CryptoKit offers ML-KEM, ML-DSA and an X-Wing HPKE suite in its newest OS releases only (to verify against the minimum OS the native client supports). Android: Bouncy Castle. Decide per platform, with test vectors shared across all three, and check audit status.
+10. **Q10. Ciphertext size padding.** Sizes are visible by decision; padding sizes to buckets would hide exact sizes at a storage cost. Not needed for D3; noted for later.
+11. **Q11. Split-view detection for the key log.** Gossip of log heads between members' clients, or an external witness. Later; v1 relies on pinning and safety numbers.
+12. **Q12. Device keys in browsers without hardware backing.** A non-extractable WebCrypto key can still be used by malware in that browser profile. Accepted under the threat model (an unlocked device in use is out of scope); noted so the security page states it.
