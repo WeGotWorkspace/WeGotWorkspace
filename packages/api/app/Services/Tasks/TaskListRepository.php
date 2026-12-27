@@ -280,10 +280,12 @@ final class TaskListRepository
 
     /**
      * The JMAP account state of TaskList and Task (draft-ietf-jmap-tasks-07): the
-     * caller's accessible task lists and their Sabre synctokens. Does not provision.
+     * caller's accessible task lists and their Sabre synctokens. Provisions the Inbox first, so the state matches `TaskList/get`.
      */
     public function jmapState(string $username): string
     {
+        $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
+
         return JmapAccountStateCodec::compose(
             $this->syncTokensFor($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList)),
         );

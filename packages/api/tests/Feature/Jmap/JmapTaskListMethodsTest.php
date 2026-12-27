@@ -105,6 +105,15 @@ final class JmapTaskListMethodsTest extends WgwDatabaseTestCase
         $this->assertSame(['id', 'name'], array_keys($byId['list'][0]));
     }
 
+    public function test_changes_provisions_the_inbox_and_matches_the_get_state(): void
+    {
+        $changes = $this->call1('bob', 'TaskList/changes', ['accountId' => 'bob', 'sinceState' => '0:']);
+        $this->assertContains(InboxTaskListProvisioner::URI, $changes['created']);
+
+        $get = $this->call1('bob', 'TaskList/get', ['accountId' => 'bob', 'ids' => []]);
+        $this->assertSame($get['state'], $changes['newState']);
+    }
+
     public function test_create_update_destroy_and_changes(): void
     {
         $before = $this->call1('bob', 'TaskList/get', ['accountId' => 'bob', 'ids' => []])['state'];

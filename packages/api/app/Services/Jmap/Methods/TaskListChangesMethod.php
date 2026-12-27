@@ -50,6 +50,8 @@ final class TaskListChangesMethod implements JmapMethodInterface
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
 
+        // Provision the Inbox first, as TaskList/get and REST changes do.
+        $this->taskLists->jmapState($username);
         $current = $this->taskLists->syncTokensFor(
             $this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList),
         );
