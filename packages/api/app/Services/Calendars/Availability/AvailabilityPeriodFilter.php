@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Calendars\Availability;
 
 /**
- * Turns cached, unredacted week entries into what a teammate may see, in this
+ * Turns week entries (fresh reads, or cache hits that already lack the
+ * titles nobody may see) into what a teammate may see, in this
  * order: the owner's `include` choice, dedupe by (UID HMAC, occurrence start),
  * the excluded event, the detail level of each occurrence's own calendar, and
  * a fixed output field list. Output is built, never copied: no UID, id,

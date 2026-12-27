@@ -8,6 +8,7 @@ use App\Services\LinkPreviews\LinkPreviewService;
 use App\Support\Cache\ExpiredCacheEntryPruner;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,7 @@ final class ExpiredCacheEntryPrunerTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_the_file_store_loses_expired_entries_and_keeps_live_and_unreadable_ones(): void
+    public function test_the_file_store_loses_expired_and_old_unreadable_entries_and_keeps_live_and_recent_ones(): void
     {
         $store = Cache::store('prune_file');
         $store->put(LinkPreviewService::issuedKey('bob', '01JAAAAAAAAAAAAAAAAAAAAAAA'), ['url' => 'https://example.test/private-plan'], LinkPreviewService::ISSUED_TTL_SECONDS);
@@ -47,10 +48,15 @@ final class ExpiredCacheEntryPrunerTest extends WgwDatabaseTestCase
         $store->put('live', 'value', 300);
         $store->forever('forever', 'value');
         File::put($this->directory.'/being-written', '');
+        touch($this->directory.'/being-written', Carbon::now()->getTimestamp());
+        File::put($this->directory.'/crashed-write', '');
+        touch($this->directory.'/crashed-write', Carbon::now()->getTimestamp() - ExpiredCacheEntryPruner::UNREADABLE_GRACE_SECONDS - 1);
 
         $result = app(ExpiredCacheEntryPruner::class)->prune('prune_file');
 
-        $this->assertSame(['deleted' => 1, 'kept' => 3], $result);
+        $this->assertSame(['deleted' => 2, 'kept' => 3], $result);
+        $this->assertFileExists($this->directory.'/being-written');
+        $this->assertFileDoesNotExist($this->directory.'/crashed-write');
         $this->assertTrue($store->has('live'));
         $this->assertTrue($store->has('forever'));
         foreach (File::allFiles($this->directory) as $file) {

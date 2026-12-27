@@ -57,6 +57,7 @@ final class RtcHousekeepingTest extends WgwDatabaseTestCase
         (new RtcHousekeepingService)->sweep($now);
 
         $this->assertSame(['new update'], CollabMessage::query()->pluck('payload')->all());
+        // withSchedule registers events inside Artisan::starting, so boot the console first.
         Artisan::call('schedule:list');
         $event = collect(app(Schedule::class)->events())
             ->first(static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'wgw:rtc:prune'));

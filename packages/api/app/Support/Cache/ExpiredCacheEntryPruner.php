@@ -21,6 +21,9 @@ use SplFileObject;
  */
 final class ExpiredCacheEntryPruner
 {
+    /** How long a file without a readable expiry may be mid-write. */
+    public const UNREADABLE_GRACE_SECONDS = 3600;
+
     /**
      * @return array{deleted: int, kept: int}
      */
@@ -53,9 +56,10 @@ final class ExpiredCacheEntryPruner
         $kept = 0;
         foreach ($files->allFiles($directory) as $file) {
             $path = $file->getPathname();
-            $expiresAt = $this->expiresAt($path);
-            // A file being written can be empty for a moment: keep what we cannot read.
-            if ($expiresAt !== null && $expiresAt <= $now) {
+            // A file being written can be empty for a moment: an unreadable
+            // file is kept while it is recent, and swept once it is old.
+            $expiresAt = $this->expiresAt($path) ?? $this->unreadableExpiresAt($path);
+            if ($expiresAt <= $now) {
                 $files->delete($path);
                 $deleted++;
             } else {
@@ -79,6 +83,13 @@ final class ExpiredCacheEntryPruner
             'deleted' => (clone $query)->where('expiration', '<=', $now)->delete(),
             'kept' => (clone $query)->count(),
         ];
+    }
+
+    private function unreadableExpiresAt(string $path): int
+    {
+        $modified = @filemtime($path);
+
+        return ($modified === false ? 0 : $modified) + self::UNREADABLE_GRACE_SECONDS;
     }
 
     /** The file store writes the expiry as the first ten bytes (Unix seconds). */

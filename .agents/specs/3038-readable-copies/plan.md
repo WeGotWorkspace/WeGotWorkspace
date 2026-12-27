@@ -49,4 +49,4 @@ None — every choice for this work is made.
 
 - Teammates and the public link see the same periods from a cache hit as from a fresh read. Proof: `path: packages/api/tests/Feature/Calendars/AvailabilityCacheTest.php` assertion `test_a_cache_hit_shows_the_same_details_as_the_read`.
 - A detail change shows titles on the next call. Proof: `path: packages/api/tests/Feature/Calendars/AvailabilityCacheTest.php` assertion `test_turning_details_on_misses_the_cache_and_shows_the_title`.
-- Live cache entries survive the sweep. Proof: `path: packages/api/tests/Feature/Cache/ExpiredCacheEntryPrunerTest.php` assertion `test_the_file_store_loses_expired_entries_and_keeps_live_and_unreadable_ones`.
+- Live cache entries survive the sweep. Proof: `path: packages/api/tests/Feature/Cache/ExpiredCacheEntryPrunerTest.php` assertion `test_the_file_store_loses_expired_and_old_unreadable_entries_and_keeps_live_and_recent_ones`.
