@@ -159,8 +159,10 @@ trait PreparesUpdateSandbox
         config(['wgw.update_feed_url' => self::FEED_URL]);
     }
 
-    protected function plantBackup(string $name = 'backup-20200101120000-from-0.0.1-to-0.0.2.zip'): string
-    {
+    protected function plantBackup(
+        string $name = 'backup-20200101120000-from-0.0.1-to-0.0.2.zip',
+        bool $withLegacyEnv = false,
+    ): string {
         $dir = $this->dataRoot.'/updates/backup';
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new \RuntimeException('Could not create backup directory.');
@@ -172,6 +174,10 @@ trait PreparesUpdateSandbox
         }
         $zip->addFromString('.backup-meta.json', "{\"from_version\":\"0.0.1\",\"to_version\":\"0.0.2\"}\n");
         $zip->addFromString('database.sqlite', 'planted');
+        if ($withLegacyEnv) {
+            // Archives from before #3039 held a copy of packages/api/.env.
+            $zip->addFromString('packages-api.env', "APP_KEY=base64:planted\n");
+        }
         $zip->close();
 
         return $path;
@@ -306,6 +312,33 @@ trait PreparesUpdateSandbox
         return array_values($paths);
     }
 
+    /**
+     * The .env copies the updater keeps outside the backup archives.
+     *
+     * @return list<string>
+     */
+    protected function envCopies(): array
+    {
+        $paths = glob($this->dataRoot.'/updates/env-backup/*.env');
+        $this->assertIsArray($paths);
+        sort($paths);
+
+        return array_values($paths);
+    }
+
+    /** A downloadable backup never holds packages/api/.env or APP_KEY (#3039). */
+    protected function assertBackupHoldsNoAppKey(string $zipPath): void
+    {
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($zipPath) === true);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            $this->assertStringNotContainsString('.env', $name);
+            $this->assertStringNotContainsString('APP_KEY=', (string) $zip->getFromIndex($i), $name);
+        }
+        $zip->close();
+    }
+
     protected function zipText(string $zipPath, string $name): string
     {
         $zip = new \ZipArchive;
@@ -319,7 +352,7 @@ trait PreparesUpdateSandbox
 
     protected function assertBackupTakenBeforeFileSwap(string $zipPath, \PDO $live): void
     {
-        $this->assertStringContainsString('LOCAL_MARKER=keep-me', $this->zipText($zipPath, 'packages-api.env'));
+        $this->assertBackupHoldsNoAppKey($zipPath);
         $meta = json_decode($this->zipText($zipPath, '.backup-meta.json'), true);
         $this->assertIsArray($meta);
         $this->assertSame('0.1.0', $meta['from_version']);

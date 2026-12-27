@@ -175,6 +175,7 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         $this->assertLessThan($replaceAt, $backupAt);
         $this->assertStringContainsString('Automatic file rollback skipped', $log);
         $this->assertStringContainsString('database-only backups', $log);
+        $this->assertEnvCopyKeptForRecovery();
     }
 
     /**
@@ -229,6 +230,7 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         );
         $this->assertStringContainsString('Automatic file rollback skipped', $this->logText());
         $this->assertStringContainsString('database-only backups', $this->logText());
+        $this->assertEnvCopyKeptForRecovery();
 
         $store = app(UpdateStateStore::class);
         $persisted = $store->read();
@@ -286,5 +288,16 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         $state = app(UpdateStateStore::class)->read();
         $this->assertArrayNotHasKey('latest', $state);
         $this->assertSame('Update feed URL must use HTTPS.', $state['last_check_error']);
+    }
+
+    /** A failed file swap keeps the .env copy for recovery, outside the downloadable archive (#3039). */
+    private function assertEnvCopyKeptForRecovery(): void
+    {
+        $copies = $this->envCopies();
+        $this->assertCount(1, $copies);
+        $this->assertSame(basename($this->backupZips()[0], '.zip').'.env', basename($copies[0]));
+        $this->assertStringContainsString('LOCAL_MARKER=keep-me', (string) file_get_contents($copies[0]));
+        $this->assertSame(0600, fileperms($copies[0]) & 0777);
+        $this->assertStringContainsString('Kept the copy of packages/api/.env at', $this->logText());
     }
 }

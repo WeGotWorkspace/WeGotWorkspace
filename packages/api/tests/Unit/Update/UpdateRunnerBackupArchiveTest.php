@@ -100,4 +100,37 @@ final class UpdateRunnerBackupArchiveTest extends TestCase
         $this->assertDirectoryExists($source);
         $this->assertFileExists($source.'/database.sqlite');
     }
+
+    public function test_the_env_copy_goes_unless_it_is_needed_for_recovery(): void
+    {
+        $archive = app(UpdateRunnerBackupArchive::class);
+        $path = $archive->envCopyPath('backup-20200101120000-from-0.1.0-to-0.2.0');
+        mkdir(dirname($path), 0700, true);
+
+        file_put_contents($path, "APP_KEY=base64:x\n");
+        $archive->settleEnvCopy($path, true);
+        $this->assertFileExists($path);
+
+        $archive->settleEnvCopy($path, false);
+        $this->assertFileDoesNotExist($path);
+
+        // Nothing to do when no copy was taken.
+        $archive->settleEnvCopy($path, false);
+        $this->assertFileDoesNotExist($path);
+    }
+
+    public function test_prune_keeps_the_requested_number_of_newest_backups(): void
+    {
+        $store = app(UpdateStateStore::class);
+        $store->ensureDirs();
+        $dir = $store->absolutePath($store->backupDir());
+        foreach (['2021', '2022', '2023'] as $year) {
+            file_put_contents($dir.'/backup-'.$year.'0101120000-from-a-to-b.zip', 'zip');
+        }
+
+        app(UpdateRunnerBackupArchive::class)->pruneBackups(1);
+
+        $left = glob($dir.'/*');
+        $this->assertSame([$dir.'/backup-20230101120000-from-a-to-b.zip'], $left);
+    }
 }

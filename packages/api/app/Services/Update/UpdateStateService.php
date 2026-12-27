@@ -11,6 +11,7 @@ final class UpdateStateService
     public function __construct(
         private UpdateStateStore $store,
         private UpdateRunner $runner,
+        private UpdateRunnerBackupArchive $backups,
     ) {}
 
     /**
@@ -48,6 +49,7 @@ final class UpdateStateService
         } else {
             $storage->delete($path);
         }
+        $this->backups->removeEnvCopy($name);
 
         return $this->snapshot();
     }
