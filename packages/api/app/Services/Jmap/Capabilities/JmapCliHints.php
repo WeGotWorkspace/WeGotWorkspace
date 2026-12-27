@@ -26,6 +26,7 @@ final class JmapCliHints
         'Calendar' => ['name' => 'calendars calendars', 'columns' => ['name', 'color', 'isDefault', 'id']],
         'ContactCard' => ['name' => 'contacts cards', 'columns' => ['name', 'emails', 'id']],
         'AddressBook' => ['name' => 'contacts address-books', 'columns' => ['name', 'isDefault', 'id']],
+        'TaskList' => ['name' => 'tasks lists', 'columns' => ['name', 'color', 'isDefault', 'id']],
         'FileNode' => ['name' => 'files nodes', 'columns' => ['type', 'name', 'size', 'modified', 'id']],
         'TeamMember' => ['name' => 'teams members'],
         'Mailbox' => ['name' => 'mail mailboxes'],
@@ -35,6 +36,8 @@ final class JmapCliHints
         'Notebook' => ['hidden' => true],
         'ChatChannel' => ['hidden' => true],
         'ChatMessage' => ['hidden' => true],
+        // Always empty: the notification inbox is the feed (#3170).
+        'TaskNotification' => ['hidden' => true],
         'Blob' => ['hidden' => true],
         'BlobAssembly' => ['hidden' => true],
         'Core' => ['hidden' => true],

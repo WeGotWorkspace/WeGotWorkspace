@@ -1,0 +1,299 @@
+[
+  {
+    "id": "enc-ours-960",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-640",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-320",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-hw-960",
+    "bench": {
+      "cfg": "vp9-hw",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-hw-640",
+    "bench": {
+      "cfg": "vp9-hw",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-hw-320",
+    "bench": {
+      "cfg": "vp9-hw",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-sw-960",
+    "bench": {
+      "cfg": "vp9-sw",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-sw-640",
+    "bench": {
+      "cfg": "vp9-sw",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-sw-320",
+    "bench": {
+      "cfg": "vp9-sw",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-quality-960",
+    "bench": {
+      "cfg": "vp9-quality",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-quality-640",
+    "bench": {
+      "cfg": "vp9-quality",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp9-quality-320",
+    "bench": {
+      "cfg": "vp9-quality",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-rt-960",
+    "bench": {
+      "cfg": "vp8-rt",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-rt-640",
+    "bench": {
+      "cfg": "vp8-rt",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-rt-320",
+    "bench": {
+      "cfg": "vp8-rt",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-hw-960",
+    "bench": {
+      "cfg": "vp8-hw",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-hw-640",
+    "bench": {
+      "cfg": "vp8-hw",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-hw-320",
+    "bench": {
+      "cfg": "vp8-hw",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-sw-960",
+    "bench": {
+      "cfg": "vp8-sw",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-sw-640",
+    "bench": {
+      "cfg": "vp8-sw",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-sw-320",
+    "bench": {
+      "cfg": "vp8-sw",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-quality-960",
+    "bench": {
+      "cfg": "vp8-quality",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-quality-640",
+    "bench": {
+      "cfg": "vp8-quality",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-vp8-quality-320",
+    "bench": {
+      "cfg": "vp8-quality",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-hw-960",
+    "bench": {
+      "cfg": "h264-hw",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-hw-640",
+    "bench": {
+      "cfg": "h264-hw",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-hw-320",
+    "bench": {
+      "cfg": "h264-hw",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-any-960",
+    "bench": {
+      "cfg": "h264-any",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-any-640",
+    "bench": {
+      "cfg": "h264-any",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-h264-any-320",
+    "bench": {
+      "cfg": "h264-any",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-960-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-640-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-320-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
+  }
+]
