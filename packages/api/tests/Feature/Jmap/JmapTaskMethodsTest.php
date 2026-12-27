@@ -225,6 +225,36 @@ final class JmapTaskMethodsTest extends WgwDatabaseTestCase
         $this->assertEmpty($read()['alerts'] ?? []);
     }
 
+    public function test_a_patch_removes_a_recurrence_override(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n"
+            ."BEGIN:VTODO\r\nUID:u-rec\r\nSUMMARY:Monthly\r\nDUE;VALUE=DATE:20260720\r\nRRULE:FREQ=MONTHLY;COUNT=3\r\nEND:VTODO\r\n"
+            ."BEGIN:VTODO\r\nUID:u-rec\r\nRECURRENCE-ID;VALUE=DATE:20260820\r\nSUMMARY:Monthly\r\nDUE;VALUE=DATE:20260820\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\n"
+            ."END:VCALENDAR\r\n";
+        $id = $this->seedTaskViaPdo('bob', 'rec.ics', $ics);
+        $read = fn (): array => $this->call1('bob', 'Task/get', ['accountId' => 'bob', 'ids' => [$id]])['list'][0];
+        $overrides = $read()['recurrenceOverrides'] ?? [];
+        $this->assertCount(1, $overrides);
+        $this->assertSame('completed', reset($overrides)['progress']);
+
+        $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ['recurrenceOverrides/'.array_key_first($overrides) => null]]]);
+        $this->assertArrayHasKey($id, $set['updated'], json_encode($set['notUpdated']) ?: '');
+        $this->assertEmpty($read()['recurrenceOverrides'] ?? []);
+    }
+
+    public function test_a_refused_assignee_is_invalid_participant(): void
+    {
+        $id = $this->seedTaskViaPdo('bob', 'assign.ics', $this->ics('Assign', 'u-assign'));
+
+        // Carol cannot see Bob's Inbox, so she cannot be assigned.
+        $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => [
+            'participants/u:carol' => ['@type' => 'Participant', 'roles' => ['attendee' => true]],
+        ]]]);
+        $this->assertSame('invalidParticipant', $set['notUpdated'][$id]['type'], json_encode($set) ?: '');
+        $this->assertSame(['participants'], $set['notUpdated'][$id]['properties']);
+        $this->assertEmpty($this->call1('bob', 'Task/get', ['accountId' => 'bob', 'ids' => [$id]])['list'][0]['participants'] ?? []);
+    }
+
     public function test_a_multi_vtodo_task_cannot_move_and_two_lists_are_refused(): void
     {
         $this->call1('bob', 'TaskList/get', ['accountId' => 'bob']);

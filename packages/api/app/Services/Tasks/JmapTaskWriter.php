@@ -28,6 +28,9 @@ final class JmapTaskWriter
     /** Server-set or immutable after create. */
     private const IMMUTABLE = ['id', 'uid', '@type', 'wgw:etag', 'isDraft'];
 
+    /** Id-keyed maps a PatchObject pointer may add the first entry to. */
+    private const MAPS = ['keywords', 'participants', 'alerts', 'recurrenceOverrides'];
+
     /** Field names the REST validation reports, as the JMAP client sent them. */
     private const JMAP_NAMES = ['workflowStatus' => 'progress', 'progress' => 'percentComplete', 'categories' => 'keywords'];
 
@@ -95,8 +98,11 @@ final class JmapTaskWriter
             if ($ifMatch !== null && ! OptimisticConcurrency::ifMatchSatisfied($ifMatch, is_string($etag) ? $etag : null)) {
                 throw new ApiHttpException(412, 'Task etag does not match wgw:ifMatch.', 'precondition_failed');
             }
-            // No tags read as null; a `keywords/<tag>` pointer still adds the first one.
-            $current['keywords'] ??= [];
+            // An absent map reads as null; a pointer such as `keywords/<tag>` or
+            // `participants/<id>` still adds the first entry.
+            foreach (self::MAPS as $map) {
+                $current[$map] ??= [];
+            }
             $next = JmapPatchObject::apply($current, $patch, []);
 
             $changed = [];
