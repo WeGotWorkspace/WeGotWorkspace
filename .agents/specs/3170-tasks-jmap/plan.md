@@ -74,11 +74,11 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 
 - CalDAV clients keep seeing the same VTODO data through every chunk. A wrong mapper change rewrites STATUS, ATTENDEE or RELATED-TO for Apple Reminders and other clients. Proof: path: packages/api/tests/Feature/Tasks/TasksCalDavInteropTest.php
 - After chunks A–C, the REST API is unchanged, so the shipped app keeps working without chunk D. A wrong change to the shared `TaskMapper` breaks the live app before it switches. Proof: path: packages/api/tests/Feature/Tasks/TasksTasksTest.php, path: packages/api/tests/Feature/Tasks/TasksClientUidCreateTest.php
-- Calendar JMAP keeps its behaviour when shared state or dispatcher code is generalised in chunk C. A wrong change to the state table or codec breaks `CalendarEvent/changes`. Proof: path: packages/api/tests/Feature/Jmap/JmapCalendarMethodsTest.php
+- Calendar JMAP keeps its behaviour when chunk C adds the Task methods next to it (shared dispatcher and codec; the state table is a new one, spec decision 6). A wrong change to the dispatcher or codec breaks `CalendarEvent/changes`. Proof: path: packages/api/tests/Feature/Jmap/JmapCalendarMethodsTest.php
 - Guests keep Tasks, and a guest still cannot create a personal list. A wrong gate either hides Tasks from Project collaborators or lets guests create lists. Proof: path: packages/api/tests/Feature/Jmap/JmapCapabilityGatingTest.php, path: packages/api/tests/Feature/Tasks/TasksAccessControlTest.php
 - A pushed `Task` state equals the state `Task/get` returns. Otherwise every push looks stale, and the client syncs in a loop. Proof: path: packages/api/tests/Feature/Jmap/JmapPushStateGoldenTest.php
 - After chunk D, offline writes queued before the switch still flush. A wrong flush-time translation in the adapter drops or mis-shapes queued rows. Proof: path: packages/apps/src/lib/offline/tasks/tasks-outbox-flush.test.ts, path: packages/apps/e2e/tasks-sync-matrix.spec.ts
-- After chunk E, the Calendar due overlay and the Home dashboard still show due tasks. They read the tasks store that chunk D reshapes. Proof: path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.test.tsx
+- After chunk E, the Calendar due overlay and the Home dashboard still show due tasks. They read the tasks store that chunk D now fills from JMAP through the adapter. Proof: path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.test.tsx
 - After chunk F, import, live text and the members picker still work. A route deletion that is too broad removes them. Proof: path: packages/api/tests/Feature/Tasks/TasksImportTest.php, path: packages/api/tests/Feature/Tasks/TaskTextCollaborationTest.php, path: packages/api/tests/Feature/Tasks/TaskListMembersTest.php
 - MCP task tools keep working, because they bypass HTTP. Proof: path: packages/api/tests/Feature/Mcp/McpTasksToolsTest.php
 
@@ -125,7 +125,7 @@ Considered: the existing Calendar JMAP stack (`CalendarEvent*` methods, `JmapAcc
 - **id:** `chunk-e-apps-consumers`
 - **Skill:** workspace
 - **Inputs:** dashboard — path: packages/apps/src/wegotworkspace/src/dashboard/use-dashboard-data.ts; settings picker — path: packages/apps/src/lib/app-picker-collections.ts; due overlay — path: packages/apps/src/calendar-core/src/use-calendar-task-due-overlay.ts.
-- **Done when:** the dashboard, due overlay and settings picker read the JMAP-shaped store or client. No file under `packages/apps/src` or `packages/apps/e2e` calls `/tasks/items` or `/tasks/tasklists`, except import, text and members (checked with a grep in the PR). The e2e helpers that seed tasks over REST (`e2e/helpers/tasks-matrix.ts`) use JMAP.
+- **Done when:** the dashboard, due overlay and settings picker read the app's Task and TaskList models (the adapter maps JMAP at the client boundary). No file under `packages/apps/src` or `packages/apps/e2e` calls `/tasks/items` or `/tasks/tasklists`, except import, text and members (checked with a grep in the PR). The e2e helpers that seed tasks over REST (`e2e/helpers/tasks-matrix.ts`) use JMAP.
 - **Verify with:** `cmd: pnpm test:apps-done-gate`
 - **Parallel with:** none
 
