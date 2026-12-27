@@ -107,6 +107,22 @@ async function runWizard(page: Page): Promise<Response> {
  */
 const restartOnSessionLoss = process.env.WGW_E2E_INSTALL_RELEASE === "1";
 
+/**
+ * One wizard run. In the pinned-release run a lost session can also stall the wizard before
+ * install (Get started leads nowhere): that resolves null, so the test starts over. The last
+ * try, and every run against this revision, fails on it as usual.
+ */
+async function runWizardOnce(page: Page, restart: number): Promise<Response | null> {
+  if (!restartOnSessionLoss || restart >= 3) return runWizard(page);
+  try {
+    return await runWizard(page);
+  } catch (error) {
+    const reason = String(error).split("\n")[0];
+    test.info().annotations.push({ type: "flaky", description: `Wizard stalled before install: ${reason}` });
+    return null;
+  }
+}
+
 function sessionExpired(text: string): boolean {
   return text.includes("Your session expired");
 }
@@ -122,15 +138,20 @@ test.describe("Fresh install", () => {
 
     await assertInstallerNotInstalled(page);
 
-    let answer = await runWizard(page);
-    for (let restart = 1; restartOnSessionLoss && restart <= 3 && sessionExpired(await answer.text().catch(() => "")); restart++) {
+    let answer = await runWizardOnce(page, 0);
+    for (
+      let restart = 1;
+      restartOnSessionLoss && restart <= 3 && (answer === null || sessionExpired(await answer.text().catch(() => "")));
+      restart++
+    ) {
       test.info().annotations.push({
         type: "flaky",
-        description: `The installer lost its session before install (#3115); starting the wizard over (${restart})`,
+        description: `The installer lost its session (#3115); starting the wizard over (${restart})`,
       });
       await page.context().clearCookies();
-      answer = await runWizard(page);
+      answer = await runWizardOnce(page, restart);
     }
+    if (answer === null) throw new Error("The wizard did not reach install after 3 restarts (#3115)");
     const action = (answer.request().postDataJSON() as { action?: string } | null)?.action ?? "installer action";
     expect(
       await installerActionSucceeded(answer),
