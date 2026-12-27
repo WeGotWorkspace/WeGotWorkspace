@@ -90,6 +90,27 @@ final class NotesCollabLogTest extends WgwDatabaseTestCase
         $this->assertSame(0, CollabUpdateLogEntry::query()->count());
     }
 
+    public function test_a_move_to_another_notebook_keeps_the_log(): void
+    {
+        config(['wgw.collab.epochs' => true]);
+        $id = $this->noteSavedThroughTheApp('Inside', 'Body');
+        $this->append($id, "\x02a")->assertCreated();
+        $dest = (string) $this->withBearer($this->bob())->postJson('/api/v1/notes/notebooks', ['name' => 'Elsewhere'])
+            ->assertCreated()
+            ->json('id');
+
+        // A notebook move keeps the calendar object, so the document id and its log stay.
+        $this->withBearer($this->bob())
+            ->withHeader('If-Match', (string) $this->readNote($id)->json('etag'))
+            ->patchJson('/api/v1/notes/items/'.$id, ['notebookId' => $dest])
+            ->assertOk()
+            ->assertJsonPath('notebookId', $dest);
+
+        $frame = self::readLogFrame((string) $this->load($id)->assertOk()->getContent());
+        $this->assertSame(self::STATE, $frame['base']);
+        $this->assertSame(["\x02a"], $frame['entries']);
+    }
+
     public function test_deleting_the_note_drops_its_log(): void
     {
         config(['wgw.collab.epochs' => true]);

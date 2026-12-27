@@ -6,8 +6,11 @@ namespace Tests\Feature\Tasks;
 
 use App\Models\CalendarObject;
 use App\Models\CollabEpoch;
+use App\Models\CollabEpochArchive;
 use App\Models\CollabUpdateLogEntry;
 use App\Services\Collab\CollabExternalWrite;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabUpdateLog;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\SendsCollabLog;
 use Tests\Support\SendsFramedCollaboration;
@@ -154,6 +157,37 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
         $this->assertSame(0, CollabUpdateLogEntry::query()->count());
         $this->assertSame(0, CollabEpoch::query()->count());
+    }
+
+    public function test_a_move_to_another_list_drops_the_log_with_the_state(): void
+    {
+        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->append("\x02wiped in list A")->assertCreated();
+        $sourceId = (int) CalendarObject::query()->where('uri', 'log.ics')->value('id');
+        $documentId = CollabLogIds::task($sourceId, self::UID);
+        app(CollabUpdateLog::class)->compact($documentId, 'e0', 'e0000000000000001', 1, self::STATE, sha1('next'), 0, $sourceId);
+        $this->assertSame(1, CollabEpochArchive::query()->count());
+        $workId = (string) $this->withBearer($this->bob())
+            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Work'])
+            ->assertCreated()
+            ->json('id');
+
+        // A move makes a new calendar object, so the document id changes. The state
+        // does not move (#2208), and its log and archives go with it.
+        $this->withBearer($this->bob())
+            ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
+            ->putJson($this->taskUrl(), ['taskListIds' => [$workId => true], 'title' => 'Plan', 'description' => 'Typed'])
+            ->assertOk()
+            ->assertJsonPath('taskListId', $workId);
+        $this->flushHeaders();
+
+        $this->assertSame(0, CollabUpdateLogEntry::query()->count());
+        $this->assertSame(0, CollabEpoch::query()->count());
+        $this->assertSame(0, CollabEpochArchive::query()->count());
+        $frame = self::readLogFrame((string) $this->load()->assertOk()->getContent());
+        $this->assertSame('', $frame['base']);
+        $this->assertSame([], $frame['entries']);
+        $this->assertSame('Typed', $this->readText()->json('description'));
     }
 
     public function test_a_yjs_only_append_over_a_native_edit_is_refused(): void
