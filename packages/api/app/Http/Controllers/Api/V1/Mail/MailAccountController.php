@@ -40,6 +40,16 @@ final class MailAccountController
         return response()->json($this->payload->update($type, $owner, $body));
     }
 
+    /** The Drive folder attachments save into (`{folderId}` or `{folderId: null}`). */
+    public function driveFolder(Request $request, ?string $team = null): JsonResponse
+    {
+        [$type, $owner] = $this->owner($request, $team);
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        $body = json_decode((string) $request->getContent(), true);
+
+        return response()->json($this->payload->chooseDriveFolder($type, $owner, (string) $principal['username'], $body));
+    }
+
     public function test(Request $request, ?string $team = null): JsonResponse
     {
         [$type, $owner] = $this->owner($request, $team);
