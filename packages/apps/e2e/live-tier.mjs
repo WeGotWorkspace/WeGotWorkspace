@@ -228,6 +228,7 @@ export const liveTierSpecs = [
   "storage-shared-profile",
   "sync-notice-bar",
   "tasks-assignees",
+  "tasks-batched-flush",
   "tasks-board-order",
   "tasks-comments-push",
   "tasks-create-lost-response",

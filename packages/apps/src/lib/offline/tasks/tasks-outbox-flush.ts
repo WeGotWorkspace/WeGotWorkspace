@@ -17,6 +17,7 @@ import {
   patchTaskList,
   TasksRequestError,
 } from "@/lib/api/wgw/tasks";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { sendTaskWrites, type TaskWrite, type TaskWriteOutcome } from "@/lib/api/wgw/tasks-jmap";
 import {
   cachedCollectionAudience,
@@ -77,7 +78,7 @@ function rowFollowingTask(row: OfflineOutboxRow, task: Task): OfflineOutboxRow {
  * answer only when nothing else is owed; otherwise it keeps the local copy
  * on top of the answer, under the server id and etag, until the last write
  * lands. The answer underneath keeps fields the local copy never had (a
- * queued move PUTs the whole task).
+ * queued move patches `taskListIds` only).
  */
 async function followLandedTaskWrite(
   username: string,
@@ -331,7 +332,10 @@ export async function flushTasksOutbox(username: string): Promise<OutboxFlushRes
   }
 
   const etagMismatches: string[] = [];
-  const presentRows = await presendTaskWrites(username);
+  // Signed out: nothing queued from the discarded session goes out (#2642).
+  const presentRows = readLoggedOutMarker()
+    ? new Map<string, PresentRow>()
+    : await presendTaskWrites(username);
   // Tasks with a write that failed in this flush: their later writes wait, so
   // they are not sent from a version or to an id that write never produced.
   const held = new Set<string>();

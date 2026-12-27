@@ -919,7 +919,11 @@ async function reconnect(tab: Tab) {
 /** A Tasks pull: a changes round (`Task/changes`) or a full snapshot (`Task/query`). */
 const isPull = (calls: JmapCall[]) =>
   calls.some(
-    ([name]) => name === "Task/changes" || name === "TaskList/changes" || name === "Task/query",
+    ([name, args]) =>
+      name === "Task/changes" ||
+      name === "TaskList/changes" ||
+      // A create's read-back is a `Task/query` with a filter; a snapshot has none.
+      (name === "Task/query" && args.filter === undefined),
   );
 
 /**

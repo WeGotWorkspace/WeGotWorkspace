@@ -68,8 +68,10 @@ const TASK_INBOUND_SKIP = new Set([
   "useDefaultAlerts",
 ]);
 
-/** App fields the server never takes back: server-set, or the REST era's own. */
-/** `recurrenceRulesLegacy` is REST's read-only old-form copy (#3145); a JMAP write refuses it. */
+/**
+ * App fields the server never takes back: server-set, or the REST era's own.
+ * `recurrenceRulesLegacy` is REST's read-only old-form copy (#3145); a JMAP write refuses it.
+ */
 const TASK_OUTBOUND_DROP = new Set([
   "etag",
   "icsProps",

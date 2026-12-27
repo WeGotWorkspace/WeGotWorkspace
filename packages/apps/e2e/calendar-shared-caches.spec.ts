@@ -51,7 +51,16 @@ test.describe("Calendar on shared caches (live app)", () => {
           return;
         }
         const body = request.postData() ?? "";
-        if (body.includes('"Task/query"')) bootstraps.push(body.slice(0, 200));
+        try {
+          const calls = (JSON.parse(body) as { methodCalls?: [string, { filter?: unknown }][] })
+            .methodCalls;
+          // A create's read-back filters by uid; the bootstrap's query has no filter.
+          if (calls?.some(([name, args]) => name === "Task/query" && args.filter === undefined)) {
+            bootstraps.push(body.slice(0, 200));
+          }
+        } catch {
+          // Not JSON: not a JMAP request.
+        }
       };
       calendarTab.on("request", onRequest);
       await tasksTab.bringToFront();

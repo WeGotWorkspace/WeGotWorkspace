@@ -115,21 +115,28 @@ export async function sendTaskWrites(writes: TaskWrite[]): Promise<TaskWriteOutc
   const update: Record<string, Record<string, unknown>> = {};
   const destroy: string[] = [];
   const ifMatch: Record<string, string> = {};
+  // An update, move or delete without an etag is not sent: REST refused it as 412.
+  const unguarded = (write: TaskWrite) => write.kind !== "create" && !write.ifMatch;
   writes.forEach((write, index) => {
     if (write.kind === "create") {
       create[`c${index}`] = taskCreateToJmap(write.body);
       return;
     }
-    if (write.ifMatch) ifMatch[write.taskId] = write.ifMatch;
+    if (unguarded(write)) return;
+    ifMatch[write.taskId] = write.ifMatch!;
     if (write.kind === "update") update[write.taskId] = taskPatchToJmap(write.patch);
     else if (write.kind === "move") update[write.taskId] = taskMoveToJmap(write.taskListId);
     else destroy.push(write.taskId);
   });
 
-  const result = await withTasks((tasks) => tasks.setTasks({ create, update, destroy, ifMatch }));
-  const { set } = result;
+  const sendsAny =
+    Object.keys(create).length > 0 || Object.keys(update).length > 0 || destroy.length > 0;
+  const result = sendsAny
+    ? await withTasks((tasks) => tasks.setTasks({ create, update, destroy, ifMatch }))
+    : null;
+  const set: Partial<NonNullable<typeof result>["set"]> = result?.set ?? {};
   const read = (id: string | undefined): TaskWriteOutcome => {
-    const task = id ? result.tasks.get(id) : undefined;
+    const task = id ? result?.tasks.get(id) : undefined;
     return task
       ? { ok: true, task: taskFromJmap(task) }
       : {
@@ -143,6 +150,12 @@ export async function sendTaskWrites(writes: TaskWrite[]): Promise<TaskWriteOutc
       const refused = set.notCreated?.[key];
       if (refused) return { ok: false, error: setErrorToTasksError("Task/set create", refused) };
       return read(set.created?.[key]?.id);
+    }
+    if (unguarded(write)) {
+      return {
+        ok: false,
+        error: new TasksRequestError("Task write has no etag", 412, "precondition_failed"),
+      };
     }
     if (write.kind === "delete") {
       const refused = set.notDestroyed?.[write.taskId];

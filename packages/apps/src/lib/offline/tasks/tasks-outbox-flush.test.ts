@@ -42,6 +42,9 @@ const { createTask, deleteTask, deleteTaskList, getTask, patchTask, moveTask, ba
     batches: [] as TaskWrite[][],
   }));
 
+const marker = vi.hoisted(() => ({ loggedOut: false }));
+vi.mock("@/lib/api/wgw/logged-out-marker", () => ({ readLoggedOutMarker: () => marker.loggedOut }));
+
 vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/tasks")>();
   return {
@@ -769,6 +772,20 @@ describe("flushTasksOutbox", () => {
       expect(batches).toEqual([]);
       expect(patchTask).toHaveBeenCalledTimes(2);
       expect(await listOutboxMutations(username)).toEqual([]);
+    });
+
+    it("sends nothing while signed out", async () => {
+      await queueEdits();
+      marker.loggedOut = true;
+      onTestFinished(() => {
+        marker.loggedOut = false;
+      });
+
+      await flushTasksOutbox(username);
+
+      expect(batches).toEqual([]);
+      expect(patchTask).not.toHaveBeenCalled();
+      expect(await listOutboxMutations(username)).toHaveLength(ids.length);
     });
 
     it("leaves every write queued with its error when the batch never reaches the server", async () => {
