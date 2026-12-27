@@ -204,7 +204,7 @@ return [
     /**
      * Signaling housekeeping. Pruning stale peers and expired mailbox rows is a
      * room-wide sweep, so it rides one request in `prune_one_in` instead of
-     * every poll; `wgw:rtc:prune` sweeps the rest and enforces the 30-day
+     * every poll; `wgw:rtc:prune` (every five minutes) sweeps the rest and enforces the 30-day
      * retention on the relay and metrics tables. Set to 1 to prune on every
      * request (tests).
      */
