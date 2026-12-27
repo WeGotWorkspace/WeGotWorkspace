@@ -88,9 +88,7 @@ export function threadMatchesSearch(thread: MailThread, query: MailSearchQuery):
   const subject = thread.subject.toLowerCase();
   if (!includesAll(subject, query.subject)) return false;
 
-  if (!query.tag.every((wanted) => thread.tags.some((tag) => tag.includes(wanted)))) {
-    return false;
-  }
+  if (!threadMatchesTags(thread, query)) return false;
 
   if (query.terms.length === 0) return true;
   const text = [
@@ -103,4 +101,9 @@ export function threadMatchesSearch(thread: MailThread, query: MailSearchQuery):
     .join(" ")
     .toLowerCase();
   return includesAll(text, query.terms);
+}
+
+/** Tags are this device's own: the server cannot check them. */
+export function threadMatchesTags(thread: MailThread, query: MailSearchQuery): boolean {
+  return query.tag.every((wanted) => thread.tags.some((tag) => tag.includes(wanted)));
 }

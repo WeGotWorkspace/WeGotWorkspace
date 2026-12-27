@@ -48,6 +48,7 @@ import type {
   MailThreadPatch,
   MailUIData,
 } from "@/lib/models/mail-types";
+import { foundMailOperations } from "@/lib/api/wgw/mail-jmap-search";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import { removeOutboxMutation } from "@/lib/offline/core/outbox-store";
@@ -90,7 +91,6 @@ import {
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import {
   dropLostMailboxes,
-  MAIL_META_PROPERTIES,
   prefetchMailBodies,
   refreshMailEmails,
   syncMailAccount,
@@ -105,8 +105,6 @@ export {
   SUBMISSION_CAPABILITY,
 } from "@/lib/api/wgw/mail-jmap-session";
 
-/** Older mail past the preview window, read on demand while scrolling (not kept on the device). */
-const OLDER_PAGE = 100;
 /** Fill pages one load waits for; the rest arrive in the background. */
 const FIRST_LOAD_PAGES = 1;
 
@@ -726,57 +724,14 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     return current ? mapThread(current, bodies) : null;
   };
 
-  /**
-   * One page of mail older than what the list holds for a folder (past the preview window), read
-   * from the server while scrolling. False when there is nothing older or no connection.
-   */
-  const loadOlder = async (uiMailboxId: string): Promise<boolean> => {
-    const target = jmapMailboxOf(uiMailboxId);
-    if (!target || !readBrowserOnline()) return false;
-    const state = accounts.get(target.accountId);
-    if (!state) return false;
-    let oldest: string | null = null;
-    for (const email of state.emails.values()) {
-      if (!email.mailboxIds[target.mailboxId]) continue;
-      if (oldest === null || email.receivedAt < oldest) oldest = email.receivedAt;
-    }
-    const filter = oldest
-      ? { inMailbox: target.mailboxId, before: oldest }
-      : { inMailbox: target.mailboxId };
-    const responses = await call([
-      [
-        "Email/query",
-        {
-          accountId: target.accountId,
-          filter,
-          sort: [{ property: "receivedAt", isAscending: false }],
-          limit: OLDER_PAGE,
-        },
-        "q",
-      ],
-      [
-        "Email/get",
-        {
-          accountId: target.accountId,
-          "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
-          properties: MAIL_META_PROPERTIES,
-        },
-        "g",
-      ],
-    ]);
-    const list = expect<{ list: JmapEmailMeta[] }>(responses, "g").list.filter(
-      (email) => !state.emails.has(email.id),
-    );
-    if (list.length === 0) return false;
-    const extra = older.get(target.accountId) ?? new Map<string, JmapEmailMeta>();
-    for (const email of list) {
-      extra.set(email.id, email);
-      state.emails.set(email.id, email);
-    }
-    older.set(target.accountId, extra);
-    notify();
-    return true;
-  };
+  const { loadOlder, searchMail } = foundMailOperations({
+    call,
+    expect,
+    accounts,
+    older,
+    notify,
+    jmapMailboxOf,
+  });
 
   return {
     load,
@@ -790,6 +745,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       saveDraft,
       loadThread,
       loadOlder,
+      searchMail,
       ...attachmentOperations(client, (id) => attachments.get(id)),
       subscribeNotices,
     },
