@@ -147,6 +147,10 @@ export class PresenceRtcSession implements PresenceMeshSession {
         this.emit({ type: "roster" });
       },
       onSendFailed: (principalPeerId) => this.registry.markSendFailed(principalPeerId),
+      // The cadence below reads this session's own clock: a vanished peer given
+      // up by the mesh stops holding the room at the fast poll here too (#2985).
+      onDialFailed: (remoteId, count) => this.rosterClock.noteFailedDial(remoteId, count),
+      onDialOk: (remoteId) => this.rosterClock.noteDialOk(remoteId),
       onPollError: (error) => {
         if (error instanceof HttpSignalingError && error.status === 403) options.onRefused?.();
       },

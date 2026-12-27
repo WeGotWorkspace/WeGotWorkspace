@@ -482,13 +482,18 @@ export class MockJmapServer {
 
   #query(args: Record<string, unknown>): Record<string, unknown> {
     const filter = (args.filter ?? {}) as JmapCalendarEventFilterCondition;
+    const supported = ["inCalendars", "after", "before", "title"];
+    if (Object.keys(filter).some((key) => !supported.includes(key))) {
+      throw new MethodError("unsupportedFilter");
+    }
     const after = filter.after ? Date.parse(filter.after) : undefined;
     const before = filter.before ? Date.parse(filter.before) : undefined;
     const inCalendars = filter.inCalendars ?? null;
     const ids: string[] = [];
     for (const event of this.events.values()) {
       if (inCalendars && !inCalendars.some((id) => event.calendarIds[id])) continue;
-      if (filter.uid && event.uid !== filter.uid) continue;
+      if (filter.title && !event.title?.toLowerCase().includes(filter.title.toLowerCase()))
+        continue;
       const start = toMillis(event.start);
       const end = start + durationToMillis(event.duration);
       const recurring = Boolean(event.recurrenceRules?.length);

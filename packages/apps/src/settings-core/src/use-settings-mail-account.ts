@@ -74,7 +74,7 @@ function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOp
         const guess = (host: string, port: number) =>
           ({ host, port, security: "ssl", username: email }) as const;
         return {
-          outcome: "notFound",
+          outcome: "not_found",
           account: null,
           provider: null,
           suggestion: { imap: guess(`imap.${domain}`, 993), smtp: guess(`smtp.${domain}`, 465) },

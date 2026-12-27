@@ -12,9 +12,7 @@ use App\Models\User;
 use App\Services\Admin\AdminConstants;
 use App\Services\Guest\GuestUsername;
 use App\Services\Tasks\InboxTaskListProvisioner;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
@@ -74,7 +72,7 @@ final class UserCalendarCollectionsProvisioner
         }
 
         $created = 0;
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendars = $caldav->getCalendarsForUser($principalUri);
         $existingUris = $this->urisOf($calendars);
 

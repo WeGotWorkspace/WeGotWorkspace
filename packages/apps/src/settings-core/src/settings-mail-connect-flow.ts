@@ -142,18 +142,18 @@ export function noticeFor(
   discovery: MailAccountDiscovery,
   notFound: string | null,
 ): MailConnectNotice {
-  if (discovery.outcome === "appPassword" && discovery.provider) {
+  if (discovery.outcome === "app_password" && discovery.provider) {
     return {
       kind: "appPassword",
       provider: discovery.provider.name,
       helpUrl: discovery.provider.helpUrl,
     };
   }
-  if (discovery.outcome === "authFailed") {
+  if (discovery.outcome === "auth_failed") {
     return { kind: "error", text: mailConnectLabels.passwordWrong };
   }
   // A Microsoft 365 domain the address alone did not show; the server sent no password.
-  if (discovery.outcome === "notSupported") {
+  if (discovery.outcome === "not_supported") {
     return { kind: "error", text: mailConnectLabels.microsoftNotYet };
   }
   return notFound ? { kind: "error", text: notFound } : null;

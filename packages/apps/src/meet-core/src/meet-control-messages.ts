@@ -1,3 +1,5 @@
+import { hasSignalErrorCode } from "@/lib/rtc/signaling/error-code";
+
 export type MeetControlMessage =
   | { kind: "knock"; peerId: string; name: string }
   | { kind: "admit"; peerId: string }
@@ -37,16 +39,16 @@ const MEET_ROOM_NOT_ACTIVE_ERROR = "room_not_active";
 const MEET_ROOM_FULL_ERROR = "room_full";
 
 export function isMeetKnockRequiredError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(MEET_KNOCK_REQUIRED_ERROR);
+  return hasSignalErrorCode(error, MEET_KNOCK_REQUIRED_ERROR);
 }
 
 /** The room already holds its 12 participants (`RtcSettingsService::MEET_MAX_PEERS`). */
 export function isMeetRoomFullError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(MEET_ROOM_FULL_ERROR);
+  return hasSignalErrorCode(error, MEET_ROOM_FULL_ERROR);
 }
 
 export function isMeetRoomNotActiveError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(MEET_ROOM_NOT_ACTIVE_ERROR);
+  return hasSignalErrorCode(error, MEET_ROOM_NOT_ACTIVE_ERROR);
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {

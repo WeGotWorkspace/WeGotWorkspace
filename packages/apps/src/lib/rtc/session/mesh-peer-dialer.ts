@@ -36,6 +36,12 @@ export type MeshPeerDialerContext = {
   wirePeerConnection: (remoteId: string, entry: MeshPeerEntry) => void;
   /** Meet channel text and open events. Unused on collab and principal. */
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
+  /**
+   * False while a failed connection may still heal by itself: signaling has not
+   * answered since it went down, or the heal wait runs (#2985). The dial then
+   * keeps it instead of replacing it. Undefined: always replace.
+   */
+  mayReplaceFailed?: (remoteId: string) => boolean;
   /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
 };
@@ -211,6 +217,10 @@ export class MeshPeerDialer {
     const entry = this.context.peers.get(remoteId);
     if (!entry) return false;
     if (entry.pc.connectionState === "failed" || entry.pc.iceConnectionState === "failed") {
+      if (this.context.mayReplaceFailed?.(remoteId) === false) {
+        this.context.log("peer-skipped", { remoteId, reason: "may-heal" });
+        return true;
+      }
       this.context.removePeer(remoteId);
       return false;
     }

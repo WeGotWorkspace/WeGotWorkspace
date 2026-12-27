@@ -487,8 +487,8 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
             ->assertOk()
-            ->assertJsonPath('appPasswords.0.scope.owner', 'group-t1')
-            ->assertJsonPath('appPasswords.0.available', true);
+            ->assertJsonPath('list.0.scope.owner', 'group-t1')
+            ->assertJsonPath('list.0.available', true);
 
         // An unscoped password still reads as everything.
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'secret'])
@@ -498,7 +498,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
 
         DB::connection('wgw')->table('groupmembers')->where('member_id', Principal::forUsername('bob')?->id)->delete();
         $listed = $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk();
-        $byName = collect($listed->json('appPasswords'))->keyBy('name');
+        $byName = collect($listed->json('list'))->keyBy('name');
         $this->assertFalse($byName['Apple Contacts: T1']['available']);
         $this->assertTrue($byName['Phone']['available']);
     }

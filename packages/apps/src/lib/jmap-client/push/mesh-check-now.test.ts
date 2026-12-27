@@ -3,6 +3,7 @@ import { EventSourceTransport } from "./event-source-transport";
 import { RoomWakeReceiver } from "@/lib/live/wake/wake-receiver";
 import {
   meshLinked,
+  meshSlowClassReady,
   registerMeshCheckNowPort,
   sendMeshCheckNow,
   sendMeshRoomWake,
@@ -128,6 +129,28 @@ describe("mesh check-now port", () => {
     second.setLinked(true);
     expect(meshLinked()).toBe(true);
     expect(changes).toHaveBeenCalledTimes(5);
+  });
+
+  it("the slow class needs a link and every mesh complete (#2984)", () => {
+    const presence = fakePort();
+    let complete = true;
+    presence.port.meshComplete = () => complete;
+    const collab = fakePort("f_");
+    cleanup.push(registerMeshCheckNowPort(presence.port));
+    cleanup.push(registerMeshCheckNowPort(collab.port));
+    expect(meshSlowClassReady()).toBe(false);
+
+    presence.setLinked(true);
+    expect(meshSlowClassReady()).toBe(true);
+
+    // A colleague online but not linked: their writes would miss the wake path.
+    complete = false;
+    expect(meshLinked()).toBe(true);
+    expect(meshSlowClassReady()).toBe(false);
+
+    complete = true;
+    presence.setLinked(false);
+    expect(meshSlowClassReady()).toBe(false);
   });
 
   it("an old port's unregister does not drop a newer port", () => {

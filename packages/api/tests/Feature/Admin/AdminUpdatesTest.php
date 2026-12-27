@@ -29,6 +29,24 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
+    public function test_cancel_a_running_update_asks_it_to_stop_and_returns_the_state(): void
+    {
+        $store = app(UpdateStateStore::class);
+        $store->ensureDirs();
+        $store->write(['phase' => 'downloading', 'phase_updated_at' => date('c')]);
+        file_put_contents($store->absolutePath($store->lockPath()), (string) getmypid());
+
+        $this->withBearer($this->adminBearerToken())
+            ->deleteJson('/api/v1/admin/update-jobs/current')
+            ->assertOk()
+            ->assertJsonStructure(['state']);
+
+        $this->assertStringContainsString('Cancellation requested by admin user.', implode("\n", array_map(
+            static fn (mixed $line): string => is_array($line) ? (string) json_encode($line) : (string) $line,
+            $store->readLog(),
+        )));
+    }
+
     public function test_admin_can_read_update_state(): void
     {
         $this->withBearer($this->adminBearerToken())

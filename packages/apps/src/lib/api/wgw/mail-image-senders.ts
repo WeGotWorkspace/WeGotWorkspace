@@ -29,14 +29,14 @@ function sanitise(value: unknown): MailImageSender[] | null {
   );
 }
 
-/** `GET`/`POST /mail/image-senders`, `DELETE /mail/image-senders/{id}`; a copy in the mail store. */
+/** `GET`/`POST /mail/image-senders`, `DELETE /mail/image-senders/{senderId}`; a copy in the mail store. */
 export function createWgwMailImageSendersTransport(): MailImageSendersTransport {
   const username = () => wgwSignedInUsername();
   return {
     list: async () => {
       const res = await wgwFetch(PATH);
       if (!res.ok) throw await mailboxRequestFailure(res, "GET", PATH);
-      return ((await wgwReadJson(res)) as SendersList).senders;
+      return ((await wgwReadJson(res)) as SendersList).list;
     },
     add: async (address) => {
       const res = await wgwFetch(PATH, {

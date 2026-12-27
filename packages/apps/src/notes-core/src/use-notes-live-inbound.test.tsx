@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { JmapNote, JmapNotesAdapterOptions } from "@/lib/jmap-client";
 import type { Note } from "@/lib/models/note";
 import { holdNoteBodyRoom } from "./note-body-rooms";
-import { NOTES_CHANGES_POLL_MS, useNotesLiveInbound } from "./use-notes-live-inbound";
+import {
+  NOTES_CHANGES_POLL_MS,
+  jmapNoteToVjournal,
+  useNotesLiveInbound,
+} from "./use-notes-live-inbound";
 
 const mocks = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -215,5 +219,11 @@ describe("useNotesLiveInbound", () => {
     expect(mocks.options?.bodyInRoom?.("n-open")).toBe(true);
     release();
     expect(mocks.options?.bodyInRoom?.("n-open")).toBe(false);
+  });
+
+  it("maps a pushed note with archived and no status to archived", () => {
+    const row = jmapNoteToVjournal({ id: "n1", notebookId: "nb", archived: true } as JmapNote);
+    expect(row.archived).toBe(true);
+    expect(row.status).toBeNull();
   });
 });

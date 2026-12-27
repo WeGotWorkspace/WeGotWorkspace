@@ -60,7 +60,7 @@ function operations(answers: MailAccountDiscovery[], connected = false) {
       return { account: stored };
     }),
     discover: vi.fn(async () => {
-      const next = answers.shift() ?? answer("notFound");
+      const next = answers.shift() ?? answer("not_found");
       if (next.outcome === "connected") {
         stored = account(owner);
         return { ...next, account: stored };
@@ -146,12 +146,12 @@ describe("Connect mailbox dialog", () => {
     expect(
       within(screen.getByRole("dialog")).getByRole("button", { name: labels.connecting }),
     ).toHaveProperty("disabled", true);
-    release(answer("authFailed"));
+    release(answer("auth_failed"));
     await waitFor(() => expect(screen.queryByText(labels.signIn.searching)).toBeNull());
   });
 
   it("stays on step 1 when the password is refused", async () => {
-    const ops = operations([answer("authFailed")]);
+    const ops = operations([answer("auth_failed")]);
     renderPane(ops);
     await openConnect();
     type(labels.signIn.password, "typo");
@@ -165,7 +165,7 @@ describe("Connect mailbox dialog", () => {
 
   it("opens the full settings after a refusal, with the refused server prefilled", async () => {
     const ops = operations([
-      answer("authFailed", {
+      answer("auth_failed", {
         suggestion: {
           imap: { host: "imap.example.net", port: 993, security: "ssl", username: "bob" },
           smtp: { host: "smtp.example.net", port: 465, security: "ssl", username: "bob" },
@@ -199,7 +199,7 @@ describe("Connect mailbox dialog", () => {
 
   it("explains an app password with the provider's help page", async () => {
     const ops = operations([
-      answer("appPassword", {
+      answer("app_password", {
         provider: { name: "Gmail", helpUrl: "https://support.google.com/accounts/answer/185833" },
       }),
     ]);
@@ -242,7 +242,7 @@ describe("Connect mailbox dialog", () => {
 
   it("moves to the two host names, then to every setting, prefilled each time", async () => {
     const ops = operations([
-      answer("notFound", {
+      answer("not_found", {
         suggestion: {
           imap: {
             host: "imap.example.net",
@@ -258,7 +258,7 @@ describe("Connect mailbox dialog", () => {
           },
         },
       }),
-      answer("notFound", {
+      answer("not_found", {
         suggestion: {
           imap: { host: "in.example.org", port: 1993, security: "ssl", username: "bob" },
           smtp: { host: "out.example.org", port: 587, security: "starttls", username: "bob" },
@@ -318,7 +318,7 @@ describe("Connect mailbox dialog", () => {
   });
 
   it("goes from step 2 to step 3 with the refusal when the password is wrong there", async () => {
-    const ops = operations([answer("notFound"), answer("authFailed")]);
+    const ops = operations([answer("not_found"), answer("auth_failed")]);
     renderPane(ops);
     await openConnect();
     type(labels.signIn.password, "mailbox-pass");

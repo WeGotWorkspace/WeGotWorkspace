@@ -136,7 +136,7 @@ XML;
         $this->probe->server('imap', 'imap.mail.me.com', 993, ['bob@icloud.com']);
 
         $this->discover('bob', ['email' => 'bob@icloud.com', 'password' => 'account-password'])->assertOk()
-            ->assertJsonPath('outcome', 'appPassword')
+            ->assertJsonPath('outcome', 'app_password')
             ->assertJsonPath('account', null)
             ->assertJsonPath('provider.name', 'iCloud Mail')
             ->assertJsonPath('provider.helpUrl', 'https://support.apple.com/en-us/102654')
@@ -153,7 +153,7 @@ XML;
         $this->probe->server('imap', 'imap.gmail.com', 993, ['bob@example.net']);
 
         $this->discover('bob', ['email' => 'bob@example.net', 'password' => 'wrong'])->assertOk()
-            ->assertJsonPath('outcome', 'appPassword')
+            ->assertJsonPath('outcome', 'app_password')
             ->assertJsonPath('provider.name', 'Gmail')
             ->assertJsonPath('provider.helpUrl', 'https://support.google.com/accounts/answer/185833');
     }
@@ -195,7 +195,7 @@ XML;
             ->server('imap', 'mail.mailhost.example', 993, 'unreachable');
 
         $this->discover('bob', ['email' => 'bob@example.org'])->assertOk()
-            ->assertJsonPath('outcome', 'notFound')
+            ->assertJsonPath('outcome', 'not_found')
             ->assertJsonPath('suggestion.imap.host', 'mail.mailhost.example');
 
         // Only the host that answers gets a login (both its IMAP ports): none of the silent ones.
@@ -208,7 +208,7 @@ XML;
     public function test_a_microsoft_address_is_not_supported_and_gets_no_password(): void
     {
         $this->discover('bob', ['email' => 'bob@hotmail.com'])->assertOk()
-            ->assertJsonPath('outcome', 'notSupported')
+            ->assertJsonPath('outcome', 'not_supported')
             ->assertJsonPath('account', null)
             ->assertJsonPath('provider', null);
 
@@ -221,7 +221,7 @@ XML;
         $this->dns->mx['example.net'] = ['example-net.mail.protection.outlook.com'];
 
         $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()
-            ->assertJsonPath('outcome', 'notSupported');
+            ->assertJsonPath('outcome', 'not_supported');
 
         // The usual guesses come after the MX: the search stops before them.
         $this->assertSame([], $this->probe->calls);
@@ -289,7 +289,7 @@ XML;
             'https://autoconfig.example.net/*' => Http::response('', 301, ['Location' => 'http://autoconfig.example.net/mail/config-v1.1.xml']),
         ];
 
-        $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()->assertJsonPath('outcome', 'notFound');
+        $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()->assertJsonPath('outcome', 'not_found');
         Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'http://'));
     }
 
@@ -333,7 +333,7 @@ XML;
         $this->probe->server('imap', 'imap.example.net', 993, ['bob@example.net']);
 
         $this->discover('bob', ['email' => 'bob@example.net', 'password' => 'typo'])->assertOk()
-            ->assertJsonPath('outcome', 'authFailed')
+            ->assertJsonPath('outcome', 'auth_failed')
             ->assertJsonPath('account', null)
             ->assertJsonPath('provider', null)
             ->assertJsonPath('suggestion.imap.host', 'imap.example.net');
@@ -347,7 +347,7 @@ XML;
     public function test_nothing_found_suggests_the_usual_names_for_step_two(): void
     {
         $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()
-            ->assertJsonPath('outcome', 'notFound')
+            ->assertJsonPath('outcome', 'not_found')
             ->assertJsonPath('account', null)
             ->assertJsonPath('suggestion.imap', ['host' => 'imap.example.net', 'port' => 993, 'security' => 'ssl', 'username' => 'bob@example.net'])
             ->assertJsonPath('suggestion.smtp', ['host' => 'smtp.example.net', 'port' => 465, 'security' => 'ssl', 'username' => 'bob@example.net']);
@@ -360,7 +360,7 @@ XML;
             ->server('smtp', 'smtp.example.net', 465, ['someone-else']);
 
         $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()
-            ->assertJsonPath('outcome', 'notFound')
+            ->assertJsonPath('outcome', 'not_found')
             ->assertJsonPath('suggestion.imap.host', 'imap.example.net')
             ->assertJsonPath('suggestion.imap.username', 'bob@example.net')
             ->assertJsonPath('suggestion.smtp.host', 'smtp.example.net');
@@ -398,7 +398,7 @@ XML;
         $this->probe->otherwise = 'unreachable';
 
         $this->discover('bob', ['email' => 'bob@example.net', 'imapHost' => 'in.example.org', 'smtpHost' => 'out.example.org'])->assertOk()
-            ->assertJsonPath('outcome', 'notFound')
+            ->assertJsonPath('outcome', 'not_found')
             ->assertJsonPath('suggestion.imap.host', 'in.example.org')
             ->assertJsonPath('suggestion.smtp.host', 'out.example.org');
         $this->assertSame(['in.example.org:993', 'in.example.org:143'], $this->probe->hosts('imap'));
@@ -415,7 +415,7 @@ XML;
         ];
         $this->probe->otherwise = 'unreachable';
 
-        $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()->assertJsonPath('outcome', 'notFound');
+        $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()->assertJsonPath('outcome', 'not_found');
 
         $this->assertLessThanOrEqual(MailDiscovery::MAX_PROBES, count($this->probe->calls));
         foreach ($this->probe->seconds as $seconds) {

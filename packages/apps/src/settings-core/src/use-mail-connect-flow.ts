@@ -90,10 +90,10 @@ export function useMailConnectFlow({
       }
       const found = await discover(false);
       if (!found) return;
-      if (found.outcome !== "notFound") {
+      if (found.outcome !== "not_found") {
         setNotice(noticeFor(found, null));
         // Entering the settings by hand cannot help a provider that takes no password.
-        if (found.outcome !== "notSupported") setRefused(found);
+        if (found.outcome !== "not_supported") setRefused(found);
         return;
       }
       const guessed = hostsFromDiscovery(found, signIn.email);

@@ -214,7 +214,7 @@ final class MailSnoozeAndSendLaterContractTest extends WgwDatabaseTestCase
             $this->assertSame(MailScheduledSend::PENDING, $row->state);
             $this->assertGreaterThan(time(), $row->next_attempt_at, 'Backs off.');
             $account = $this->asMailUser('bob')->getJson('/api/v1/mail/account')->assertOk()->json('account');
-            $this->assertSame('needsAttention', $account['status'] ?? null);
+            $this->assertSame('needs_attention', $account['status'] ?? null);
             $this->assertSame('smtp_auth_failed', $account['lastError'] ?? null);
             $this->assertCount(1, $this->uidsWith('Drafts', $messageId), 'Never dropped.');
 

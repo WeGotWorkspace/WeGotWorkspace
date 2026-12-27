@@ -28,6 +28,7 @@ function sharedEntry(
       type,
       size: type === "dir" ? 0 : 10,
       time: 1,
+      modifiedAt: "1970-01-01T00:00:01Z",
       permissions: 0,
       myRights: fullDriveMyRights,
     },

@@ -15,7 +15,8 @@ use App\Storage\StorageKeyClass;
  * The Drive folder a mailbox saves attachments into by default (#401). A mailbox saves only into
  * its owner's Drive (the user's own tree, or the Team's), so only a folder there can be chosen.
  * The choice is kept as the folder's FileNode id, so a rename or a move inside that Drive keeps
- * it; a folder deleted (moved to the Trash), archived or moved out no longer counts and saving falls back to "Mail attachments".
+ * it; a folder deleted (moved to the Trash), archived or moved out no longer counts and saving
+ * falls back to "Mail attachments".
  */
 final class MailAccountDriveFolder
 {

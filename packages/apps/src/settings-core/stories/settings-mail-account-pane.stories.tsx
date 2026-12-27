@@ -43,7 +43,7 @@ function storyOperations(connected: (owner: MailAccountOwner) => boolean) {
       discover: async (request) => {
         if (!request.imapHost) {
           return {
-            outcome: "notFound",
+            outcome: "not_found",
             account: null,
             provider: null,
             suggestion: { imap: null, smtp: null },

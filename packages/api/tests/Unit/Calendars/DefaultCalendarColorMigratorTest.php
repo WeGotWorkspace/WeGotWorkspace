@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Calendars;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\CalendarColorPalette;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
-use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -98,7 +97,7 @@ final class DefaultCalendarColorMigratorTest extends WgwDatabaseTestCase
             $properties[CalendarColorPalette::PROPERTY] = $color;
         }
 
-        (new CalPDO(DB::connection('wgw')->getPdo()))->createCalendar($principalUri, $uri, $properties);
+        (app(WgwCalendarBackendFactory::class)->calBackend())->createCalendar($principalUri, $uri, $properties);
     }
 
     /**

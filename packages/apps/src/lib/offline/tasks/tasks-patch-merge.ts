@@ -67,7 +67,7 @@ export function taskCreateFromTask(task: Task, taskListId: string): TaskCreate {
   return {
     title: task.title ?? "",
     taskListIds: { [taskListId]: true },
-    uid: task.uid,
+    uid: task.uid ?? undefined,
     description: task.description,
     start: task.start,
     due: task.due,
@@ -84,6 +84,8 @@ export function taskCreateFromTask(task: Task, taskListId: string): TaskCreate {
     recurrenceOverrides: task.recurrenceOverrides,
     alerts: task.alerts,
     participants: task.participants,
+    // A PUT rebuilds the task: without the link a moved subtask loses its parent (#1415).
+    relatedTo: task.relatedTo,
     icsProps: task.icsProps,
   };
 }

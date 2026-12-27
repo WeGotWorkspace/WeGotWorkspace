@@ -1,0 +1,76 @@
+{
+  "AdminMailSettings": {
+    "type": "object",
+    "properties": {
+      "smtpHost": {
+        "type": "string"
+      },
+      "smtpPort": {
+        "type": "integer"
+      },
+      "smtpSecurity": {
+        "type": "string"
+      }
+    },
+    "required": ["smtpHost", "smtpPort", "smtpSecurity"]
+  },
+  "AdminWebdavSettings": {
+    "type": "object",
+    "properties": {
+      "sabreUi": {
+        "type": "boolean"
+      },
+      "timezone": {
+        "type": "string"
+      },
+      "baseUri": {
+        "type": "string"
+      },
+      "authRealm": {
+        "type": "string"
+      }
+    },
+    "required": ["sabreUi", "timezone", "baseUri", "authRealm"]
+  },
+  "AdminSettingsValueMap": {
+    "type": "object",
+    "additionalProperties": {
+      "$ref": "#/components/schemas/AdminSettingValue"
+    }
+  },
+  "AdminSettingValue": {
+    "oneOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "integer"
+      },
+      {
+        "type": "number"
+      },
+      {
+        "type": "boolean"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "AdminSettingsSaveResponse": {
+    "type": "object",
+    "required": ["ok", "saved"],
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "saved": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The setting keys that were saved."
+      }
+    }
+  }
+}

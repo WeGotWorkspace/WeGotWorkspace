@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Dav\Server\WgwCardBackend;
 use App\Models\Addressbook;
 use App\Models\CalendarInstance;
@@ -15,7 +16,6 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -332,7 +332,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
     private function seedGroupDavObjects(string $principalUri, string $slug): void
     {
         $pdo = DB::connection('wgw')->getPdo();
-        $caldav = new CalPDO($pdo);
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ($caldav->getCalendarsForUser($principalUri) as $cal) {
             $uri = (string) ($cal['uri'] ?? '');
             $id = $cal['id'] ?? null;

@@ -29,7 +29,7 @@ describe("isMicrosoftPersonalAddress", () => {
 describe("noticeFor", () => {
   it("says a Microsoft 365 domain the server recognised cannot connect yet", () => {
     const discovery = {
-      outcome: "notSupported",
+      outcome: "not_supported",
       account: null,
       provider: null,
       suggestion: { imap: null, smtp: null },

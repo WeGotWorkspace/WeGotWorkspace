@@ -125,7 +125,7 @@ final class CalendarAvailabilitySettingsTest extends WgwDatabaseTestCase
             static fn ($route): string => $route->uri(),
             Route::getRoutes()->getRoutes(),
         )));
-        $subscriptions = array_search('api/v1/calendars/subscriptions/{id}/refresh', $uris, true);
+        $subscriptions = array_search('api/v1/calendars/subscriptions/{subscriptionId}/refresh', $uris, true);
         $availability = array_search('api/v1/calendars/availability', $uris, true);
         $feed = array_search('api/v1/calendars/{calendarId}/feed', $uris, true);
 

@@ -179,13 +179,13 @@ function MailAccountRow({
 
   const tag = busy
     ? { label: labels.tag.working, tone: "pending" as const }
-    : account?.status === "needsAttention"
+    : account?.status === "needs_attention"
       ? { label: labels.tag.attention, tone: "warning" as const }
       : account
         ? { label: labels.tag.connected, tone: "success" as const }
         : null;
   const attention =
-    account?.status === "needsAttention" && account.lastError
+    account?.status === "needs_attention" && account.lastError
       ? (labels.errors[account.lastError] ?? null)
       : null;
   const description = account

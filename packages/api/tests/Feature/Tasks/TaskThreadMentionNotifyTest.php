@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Tasks;
 
 use App\Models\Notification;
+use App\Services\Notify\NotificationViews;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -34,8 +35,12 @@ final class TaskThreadMentionNotifyTest extends WgwDatabaseTestCase
         $this->assertCount(1, $rows);
         $this->assertSame('tasks', $rows[0]->domain);
         $this->assertSame('mentioned', $rows[0]->action);
-        $this->assertSame('Alice mentioned you on Milk', $rows[0]->title);
-        $this->assertStringContainsString('still oat', (string) $rows[0]->body);
+        // Rows keep references; the bell resolves the text (#3034).
+        $views = app(NotificationViews::class);
+        $views->prime([$rows[0]]);
+        $shown = $views->of($rows[0]);
+        $this->assertSame('Alice mentioned you on Milk', $shown->title);
+        $this->assertStringContainsString('still oat', (string) $shown->body);
         $this->assertStringContainsString($this->taskId, $rows[0]->navigate);
     }
 

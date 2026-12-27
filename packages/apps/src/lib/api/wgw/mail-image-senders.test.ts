@@ -24,7 +24,7 @@ describe("mail image senders over REST", () => {
 
   it("lists, adds (address only in the body) and removes by id", async () => {
     const t = createWgwMailImageSendersTransport();
-    readMock.mockResolvedValueOnce({ senders: [{ id: "1", address: "a@b.example" }] });
+    readMock.mockResolvedValueOnce({ list: [{ id: "1", address: "a@b.example" }] });
     await expect(t.list()).resolves.toEqual([{ id: "1", address: "a@b.example" }]);
     expect(fetchMock).toHaveBeenLastCalledWith("/mail/image-senders");
 

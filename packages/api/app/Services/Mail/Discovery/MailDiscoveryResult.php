@@ -19,13 +19,13 @@ final readonly class MailDiscoveryResult
 {
     public const CONNECTED = 'connected';
 
-    public const AUTH_FAILED = 'authFailed';
+    public const AUTH_FAILED = 'auth_failed';
 
-    public const APP_PASSWORD = 'appPassword';
+    public const APP_PASSWORD = 'app_password';
 
-    public const NOT_FOUND = 'notFound';
+    public const NOT_FOUND = 'not_found';
 
-    public const NOT_SUPPORTED = 'notSupported';
+    public const NOT_SUPPORTED = 'not_supported';
 
     public function __construct(
         public string $outcome,

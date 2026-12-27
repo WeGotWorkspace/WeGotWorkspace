@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meet bare lab</title>
+    <style>
+      body { font: 14px/1.4 -apple-system, system-ui, sans-serif; margin: 12px; }
+      button { font-size: 18px; padding: 10px 16px; margin: 4px 4px 4px 0; }
+      video { width: 160px; background: #000; }
+      pre { white-space: pre-wrap; font-size: 12px; }
+      #status { font-size: 18px; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <p id="status">Loading…</p>
+    <div id="controls"></div>
+    <video id="preview" muted playsinline autoplay></video>
+    <div id="remote"></div>
+    <pre id="out"></pre>
+    <script type="module" src="./bare.js"></script>
+  </body>
+</html>

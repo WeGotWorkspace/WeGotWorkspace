@@ -18,9 +18,9 @@ final class CalendarsIcsWebcalContractTest extends TestCase
         $expected = [
             'GET /calendars/subscriptions' => 'user',
             'POST /calendars/subscriptions' => 'user',
-            'GET /calendars/subscriptions/{id}' => 'user',
-            'DELETE /calendars/subscriptions/{id}' => 'user',
-            'POST /calendars/subscriptions/{id}/refresh' => 'user',
+            'GET /calendars/subscriptions/{subscriptionId}' => 'user',
+            'DELETE /calendars/subscriptions/{subscriptionId}' => 'user',
+            'POST /calendars/subscriptions/{subscriptionId}/refresh' => 'user',
             'GET /calendars/{calendarId}/feed' => 'user',
             'POST /calendars/{calendarId}/feed' => 'user',
             'DELETE /calendars/{calendarId}/feed' => 'user',
