@@ -57,11 +57,11 @@ trait WalksTheMembershipCycle
         $this->assertViews('start', content: ['bob' => true, 'dave' => true, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);
 
         // 1. Add a member: they see what is there, the outsider does not.
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/fred')->assertOk();
+        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/fred')->assertNoContent();
         $this->assertViews('member added', content: ['fred' => true, 'dave' => true, 'erin' => false], team: ['fred' => true, 'dave' => true, 'erin' => false]);
 
         // 2. Remove that member: they lose it all, the outsider still has nothing.
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/fred')->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/fred')->assertNoContent();
         $this->assertViews('member removed', content: ['fred' => false, 'dave' => true, 'erin' => false], team: ['fred' => false, 'dave' => true, 'erin' => false]);
 
         // 3. Archive: the Project's collections and folder go for everyone, the Team's asset stays.
@@ -69,7 +69,7 @@ trait WalksTheMembershipCycle
         $this->assertViews('archived', content: ['bob' => false, 'dave' => false, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);
 
         // 4. Purge (the team admin does it): gone, the Team's asset stays.
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($this->project['id']));
         // The folder is in the trash of the team admin who purged it, so only that file node is still readable (bob).
         $this->assertViews('purged', content: ['bob' => $this->purgedFolderStaysInTheTrash(), 'dave' => false, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);

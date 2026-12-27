@@ -252,7 +252,7 @@ async function iceUsers(stamp: string, count: number): Promise<string[]> {
       displayName: `Ice ${i}`,
       email: `${username}@example.test`,
     });
-    if (res.status !== 201 && res.status !== 200) {
+    if (res.status !== 201 && res.status !== 200 && res.status !== 204) {
       throw new Error(`create ${username}: ${res.status}`);
     }
     users.push(username);

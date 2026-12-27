@@ -143,7 +143,7 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $this->settings('DELETE', 'settings/totp', ['code' => $turnedOn['recovery_codes'][0]])->assertForbidden();
 
         $other = app(AuthTokenService::class)->issueForUsername('bob');
-        $this->settings('DELETE', 'settings/totp', ['code' => $this->code($turnedOn['secret'])])->assertOk()->assertJsonPath('ok', true);
+        $this->settings('DELETE', 'settings/totp', ['code' => $this->code($turnedOn['secret'])])->assertNoContent();
 
         // Turning it off ends no other session.
         $this->postRefresh($other['refresh_token'])->assertOk();
@@ -244,7 +244,7 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $this->assertSame(1, UserMfa::query()->count());
 
         $this->nextStep();
-        $this->settings('DELETE', 'settings/totp', ['code' => $this->code($secret)])->assertOk();
+        $this->settings('DELETE', 'settings/totp', ['code' => $this->code($secret)])->assertNoContent();
     }
 
     public function test_app_password_create_wrong_codes_count_on_the_limits(): void

@@ -277,7 +277,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
         $this->asUser('bob')
             ->withHeaders(['If-Match' => (string) $patched->headers->get('ETag')])
             ->deleteJson('/api/v1/notes/items/'.$note['id'])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame(0, NoteYjsState::query()->where('calendar_object_id', $objectId)->count());
         $this->assertSame(0, NoteYjsState::query()->where('note_uid', $note['id'])->count());
@@ -436,7 +436,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
             'title' => 'Renamed',
             'yjs' => self::YJS,
             'room' => $note['id'],
-        ], ['If-None-Match' => '*'])->assertOk();
+        ], ['If-None-Match' => '*'])->assertNoContent();
 
         $stateEtag = '"'.sha1(self::BINARY).'"';
         $this->assertSame($stateEtag, (string) $saved->headers->get('ETag'));
@@ -461,7 +461,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote();
         $this->putState($note['id'], ['markdown' => 'Body', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
         $before = '"'.sha1(self::BINARY).'"';
         $journal = (string) $this->asUser('bob')->getJson('/api/v1/notes/items/'.$note['id'])->headers->get('ETag');
 
@@ -475,7 +475,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
 
         $next = [9, 9, 9];
         $saved = $this->putState($note['id'], ['markdown' => 'Body', 'yjs' => $next], ['If-Match' => $before])
-            ->assertOk();
+            ->assertNoContent();
         $this->assertSame('"'.sha1("\x09\x09\x09").'"', (string) $saved->headers->get('ETag'));
         $this->assertNotSame($before, (string) $saved->headers->get('ETag'));
     }
@@ -484,7 +484,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote();
         $this->putState($note['id'], ['markdown' => 'Body', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
         $before = $this->storedState($note['id']);
 
         $this->putState($note['id'], ['markdown' => 'other', 'yjs' => [3]], ['If-Match' => '"stale"'])
@@ -505,7 +505,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote();
         $this->putState($note['id'], ['markdown' => 'Body', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
         $stateEtag = '"'.sha1(self::BINARY).'"';
         $journal = (string) $this->asUser('bob')->getJson('/api/v1/notes/items/'.$note['id'])->headers->get('ETag');
         $this->assertNotSame($stateEtag, $journal);
@@ -519,7 +519,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote(title: 'Keep me', body: 'Body');
         $this->putState($note['id'], ['markdown' => 'next', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/notes/items/'.$note['id'])
             ->assertOk()
@@ -558,7 +558,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote(body: 'original');
         $this->putState($note['id'], ['markdown' => 'original', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
         $before = $this->storedState($note['id']);
 
         $this->rewriteViaCalDav($note['id'], ['body' => 'from outside']);
@@ -580,7 +580,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
         $this->putState($note['id'], [
             'markdown' => 'from outside',
             'yjs' => [4, 5, 6],
-        ], ['If-Match' => $stateEtag, CollabExternalWrite::HEADER => $seen])->assertOk();
+        ], ['If-Match' => $stateEtag, CollabExternalWrite::HEADER => $seen])->assertNoContent();
 
         $again = $this->asUser('bob')
             ->get('/api/v1/notes/items/'.$note['id'].'?format=yjs')
@@ -596,7 +596,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
             'markdown' => 'Body',
             'title' => 'Inside',
             'yjs' => self::YJS,
-        ], ['If-None-Match' => '*'])->assertOk();
+        ], ['If-None-Match' => '*'])->assertNoContent();
 
         $this->rewriteViaCalDav($note['id'], ['title' => 'Outside']);
 
@@ -615,7 +615,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
     {
         $note = $this->createNote(body: 'Body');
         $this->putState($note['id'], ['markdown' => 'Body', 'yjs' => self::YJS], ['If-None-Match' => '*'])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->rewriteViaCalDav($note['id'], ['categories' => ['outside']]);
         $tagged = $this->asUser('bob')

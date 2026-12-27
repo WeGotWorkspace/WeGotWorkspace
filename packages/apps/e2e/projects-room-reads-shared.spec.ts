@@ -65,7 +65,7 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
     const members = await api(OWNER, "GET", `/teams/${TEAM}/members`);
     const me = (members.json as { list: MemberRow[] }).list.find((m) => m.username === OWNER);
     if (me && !me.isTeamAdmin) {
-      expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(200);
+      expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(204);
       appointedAdmin = true;
     }
     const context = await openUser(browser, OWNER);

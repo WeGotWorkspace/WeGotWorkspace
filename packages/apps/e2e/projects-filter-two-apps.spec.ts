@@ -63,7 +63,7 @@ test.describe("Project filter across two apps", () => {
     expect(me, `${OWNER} is a member of the Team`).toBeTruthy();
     if (!me!.isTeamAdmin) {
       const res = await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`);
-      expect(res.status, "appoint team admin").toBe(200);
+      expect(res.status, "appoint team admin").toBe(204);
       appointedAdmin = true;
     }
   });

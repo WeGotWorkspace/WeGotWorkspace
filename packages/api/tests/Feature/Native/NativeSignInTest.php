@@ -430,7 +430,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $this->assertEqualsCanonicalizing(['Bob’s MacBook', 'Studio'], array_column($list, 'label'));
         $this->assertSame([$mac['device']['id']], array_column(array_filter($list, static fn (array $d): bool => $d['current']), 'id'));
 
-        $this->withBearer($mac['access_token'])->deleteJson('/api/v1/settings/devices/'.$other['device']['id'])->assertOk();
+        $this->withBearer($mac['access_token'])->deleteJson('/api/v1/settings/devices/'.$other['device']['id'])->assertNoContent();
 
         $this->withBearer($other['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
         $this->refresh($other['refresh_token'])->assertStatus(400)->assertJsonPath('code', 'invalid_grant');
@@ -452,8 +452,8 @@ final class NativeSignInTest extends WgwDatabaseTestCase
     {
         $mac = $this->device('bob');
         $other = $this->device('bob');
-        $this->postJson('/api/v1/native/tokens/revocations', ['refresh_token' => $mac['refresh_token']])->assertOk();
-        $this->postJson('/api/v1/native/tokens/revocations', ['refresh_token' => 'unknown'])->assertOk();
+        $this->postJson('/api/v1/native/tokens/revocations', ['refresh_token' => $mac['refresh_token']])->assertNoContent();
+        $this->postJson('/api/v1/native/tokens/revocations', ['refresh_token' => 'unknown'])->assertNoContent();
         $this->withBearer($mac['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
         $this->withBearer($other['access_token'])->getJson('/api/v1/me')->assertOk();
 

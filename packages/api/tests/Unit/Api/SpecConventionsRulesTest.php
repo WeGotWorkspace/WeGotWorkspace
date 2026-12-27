@@ -68,7 +68,35 @@ final class SpecConventionsRulesTest extends TestCase
             'data-wrapper' => [],
             'camel-case' => [],
             'paging' => [],
+            'status-code' => [],
         ], $violations);
+    }
+
+    public function test_a_status_code_says_what_happened(): void
+    {
+        $ok = ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/OkResponse']]]];
+
+        $violations = $this->check([
+            '/tasks/items' => ['post' => ['operationId' => 'createTask', 'responses' => ['200' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/items/{taskId}' => [
+                'delete' => ['operationId' => 'deleteTask', 'responses' => ['200' => $ok]],
+                'put' => ['operationId' => 'replaceTask', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean']]])]],
+            ],
+            '/tasks/lists' => ['post' => ['operationId' => 'createTaskList', 'responses' => ['201' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/lists/{taskListId}' => ['delete' => ['operationId' => 'deleteTaskList', 'responses' => ['204' => ['description' => 'Gone']]]],
+            '/auth/token' => ['post' => ['operationId' => 'createAuthToken', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/things' => ['post' => ['operationId' => 'createAdminThing', 'responses' => ['204' => ['description' => 'Done']]]],
+            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/update-jobs' => ['post' => ['operationId' => 'startUpdateJob', 'responses' => ['202' => $this->json(['type' => 'object'])]]],
+        ]);
+
+        $this->assertSame([
+            'DELETE /tasks/items/{taskId} 200 OkResponse',
+            'POST /admin/search/jobs job start without 202',
+            'POST /admin/things create without 201',
+            'POST /tasks/items create without 201',
+            'PUT /tasks/items/{taskId} 200 ok-only body',
+        ], $violations['status-code']);
     }
 
     public function test_a_single_resource_comes_back_without_a_data_wrapper(): void

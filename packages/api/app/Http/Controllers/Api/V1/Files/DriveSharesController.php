@@ -37,7 +37,7 @@ final class DriveSharesController
     {
         $principal = $this->principal($request);
 
-        return ResourceResponse::withLegacyData($this->shares->createShare($principal['username'], $this->body($request)));
+        return ResourceResponse::withLegacyData($this->shares->createShare($principal['username'], $this->body($request)), 201);
     }
 
     public function show(Request $request, string $shareId): JsonResponse
@@ -128,7 +128,7 @@ final class DriveSharesController
     {
         $principal = $this->managingPrincipal($request, $shareId);
 
-        return ResourceResponse::withLegacyData($this->invites->invite($principal['username'], $shareId, $this->body($request)));
+        return ResourceResponse::withLegacyData($this->invites->invite($principal['username'], $shareId, $this->body($request)), 201);
     }
 
     public function indexInvites(Request $request, string $shareId): JsonResponse

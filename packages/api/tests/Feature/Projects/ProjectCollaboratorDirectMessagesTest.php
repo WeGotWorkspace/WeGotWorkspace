@@ -75,7 +75,7 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
     {
         $channelId = (string) $this->as('dave')->postJson('/api/v1/chat/dms', ['principal' => $this->guest])->assertOk()->json('id');
 
-        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertOk();
+        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertNoContent();
 
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$channelId)->assertNotFound();
         $this->as($this->guest)->postJson('/api/v1/chat/channels/'.$channelId.'/messages', ['id' => '01JZ0000000000000000000012', 'body' => 'still there?'])->assertNotFound();
@@ -132,7 +132,7 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
 
         $this->as($anna)->postJson('/api/v1/chat/channels/'.$channelId.'/messages', ['id' => '01JZ0000000000000000000020', 'body' => 'Hi Ben'])->assertCreated();
 
-        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$anna)->assertOk();
+        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$anna)->assertNoContent();
 
         $this->as($anna)->postJson('/api/v1/chat/dms', ['principal' => $ben])->assertOk()->assertJsonPath('id', $channelId);
         $this->as($ben)->postJson('/api/v1/chat/dms', ['principal' => $anna])->assertOk()->assertJsonPath('id', $channelId);

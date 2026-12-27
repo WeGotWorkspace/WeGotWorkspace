@@ -174,7 +174,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         // While archived the slug stays reserved.
         $this->assertSame('launch-2', $this->createProject('bob', 't1', 'Launch')['slug']);
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertNoContent();
 
         $this->assertNull(Project::query()->find($project['id']));
         $this->assertSame(0, ProjectResource::query()->where('project_id', $project['id'])->count());
@@ -207,7 +207,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
             ->assertStatus(409)->assertJsonPath('code', 'purge_in_progress');
 
         $this->assertNotNull(Project::query()->findOrFail($project['id'])->archived_at, 'It stays archived so the purge can finish.');
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($project['id']));
     }
 
@@ -226,7 +226,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $this->assertSame(4, ProjectResource::query()->where('project_id', $created['id'])->count(), 'Three collections and the folder are left.');
 
         $collections->failAfter = null;
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$created['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$created['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($created['id']));
         $this->assertSame(0, ProjectResource::query()->where('project_id', $created['id'])->count());
     }
