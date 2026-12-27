@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwGuestSessionMissingError } from "@/lib/api/wgw/guest-session-missing-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import {
@@ -15,7 +16,9 @@ import {
 } from "@/lib/api/wgw/http";
 import type {
   WgwDriveDirectoryEntry,
+  WgwDriveSearchResponse,
   WgwDriveListingResponse,
+  WgwDriveRestEntry,
   WgwDriveStarsResponse,
   WgwDriveUserData,
 } from "@/lib/api/wgw/types";
@@ -76,15 +79,15 @@ function isHiddenStorageKey(sourceKey: string): boolean {
  * viewer can read, resolved to the same entries a folder listing returns.
  */
 async function listAllDriveFiles(
-  input: { offset: number; limit: number },
+  input: { cursor?: string | null; limit: number },
   opts?: { signal?: AbortSignal },
-): Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }> {
+): Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }> {
   // Asked next to the search, but a failed search still surfaces first.
   const userRequest = fetchDriveUser(opts);
   userRequest.catch(() => undefined);
   const page = await fetchWgwUnifiedSearch({
     sources: ["file"],
-    offset: input.offset,
+    cursor: input.cursor ?? null,
     limit: input.limit,
     signal: opts?.signal,
   });
@@ -101,8 +104,7 @@ async function listAllDriveFiles(
   return {
     entries: entries.filter((entry) => entry.type !== "dir" && isVisibleDriveEntry(entry)),
     // The index pages over every result, folders included.
-    nextOffset: input.offset + page.results.length,
-    hasMore: page.hasMore,
+    nextCursor: page.nextCursor,
   };
 }
 
@@ -111,8 +113,8 @@ async function fetchListing(dir: string, opts?: { signal?: AbortSignal }) {
   if (!res.ok) throw new WgwRequestError(`GET /files/children failed (${res.status})`, res.status);
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
   return {
-    ...payload.data,
-    files: payload.data.files.filter(isVisibleDriveEntry),
+    location: payload.location,
+    files: payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry),
   };
 }
 
@@ -120,7 +122,22 @@ async function fetchAllDirectoryEntries(dir: string, opts?: { signal?: AbortSign
   const res = await wgwFetch(`/files/children?${pathQuery(dir)}`, { signal: opts?.signal });
   if (!res.ok) throw new WgwRequestError(`GET /files/children failed (${res.status})`, res.status);
   const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-  return payload.data.files;
+  return payload.list.map(driveEntryFromRest);
+}
+
+/** Unix seconds from an ISO `modifiedAt`; the deprecated `time` when it does not parse. */
+export function secondsFromModifiedAt(modifiedAt: unknown, time: number | undefined): number {
+  const ms = typeof modifiedAt === "string" ? Date.parse(modifiedAt) : Number.NaN;
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : (time ?? 0);
+}
+
+/**
+ * A REST listing row in the app's shape: `time` comes from the ISO `modifiedAt`
+ * (#3137). A row without it (an older server, the mock API) keeps its `time`.
+ */
+export function driveEntryFromRest(entry: WgwDriveRestEntry): WgwDriveDirectoryEntry {
+  const { modifiedAt, ...rest } = entry;
+  return { ...rest, time: secondsFromModifiedAt(modifiedAt, rest.time) };
 }
 
 function guestShareOwnerUsername(sharePath: string): string {
@@ -261,8 +278,7 @@ async function postJson(path: string, body: object, opts?: { signal?: AbortSigna
   if (res.ok) return;
   if (res.status === 400) {
     try {
-      const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
-      if (isDuplicateItemError(payload.error ?? payload.message)) return;
+      if (isDuplicateItemError(apiErrorText(await wgwReadJson(res)) ?? undefined)) return;
     } catch {
       // fall through
     }
@@ -276,21 +292,30 @@ function createSharedDriveOperations(): Pick<
 > {
   return {
     async search(query, opts) {
-      const params = new URLSearchParams();
-      params.set("search", query.trim());
-      params.set("limit", String(Math.min(100, opts?.limit ?? 100)));
-      const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
-      if (!res.ok)
-        throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
-      const payload = (await wgwReadJson(res)) as WgwDriveListingResponse;
-      return payload.data.files.filter(isVisibleDriveEntry);
+      // The server answers at most 100 matches a page; follow `nextCursor` until `limit` is met.
+      const want = Math.max(1, opts?.limit ?? 100);
+      const found: WgwDriveDirectoryEntry[] = [];
+      let cursor: string | null = null;
+      do {
+        const params = new URLSearchParams();
+        params.set("search", query.trim());
+        params.set("limit", String(Math.min(100, want - found.length)));
+        if (cursor) params.set("cursor", cursor);
+        const res = await wgwFetch(`/files?${params.toString()}`, { signal: opts?.signal });
+        if (!res.ok)
+          throw new WgwRequestError(`GET /files?search= failed (${res.status})`, res.status);
+        const payload = (await wgwReadJson(res)) as WgwDriveSearchResponse;
+        found.push(...payload.list.map(driveEntryFromRest).filter(isVisibleDriveEntry));
+        cursor = payload.nextCursor ?? null;
+      } while (cursor && found.length < want);
+      return found;
     },
     async listStars(opts) {
       const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });
       if (!res.ok)
         throw new WgwRequestError(`GET /files/starred failed (${res.status})`, res.status);
       const payload = (await wgwReadJson(res)) as WgwDriveStarsResponse;
-      return payload.data.paths ?? [];
+      return payload.list ?? [];
     },
     async setStar(input, opts) {
       await setDriveFileStar(input.path, input.starred, opts);

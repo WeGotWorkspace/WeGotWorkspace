@@ -15,6 +15,7 @@ use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\CardKindIndex;
+use App\Services\Contacts\CardTextIndex;
 use App\Services\Contacts\GroupMemberUriBackfill;
 use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
@@ -41,6 +42,7 @@ use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
+use App\Services\Notify\AlarmChecks;
 use App\Services\Notify\AlertDueScheduler;
 use App\Services\Notify\NotificationRetention;
 use App\Services\Notify\PushFailureTally;
@@ -644,11 +646,13 @@ Artisan::command('wgw:notify:prune', function (NotificationRetention $retention)
     return Command::SUCCESS;
 })->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
 
-Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds): int {
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms): int {
     $this->info(sprintf(
-        'Removed the lookup rows of %d deleted calendar object(s) and %d deleted card(s).',
+        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the kinds of %d and the search text of %d deleted card(s).',
         $facts->prune(),
+        $alarms->prune(),
         $kinds->prune(),
+        $texts->prune(),
     ));
 
     return Command::SUCCESS;

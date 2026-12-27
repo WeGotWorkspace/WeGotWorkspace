@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -264,7 +263,7 @@ final class JmapChangesTest extends WgwDatabaseTestCase
         $this->assertContains($eventId, $afterCreate['created']);
         $state = (string) $afterCreate['newState'];
 
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendarId = $this->resolveCalendarBackendId('bob', 'default');
         $backend->updateCalendarObject($calendarId, 'caldav-origin.ics', $this->sampleIcs('CalDAV Renamed'));
 
@@ -297,7 +296,7 @@ final class JmapChangesTest extends WgwDatabaseTestCase
         ])->assertOk();
 
         $state = $this->currentEventState();
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         $backend->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'multi-destroy.ics');
 
         $destroyed = $this->eventChanges($state)['destroyed'];
@@ -314,7 +313,7 @@ final class JmapChangesTest extends WgwDatabaseTestCase
         ])->assertOk();
 
         $state = $this->currentEventState();
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         $backend->updateCalendarObject(
             $this->resolveCalendarBackendId('bob', 'default'),
             'multi-shrink.ics',

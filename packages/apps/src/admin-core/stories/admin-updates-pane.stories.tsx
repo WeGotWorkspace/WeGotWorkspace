@@ -42,9 +42,9 @@ export const UpdateAvailable: Story = {
           compatible: true,
           latest: {
             version: "9.9.9",
-            package_url: "https://example.test/pkg.tgz",
-            checksum_sha256: "a".repeat(64),
-            checksum_signature: "sig",
+            packageUrl: "https://example.test/pkg.tgz",
+            checksumSha256: "a".repeat(64),
+            checksumSignature: "sig",
           },
         },
         updateLogLines: ["[info] previous run completed", "[ok] schema migrated"],
@@ -113,9 +113,9 @@ export const DockerChannel: Story = {
           updateAvailable: true,
           latest: {
             version: "9.9.9",
-            package_url: "https://example.test/pkg.tgz",
-            checksum_sha256: "a".repeat(64),
-            checksum_signature: "sig",
+            packageUrl: "https://example.test/pkg.tgz",
+            checksumSha256: "a".repeat(64),
+            checksumSignature: "sig",
           },
         },
       }}

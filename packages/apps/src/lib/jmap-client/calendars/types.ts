@@ -52,17 +52,17 @@ export type JmapCalendarEvent = JSCalendarEvent & {
   useDefaultAlerts?: boolean;
 };
 
-/** FilterCondition for CalendarEvent/query (calendars draft section 5.5). */
+/**
+ * FilterCondition for CalendarEvent/query (calendars draft section 5.5): the
+ * conditions this server supports. Any other is refused with
+ * `unsupportedFilter` (#3086).
+ */
 export type JmapCalendarEventFilterCondition = {
   inCalendars?: JmapId[] | null;
-  /** Occurrences ending after this UTC time (inclusive lower bound of the window). */
+  /** Occurrences ending after this UTC time (inclusive lower bound of the window). Needs `before`. */
   after?: JSCalendarUTCDateTime;
-  /** Occurrences starting before this UTC time (exclusive upper bound of the window). */
+  /** Occurrences starting before this UTC time (exclusive upper bound of the window). Needs `after`. */
   before?: JSCalendarUTCDateTime;
-  uid?: string;
-  text?: string;
+  /** Case-insensitive substring of the title. */
   title?: string;
-  description?: string;
-  location?: string;
-  [key: string]: unknown;
 };

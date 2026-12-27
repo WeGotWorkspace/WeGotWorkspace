@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Settings;
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\AppPasswordCreateRequest;
+use App\Http\Support\ListResponse;
 use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\CurrentPasswordCheck;
@@ -30,7 +31,9 @@ final class AppPasswordsController
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['appPasswords' => $this->appPasswords->listFor($this->username($request))]);
+        $appPasswords = $this->appPasswords->listFor($this->username($request));
+
+        return ListResponse::json($appPasswords, legacy: ['appPasswords' => $appPasswords]);
     }
 
     public function store(AppPasswordCreateRequest $request): JsonResponse

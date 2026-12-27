@@ -9,9 +9,7 @@ use App\Models\Principal;
 use App\Models\User;
 use App\Services\Calendars\CollectionKind;
 use App\Support\WgwSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 
 /**
@@ -115,7 +113,7 @@ trait CalendarsTestFixtures
         string $ics,
         string $calendarUri = 'default',
     ): string {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $backendCalendarId = $this->resolveCalendarBackendId($username, $calendarUri);
         $caldav->createCalendarObject($backendCalendarId, $eventUri, $ics);
 
@@ -155,7 +153,7 @@ trait CalendarsTestFixtures
      */
     private function resolveCalendarBackendId(string $username, string $calendarUri): array
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ($caldav->getCalendarsForUser('principals/'.$username) as $cal) {
             if (($cal['uri'] ?? '') === $calendarUri) {
                 $id = $cal['id'] ?? null;

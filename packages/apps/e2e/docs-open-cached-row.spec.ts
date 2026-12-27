@@ -17,7 +17,7 @@ async function nodeIdAtPath(page: Page, apiPath: string): Promise<string> {
     const response = await fetch(`/api/v1/files/node?path=${encodeURIComponent(path)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    return ((await response.json()) as { data: { id: string } }).data.id;
+    return ((await response.json()) as { id: string }).id;
   }, apiPath);
 }
 

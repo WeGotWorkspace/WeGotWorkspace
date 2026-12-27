@@ -1028,20 +1028,22 @@ describe("RtcPeerMesh principal roster cleanup", () => {
     expect(failedPc).toBeTruthy();
     const pcsBeforeFailure = pcs.size;
 
+    signaling.setPollHandler(async () => ({ unchanged: true }));
     const stub = asStubPeerConnection(failedPc!);
     stub.connectionState = "failed";
     const onStateChange = stub.onconnectionstatechange as ((ev: Event) => void) | null;
     onStateChange?.(new Event("connectionstatechange"));
+    // The failure is handled once a poll shows signaling works (#2985).
+    await vi.advanceTimersByTimeAsync(400);
     await flushAsyncWork();
 
     expect(mesh.getPeerConnection("BBBBBBBBBB")).toBeNull();
-    signaling.setPollHandler(async () => ({ unchanged: true }));
 
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(9_000);
     await flushAsyncWork();
     expect(mesh.getPeerConnection("BBBBBBBBBB")).toBeNull();
 
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1_000);
     await flushAsyncWork();
     expect(mesh.getPeerConnection("BBBBBBBBBB")).toBeTruthy();
     expect(pcs.size).toBeGreaterThan(pcsBeforeFailure);

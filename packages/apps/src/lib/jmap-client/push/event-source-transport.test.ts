@@ -290,6 +290,106 @@ describe("EventSourceTransport", () => {
       stop();
     });
 
+    describe("server slow class (#2984)", () => {
+      const slow =
+        (mesh = "15000") =>
+        async () =>
+          sse("retry: 3000\n\n", { headers: { "X-WGW-Bell-Cadence": `v=1; mesh=${mesh}` } });
+
+      it("a held link waits the announced 15 s instead of 5 s", async () => {
+        const { transport, fetch, sink } = setup({
+          mesh: mesh(true),
+          timing: { meshLinkedHoldMs: 0, slowClass: true },
+        });
+        fetch.mockImplementation(slow());
+        const stop = transport.start(sink);
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(at(fetch)).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(at(fetch)).toBe(2);
+        await vi.advanceTimersByTimeAsync(45_000);
+        expect(at(fetch)).toBe(5);
+        stop();
+      });
+
+      it("ignores the header while wake coverage is partial", async () => {
+        const { transport, fetch, sink } = setup({
+          mesh: mesh(true),
+          timing: { meshLinkedHoldMs: 0, slowClass: false },
+        });
+        fetch.mockImplementation(slow());
+        const stop = transport.start(sink);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(at(fetch)).toBe(4);
+        stop();
+      });
+
+      it("without a link the server's retry stays, header or not", async () => {
+        const { transport, fetch, sink } = setup({
+          mesh: mesh(false),
+          timing: { meshLinkedHoldMs: 0, slowClass: true },
+        });
+        fetch.mockImplementation(slow());
+        const stop = transport.start(sink);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(at(fetch)).toBe(21);
+        stop();
+      });
+
+      it("a lost link during the 15 s wait reconnects at once after 3 s", async () => {
+        const link = mesh(true);
+        const { transport, fetch, sink } = setup({
+          mesh: link,
+          timing: { meshLinkedHoldMs: 0, slowClass: true },
+        });
+        fetch.mockImplementation(slow());
+        const stop = transport.start(sink);
+        await vi.advanceTimersByTimeAsync(1_000);
+        link.set(false);
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(at(fetch)).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(at(fetch)).toBe(2);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(at(fetch)).toBe(3);
+        stop();
+      });
+
+      it("an answer without the header ends the slow class", async () => {
+        const { transport, fetch, sink } = setup({
+          mesh: mesh(true),
+          timing: { meshLinkedHoldMs: 0, slowClass: true },
+        });
+        fetch.mockImplementationOnce(slow());
+        const stop = transport.start(sink);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(at(fetch)).toBe(2);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(at(fetch)).toBe(3);
+        stop();
+      });
+
+      it("never waits less than retry, and clamps a huge value to 45 s", async () => {
+        const low = setup({ mesh: mesh(true), timing: { meshLinkedHoldMs: 0, slowClass: true } });
+        low.fetch.mockImplementation(slow("1000"));
+        const stopLow = low.transport.start(low.sink);
+        await vi.advanceTimersByTimeAsync(2_999);
+        expect(at(low.fetch)).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(at(low.fetch)).toBe(2);
+        stopLow();
+
+        const high = setup({ mesh: mesh(true), timing: { meshLinkedHoldMs: 0, slowClass: true } });
+        high.fetch.mockImplementation(slow("9999999"));
+        const stopHigh = high.transport.start(high.sink);
+        await vi.advanceTimersByTimeAsync(44_999);
+        expect(at(high.fetch)).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(at(high.fetch)).toBe(2);
+        stopHigh();
+      });
+    });
+
     it("a flapping mesh keeps the 3 s cadence", async () => {
       const link = mesh(true);
       const { transport, fetch, sink } = setup({ mesh: link });

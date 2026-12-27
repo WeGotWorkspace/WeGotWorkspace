@@ -41,8 +41,8 @@ async function serverNames(page: Page): Promise<string[]> {
       { headers: { Authorization: `Bearer ${token}` } },
     );
     if (!response.ok) throw new Error(`Listing failed (${response.status})`);
-    const payload = (await response.json()) as { data: { files: { name: string }[] } };
-    return payload.data.files.map((file) => file.name);
+    const payload = (await response.json()) as { list: { name: string }[] };
+    return payload.list.map((file) => file.name);
   }, E2E_USERNAME);
 }
 

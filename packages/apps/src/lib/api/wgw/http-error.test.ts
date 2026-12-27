@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { apiErrorText } from "./error-text";
 import {
   wgwErrorMessageFromBody,
   wgwLooksLikeHtml,
@@ -14,6 +15,25 @@ describe("wgwErrorMessageFromBody", () => {
     expect(wgwErrorMessageFromBody(JSON.stringify({ message: "Server exploded" }), 500)).toBe(
       "Server exploded",
     );
+  });
+
+  it("reads detail from a problem details body before the old error field (#3142)", () => {
+    const problem = {
+      type: "about:blank",
+      title: "Not Found",
+      status: 404,
+      detail: "Note not found.",
+      code: "not_found",
+      error: "Note not found.",
+    };
+    expect(wgwErrorMessageFromBody(JSON.stringify(problem), 404)).toBe("Note not found.");
+    // The realtime routes sent the code in error and the sentence in message.
+    expect(
+      wgwErrorMessageFromBody(
+        JSON.stringify({ detail: "Room is full.", code: "room_full", error: "room_full" }),
+        409,
+      ),
+    ).toBe("Room is full.");
   });
 
   it("falls back to status text instead of dumping non-JSON bodies", () => {
@@ -71,5 +91,16 @@ describe("wgwErrorMessageFromBody", () => {
     expect(wgwErrorMessageFromBody(body, 413)).toBe(
       "Upload too large. Current server post_max_size is 8M.",
     );
+  });
+});
+
+describe("apiErrorText", () => {
+  it("is the sentence of an error body, whichever generation sent it", () => {
+    expect(apiErrorText({ detail: " Gone. ", error: "old" })).toBe("Gone.");
+    expect(apiErrorText({ error: "Old shape." })).toBe("Old shape.");
+    expect(apiErrorText({ message: "Realtime sentence." })).toBe("Realtime sentence.");
+    expect(apiErrorText({ detail: "", error: "" })).toBeNull();
+    expect(apiErrorText("not an object")).toBeNull();
+    expect(apiErrorText(null)).toBeNull();
   });
 });

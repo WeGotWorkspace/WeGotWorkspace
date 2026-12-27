@@ -25,7 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * `GET|PUT|DELETE /api/v1/mail/account`, `POST .../test`, and the same under
- * `/teams/{team}` for Team admins (#401 chunk C).
+ * `/teams/{teamSlug}` for Team admins (#401 chunk C).
  *
  * bob is team admin of t1; dave is a plain member of t1; carol is not in t1.
  */
@@ -205,7 +205,7 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')->postJson('/api/v1/mail/account/test')->assertStatus(422);
         $this->asUser('bob')->getJson('/api/v1/mail/account')
-            ->assertJsonPath('account.status', 'needsAttention')
+            ->assertJsonPath('account.status', 'needs_attention')
             ->assertJsonPath('account.lastError', 'auth_failed');
 
         $this->imap->password = 'mailbox-pass';

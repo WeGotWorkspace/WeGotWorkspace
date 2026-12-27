@@ -11,7 +11,7 @@ use App\Services\Imap\ImapException;
 use App\Services\Mail\Attachments\MailAccountDriveFolder;
 
 /**
- * REST shape of a mail account (`/mail/account`, `/teams/{team}/mail/account`).
+ * REST shape of a mail account (`/mail/account`, `/teams/{teamSlug}/mail/account`).
  * Passwords are write-only: responses only say whether one is stored. Saving
  * logs in to IMAP and SMTP first, so a wrong password or host is reported at
  * once and nothing is stored.
@@ -175,7 +175,7 @@ final class MailAccountPayload
                 'username' => $account->smtp_login,
             ],
             'passwordSet' => $account->imap_password_enc !== '',
-            'status' => $account->status === MailAccount::STATUS_OK ? 'ok' : 'needsAttention',
+            'status' => $account->status === MailAccount::STATUS_OK ? 'ok' : 'needs_attention',
             'lastError' => $account->last_error_code,
             'lastFetchedAt' => $account->last_fetched_at !== null && $account->last_fetched_at > 0
                 ? gmdate('Y-m-d\TH:i:s\Z', $account->last_fetched_at)

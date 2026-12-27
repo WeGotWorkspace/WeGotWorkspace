@@ -7,9 +7,9 @@ namespace Tests\Feature\Dav;
 use App\Dav\Server\AppCalDAVPrincipalCollection;
 use App\Dav\Server\AppCalendarRoot;
 use App\Dav\Server\CalDavDeliveryRecipients;
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\DAV\Auth\Plugin as AuthPlugin;
 use Sabre\DAVACL\PrincipalBackend\PDO as PrincipalPDO;
 use Tests\Support\CalendarsTestFixtures;
@@ -50,7 +50,7 @@ final class CalDavPrincipalListingTest extends WgwDatabaseTestCase
         ]);
         $this->assertContains('bob', $own);
 
-        $root = new AppCalendarRoot($principals, new CalPDO($pdo), $auth);
+        $root = new AppCalendarRoot($principals, app(WgwCalendarBackendFactory::class)->calBackend(), $auth);
         $homes = array_map(static fn ($node): string => $node->getName(), $root->getChildren());
         $this->assertSame(['bob'], $homes);
         $this->assertSame('carol', $root->getChild('carol')->getName());

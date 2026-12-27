@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notify;
 
+use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Models\Project;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\NotificationProjects;
+use App\Services\Notify\NotificationViews;
 use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
@@ -121,8 +123,14 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
         $this->invite((string) $project['resources']['calendarId'], 'Kickoff');
         $this->invite('default', 'Lunch');
 
-        $kickoff = Notification::query()->where('principal', 'dave')->where('action', 'invite')->where('title', 'like', '%Kickoff')->firstOrFail();
-        $lunch = Notification::query()->where('principal', 'dave')->where('action', 'invite')->where('title', 'like', '%Lunch')->firstOrFail();
+        // Rows keep references (#3034): tell them apart by the title the bell shows.
+        $rows = Notification::query()->where('principal', 'dave')->where('action', 'invite')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+        $kickoff = $rows->first(fn (Notification $row): bool => str_ends_with($views->of($row)->title, 'Kickoff'));
+        $lunch = $rows->first(fn (Notification $row): bool => str_ends_with($views->of($row)->title, 'Lunch'));
+        $this->assertNotNull($kickoff);
+        $this->assertNotNull($lunch);
         $this->assertSame($project['id'], $kickoff->project_id);
         $this->assertNull($lunch->project_id);
     }
@@ -145,14 +153,17 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
             ])->assertOk();
         }
 
+        // A row names its file by node id (#3034).
+        $fileName = static fn (Notification $row): string => (string) JmapFileNode::query()
+            ->where('node_id', (string) ($row->data['nodeId'] ?? ''))->value('name');
         $teamByFile = Notification::query()->where('principal', 'dave')->where('action', 'shared')->get()
-            ->mapWithKeys(fn (Notification $row): array => [(string) ($row->data['fileName'] ?? '') => $row->group_slug]);
+            ->mapWithKeys(fn (Notification $row): array => [$fileName($row) => $row->group_slug]);
         $this->assertSame('t1', $teamByFile['plan.md']);
         $this->assertSame('t1', $teamByFile['loose.md']);
         $this->assertNull($teamByFile['own.md']);
 
         $byFile = Notification::query()->where('principal', 'dave')->where('action', 'shared')->get()
-            ->mapWithKeys(fn (Notification $row): array => [(string) ($row->data['fileName'] ?? '') => $row->project_id]);
+            ->mapWithKeys(fn (Notification $row): array => [$fileName($row) => $row->project_id]);
         $this->assertSame($project['id'], $byFile['plan.md']);
         // The Team's default Project owns the rest of the Team Drive; a personal file is in none.
         $this->assertSame(Project::query()->where('default_for_group', 't1')->value('id'), $byFile['loose.md']);

@@ -23,17 +23,18 @@ final class DocsThreadActivityNotify
     public const PREVIEW_MAX = ThreadNotifier::SNIPPET_MAX;
 
     /**
+     * What the row keeps (#3034): ids and the actor's username. The file's
+     * name and path and the comment's text are read when the row is shown.
+     *
      * @param  list<string>  $recipients
      * @return array{
      *     recipients: list<string>,
-     *     actor: string,
-     *     path: string,
-     *     fileName: string,
+     *     actorUsername: string,
+     *     nodeId: string,
      *     threadId: string,
      *     messageId: string,
      *     kind: string,
      *     isReply: bool,
-     *     snippet: string|null,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string,
@@ -41,33 +42,23 @@ final class DocsThreadActivityNotify
      * }
      */
     public static function eventData(
-        string $actorLabel,
-        string $path,
+        string $actorUsername,
+        string $nodeId,
         string $threadId,
         string $messageId,
         string $kind,
         bool $isReply,
         array $recipients,
-        ?string $snippet = null,
-        ?string $nodeId = null,
     ): array {
-        $name = basename($path) ?: $path;
-        $preview = $snippet !== null ? mb_substr(trim($snippet), 0, self::PREVIEW_MAX) : null;
-        if ($preview === '') {
-            $preview = null;
-        }
-
         return [
             'recipients' => $recipients,
-            'actor' => $actorLabel,
-            'path' => $path,
-            'fileName' => $name,
+            'actorUsername' => strtolower(trim($actorUsername)),
+            'nodeId' => $nodeId,
             'threadId' => $threadId,
             'messageId' => $messageId,
             'kind' => $kind,
             'isReply' => $isReply,
-            'snippet' => $preview,
-            'navigate' => self::navigate($path, $nodeId),
+            'navigate' => self::navigate($nodeId),
             'tag' => self::tag($threadId),
             'dedupe_key' => self::dedupeKey($threadId),
             'supersede' => true,
@@ -105,17 +96,12 @@ final class DocsThreadActivityNotify
     }
 
     /**
-     * Docs link for the notification. By FileNode id when known, so the link
-     * still opens the doc after a rename or move (#1751); else by path.
+     * Docs link for the notification, by FileNode id, so the link still opens
+     * the doc after a rename or move (#1751). Never by path (#3034).
      */
-    public static function navigate(string $path, ?string $nodeId = null): string
+    public static function navigate(string $nodeId): string
     {
-        if ($nodeId !== null && preg_match('/^fn-[0-9a-f]{32}$/', $nodeId) === 1) {
-            return '/docs?id='.$nodeId;
-        }
-        $trimmed = ltrim(trim($path), '/');
-
-        return $trimmed === '' ? '/docs' : '/docs?file='.rawurlencode($trimmed);
+        return preg_match('/^fn-[0-9a-f]{32}$/', $nodeId) === 1 ? '/docs?id='.$nodeId : '/docs';
     }
 
     public static function dedupeKey(string $threadId): string
@@ -126,18 +112,6 @@ final class DocsThreadActivityNotify
     public static function tag(string $threadId): string
     {
         return self::dedupeKey($threadId);
-    }
-
-    public static function actorLabel(string $username): string
-    {
-        $trimmed = trim($username);
-        if ($trimmed === '') {
-            return 'Someone';
-        }
-        $principal = Principal::forUsername($trimmed);
-        $name = trim((string) ($principal->displayname ?? ''));
-
-        return $name !== '' ? $name : $trimmed;
     }
 
     /**

@@ -37,7 +37,7 @@ class MailSessionAccounts
                     'teamName' => $teamName,
                     'email' => $account->email,
                     'displayName' => $account->display_name,
-                    'status' => $account->status === MailAccount::STATUS_OK ? 'ok' : 'needsAttention',
+                    'status' => $account->status === MailAccount::STATUS_OK ? 'ok' : 'needs_attention',
                 ],
             ];
             if (array_key_exists(JmapCapabilities::SUBMISSION, $enabledAccountCapabilities)) {

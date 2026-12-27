@@ -730,4 +730,14 @@ final class MfaLoginTest extends WgwDatabaseTestCase
             }
         });
     }
+
+    public function test_a_recovery_code_under_the_camel_case_name_signs_in(): void
+    {
+        // The web app sends only recoveryCode (#3139).
+        $recovery = $this->turnOnMfa('bob')['recovery_codes'][0];
+
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $recovery])
+            ->assertOk()
+            ->assertJsonPath('status', 'mfa_replace_required');
+    }
 }

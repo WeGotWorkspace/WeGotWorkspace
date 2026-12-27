@@ -36,7 +36,7 @@ final class MailImageSendersTest extends WgwDatabaseTestCase
 
         $this->asUser('alice')->getJson('/api/v1/mail/image-senders')
             ->assertOk()
-            ->assertExactJson(['senders' => [
+            ->assertExactJson(['list' => [
                 ['id' => $this->idOf('alice', 'a@example.org'), 'address' => 'a@example.org'],
                 ['id' => $first['id'], 'address' => 'news@example.org'],
             ]]);
@@ -46,7 +46,7 @@ final class MailImageSendersTest extends WgwDatabaseTestCase
     {
         $alice = $this->asUser('alice')->postJson('/api/v1/mail/image-senders', ['address' => 'news@example.org'])->json();
 
-        $this->asUser('bob')->getJson('/api/v1/mail/image-senders')->assertOk()->assertExactJson(['senders' => []]);
+        $this->asUser('bob')->getJson('/api/v1/mail/image-senders')->assertOk()->assertExactJson(['list' => []]);
         // Bob cannot remove Alice's row: the answer is the same, and her row stays.
         $this->asUser('bob')->deleteJson('/api/v1/mail/image-senders/'.$alice['id'])->assertNoContent();
         $this->assertSame(1, MailImageSender::query()->where('username', 'alice')->count());

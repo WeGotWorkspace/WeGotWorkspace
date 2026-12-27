@@ -33,7 +33,7 @@ final class ApiPackageLocalPreservation
             if (! is_file($path)) {
                 continue;
             }
-            // packages/api is deleted right after this. A file we could not
+            // packages/api is moved aside right after this. A file we could not
             // copy would be gone, and a fresh .env means a new APP_KEY and the
             // default database: the install looks empty. Stop before that.
             $tmp = tempnam(sys_get_temp_dir(), 'wgw-preserve-');

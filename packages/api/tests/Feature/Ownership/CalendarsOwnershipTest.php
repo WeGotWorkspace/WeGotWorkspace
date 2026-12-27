@@ -77,11 +77,11 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
 
     private const SUB_STORE = 'POST /calendars/subscriptions';
 
-    private const SUB_SHOW = 'GET /calendars/subscriptions/{id}';
+    private const SUB_SHOW = 'GET /calendars/subscriptions/{subscriptionId}';
 
-    private const SUB_REFRESH = 'POST /calendars/subscriptions/{id}/refresh';
+    private const SUB_REFRESH = 'POST /calendars/subscriptions/{subscriptionId}/refresh';
 
-    private const SUB_DELETE = 'DELETE /calendars/subscriptions/{id}';
+    private const SUB_DELETE = 'DELETE /calendars/subscriptions/{subscriptionId}';
 
     private const SCHED_INVITEES = 'GET /calendars/scheduling/invitees';
 
@@ -1037,7 +1037,7 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         }
 
         [$method, $template] = explode(' ', $case->operation, 2);
-        $uri = strtr($template, ['{calendarId}' => 'default', '{id}' => 'unknown', '{notificationId}' => 'unknown']);
+        $uri = strtr($template, ['{calendarId}' => 'default', '{subscriptionId}' => 'unknown', '{notificationId}' => 'unknown']);
         $body = match ($case->operation) {
             self::SUB_STORE => ['url' => self::FEED_URL],
             self::SCHED_RESPOND => ['participationStatus' => 'accepted'],

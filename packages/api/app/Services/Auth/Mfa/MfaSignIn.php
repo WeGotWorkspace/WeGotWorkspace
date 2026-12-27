@@ -45,7 +45,7 @@ final class MfaSignIn
      * `mfa_setup_required` answer for a user the policy covers without it, or
      * null.
      *
-     * @return array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}|null
+     * @return array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauthUri: string, otpauth_uri: string, skippable: bool, deadline: string|null}|null
      */
     public function challengeAfterPassword(string $username, string $client, string $host = ''): ?array
     {
@@ -67,7 +67,9 @@ final class MfaSignIn
             'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_SETUP, $client, $secret),
             'client' => $client,
             'secret' => $secret,
-            'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
+            'otpauthUri' => $uri = $this->totp->provisioningUri($host, $username, $secret),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'otpauth_uri' => $uri,
             'skippable' => ! $policy->twoFactorGraceOver($username),
             'deadline' => $policy->twoFactorDeadlineFor($username)?->copy()->utc()->toIso8601String(),
         ];
@@ -76,7 +78,7 @@ final class MfaSignIn
     /**
      * A code or a recovery code on a `login` challenge.
      *
-     * @return array{status: 'ok', username: string, epoch: int|null}|array{status: 'mfa_replace_required', challenge: string, client: string, secret: string, otpauth_uri: string}
+     * @return array{status: 'ok', username: string, epoch: int|null}|array{status: 'mfa_replace_required', challenge: string, client: string, secret: string, otpauthUri: string, otpauth_uri: string}
      */
     public function verify(string $id, string $client, ?string $code, ?string $recoveryCode, string $ip, string $host): array
     {
@@ -118,7 +120,9 @@ final class MfaSignIn
             'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_REPLACE, $client, $secret),
             'client' => $client,
             'secret' => $secret,
-            'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
+            'otpauthUri' => $uri = $this->totp->provisioningUri($host, $username, $secret),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'otpauth_uri' => $uri,
         ];
     }
 

@@ -106,7 +106,7 @@ Code locations (all under `packages/api/app/Services/`):
 | `completed` | — (WGW) | ✅ | ✅ | COMPLETED | Not in RFC 8984 (the spec derives it from `progress`) |
 | `isDraft`, `sortOrder` | — (WGW) | ✅ | ❌ | | Not in RFC 8984. Not persisted to ICS. |
 | `sequence` | 4.1.7 | ❌ | ❌ | SEQUENCE | Dropped (RT-T2) |
-| `relatedTo` | 4.1.3 | ❌ | ❌ | RELATED-TO | icsProps. Subtask links collapse (RT-T1). |
+| `relatedTo` | 4.1.3 | ✅ | ✅ | RELATED-TO | One `Relation` per UID, RELTYPE lower-cased into `relation` (none = `parent`). Subtasks in the web app and MCP ([#1415](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1415), [spec](../../.agents/specs/1415-task-subtasks/spec.md)). |
 | `locations`, `links` | 4.2.5/7 | ❌ | ❌ | LOCATION, GEO, URL | icsProps |
 | `recurrenceRules` | 4.3.3 | ⚠️ | ✅ | RRULE | Legacy wire types (`byDay` strings, `byMonth` ints) |
 | `excludedRecurrenceRules`, RDATE | 4.3.4/5 | ❌ | ❌ | EXRULE, RDATE | icsProps. Not expanded. Copied into overrides (RT-T4). |

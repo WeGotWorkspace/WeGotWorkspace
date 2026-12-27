@@ -14,12 +14,26 @@ final class UpdateRunnerFilesystem
         $existing = self::collectPathStats($targetRoot, $paths);
         $incoming = self::collectPathStats($sourceRoot, $paths);
 
-        $byteGrowth = max(0, $incoming['bytes'] - $existing['bytes']);
-        $inodeGrowth = max(0, $incoming['inodes'] - $existing['inodes']);
+        // Each path's new copy is built beside the live one before the swap.
+        // Paths go in order, so the peak is the growth of the paths already
+        // swapped plus the copy being staged, not the net growth overall.
+        $byteGrowth = 0;
+        $inodeGrowth = 0;
+        $peakBytes = 0;
+        $peakInodes = 0;
+        foreach ($incoming['perPath'] as $relative => $stats) {
+            $old = $existing['perPath'][$relative] ?? ['bytes' => 0, 'inodes' => 0];
+            $peakBytes = max($peakBytes, $byteGrowth + $stats['bytes']);
+            $peakInodes = max($peakInodes, $inodeGrowth + $stats['inodes']);
+            $byteGrowth += $stats['bytes'] - $old['bytes'];
+            $inodeGrowth += $stats['inodes'] - $old['inodes'];
+        }
+        $peakBytes = max($peakBytes, $byteGrowth);
+        $peakInodes = max($peakInodes, $inodeGrowth);
         $byteSafetyBuffer = 128 * 1024 * 1024; // Keep headroom for filesystem metadata and runtime overhead.
         $inodeSafetyBuffer = 2048;
-        $requiredBytes = $byteGrowth + $byteSafetyBuffer;
-        $requiredInodes = $inodeGrowth + $inodeSafetyBuffer;
+        $requiredBytes = $peakBytes + $byteSafetyBuffer;
+        $requiredInodes = $peakInodes + $inodeSafetyBuffer;
 
         $filesystemFreeBytes = self::readFilesystemFreeBytes($targetRoot);
         // Applying is rare and must see the current quota.
@@ -60,23 +74,20 @@ final class UpdateRunnerFilesystem
 
     /**
      * @param  list<string>  $paths
-     * @return array{bytes: int, inodes: int}
+     * @return array{perPath: array<string, array{bytes: int, inodes: int}>}
      */
     private function collectPathStats(string $root, array $paths): array
     {
-        $bytes = 0;
-        $inodes = 0;
+        $perPath = [];
         foreach ($paths as $relative) {
             $full = $root.'/'.$relative;
             if (! file_exists($full) && ! is_link($full)) {
                 continue;
             }
-            $stats = self::pathStats($full);
-            $bytes += $stats['bytes'];
-            $inodes += $stats['inodes'];
+            $perPath[$relative] = self::pathStats($full);
         }
 
-        return ['bytes' => max(0, $bytes), 'inodes' => max(0, $inodes)];
+        return ['perPath' => $perPath];
     }
 
     /**

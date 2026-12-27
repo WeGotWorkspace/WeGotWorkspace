@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Contacts;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ImportResponse;
 use App\Http\Support\WgwOversizedPost;
 use App\Services\Contacts\ContactCardRepository;
 use Illuminate\Http\Exceptions\PostTooLargeException;
@@ -40,8 +41,6 @@ final class ContactCardImportController
             trim($addressBookId),
         );
 
-        $status = count($result['list']) > 0 ? 201 : 400;
-
-        return response()->json($result, $status);
+        return ImportResponse::json($result);
     }
 }

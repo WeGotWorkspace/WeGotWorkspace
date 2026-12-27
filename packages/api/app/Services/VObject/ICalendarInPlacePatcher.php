@@ -28,7 +28,7 @@ final class ICalendarInPlacePatcher
     /** Parameters the writer models; a changed instance never gets a stale stored one back. */
     private const MODELLED_PARAMETERS = [
         'CN', 'PARTSTAT', 'ROLE', 'CUTYPE', 'RSVP', 'LANGUAGE', 'DELEGATED-TO', 'DELEGATED-FROM',
-        'MEMBER', 'VALUE', 'TZID', 'FMTTYPE', 'ALTREP',
+        'MEMBER', 'VALUE', 'TZID', 'FMTTYPE', 'ALTREP', 'RELTYPE',
     ];
 
     public static function patch(string $stored, string $baseline, string $generated): string

@@ -60,4 +60,20 @@ final class NotificationCopyFormatterTest extends TestCase
         $this->assertSame('Matthijs shared Agenda.md with you', $copy['title']);
         $this->assertSame('/users/matthijs/Agenda.md', $copy['body']);
     }
+
+    public function test_app_password_notice_is_worded_from_its_deadline(): void
+    {
+        $dated = NotificationCopyFormatter::format('security', 'app_password_needed', ['deadline' => '2027-01-09']);
+        $this->assertSame('Create an app password for your calendar and contacts apps', $dated['title']);
+        $this->assertSame(
+            'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords from 9 January 2027. Create one in Settings → Security.',
+            $dated['body'],
+        );
+
+        // `now`, or anything that is not a day, reads as now: never a raw stored value.
+        foreach (['now', 'soon', '<b>x</b>'] as $deadline) {
+            $copy = NotificationCopyFormatter::format('security', 'app_password_needed', ['deadline' => $deadline]);
+            $this->assertStringContainsString('accepts only app passwords now.', (string) $copy['body']);
+        }
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Settings;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ListResponse;
 use App\Services\Native\NativeDeviceSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,9 @@ final class DevicesController
     {
         $principal = $this->principal($request);
 
-        return response()->json(['devices' => $this->devices->listFor($principal['username'], $principal['sid'] ?? null)]);
+        $devices = $this->devices->listFor($principal['username'], $principal['sid'] ?? null);
+
+        return ListResponse::json($devices, legacy: ['devices' => $devices]);
     }
 
     public function destroy(Request $request, string $deviceId): JsonResponse

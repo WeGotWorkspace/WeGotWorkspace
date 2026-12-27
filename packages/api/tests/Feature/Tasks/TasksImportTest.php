@@ -228,6 +228,18 @@ final class TasksImportTest extends WgwDatabaseTestCase
             ->assertJsonPath('error', 'No VTODO data found.');
     }
 
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $ics = $this->calendar($this->vtodo('twice@example.test', 'Twice'));
+        $this->importIcs($ics)->assertCreated();
+
+        $response = $this->importIcs($ics)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('list', []);
+        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('error'));
+    }
+
     public function test_body_over_the_import_limit_returns_413(): void
     {
         $this->importIcs(str_repeat('A', VObjectPayloadGuard::MAX_ICS_IMPORT_BYTES + 1))

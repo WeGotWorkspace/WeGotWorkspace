@@ -14,6 +14,8 @@ const captured = vi.hoisted(() => ({
   bindingOptions: null as CapturedBinding | null,
   pollIntervals: null as { steadyMs: number } | null,
   onPollData: null as ((data: { peers: Array<{ id: string }> }) => void) | null,
+  onDialFailed: null as ((remoteId: string, count: number) => void) | null,
+  onDialOk: null as ((remoteId: string) => void) | null,
   mesh: {
     getMyId: vi.fn((): string | null => "me"),
     getRoomPeers: vi.fn(() => [] as Array<{ id: string; name: string; user?: string }>),
@@ -39,9 +41,13 @@ vi.mock("@/lib/rtc/session/create-rtc-session", () => ({
     (options: {
       pollIntervals: { steadyMs: number };
       onPollData: (data: { peers: Array<{ id: string }> }) => void;
+      onDialFailed: (remoteId: string, count: number) => void;
+      onDialOk: (remoteId: string) => void;
     }) => {
       captured.pollIntervals = options.pollIntervals;
       captured.onPollData = options.onPollData;
+      captured.onDialFailed = options.onDialFailed;
+      captured.onDialOk = options.onDialOk;
       return captured.mesh;
     },
   ),
@@ -237,6 +243,23 @@ describe("PresenceRtcSession unlinked peers (#2156)", () => {
     expect(captured.pollIntervals?.steadyMs).toBe(1_200);
     vi.setSystemTime(20_000);
     expect(captured.pollIntervals?.steadyMs).toBe(4_000);
+    vi.useRealTimers();
+  });
+
+  it("stops polling fast for a vanished peer after its second failed dial (#2985)", () => {
+    new PresenceRtcSession({ room: "workspace", rtcSettings: DEFAULT_RTC_SETTINGS });
+    const gone = { id: "prin-gone", name: "Gone", user: "gone" };
+    captured.mesh.getRoomPeers.mockReturnValue([gone]);
+    captured.onPollData?.({ peers: [gone] });
+    vi.setSystemTime(3_000);
+    captured.onDialFailed?.("prin-gone", 1);
+    expect(captured.pollIntervals?.steadyMs).toBe(1_200);
+    captured.onDialFailed?.("prin-gone", 2);
+    // Well inside the 20 s dial window, the room drops to the normal cadence.
+    expect(captured.pollIntervals?.steadyMs).toBe(4_000);
+    // It connects again: the next drop gets the fast poll back.
+    captured.onDialOk?.("prin-gone");
+    expect(captured.pollIntervals?.steadyMs).toBe(1_200);
     vi.useRealTimers();
   });
 

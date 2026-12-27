@@ -98,12 +98,12 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{team}/members',
-            'GET /teams/{team}/member-candidates',
-            'PUT /teams/{team}/members/{username}',
-            'DELETE /teams/{team}/members/{username}',
-            'PUT /teams/{team}/admins/{username}',
-            'DELETE /teams/{team}/admins/{username}',
+            'GET /teams/{teamSlug}/members',
+            'GET /teams/{teamSlug}/member-candidates',
+            'PUT /teams/{teamSlug}/members/{username}',
+            'DELETE /teams/{teamSlug}/members/{username}',
+            'PUT /teams/{teamSlug}/admins/{username}',
+            'DELETE /teams/{teamSlug}/admins/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
@@ -111,11 +111,11 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{team}/mail/account',
-            'PUT /teams/{team}/mail/account',
-            'POST /teams/{team}/mail/account/test',
-            'PUT /teams/{team}/mail/account/drive-folder',
-            'DELETE /teams/{team}/mail/account',
+            'GET /teams/{teamSlug}/mail/account',
+            'PUT /teams/{teamSlug}/mail/account',
+            'POST /teams/{teamSlug}/mail/account/test',
+            'PUT /teams/{teamSlug}/mail/account/drive-folder',
+            'DELETE /teams/{teamSlug}/mail/account',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
@@ -125,15 +125,15 @@ final class OwnershipRegistry
         foreach ([
             'GET /projects',
             'POST /projects',
-            'GET /projects/{project}',
-            'PATCH /projects/{project}',
-            'POST /projects/{project}/archive',
-            'POST /projects/{project}/unarchive',
-            'DELETE /projects/{project}',
-            'GET /projects/{project}/people',
-            'GET /projects/{project}/collaborators',
-            'POST /projects/{project}/collaborators',
-            'DELETE /projects/{project}/collaborators/{username}',
+            'GET /projects/{projectId}',
+            'PATCH /projects/{projectId}',
+            'POST /projects/{projectId}/archive',
+            'POST /projects/{projectId}/unarchive',
+            'DELETE /projects/{projectId}',
+            'GET /projects/{projectId}/people',
+            'GET /projects/{projectId}/collaborators',
+            'POST /projects/{projectId}/collaborators',
+            'DELETE /projects/{projectId}/collaborators/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
@@ -208,7 +208,7 @@ final class OwnershipRegistry
             'PUT /mail/account/drive-folder' => "Writes only the caller's own mail account row, and only a folder the caller sees inside their own Drive (MailAccountDriveFolderTest::test_only_a_folder_of_the_mailboxs_own_drive_can_be_chosen).",
             'GET /mail/image-senders' => "Lists only the caller's own rows (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
             'POST /mail/image-senders' => "Adds only to the caller's own list (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
-            'DELETE /mail/image-senders/{id}' => "Removes only the caller's own rows (username from the token); another user's id removes nothing and answers the same 204 (MailImageSendersTest::test_each_user_has_their_own_list).",
+            'DELETE /mail/image-senders/{senderId}' => "Removes only the caller's own rows (username from the token); another user's id removes nothing and answers the same 204 (MailImageSendersTest::test_each_user_has_their_own_list).",
             'GET /mail/images' => 'Remote images in mail are public web content behind a per-user HMAC: only URLs the server signed for the caller in Email/get are fetched, and the shared cache holds public images only (MailImageProxyTest).',
             'DELETE /mail/account' => "Deletes only the caller's own mail account and its index (MailAccountApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest); a mail accountId is served only to its owner or Team members (MailJmapReadContractTest).",

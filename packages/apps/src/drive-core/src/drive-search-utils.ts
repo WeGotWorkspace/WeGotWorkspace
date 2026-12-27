@@ -47,18 +47,15 @@ export function driveFileFromSearchResult(
   const title = result.title || uiPath.split("/").pop() || result.sourceKey;
   const parent = parentVirtualPath(uiPath);
   const kind = fileKindFromCategory(result.category);
-  const date =
-    typeof result.modifiedAt === "number" && result.modifiedAt > 0
-      ? new Date(result.modifiedAt * 1000).toLocaleDateString()
-      : "Now";
+  const modifiedMs = result.modifiedAt ? Date.parse(result.modifiedAt) : Number.NaN;
+  const hasModified = Number.isFinite(modifiedMs) && modifiedMs > 0;
+  const date = hasModified ? new Date(modifiedMs).toLocaleDateString() : "Now";
 
   return {
     id: `search:${result.sourceType}:${result.sourceKey}`,
     category: result.category ?? "File",
     date,
-    ...(typeof result.modifiedAt === "number" && result.modifiedAt > 0
-      ? { modifiedMs: result.modifiedAt * 1000 }
-      : {}),
+    ...(hasModified ? { modifiedMs } : {}),
     ...(kind === "folder" ? {} : { sizeBytes: Math.max(0, result.size) }),
     title,
     excerpt: result.snippet ?? "",

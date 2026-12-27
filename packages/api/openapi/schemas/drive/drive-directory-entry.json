@@ -15,7 +15,14 @@
         "type": "integer"
       },
       "time": {
-        "type": "integer"
+        "type": "integer",
+        "deprecated": true,
+        "description": "Unix seconds. Read modifiedAt; this field leaves in the release that removes the old shapes (#3146)."
+      },
+      "modifiedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "When the file or folder last changed, UTC."
       },
       "permissions": {
         "type": "integer"
@@ -42,6 +49,7 @@
       "name",
       "size",
       "time",
+      "modifiedAt",
       "permissions",
       "myRights"
     ]
