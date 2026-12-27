@@ -331,11 +331,11 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         }
 
         // The old updater migrates in its own process, which booted 0.1.138's
-        // providers: the payload codec is not bound there (#3189).
-        unset($this->app[DavPayloadCodec::class]);
-        $this->assertFalse($this->app->bound(DavPayloadCodec::class));
-
+        // providers: the payload codec is not bound there (#3189). Each
+        // migration is run with the codec unbound, so each guards itself.
         foreach (['2026_12_23_001100_wgw_create_dav_object_facts', '2026_12_24_001100_wgw_create_calendarobject_alarm_checks', '2026_12_25_001100_wgw_create_card_search_text'] as $name) {
+            unset($this->app[DavPayloadCodec::class]);
+            $this->assertFalse($this->app->bound(DavPayloadCodec::class));
             $migration = require base_path('database/migrations/wgw/'.$name.'.php');
             $migration->up();
         }
