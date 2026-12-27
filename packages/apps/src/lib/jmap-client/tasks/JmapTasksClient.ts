@@ -14,6 +14,7 @@ import {
   type QueryResponse,
   type SetResponse,
 } from "../core/types.js";
+import { TASK_PROPERTIES } from "./JmapTasksAdapter.js";
 import type { JmapTask, JmapTaskList, JmapTaskSetEntry } from "./types.js";
 
 export const TASKS_USING = [CORE_CAPABILITY, TASKS_CAPABILITY];
@@ -125,7 +126,7 @@ export class JmapTasksClient {
   async getTasks(ids: JmapId[]): Promise<GetResponse<JmapTask>> {
     return this.client.call<GetResponse<JmapTask>>(
       `${TASK}/get`,
-      { accountId: this.accountId(), ids },
+      { accountId: this.accountId(), ids, properties: [...TASK_PROPERTIES] },
       TASKS_USING,
     );
   }
@@ -197,7 +198,11 @@ export class JmapTasksClient {
       ],
       [
         `${TASK}/get`,
-        { accountId, "#ids": { resultOf: query, name: `${TASK}/query`, path: "/ids" } },
+        {
+          accountId,
+          "#ids": { resultOf: query, name: `${TASK}/query`, path: "/ids" },
+          properties: [...TASK_PROPERTIES],
+        },
         get,
       ],
     ];
@@ -230,6 +235,7 @@ export class JmapTasksClient {
       accountId,
       using: TASKS_USING,
       types: [TASK_LIST, TASK],
+      properties: { [TASK]: TASK_PROPERTIES },
     });
     const empty = { records: [], destroyed: [] };
     return {
@@ -258,7 +264,13 @@ export class JmapTasksClient {
 
     const updateIds = Object.keys(args.update ?? {});
     const readUpdates = updateIds.length ? this.client.nextCallId() : null;
-    if (readUpdates) calls.push([`${TASK}/get`, { accountId, ids: updateIds }, readUpdates]);
+    if (readUpdates) {
+      calls.push([
+        `${TASK}/get`,
+        { accountId, ids: updateIds, properties: [...TASK_PROPERTIES] },
+        readUpdates,
+      ]);
+    }
 
     const creates = new Map<string, string>(); // creation id -> get call id
     for (const [creationId, task] of Object.entries(args.create ?? {})) {
@@ -271,7 +283,11 @@ export class JmapTasksClient {
         [`${TASK}/query`, { accountId, filter: { uid, inTaskList: listId } }, query],
         [
           `${TASK}/get`,
-          { accountId, "#ids": { resultOf: query, name: `${TASK}/query`, path: "/ids" } },
+          {
+            accountId,
+            "#ids": { resultOf: query, name: `${TASK}/query`, path: "/ids" },
+            properties: [...TASK_PROPERTIES],
+          },
           get,
         ],
       );

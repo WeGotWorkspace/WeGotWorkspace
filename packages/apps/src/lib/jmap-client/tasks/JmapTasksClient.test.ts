@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { JmapClient } from "../core/JmapClient.js";
 import type { JmapInvocation } from "../core/types.js";
+import { TASK_PROPERTIES } from "./JmapTasksAdapter.js";
 import { JmapTasksClient } from "./JmapTasksClient.js";
 import type { JmapTask, JmapTaskList } from "./types.js";
 
@@ -255,5 +256,30 @@ describe("JmapTasksClient.setTasks", () => {
     });
     expect(server.requests).toHaveLength(2);
     expect(result.tasks.get(result.set.created!.c0!.id as string)?.title).toBe("No uid");
+  });
+});
+
+describe("JmapTasksClient Task/get properties", () => {
+  it("asks for TASK_PROPERTIES on every Task/get: snapshot, changes and write read-back", async () => {
+    const server = new FakeTasksJmap();
+    server.add(3);
+    server.changes = {
+      TaskList: { created: [], updated: [], destroyed: [] },
+      Task: { created: ["t00002"], updated: ["t00000"], destroyed: [] },
+    };
+    const tasks = await connect(server);
+    await tasks.snapshot();
+    await tasks.changes("s1");
+    await tasks.setTasks({
+      create: { c0: { uid: "uid-new", taskListIds: { inbox: true }, title: "New" } },
+      update: { t00001: { title: "Renamed" } },
+    });
+    await tasks.setTasks({ create: { c1: { taskListIds: { inbox: true }, title: "No uid" } } });
+    const gets = server.requests.flat().filter(([name]) => name === "Task/get");
+    expect(gets.length).toBeGreaterThanOrEqual(6);
+    for (const [, args] of gets) expect(args.properties).toEqual([...TASK_PROPERTIES]);
+    // TaskList/get is not narrowed.
+    const listGets = server.requests.flat().filter(([name]) => name === "TaskList/get");
+    for (const [, args] of listGets) expect(args).not.toHaveProperty("properties");
   });
 });

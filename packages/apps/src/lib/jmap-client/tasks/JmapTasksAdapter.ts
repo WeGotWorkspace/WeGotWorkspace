@@ -22,6 +22,43 @@ import type { JmapTask, JmapTaskList, JmapTaskListRights } from "./types.js";
 
 type Loose = Record<string, unknown>;
 
+/**
+ * The `properties` every `Task/get` asks for: what the app keeps of a task,
+ * in wire names (the adapter renames `taskListIds`, `progress`,
+ * `percentComplete`, `keywords` and `wgw:etag`). `id` comes back anyway.
+ * Left out because no app code reads them: `@type`, `useDefaultAlerts`,
+ * `isDraft`, `created`. `percentComplete` stays although no view shows it: a
+ * task rescued into another list is rebuilt from the cached copy
+ * (`taskCreateFromTask`), and without it the copy would lose the value. A test
+ * checks that every field the app reads is on this list.
+ */
+export const TASK_PROPERTIES = [
+  "id",
+  "uid",
+  "taskListIds",
+  "title",
+  "description",
+  "start",
+  "due",
+  "completed",
+  "showWithoutTime",
+  "timeZone",
+  "progress",
+  "percentComplete",
+  "priority",
+  "keywords",
+  "privacy",
+  "sortOrder",
+  "updated",
+  "recurrenceRules",
+  "excludedRecurrenceDates",
+  "recurrenceOverrides",
+  "alerts",
+  "participants",
+  "relatedTo",
+  "wgw:etag",
+] as const;
+
 const TASK_INBOUND_SKIP = new Set([
   "taskListIds",
   "progress",
