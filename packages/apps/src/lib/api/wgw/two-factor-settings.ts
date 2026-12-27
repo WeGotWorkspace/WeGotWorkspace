@@ -50,7 +50,7 @@ export function twoFactorStateFromMe(body: unknown): TwoFactorState {
 }
 
 function recoveryCodes(body: unknown): string[] {
-  const codes = record(body).recovery_codes;
+  const codes = record(body).recoveryCodes;
   return Array.isArray(codes) ? codes.filter((c): c is string => typeof c === "string") : [];
 }
 
@@ -75,12 +75,12 @@ export function createWgwTwoFactorOperations(): TwoFactorOperations {
     },
     start: async (currentPassword) => {
       const o = record(await send("POST", PATH, { currentPassword }));
-      if (typeof o.secret !== "string" || typeof o.otpauth_uri !== "string") {
+      if (typeof o.secret !== "string" || typeof o.otpauthUri !== "string") {
         throw new WgwRequestError("Two-factor setup returned no secret.", 500);
       }
       return {
         secret: o.secret,
-        otpauthUri: o.otpauth_uri,
+        otpauthUri: o.otpauthUri,
         davPasswordUsedAt: typeof o.davPasswordUsedAt === "string" ? o.davPasswordUsedAt : null,
       };
     },
