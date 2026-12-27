@@ -94,6 +94,38 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     expect(result.current.compose?.saveError).toBe(defaultMailLabels.composeSaveFailed);
   });
 
+  it("an autosave that went through says Draft saved, not Saving", async () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = opened(() => Promise.resolve());
+      expect(result.current.compose?.saveState).toBe("saving");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+      expect(result.current.compose?.saveState).toBe("saved");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a save that ends after a newer change keeps saying Saving", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish: () => void = () => undefined;
+      const { result } = opened(() => new Promise<void>((resolve) => (finish = resolve)));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+      act(() =>
+        result.current.changeDraft({ ...result.current.compose!.draft, text: "Hello again" }),
+      );
+      await act(async () => finish());
+      expect(result.current.compose?.saveState).toBe("saving");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closing after a save that went through closes and says Draft saved", async () => {
     const { result, show } = opened(() => Promise.resolve());
     await act(() => result.current.closeCompose());

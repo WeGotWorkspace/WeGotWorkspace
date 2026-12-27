@@ -40,6 +40,8 @@ export function useMailDraftAutosave({
 }) {
   const { L, operations, setThreads, clock } = shell;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Counts changes, so a save that ends after a newer change does not say "Saved". */
+  const changesRef = useRef(0);
 
   const clearSaveTimer = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -55,6 +57,7 @@ export function useMailDraftAutosave({
     const state = composeRef.current;
     if (!state || !draftHasContent(state.draft)) return true;
     const { draft, sessionKey } = state;
+    const change = changesRef.current;
     const isNew = state.draftThreadId === null;
     const threadId = state.draftThreadId ?? nextMailLocalId();
     const stored: MailThread = {
@@ -106,7 +109,7 @@ export function useMailDraftAutosave({
     }
     // A newer change is saving already: it says "Saved" when it is done.
     setCompose((prev) =>
-      same(prev) && prev!.saveState !== "saving"
+      same(prev) && changesRef.current === change
         ? { ...prev!, saveState: "saved", saveError: null }
         : prev,
     );
@@ -115,6 +118,7 @@ export function useMailDraftAutosave({
 
   const changeDraft = useCallback(
     (draft: MailComposeDraft) => {
+      changesRef.current += 1;
       setCompose((prev) => (prev ? { ...prev, draft, saveState: "saving" } : prev));
       clearSaveTimer();
       saveTimerRef.current = setTimeout(() => void persistDraft(), AUTOSAVE_DELAY_MS);

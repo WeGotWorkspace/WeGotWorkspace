@@ -1051,8 +1051,12 @@ test.describe("Mail against Dovecot (#401)", () => {
     const composer = a.getByRole("dialog");
     const openDraft = async (page: Page, name: string) => {
       await folder(page, "Drafts").click();
-      await row(page, name).click();
-      await page.getByRole("button", { name: "Edit draft" }).first().click();
+      // A draft that was just saved gets a new id when the list catches up, which can drop
+      // the selection right after the click: click again until the draft shows.
+      await expect(async () => {
+        await row(page, name).click();
+        await page.getByRole("button", { name: "Edit draft" }).first().click({ timeout: 3_000 });
+      }).toPass({ timeout: 45_000 });
       await page.getByRole("dialog").getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.press("ControlOrMeta+End");
     };
@@ -1081,7 +1085,10 @@ test.describe("Mail against Dovecot (#401)", () => {
       });
       await folder(a, "Drafts").click();
       await row(a, subject).click();
-      await expect(a.locator(".mail-thread")).toContainText("Written offline.");
+      // An HTML body shows in a sandboxed frame.
+      await expect(a.frameLocator(".mail-thread iframe").first().locator("body")).toContainText(
+        "Written offline.",
+      );
 
       // (c) Back online: the server holds exactly one draft with that text.
       await serverUp();
@@ -1144,7 +1151,10 @@ test.describe("Mail against Dovecot (#401)", () => {
       });
       await folder(a, "Drafts").click();
       await row(a, undone).click();
-      await expect(a.locator(".mail-thread")).toContainText("Sent and taken back.");
+      // An HTML body shows in a sandboxed frame.
+      await expect(a.frameLocator(".mail-thread iframe").first().locator("body")).toContainText(
+        "Sent and taken back.",
+      );
       await serverUp();
       await setTabOffline(a, true);
       await setTabOffline(a, false);
