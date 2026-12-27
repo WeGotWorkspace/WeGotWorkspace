@@ -7,8 +7,7 @@
 // - "refused": nothing answers at all, so every API request fails at the network.
 // Each case reads from the device copy, queues a change, survives a reload while the
 // server is still down, and lands the change once the server is back.
-import type { BrowserContext, Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import {
   countCalendarEventsByTitleViaApi,
   createOfflineWeekEvent,
