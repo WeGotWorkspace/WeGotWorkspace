@@ -13,6 +13,7 @@ use App\Services\Jmap\Methods\Concerns\ServesMailAccounts;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
+use App\Services\Mail\Search\MailProviderTextSearch;
 use App\Services\Mail\Sync\MailFreshness;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -20,8 +21,11 @@ use Illuminate\Database\Eloquent\Builder;
  * Email/query (RFC 8621 §4.4) on a mail account (#401), over the server
  * index. A query with `inMailbox` first fetches that folder when it is stale,
  * and paging past the indexed part of a large folder indexes older mail.
- * Text filters search subject, addresses and preview in the index, never
- * IMAP SEARCH (a provider's search index can lag new mail). Sort: receivedAt.
+ * Text filters search subject, addresses and preview in the index; a `text` condition also
+ * asks the provider (IMAP SEARCH TEXT per folder, see MailProviderTextSearch), so a word deep
+ * in a body or in a folder that is not fully indexed is found too. When that search could not
+ * finish the answer carries `searchIncomplete: true` (WGW extension) with what the index found.
+ * Other conditions never reach the provider. Sort: receivedAt.
  */
 final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapMethodInterface
 {
@@ -37,6 +41,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
     public function __construct(
         private readonly MailJmapAccounts $mailAccounts,
         private readonly MailFreshness $freshness,
+        private readonly MailProviderTextSearch $textSearch,
     ) {}
 
     public static function name(): string
@@ -85,11 +90,12 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
                 $this->freshness->ensureMailbox($account, $other);
             }
         }
-        $ids = $this->ids($account, $filter, $ascending, $collapse);
+        [$hits, $complete] = $this->providerHits($account, $filter, $named);
+        $ids = $this->ids($account, $filter, $ascending, $collapse, $hits);
         $anchor = $args['anchor'] ?? null;
         if ($anchor === null && $mailbox !== null && $position >= 0 && $position + $limit >= count($ids)
             && ! $mailbox->refresh()->fully_indexed && $this->freshness->loadOlder($account, $mailbox)) {
-            $ids = $this->ids($account, $filter, $ascending, $collapse);
+            $ids = $this->ids($account, $filter, $ascending, $collapse, $hits);
         }
         $start = $this->start($ids, $position, $anchor, $args['anchorOffset'] ?? 0);
         $page = array_slice($ids, $start, $limit);
@@ -101,6 +107,9 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
             'ids' => array_map(static fn (int $id): string => MailJmapIds::id(MailJmapIds::EMAIL, $id), $page),
             'limit' => $limit,
         ];
+        if (! $complete) {
+            $response['searchIncomplete'] = true;
+        }
         if (($args['calculateTotal'] ?? false) === true) {
             $response['total'] = $mailbox !== null && ! $mailbox->fully_indexed && ! $collapse && count($filter ?? []) === 1
                 ? max(count($ids), $mailbox->total_emails)
@@ -111,14 +120,74 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
     }
 
     /**
+     * The provider's hits for each `text` condition, and whether every search finished.
+     *
      * @param  array<string, mixed>|null  $filter
+     * @param  list<MailMailbox>  $named
+     * @return array{array<string, list<int>>, bool}
+     */
+    private function providerHits(MailAccount $account, ?array $filter, array $named): array
+    {
+        $texts = array_values(array_unique($this->conditionValues($filter, 'text', 0)));
+        if ($texts === []) {
+            return [[], true];
+        }
+        if ($named === []) {
+            $excluded = array_map(fn (mixed $id): ?int => MailJmapIds::row(MailJmapIds::MAILBOX, $id), $this->conditionValues($filter, 'inMailboxOtherThan', 0, true));
+            // A folder that is empty and done holds nothing to find (and may refuse to open).
+            $named = array_values(MailMailbox::query()->where('account_id', $account->id)->whereNotIn('id', array_filter($excluded))
+                ->where(fn (Builder $q) => $q->where('total_emails', '>', 0)->orWhere('fully_indexed', false))
+                ->orderByRaw("case when role = 'inbox' then 0 else 1 end")->orderBy('sort_order')->get()->all());
+        }
+        $hits = [];
+        $complete = true;
+        foreach ($texts as $text) {
+            $found = $this->textSearch->search($account, $text, $named);
+            $hits[$text] = $found['ids'];
+            $complete = $complete && $found['complete'];
+        }
+
+        return [$hits, $complete];
+    }
+
+    /**
+     * Every value of condition $name in the filter tree (strings, or the ids of a list). With
+     * $onlyAnd, only conditions every result must meet (top level and AND groups).
+     *
+     * @param  array<string, mixed>|null  $filter
+     * @return list<string>
+     */
+    private function conditionValues(?array $filter, string $name, int $depth, bool $onlyAnd = false): array
+    {
+        if ($filter === null || $depth > 8) {
+            return [];
+        }
+        if (isset($filter['operator'])) {
+            if ($onlyAnd && $filter['operator'] !== 'AND') {
+                return [];
+            }
+            $found = [];
+            foreach (is_array($filter['conditions'] ?? null) ? $filter['conditions'] : [] as $condition) {
+                array_push($found, ...$this->conditionValues(is_array($condition) ? $condition : null, $name, $depth + 1, $onlyAnd));
+            }
+
+            return $found;
+        }
+        $value = $filter[$name] ?? null;
+
+        return array_values(array_filter(is_array($value) ? $value : [$value], 'is_string'));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $filter
+     * @param  array<string, list<int>>  $hits
      * @return list<int>
      */
-    private function ids(MailAccount $account, ?array $filter, bool $ascending, bool $collapse): array
+    private function ids(MailAccount $account, ?array $filter, bool $ascending, bool $collapse, array $hits): array
     {
         $query = MailMessage::query()->where('account_id', $account->id);
         if ($filter !== null) {
-            $this->apply($query, $filter, $account, 0);
+            $this->apply($query, $filter, $account, 0, $hits);
         }
         $rows = $query->orderBy('received_at', $ascending ? 'asc' : 'desc')->orderBy('id', $ascending ? 'asc' : 'desc')
             ->limit(self::MAX_SCAN)->toBase()->select(['id', 'thread_id'])->cursor();
@@ -139,8 +208,9 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
 
     /** @param  Builder<MailMessage>  $query
      * @param  array<string, mixed>  $filter
+     * @param  array<string, list<int>>  $hits
      */
-    private function apply(Builder $query, array $filter, MailAccount $account, int $depth): void
+    private function apply(Builder $query, array $filter, MailAccount $account, int $depth, array $hits): void
     {
         if ($depth > 8) {
             throw new JmapMethodException('unsupportedFilter', 'Filter is nested too deep.');
@@ -151,12 +221,12 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
             if (! in_array($operator, ['AND', 'OR', 'NOT'], true) || ! is_array($conditions) || ! array_is_list($conditions)) {
                 throw new JmapMethodException('invalidArguments', 'Invalid filter operator.');
             }
-            $query->where(function (Builder $group) use ($operator, $conditions, $account, $depth): void {
+            $query->where(function (Builder $group) use ($operator, $conditions, $account, $depth, $hits): void {
                 foreach ($conditions as $condition) {
                     if (! is_array($condition)) {
                         throw new JmapMethodException('invalidArguments', 'Filter conditions must be objects.');
                     }
-                    $nested = fn (Builder $q) => $this->apply($q, $condition, $account, $depth + 1);
+                    $nested = fn (Builder $q) => $this->apply($q, $condition, $account, $depth + 1, $hits);
                     match ($operator) {
                         'AND' => $group->where($nested),
                         'OR' => $group->orWhere($nested),
@@ -171,18 +241,21 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
             if (! in_array($name, self::CONDITIONS, true)) {
                 throw new JmapMethodException('unsupportedFilter', 'Unsupported filter condition '.$name.'.');
             }
-            $this->condition($query, (string) $name, $value, $account);
+            $this->condition($query, (string) $name, $value, $account, $hits);
         }
     }
 
-    /** @param  Builder<MailMessage>  $query */
-    private function condition(Builder $query, string $name, mixed $value, MailAccount $account): void
+    /** @param  Builder<MailMessage>  $query
+     * @param  array<string, list<int>>  $hits
+     */
+    private function condition(Builder $query, string $name, mixed $value, MailAccount $account, array $hits): void
     {
         $like = static fn (string $text): string => '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($text)).'%';
         match ($name) {
             'inMailbox' => $query->where('mailbox_id', $this->mailboxRow($account, $value)),
             'inMailboxOtherThan' => $query->whereNotIn('mailbox_id', array_map(fn (mixed $id): int => $this->mailboxRow($account, $id), is_array($value) ? $value : [$value])),
-            'text' => $query->whereRaw('search_text LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
+            'text' => $query->where(fn (Builder $q) => $q->whereRaw('search_text LIKE ? ESCAPE \'!\'', [$like($this->text($value))])
+                ->orWhereIntegerInRaw('id', $hits[$value] ?? [])),
             'subject' => $query->whereRaw('lower(subject) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
             'from' => $query->whereRaw('lower(from_json) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
             'to' => $query->whereRaw('lower(to_json) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
