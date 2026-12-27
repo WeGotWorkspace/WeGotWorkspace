@@ -21,8 +21,31 @@ import type { MailListState } from "@/mail-core/src/use-mail-list";
 import { useMailSend } from "@/mail-core/src/use-mail-send";
 import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
+/**
+ * Saves the open draft until what was saved is what is on screen: text typed while a save ran
+ * is not in it. Resolves to the saved state, or false when a save failed or something else was
+ * opened meanwhile (that one stays).
+ */
+async function saveUntilSettled(
+  composeRef: { current: MailComposeState | null },
+  persistDraft: () => Promise<boolean>,
+  clearSaveTimer: () => void,
+): Promise<MailComposeState | null | false> {
+  clearSaveTimer();
+  const state = composeRef.current;
+  let saved = state;
+  for (;;) {
+    if (!(await persistDraft())) return false;
+    if (composeRef.current?.sessionKey !== state?.sessionKey) return false;
+    const current = composeRef.current;
+    if (!current || current.draft === saved?.draft) return saved;
+    saved = current;
+    clearSaveTimer();
+  }
+}
+
 export type MailComposePlacement = "inline" | "dialog";
-export type MailDraftSaveState = "idle" | "saving" | "saved";
+export type MailDraftSaveState = "idle" | "saving" | "saved" | "failed";
 
 export type MailComposeState = {
   draft: MailComposeDraft;
@@ -30,6 +53,8 @@ export type MailComposeState = {
   /** The Drafts thread that stores this draft, once it has been saved. */
   draftThreadId: string | null;
   saveState: MailDraftSaveState;
+  /** Why the last save failed (shown in the compose window), or null. */
+  saveError: string | null;
   /** New for each opened draft: the editor starts over from the draft when it changes. */
   sessionKey: string;
 };
@@ -68,6 +93,7 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
         placement,
         draftThreadId,
         saveState: "idle",
+        saveError: null,
         sessionKey: nextMailLocalId(),
       });
     },
@@ -183,12 +209,11 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     [],
   );
 
-  /** Closing keeps what was typed as a draft. */
-  const closeCompose = useCallback(() => {
-    clearSaveTimer();
-    persistDraft();
-    const state = composeRef.current;
-    if (state && draftHasContent(state.draft)) show(L.toastDraftSaved);
+  /** Closing keeps what was typed as a draft; a failed save keeps the window open with why. */
+  const closeCompose = useCallback(async () => {
+    const saved = await saveUntilSettled(composeRef, persistDraft, clearSaveTimer);
+    if (saved === false) return;
+    if (saved && draftHasContent(saved.draft)) show(L.toastDraftSaved);
     endCompose();
   }, [L.toastDraftSaved, clearSaveTimer, endCompose, persistDraft, show]);
 
