@@ -9,6 +9,10 @@ import type { MailSearchQuery } from "@/mail-core/src/mail-search";
 /** The server search starts when typing stops this long. */
 export const MAIL_SERVER_SEARCH_DELAY_MS = 400;
 
+/** Pages one search asks for on its own, and re-queries of an incomplete one (the server indexes more each time). */
+const MAX_AUTO_PAGES = 20;
+const MAX_RETRIES = 2;
+
 export type MailServerSearchState = {
   /** Conversations the server found; they show next to what this device finds. */
   hits: ReadonlySet<string>;
@@ -42,6 +46,8 @@ type Found = {
   cursor: MailSearchCursor | null;
   incomplete: boolean;
   offline: boolean;
+  pages: number;
+  retries: number;
 };
 
 /**
@@ -73,11 +79,19 @@ export function useMailServerSearch(
       search(server, null)
         .then((page) => {
           if (current.current !== key) return;
-          setFound({ key, hits: new Set(page.threadIds), ...page });
+          setFound({ key, hits: new Set(page.threadIds), ...page, pages: 1, retries: 0 });
         })
         .catch(() => {
           if (current.current === key) {
-            setFound({ key, hits: NONE, cursor: null, incomplete: true, offline: false });
+            setFound({
+              key,
+              hits: NONE,
+              cursor: null,
+              incomplete: true,
+              offline: false,
+              pages: MAX_AUTO_PAGES,
+              retries: MAX_RETRIES,
+            });
           }
         })
         .finally(() => {
@@ -100,6 +114,7 @@ export function useMailServerSearch(
                 hits: new Set([...prev.hits, ...page.threadIds]),
                 cursor: page.cursor,
                 incomplete: prev.incomplete || page.incomplete,
+                pages: prev.pages + 1,
               }
             : prev,
         );
@@ -113,6 +128,53 @@ export function useMailServerSearch(
         if (current.current === key) setPending(false);
       });
   }, [found, key, pending, search, server]);
+
+  // The first page is not all: keep asking until the cursor ends (bounded).
+  useEffect(() => {
+    if (found?.key === key && found.cursor && found.pages < MAX_AUTO_PAGES) more();
+  }, [found, key, more]);
+
+  // A search the server could not finish (mail not indexed yet) asks again, a bounded number of times.
+  const retry = useCallback(() => {
+    if (!server || !search || !found || found.offline) return;
+    setPending(true);
+    search(server, null)
+      .then((page) => {
+        if (current.current !== key) return;
+        setFound((prev) =>
+          prev && prev.key === key
+            ? {
+                ...prev,
+                hits: new Set([...prev.hits, ...page.threadIds]),
+                cursor: page.cursor,
+                incomplete: page.incomplete,
+                pages: 1,
+                retries: prev.retries + 1,
+              }
+            : prev,
+        );
+      })
+      .catch(() => {
+        if (current.current === key) {
+          setFound((prev) => (prev ? { ...prev, cursor: null, retries: MAX_RETRIES } : prev));
+        }
+      })
+      .finally(() => {
+        if (current.current === key) setPending(false);
+      });
+  }, [found, key, search, server]);
+  useEffect(() => {
+    if (
+      found?.key === key &&
+      !found.cursor &&
+      found.incomplete &&
+      !found.offline &&
+      !pending &&
+      found.retries < MAX_RETRIES
+    ) {
+      retry();
+    }
+  }, [found, key, pending, retry]);
 
   const live = found && found.key === key ? found : null;
   return {

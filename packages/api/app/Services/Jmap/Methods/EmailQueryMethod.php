@@ -130,26 +130,24 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
      */
     private function providerHits(MailAccount $account, ?array $filter, array $named): array
     {
-        $texts = array_values(array_unique($this->conditionValues($filter, 'text', 0)));
+        $texts = array_values(array_unique(array_map(fn (string $text): string => $this->text($text), $this->conditionValues($filter, 'text', 0))));
         if ($texts === []) {
             return [[], true];
         }
-        if ($named === []) {
+        // Narrow to named folders only when every result must be in one of them.
+        $required = array_values(array_filter(array_map(fn (mixed $id): ?int => MailJmapIds::row(MailJmapIds::MAILBOX, $id), $this->conditionValues($filter, 'inMailbox', 0, true))));
+        if ($required !== []) {
+            $folders = array_values(array_filter($named, static fn (MailMailbox $mailbox): bool => in_array($mailbox->id, $required, true)));
+        } else {
             $excluded = array_map(fn (mixed $id): ?int => MailJmapIds::row(MailJmapIds::MAILBOX, $id), $this->conditionValues($filter, 'inMailboxOtherThan', 0, true));
             // A folder that is empty and done holds nothing to find (and may refuse to open).
-            $named = array_values(MailMailbox::query()->where('account_id', $account->id)->whereNotIn('id', array_filter($excluded))
+            $folders = array_values(MailMailbox::query()->where('account_id', $account->id)->whereNotIn('id', array_filter($excluded))
                 ->where(fn (Builder $q) => $q->where('total_emails', '>', 0)->orWhere('fully_indexed', false))
                 ->orderByRaw("case when role = 'inbox' then 0 else 1 end")->orderBy('sort_order')->get()->all());
         }
-        $hits = [];
-        $complete = true;
-        foreach ($texts as $text) {
-            $found = $this->textSearch->search($account, $text, $named);
-            $hits[$text] = $found['ids'];
-            $complete = $complete && $found['complete'];
-        }
+        $found = $this->textSearch->search($account, $texts, $folders);
 
-        return [$hits, $complete];
+        return [$found['hits'], $found['complete']];
     }
 
     /**
@@ -339,7 +337,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
 
     private function text(mixed $value): string
     {
-        if (! is_string($value) || $value === '' || strlen($value) > 512) {
+        if (! is_string($value) || $value === '' || strlen($value) > 512 || preg_match('/[\x00\r\n]/', $value) === 1 || ! mb_check_encoding($value, 'UTF-8')) {
             throw new JmapMethodException('invalidArguments', 'Text filters must be non-empty strings.');
         }
 

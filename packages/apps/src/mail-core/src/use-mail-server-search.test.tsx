@@ -43,6 +43,24 @@ describe("useMailServerSearch", () => {
     expect(result.current.pending).toBe(false);
   });
 
+  it("asks for the rest on its own, and again a bounded number of times while incomplete", async () => {
+    const incomplete = { ...page(["t3"]), incomplete: true };
+    const searchMail = vi
+      .fn()
+      .mockResolvedValueOnce({ ...page(["t1"], true), incomplete: true })
+      .mockResolvedValue(incomplete);
+    const { result } = renderHook(() =>
+      useMailServerSearch({ searchMail }, parseMailSearch("plan")),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MAIL_SERVER_SEARCH_DELAY_MS + 100);
+    });
+    // First page, the next page, then two re-queries; never more.
+    expect(searchMail).toHaveBeenCalledTimes(4);
+    expect([...result.current.hits].sort()).toEqual(["t1", "t3"]);
+    expect(result.current.pending).toBe(false);
+  });
+
   it("asks for more and adds it; a new search starts over", async () => {
     const searchMail = vi
       .fn()
@@ -56,12 +74,7 @@ describe("useMailServerSearch", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(MAIL_SERVER_SEARCH_DELAY_MS);
     });
-    expect(result.current.hasMore).toBe(true);
-
-    await act(async () => {
-      result.current.more();
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    // The next page follows on its own.
     expect(searchMail).toHaveBeenLastCalledWith(expect.anything(), { me: 1 });
     expect([...result.current.hits].sort()).toEqual(["t1", "t2"]);
     expect(result.current.hasMore).toBe(false);

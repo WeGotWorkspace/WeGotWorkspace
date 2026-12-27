@@ -118,6 +118,43 @@ final class MailSearchTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_two_words_found_only_in_a_body_are_searched_in_one_pass(): void
+    {
+        $client = $this->bobClient();
+        try {
+            $client->createFolder(self::FOLDER);
+            $client->append(self::FOLDER, $this->message(6, 'Long note', str_repeat("Filler line about nothing much.\r\n", 400).'The quillmarten budgetfalcon plan.'), [], new \DateTimeImmutable('2019-03-01 10:00:00 UTC'));
+            $accountId = $this->connectMailAccount('bob', 'bob');
+            $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $this->folderId($accountId, self::FOLDER)]]);
+            $row = MailMessage::query()->where('subject', 'Long note')->firstOrFail();
+
+            $found = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['operator' => 'AND', 'conditions' => [['text' => 'quillmarten'], ['text' => 'budgetfalcon']]]]);
+            $this->assertSame(['e'.$row->id], $found['ids']);
+            $this->assertArrayNotHasKey('searchIncomplete', $found);
+        } finally {
+            $this->cleanUp($client);
+        }
+    }
+
+    public function test_a_folder_under_not_does_not_narrow_the_provider_search(): void
+    {
+        $client = $this->bobClient();
+        try {
+            $client->createFolder(self::FOLDER);
+            $client->append(self::FOLDER, $this->message(7, 'Deep note', str_repeat("Filler line about nothing much.\r\n", 400).'The marblestoat plan.'), [], new \DateTimeImmutable('2019-03-01 10:00:00 UTC'));
+            $accountId = $this->connectMailAccount('bob', 'bob');
+            $folder = $this->folderId($accountId, self::FOLDER);
+            $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $folder]]);
+            $other = 'b'.MailMailbox::query()->where('role', 'inbox')->firstOrFail()->id;
+            $row = MailMessage::query()->where('subject', 'Deep note')->firstOrFail();
+
+            $found = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['operator' => 'AND', 'conditions' => [['text' => 'marblestoat'], ['operator' => 'NOT', 'conditions' => [['inMailbox' => $other]]]]]]);
+            $this->assertSame(['e'.$row->id], $found['ids']);
+        } finally {
+            $this->cleanUp($client);
+        }
+    }
+
     public function test_conditions_other_than_text_never_ask_the_provider(): void
     {
         $accountId = $this->connectMailAccount('bob', 'bob');
