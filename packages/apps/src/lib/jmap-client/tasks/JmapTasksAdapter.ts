@@ -206,6 +206,15 @@ export function taskPatchToJmap(patch: TaskPatch): Record<string, unknown> {
   // A patch never moves the task: moves are their own op.
   delete out.taskListIds;
   delete out.uid;
+  // REST merged `participants` per id; a top-level key would replace the map
+  // (and drop everyone the patch leaves out), so each id is its own pointer.
+  const participants = out.participants;
+  if (participants && typeof participants === "object" && !Array.isArray(participants)) {
+    delete out.participants;
+    for (const [id, participant] of Object.entries(participants)) {
+      out[`participants/${pointerSegment(id)}`] = participant;
+    }
+  }
   return out;
 }
 

@@ -112,6 +112,13 @@ describe("JmapTasksAdapter: Task outbound", () => {
     });
   });
 
+  it("sends a participants patch as one pointer per id", () => {
+    const bob = { "@type": "Participant", roles: { attendee: true } };
+    expect(
+      taskPatchToJmap({ participants: { "u:bob": bob, "t:a/b": null } } as unknown as TaskPatch),
+    ).toEqual({ "participants/u:bob": bob, "participants/t:a~1b": null });
+  });
+
   it("sends a queued old-form recurrence rule in the RFC 8984 form, without the legacy copy (#3145)", () => {
     const patch = taskPatchToJmap({
       recurrenceRules: [
