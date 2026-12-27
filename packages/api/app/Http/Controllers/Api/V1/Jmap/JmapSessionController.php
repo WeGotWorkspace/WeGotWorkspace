@@ -52,7 +52,7 @@ final class JmapSessionController
                     'name' => $username,
                     'isPersonal' => true,
                     'isReadOnly' => false,
-                    'accountCapabilities' => $capabilities->accountCapabilities(),
+                    'accountCapabilities' => $capabilities->accountCapabilities($username),
                 ],
             ],
             'primaryAccounts' => $capabilities->primaryAccounts($username),

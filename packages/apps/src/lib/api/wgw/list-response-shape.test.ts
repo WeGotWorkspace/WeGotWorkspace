@@ -30,17 +30,20 @@ describe("list response readers", () => {
     vi.clearAllMocks();
   });
 
-  it("GET /files/versions reads the top-level list and nextBefore", async () => {
+  it("GET /files/versions pages with cursor and nextCursor", async () => {
     const version = { id: "v1", label: "edit" };
-    mockOkJson({ list: [version], nextBefore: "cursor-1" });
+    mockOkJson({ list: [version], nextCursor: "cursor-2", nextBefore: "cursor-2" });
 
-    await expect(fetchFileVersions("node-1", { limit: 20 })).resolves.toEqual({
+    await expect(fetchFileVersions("node-1", { before: "cursor-1", limit: 20 })).resolves.toEqual({
       versions: [version],
-      nextBefore: "cursor-1",
+      nextBefore: "cursor-2",
     });
-    expect(wgwFetch).toHaveBeenCalledWith("/files/versions?nodeId=node-1&limit=20", {
-      signal: undefined,
-    });
+    expect(wgwFetch).toHaveBeenCalledWith(
+      "/files/versions?nodeId=node-1&cursor=cursor-1&limit=20",
+      {
+        signal: undefined,
+      },
+    );
   });
 
   it("GET /files/versions without a list is an unexpected response", async () => {
@@ -58,20 +61,22 @@ describe("list response readers", () => {
       limit: 20,
       offset: 40,
       hasMore: true,
+      nextCursor: "next-page",
       sources: ["files"],
       filters,
     });
 
-    await expect(fetchWgwUnifiedSearch({ q: "a", limit: 20, offset: 40 })).resolves.toEqual({
+    await expect(
+      fetchWgwUnifiedSearch({ q: "a", limit: 20, cursor: "this-page" }),
+    ).resolves.toEqual({
       query: "a",
       limit: 20,
-      offset: 40,
-      hasMore: true,
+      nextCursor: "next-page",
       sources: ["files"],
       filters,
       results: [result],
     });
-    expect(wgwFetch).toHaveBeenCalledWith("/search/results?q=a&limit=20&offset=40", {
+    expect(wgwFetch).toHaveBeenCalledWith("/search/results?q=a&limit=20&cursor=this-page", {
       method: "GET",
       signal: undefined,
     });

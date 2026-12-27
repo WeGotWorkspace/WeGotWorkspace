@@ -33,6 +33,7 @@ final class JmapCapabilitySet
     public const PROVIDERS = [
         CalendarsCapabilityProvider::class,
         ContactsCapabilityProvider::class,
+        TasksCapabilityProvider::class,
         FilesCapabilityProvider::class,
         NotesCapabilityProvider::class,
         ChatCapabilityProvider::class,
@@ -149,15 +150,18 @@ final class JmapCapabilitySet
     /**
      * Account-level `accountCapabilities` map for the (single) account. An
      * empty capability is the empty JSON object (RFC 9425 §2.1, RFC 9404),
-     * never `[]`.
+     * never `[]`. With an account, a provider whose object depends on the
+     * account answers for that account.
      *
      * @return array<string, array<string, mixed>|object>
      */
-    public function accountCapabilities(): array
+    public function accountCapabilities(?string $accountId = null): array
     {
         $capabilities = [];
         foreach ($this->enabledProviders() as $provider) {
-            $capability = $provider->accountCapability();
+            $capability = $accountId !== null && $provider instanceof JmapAccountCapabilityProviderInterface
+                ? $provider->accountCapabilityFor($accountId)
+                : $provider->accountCapability();
             $capabilities[$provider->urn()] = $capability === [] ? new \stdClass : $capability;
         }
 

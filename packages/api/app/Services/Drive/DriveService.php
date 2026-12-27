@@ -98,9 +98,9 @@ final class DriveService
     }
 
     /**
-     * @return array{location: string, files: list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>}
+     * @return array{location: string, nextOffset: int|null, files: list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>}
      */
-    public function search(string $username, string $query, int $limit): array
+    public function search(string $username, string $query, int $limit, int $offset = 0): array
     {
         $this->assertFilesEnabled();
         $principal = [
@@ -109,17 +109,14 @@ final class DriveService
         ];
         $query = trim($query);
         if ($query === '' || mb_strlen($query) < 2) {
-            return ['location' => '/', 'files' => []];
+            return ['location' => '/', 'nextOffset' => null, 'files' => []];
         }
 
-        return [
-            'location' => '/',
-            'files' => array_slice(
-                $this->listEntries('/', $principal, true, $query),
-                0,
-                max(1, min(100, $limit))
-            ),
-        ];
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
+        $matches = $this->listEntries('/', $principal, true, $query);
+
+        return ['location' => '/', 'nextOffset' => $offset + $limit < count($matches) ? $offset + $limit : null, 'files' => array_slice($matches, $offset, $limit)];
     }
 
     /**

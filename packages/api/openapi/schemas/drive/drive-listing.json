@@ -163,5 +163,21 @@
         "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
       }
     }
+  },
+  "DriveSearchResponse": {
+    "description": "A file search, paged with cursor and nextCursor.",
+    "allOf": [
+      { "$ref": "#/components/schemas/DriveListingResponse" },
+      {
+        "type": "object",
+        "required": ["nextCursor"],
+        "properties": {
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."
+          }
+        }
+      }
+    ]
   }
 }

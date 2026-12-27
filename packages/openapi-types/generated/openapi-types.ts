@@ -4126,10 +4126,35 @@ export interface components {
         };
         InstallerChecks: components["schemas"]["InstallerCheck"][];
         InstallerDbState: {
+            sqlitePath?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `sqlitePath`.
+             */
             sqlite_path?: string;
+            mysqlHost?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlHost`.
+             */
             mysql_host?: string;
+            mysqlPort?: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlPort`.
+             */
             mysql_port?: number;
+            mysqlDb?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlDb`.
+             */
             mysql_db?: string;
+            mysqlUser?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlUser`.
+             */
             mysql_user?: string;
         };
         /** @description Where a fresh install will store the database, keys, and backups. */
@@ -4137,26 +4162,98 @@ export interface components {
             path: string;
             /** @enum {string} */
             reason: "environment" | "outside" | "fallback_owned" | "fallback_unavailable";
-            inside_web_root: boolean;
+            insideWebRoot: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `insideWebRoot`.
+             */
+            inside_web_root?: boolean;
         };
         InstallerRuntimeState: {
             step: components["schemas"]["InstallerStep"];
             flash: string | null;
-            db_driver: components["schemas"]["InstallerDbDriver"];
+            dbDriver: components["schemas"]["InstallerDbDriver"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbDriver`.
+             */
+            db_driver?: components["schemas"]["InstallerDbDriver"];
             db: components["schemas"]["InstallerDbState"];
             timezone: string;
-            base_uri: string;
-            enable_files: boolean;
-            enable_calendars: boolean;
-            enable_contacts: boolean;
-            show_browser_ui: boolean;
+            baseUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `baseUri`.
+             */
+            base_uri?: string;
+            enableFiles: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableFiles`.
+             */
+            enable_files?: boolean;
+            enableCalendars: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableCalendars`.
+             */
+            enable_calendars?: boolean;
+            enableContacts: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableContacts`.
+             */
+            enable_contacts?: boolean;
+            showBrowserUi: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `showBrowserUi`.
+             */
+            show_browser_ui?: boolean;
             checks: components["schemas"]["InstallerChecks"];
+            alreadyInstalled?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `alreadyInstalled`.
+             */
             already_installed?: boolean;
+            adminUpdatesUrl?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUpdatesUrl`.
+             */
             admin_updates_url?: string;
+            adminUsername?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUsername`.
+             */
             admin_username?: string;
+            adminEmail?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminEmail`.
+             */
             admin_email?: string;
+            adminDisplayName?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminDisplayName`.
+             */
             admin_display_name?: string;
+            dataDir?: components["schemas"]["InstallerDataDir"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dataDir`.
+             */
             data_dir?: components["schemas"]["InstallerDataDir"];
+            /** @description Whether the database settings come from the environment, so the database step is skipped. */
+            dbFromEnv?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.
+             */
+            db_from_env?: boolean;
         };
         InstallerBootstrapResponse: {
             state: components["schemas"]["InstallerRuntimeState"];
@@ -4165,6 +4262,11 @@ export interface components {
             ok: boolean;
             /** @description English text for display. */
             error?: string;
+            errorCode?: components["schemas"]["InstallerErrorCode"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `errorCode`.
+             */
             error_code?: components["schemas"]["InstallerErrorCode"];
             redirect?: string;
             state?: components["schemas"]["InstallerRuntimeState"];
@@ -6727,6 +6829,8 @@ export interface components {
             created: components["schemas"]["JmapId"][];
             updated: components["schemas"]["JmapId"][];
             destroyed: components["schemas"]["JmapId"][];
+            /** @description Always false: one answer covers every task list. */
+            hasMoreChanges: boolean;
         };
         ContactCardImportError: {
             index: number;
@@ -6829,12 +6933,20 @@ export interface components {
              */
             path_prefix?: string | null;
         };
-        /** @description REST response for GET /search/results, including offset/hasMore pagination. */
+        /** @description REST response for GET /search/results, paged with cursor and nextCursor. */
         UnifiedSearchResponse: {
             list: components["schemas"]["UnifiedSearchResult"][];
             query: string;
             limit: number;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
             offset: number;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
             hasMore: boolean;
             sources: string[];
             filters: components["schemas"]["UnifiedSearchFilters"];
@@ -6851,6 +6963,8 @@ export interface components {
                 filters: components["schemas"]["UnifiedSearchFilters"];
                 results: components["schemas"]["UnifiedSearchResult"][];
             };
+            /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         /** @description Auth-scoped search index row for offline client sync (includes bodyText). */
         SearchDocumentSyncDto: {
@@ -7829,6 +7943,8 @@ export interface components {
             created: components["schemas"]["JmapId"][];
             updated: components["schemas"]["JmapId"][];
             destroyed: components["schemas"]["JmapId"][];
+            /** @description Always false: one answer covers every channel. */
+            hasMoreChanges: boolean;
         };
         ChatReaction: {
             emoji: string;
@@ -7868,8 +7984,13 @@ export interface components {
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
-            /** @description True when more messages exist beyond the requested cursor window. */
-            hasMore: boolean;
+            /**
+             * @deprecated
+             * @description Old paging, kept one release (#3141); use `nextCursor`.
+             */
+            hasMore?: boolean;
+            /** @description Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end. */
+            nextCursor: string | null;
         };
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
@@ -8211,6 +8332,8 @@ export interface components {
             messages: components["schemas"]["RtcMailboxMessage"][];
             /** @description Roster signature to echo as `?sig=` on the next poll. */
             rosterSig: string;
+            /** @description True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today. */
+            hasMoreChanges: boolean;
             /** @description Signed collaboration ticket, refreshed on every poll. */
             ticket?: string;
         };
@@ -8910,13 +9033,18 @@ export interface components {
         FileVersionListResponse: {
             /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
             list: components["schemas"]["FileVersion"][];
-            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
+            /**
+             * @deprecated
+             * @description Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.
+             */
             nextBefore: string | null;
             /**
              * @deprecated
              * @description Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields.
              */
             data?: components["schemas"]["FileVersionList"];
+            /** @description Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         FileVersionDataResponse: {
             /** @description Public version id (ULID, 26 characters). */
@@ -9858,6 +9986,11 @@ export interface components {
          */
         JsContactUidBooleanMap: {
             [key: string]: true;
+        };
+        /** @description A file search, paged with cursor and nextCursor. */
+        DriveSearchResponse: components["schemas"]["DriveListingResponse"] & {
+            /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
         CollabLogProblem: components["schemas"]["ProblemDetails"] & {
@@ -10987,8 +11120,9 @@ export interface operations {
             query: {
                 search: string;
                 path?: string;
+                /** @description Opaque cursor: the `nextCursor` of the previous page. */
+                cursor?: string;
                 limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -11002,7 +11136,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriveListingResponse"];
+                    "application/json": components["schemas"]["DriveSearchResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -12059,7 +12193,12 @@ export interface operations {
                 q?: string;
                 /** @description Most results to return. */
                 limit?: number;
-                /** @description Results to skip. */
+                /** @description The `nextCursor` of the previous page; leave out for the first page. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old paging, accepted one release (#3141); use `cursor`. Results to skip.
+                 */
                 offset?: number;
                 /** @description Where to look; all sources when left out. */
                 "sources[]"?: ("file" | "note" | "carddav")[];
@@ -14585,7 +14724,12 @@ export interface operations {
             query?: {
                 /** @description Return messages after this ULID cursor (exclusive), ascending. */
                 since?: string;
-                /** @description Return messages before this ULID cursor (exclusive), for history backfill. */
+                /** @description Return messages before this ULID cursor (exclusive), for history backfill. Send the `nextCursor` of the last page. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old name of `cursor`, kept one release (#3141).
+                 */
                 before?: string;
                 /** @description Page size cap. */
                 limit?: number;
@@ -17378,7 +17522,12 @@ export interface operations {
             query: {
                 /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
                 nodeId: string;
-                /** @description Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order. */
+                /** @description The `nextCursor` of the previous page; leave out for the newest versions. */
+                cursor?: string;
+                /**
+                 * @deprecated
+                 * @description Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.
+                 */
                 before?: string;
                 /** @description Page size. The server caps it. */
                 limit?: number;

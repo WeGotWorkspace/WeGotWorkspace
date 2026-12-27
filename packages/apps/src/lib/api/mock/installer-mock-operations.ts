@@ -33,32 +33,32 @@ export function createMockInstallerOperations(
   return {
     welcomeNext: async () => respond("requirements"),
     requirementsCheck: async (payload: InstallerRequirementsPayload) =>
-      respond({ db_driver: payload.db_driver }),
+      respond({ dbDriver: payload.dbDriver }),
     requirementsNext: async (payload: InstallerRequirementsPayload) =>
-      respond({ step: "database", db_driver: payload.db_driver }),
+      respond({ step: "database", dbDriver: payload.dbDriver }),
     databaseTest: async () => respond(state),
     databaseNext: async (payload: InstallerDatabasePayload) =>
       respond({
         step: "site",
-        db_driver: payload.db_driver,
+        dbDriver: payload.dbDriver,
         db: {
-          sqlite_path: payload.sqlite_path,
-          mysql_host: payload.mysql_host,
-          mysql_port: payload.mysql_port,
-          mysql_db: payload.mysql_db,
-          mysql_user: payload.mysql_user,
+          sqlitePath: payload.sqlitePath,
+          mysqlHost: payload.mysqlHost,
+          mysqlPort: payload.mysqlPort,
+          mysqlDb: payload.mysqlDb,
+          mysqlUser: payload.mysqlUser,
         },
       }),
     siteNext: async (payload: InstallerSitePayload) =>
       respond({
         step: "site",
         timezone: payload.timezone,
-        enable_files: payload.enable_files,
-        enable_calendars: payload.enable_calendars,
-        enable_contacts: payload.enable_contacts,
-        show_browser_ui: payload.show_browser_ui,
+        enableFiles: payload.enableFiles,
+        enableCalendars: payload.enableCalendars,
+        enableContacts: payload.enableContacts,
+        showBrowserUi: payload.showBrowserUi,
       }),
     install: async (_payload: InstallerInstallPayload) =>
-      respond({ step: "done", already_installed: true }),
+      respond({ step: "done", alreadyInstalled: true }),
   };
 }
