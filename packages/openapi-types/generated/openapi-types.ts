@@ -6368,7 +6368,7 @@ export interface components {
          * @description UTC date-time (ISO 8601).
          */
         JmapUTCDateTime: string;
-        /** @description Local or UTC date-time without required Z suffix. */
+        /** @description A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead. */
         JmapLocalDateTime: string;
         TasksCapabilitiesResponse: {
             enabled: boolean;
@@ -6450,8 +6450,8 @@ export interface components {
         TaskRecurrenceOverride: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6489,8 +6489,8 @@ export interface components {
             uid: string | null;
             title?: string | null;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6555,8 +6555,8 @@ export interface components {
             uid?: string;
             title: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6592,8 +6592,8 @@ export interface components {
         TaskPatch: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -7490,8 +7490,15 @@ export interface components {
             title: string;
             organizerEmail: string | null;
             organizerName?: string | null;
-            /** @description UTC start instant when DTSTART is a date-time. */
+            /**
+             * Format: date-time
+             * @description The event's DTSTART as a UTC moment, for the notification copy; the event itself keeps its local time and timeZone.
+             */
             start?: string | null;
+            /**
+             * Format: date-time
+             * @description The event's DTEND as a UTC moment.
+             */
             end?: string | null;
             location?: string | null;
             /**
@@ -8409,7 +8416,7 @@ export interface components {
         };
         /** @description One busy occurrence, close to the standard Principal/getAvailability BusyPeriod. Time fields are read like the same fields of a CalendarEvent: `start` is a UTC date-time with `Z` (timeZone null), a local date-time with an IANA `timeZone`, a floating local date-time (timeZone null), or a bare date when `showWithoutTime`. `title` and `location` appear only for an event on a personal calendar the owner shares with `details` that is not private or confidential; a location holding a URL is dropped and the title is cut at 200 characters. */
         CalendarAvailabilityBusyPeriod: {
-            start: string;
+            start: components["schemas"]["JmapLocalDateTime"];
             timeZone: string | null;
             /** @description ISO 8601 duration, e.g. PT1H or P1D. */
             duration: string;

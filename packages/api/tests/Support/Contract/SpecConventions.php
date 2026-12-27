@@ -27,7 +27,7 @@ final class SpecConventions
         'enum-case' => 'Write our own enum values in lowercase snake_case, like error codes (#3140). A value a standard fixes (iCalendar, JSContact, JOSE, OAuth) goes in SpecConventions::STANDARD_ENUM_VALUES; an old value kept for one release goes under a schema marked "deprecated": true.',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
-        'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
+        'date-time' => 'Send a moment as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement. A wall-clock start/end/due is not a moment: it refers to JmapLocalDateTime and travels with its timeZone (RFC 8984), never converted to UTC; a clock time of day has a "pattern".',
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
@@ -497,6 +497,11 @@ final class SpecConventions
                             $found[] = "{$at}.{$name}";
                         }
                     }
+                    // A start/end/due says which kind of time it is: a JmapLocalDateTime (with its
+                    // timeZone), a UTC moment ("format"), or a clock time ("pattern").
+                    if (in_array($name, ['start', 'end', 'due'], true) && ! $this->saysWhichTime($property)) {
+                        $found[] = "{$at}.{$name}";
+                    }
                     $this->dateTimeBreaks($property, "{$at}.{$name}", $found);
                 }
             } elseif ($key === 'items') {
@@ -505,6 +510,21 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    /** @param  array<mixed>  $property */
+    private function saysWhichTime(array $property): bool
+    {
+        if (isset($property['$ref']) || isset($property['format']) || isset($property['pattern'])) {
+            return true;
+        }
+        foreach ((array) ($property['anyOf'] ?? $property['oneOf'] ?? []) as $option) {
+            if (is_array($option) && isset($option['$ref'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
