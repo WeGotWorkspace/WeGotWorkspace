@@ -190,10 +190,18 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   const closeCompose = useCallback(async () => {
     clearSaveTimer();
     const state = composeRef.current;
-    if (!(await persistDraft())) return;
-    // Something else was opened meanwhile: that one stays.
-    if (composeRef.current?.sessionKey !== state?.sessionKey) return;
-    if (state && draftHasContent(state.draft)) show(L.toastDraftSaved);
+    let saved = state;
+    for (;;) {
+      if (!(await persistDraft())) return;
+      // Something else was opened meanwhile: that one stays.
+      if (composeRef.current?.sessionKey !== state?.sessionKey) return;
+      // Text typed while the save ran is not in it: save again before closing.
+      const current = composeRef.current;
+      if (!current || current.draft === saved?.draft) break;
+      saved = current;
+      clearSaveTimer();
+    }
+    if (saved && draftHasContent(saved.draft)) show(L.toastDraftSaved);
     endCompose();
   }, [L.toastDraftSaved, clearSaveTimer, endCompose, persistDraft, show]);
 

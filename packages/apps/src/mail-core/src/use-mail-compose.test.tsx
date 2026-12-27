@@ -126,6 +126,24 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     }
   });
 
+  it("text typed while the close-save runs is saved before the window closes", async () => {
+    const finishers: Array<() => void> = [];
+    const { result, show } = opened(() => new Promise<void>((resolve) => finishers.push(resolve)));
+    let closing: Promise<void> = Promise.resolve();
+    act(() => {
+      closing = result.current.closeCompose();
+    });
+    act(() =>
+      result.current.changeDraft({ ...result.current.compose!.draft, text: "Typed meanwhile" }),
+    );
+    await act(async () => finishers[0]!());
+    await act(async () => finishers[1]?.());
+    await act(() => closing);
+    expect(finishers).toHaveLength(2);
+    expect(result.current.compose).toBeNull();
+    expect(show).toHaveBeenCalledWith(defaultMailLabels.toastDraftSaved);
+  });
+
   it("closing after a save that went through closes and says Draft saved", async () => {
     const { result, show } = opened(() => Promise.resolve());
     await act(() => result.current.closeCompose());

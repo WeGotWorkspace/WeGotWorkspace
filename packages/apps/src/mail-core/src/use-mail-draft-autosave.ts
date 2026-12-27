@@ -119,7 +119,9 @@ export function useMailDraftAutosave({
   const changeDraft = useCallback(
     (draft: MailComposeDraft) => {
       changesRef.current += 1;
-      setCompose((prev) => (prev ? { ...prev, draft, saveState: "saving" } : prev));
+      setCompose((prev) =>
+        prev ? { ...prev, draft, saveState: "saving", saveError: null } : prev,
+      );
       clearSaveTimer();
       saveTimerRef.current = setTimeout(() => void persistDraft(), AUTOSAVE_DELAY_MS);
     },
