@@ -132,6 +132,34 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
     }
 
     /**
+     * The legacy form never carries byHour, so echoing it back must not drop BYHOUR.
+     */
+    public function test_the_legacy_form_keeps_byhour_on_patch_and_put(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-3\r\nDTSTAMP:20260101T000000Z\r\n"
+            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 'seq-3.ics', $ics);
+        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
+        $rules = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => ['MO']]];
+
+        $this->patchTask($url, ['title' => 'Renamed', 'recurrenceRules' => $rules]);
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        $task = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json();
+        $etag = (string) $task['etag'];
+        unset($task['etag']);
+        $task['title'] = 'Renamed again';
+        $task['recurrenceRules'] = $rules;
+        unset($task['recurrenceRulesLegacy']);
+        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, $task)->assertOk();
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+    }
+
+    /**
      * @param  array<string, mixed>  $patch
      */
     private function patchTask(string $url, array $patch): void
