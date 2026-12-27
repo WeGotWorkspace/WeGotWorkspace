@@ -78,14 +78,26 @@ final class AvailabilityPeriodFilter
         if (! $details) {
             return $period;
         }
-        if ($occurrence['title'] !== null) {
-            $period['title'] = mb_substr($occurrence['title'], 0, self::MAX_TITLE_LENGTH);
+        $title = self::shownTitle($occurrence['title']);
+        if ($title !== null) {
+            $period['title'] = $title;
         }
-        // Meeting links never leak: a location that is or holds a URL is dropped.
-        if ($occurrence['location'] !== null && preg_match('#[a-z][a-z0-9+.\-]*://#i', $occurrence['location']) !== 1) {
-            $period['location'] = $occurrence['location'];
+        $location = self::shownLocation($occurrence['location']);
+        if ($location !== null) {
+            $period['location'] = $location;
         }
 
         return $period;
+    }
+
+    public static function shownTitle(?string $title): ?string
+    {
+        return $title === null ? null : mb_substr($title, 0, self::MAX_TITLE_LENGTH);
+    }
+
+    /** Meeting links never leak: a location that is or holds a URL is dropped. */
+    public static function shownLocation(?string $location): ?string
+    {
+        return $location !== null && preg_match('#[a-z][a-z0-9+.\-]*://#i', $location) !== 1 ? $location : null;
     }
 }

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Rtc;
 
+use App\Models\CollabMessage;
 use App\Models\MeetPeer;
 use App\Models\RtcRelayEvent;
 use App\Services\Rtc\RtcHousekeepingService;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -37,6 +40,28 @@ final class RtcHousekeepingTest extends WgwDatabaseTestCase
 
         $this->assertStringContainsString('Pruned 1 stale signaling peer(s)', Artisan::output());
         $this->assertSame(0, MeetPeer::query()->count());
+    }
+
+    /**
+     * #3038: live Yjs updates in `collab_messages` of a room nobody polls any
+     * more are gone within one sweep after their 600 s retention.
+     */
+    public function test_the_sweep_drops_collab_updates_of_a_quiet_room_and_runs_every_five_minutes(): void
+    {
+        $now = time();
+        CollabMessage::query()->insert([
+            ['room' => str_repeat('a', 40), 'from_peer' => str_repeat('1', 16), 'to_peer' => '*', 'type' => 'yjs', 'payload' => 'old update', 'created_at' => $now - 601],
+            ['room' => str_repeat('a', 40), 'from_peer' => str_repeat('1', 16), 'to_peer' => '*', 'type' => 'yjs', 'payload' => 'new update', 'created_at' => $now - 30],
+        ]);
+
+        (new RtcHousekeepingService)->sweep($now);
+
+        $this->assertSame(['new update'], CollabMessage::query()->pluck('payload')->all());
+        Artisan::call('schedule:list');
+        $event = collect(app(Schedule::class)->events())
+            ->first(static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'wgw:rtc:prune'));
+        $this->assertInstanceOf(ScheduledEvent::class, $event);
+        $this->assertSame('*/5 * * * *', $event->expression);
     }
 
     private function seedPeer(string $peerId, int $seenAt): void
