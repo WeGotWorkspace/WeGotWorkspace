@@ -24,7 +24,7 @@ Draws from the "E2EE vault: ready to build" milestone (#3041, #3042, #3043) and 
 - Collab room ids encode the path; peers store the plaintext path. `path: packages/api/app/Services/Rtc/RoomIdCodec.php:12`, `packages/api/database/migrations/wgw/2026_11_21_000955_wgw_collab_peers_room_path.php:22`
 - Collab saves send rendered text plus the full Yjs state, framed. `path: packages/apps/src/lib/collab/docs-collab-server-io.ts:206`, `packages/api/app/Services/Collab/FramedPayload.php:9`
 - The server writes the sidecar as opaque bytes, then indexes the text and records a version. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:214`, `:232`
-- `doc_yjs_state` holds hashes only. `path: packages/api/database/migrations/wgw/2026_10_18_000650_wgw_create_doc_yjs_state.php:27`
+- `doc_yjs_state` holds hashes only. `path: packages/api/database/migrations/wgw/2026_10_18_000650_wgw_create_doc_yjs_state.php:31`
 - The browser picks y-indexeddb or memory for a collab room per storage policy. `path: packages/apps/src/lib/collab/collab-room-backend.ts:14`
 - A localStorage registry keeps pending room paths. `path: packages/apps/src/lib/collab/docs-collab-pending-registry.ts:1`
 - Sheets gzip the sidecar on the client. `path: packages/apps/src/lib/collab/collab-sidecar-gzip.ts:1`
@@ -98,7 +98,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - Keys are wrapped only for members whose membership entry verifies. A client that trusts the server's member list wraps for an injected member. Proof: `path: packages/apps/src/lib/crypto/vault-membership.test.ts` assertion `refuses to wrap for an unsigned member` (new).
 - Keys are wrapped for escrow only when a vault manager signed that escrow key into the vault's chain. A client that trusts the directory's escrow key wraps every epoch for a key the server planted. Proof: `path: packages/apps/src/lib/crypto/vault-escrow.test.ts` assertion `refuses to wrap for an escrow key the chain does not name` (new).
 - An epoch without a wrap for every enrolled member, and for the chain's escrow key when escrow is on and not paused, is refused; a paused vault rotates without one. Proof: `path: packages/api/tests/Feature/Vault/VaultEpochTest.php` assertion `test_an_epoch_missing_a_member_wrap_is_refused` (new).
-- Device approval encrypts only to the authenticated one-time key. Proof: `path: packages/apps/src/lib/crypto/device-approval.test.ts` assertion `a key revealed after the nonce that does not match the commitment is refused` (new).
+- Device approval encrypts only to the authenticated transfer key, and rotation seals only to transfer keys the key log lists as remaining. Proof: `path: packages/apps/src/lib/crypto/device-approval.test.ts` assertion `a key revealed after the nonce that does not match the commitment is refused` (new).
 - A removed member gets no key for content written after removal. Proof: `path: packages/apps/src/lib/crypto/vault-rotation.test.ts` assertion `content after removal uses an epoch the removed identity cannot unwrap` (new).
 - Collab for non-vault documents is unchanged. Proof: `path: packages/apps/src/lib/collab/docs-collab-persistence.test.ts` (unchanged, must stay green) and `cmd: pnpm test:apps-done-gate`.
 - Every chunk leaves main working without the next one; vault UI stays behind a feature flag until `v-native` and `v-collab` land. Proof: `cmd: pnpm test:api-done-gate && pnpm test:apps-done-gate`.
