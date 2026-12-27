@@ -201,7 +201,11 @@ final class JmapTaskMethodsTest extends WgwDatabaseTestCase
 
         $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ["alerts/{$alerts[0]}" => null]]]);
         $this->assertArrayHasKey($id, $set['updated'], json_encode($set['notUpdated']) ?: '');
-        $this->assertSame([$alerts[1]], array_keys($read()['alerts']));
+        // Alert ids are positional (alert1, alert2, ...), as on Calendar: the
+        // alarm that is left is renumbered, so check it by its trigger.
+        $left = array_values($read()['alerts']);
+        $this->assertCount(1, $left);
+        $this->assertSame('-PT1H', $left[0]['trigger']['offset']);
 
         $participant = array_key_first($read()['participants']);
         $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ["participants/{$participant}" => null]]]);
