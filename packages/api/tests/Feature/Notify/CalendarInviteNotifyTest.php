@@ -29,18 +29,23 @@ final class CalendarInviteNotifyTest extends WgwDatabaseTestCase
 
         $row = Notification::query()->where('principal', 'carol')->where('action', 'invite')->first();
         $this->assertNotNull($row);
-        $this->assertSame('Bob invited you to Standup', $row->title);
+        // The row keeps references; the inbox words it from Carol's copy.
+        $this->assertSame('Calendar invitation', $row->title);
+        $this->assertNull($row->body);
         $this->assertStringStartsWith('calendar.invite:', (string) $row->tag);
         $uid = substr((string) $row->tag, strlen('calendar.invite:'));
         $this->assertNotSame('', $uid);
         // A tap opens Calendar with the invitations panel on this invitation.
         $this->assertSame('/calendar?invite='.rawurlencode($uid), $row->navigate);
         $this->assertStringContainsString('calendar.invite:', (string) $row->dedupe_key);
-        $this->assertStringContainsString('10:00', (string) $row->body);
-        $this->assertStringContainsString('15 Jan', (string) $row->body);
-        $this->assertIsArray($row->data);
-        $this->assertSame('Bob', $row->data['actor'] ?? null);
-        $this->assertSame('Standup', $row->data['summary'] ?? null);
+        $this->assertSame('bob', $row->data['organizerUsername'] ?? null);
+        $this->assertSame($uid, $row->data['uid'] ?? null);
+        $item = $this->shown('carol', (string) $row->id);
+        $this->assertSame('Bob invited you to Standup', $item['title']);
+        $this->assertStringContainsString('10:00', (string) $item['body']);
+        $this->assertStringContainsString('15 Jan', (string) $item['body']);
+        $this->assertSame('Bob', $item['data']['actor'] ?? null);
+        $this->assertSame('Standup', $item['data']['summary'] ?? null);
     }
 
     public function test_reschedule_supersedes_same_dedupe_row(): void
@@ -124,5 +129,21 @@ final class CalendarInviteNotifyTest extends WgwDatabaseTestCase
         $this->assertNotSame('', $eventId);
 
         return $eventId;
+    }
+
+    /**
+     * The inbox item for this row, worded from the event as it is now (#3034).
+     *
+     * @return array<string, mixed>
+     */
+    private function shown(string $username, string $id): array
+    {
+        $this->app->forgetScopedInstances();
+        $token = $username === 'bob' ? $this->userBearerToken() : $this->issueBearerTokenFor($username);
+        $item = collect($this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json('list'))
+            ->firstWhere('id', $id);
+        $this->assertIsArray($item);
+
+        return $item;
     }
 }
