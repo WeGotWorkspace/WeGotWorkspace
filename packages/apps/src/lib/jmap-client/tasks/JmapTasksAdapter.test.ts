@@ -119,6 +119,13 @@ describe("JmapTasksAdapter: Task outbound", () => {
     ).toEqual({ "participants/u:bob": bob, "participants/t:a~1b": null });
   });
 
+  it("adds an assignee without naming, and so without dropping, the ones already there", () => {
+    const carol = { "@type": "Participant", roles: { attendee: true } };
+    const patch = taskPatchToJmap({ participants: { "u:carol": carol } } as unknown as TaskPatch);
+    expect(patch).toEqual({ "participants/u:carol": carol });
+    expect(patch).not.toHaveProperty("participants");
+  });
+
   it("sends a queued old-form recurrence rule in the RFC 8984 form, without the legacy copy (#3145)", () => {
     const patch = taskPatchToJmap({
       recurrenceRules: [
