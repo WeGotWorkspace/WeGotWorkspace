@@ -229,7 +229,6 @@ final class CollabUpdateLog
             'calendar_object_id' => $calendarObjectId,
             'created_at' => now(),
         ]);
-        $this->deleteBlobs($replaced->pluck('blob_key')->all());
         $this->dropEntries($documentId, $fromEpoch, PHP_INT_MAX);
         $this->saveEpoch($documentId, [
             'epoch' => $newEpoch,
@@ -398,8 +397,8 @@ final class CollabUpdateLog
         if ($rows->isEmpty()) {
             return;
         }
+        // The blobs stay: if the caller's write fails after this, its rollback restores rows that still name them. The nightly sweep removes unnamed blobs.
         CollabUpdateLogEntry::query()->whereKey($rows->modelKeys())->delete();
-        $this->deleteBlobs($rows->pluck('blob_key')->all());
     }
 
     /**

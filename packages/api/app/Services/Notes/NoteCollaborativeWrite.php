@@ -98,7 +98,12 @@ final class NoteCollaborativeWrite
     {
         $located = $this->locate($username, $noteId);
 
-        return $this->textLog->load($this->fields, $located['object'], CollabLogIds::note((int) $located['object']->id));
+        return $this->core->locked(
+            $this->fields,
+            $located['object'],
+            'Note not found.',
+            fn (CalendarObject $object, ?Model $stored): array => $this->textLog->load($this->fields, $object, $stored, CollabLogIds::note((int) $object->id)),
+        );
     }
 
     /** #2446 phase 2: an old client never loads or replaces the state of a note with a log or past `e0`. */

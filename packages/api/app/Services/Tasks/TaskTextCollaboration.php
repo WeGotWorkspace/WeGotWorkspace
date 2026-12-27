@@ -127,7 +127,12 @@ final class TaskTextCollaboration
     {
         [$object, $fields, $documentId] = $this->locateLog($username, $taskId);
 
-        return $this->textLog->load($fields, $object, $documentId);
+        return $this->core->locked(
+            $fields,
+            $object,
+            'Task not found.',
+            fn (CalendarObject $locked, ?Model $state): array => $this->textLog->load($fields, $locked, $state, $documentId),
+        );
     }
 
     /** #2446: an archived epoch of the task's text, or `410 epoch_archive_gone`. */

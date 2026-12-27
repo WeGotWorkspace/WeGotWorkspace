@@ -10,6 +10,7 @@ use App\Services\Collab\DocYjsStateStore;
 use App\Services\Versions\CollabVersionSave;
 use App\Storage\StoragePaths;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The collab log routes of Docs and Sheets (#2446, spec § API): load, append,
@@ -35,13 +36,21 @@ final class DocCollabLog
     {
         $virtual = $this->documents->resolveReadablePath($request, $room);
         $documentKey = $this->paths->virtualToStorageKey($virtual);
-        $base = $this->documents->readSidecarBytes($this->sidecarKey($virtual));
-        $nodeId = CollabLogIds::fileNodeAt($documentKey);
-        $position = $nodeId === null ? new CollabLogPosition : $this->log->position($nodeId);
-        $entries = $nodeId === null ? [] : $this->log->readEntries($this->log->entries($nodeId, $position->epoch));
+        $sidecarKey = $this->sidecarKey($virtual);
+        // The writers' lock: base, position and entries must come from one generation.
+        $lock = $this->documents->acquireDocumentLock($sidecarKey);
+        try {
+            $base = $this->documents->readSidecarBytes($sidecarKey);
+            $nodeId = CollabLogIds::fileNodeAt($documentKey);
+            $position = $nodeId === null ? new CollabLogPosition : $this->log->position($nodeId);
+            $entries = $nodeId === null ? [] : $this->log->readEntries($this->log->entries($nodeId, $position->epoch));
+            $header = $this->header($position, $base, $documentKey);
+        } finally {
+            $lock->release();
+        }
 
         return [
-            'body' => CollabLogFrame::encode($this->header($position, $base, $documentKey), (string) $base, $entries),
+            'body' => CollabLogFrame::encode($header, (string) $base, $entries),
             'etag' => $position->documentTag($base),
             'externalWrite' => $base !== null && $this->states->isExternalWrite($documentKey, $base),
             'versionHeaders' => $this->documents->versionHeaders($request, $room, null, (string) $base),
@@ -140,11 +149,12 @@ final class DocCollabLog
 
             $this->writeBase($sidecarKey, $frame->yjs);
             try {
-                $position = match (true) {
+                // One transaction: a failure puts the folded entries back with the old sidecar.
+                $position = DB::connection('wgw')->transaction(fn (): CollabLogPosition => match (true) {
                     $nodeId === null => $before,
                     $compactFrom !== null => $this->log->compact($nodeId, $compactFrom, $frame->epoch, $foldsThrough, (string) $previous, sha1($frame->yjs), (int) $compactedBytes),
                     default => $this->log->fold($nodeId, $frame->epoch, $foldsThrough, sha1($frame->yjs)),
-                };
+                });
             } catch (\Throwable $e) {
                 $this->documents->restoreSidecar($sidecarKey, $previous);
                 throw $e;

@@ -46,11 +46,13 @@ final class CollabTextLog
     }
 
     /**
+     * Under the core's lock, with the state row it passes, so the base, the
+     * position and the entries come from one generation.
+     *
      * @return array{body: string, etag: string, externalWrite: bool}
      */
-    public function load(CollabTextFields $app, CalendarObject $object, string $documentId): array
+    public function load(CollabTextFields $app, CalendarObject $object, ?Model $row, string $documentId): array
     {
-        $row = $app->findState($object);
         $base = $row === null ? null : $this->core->stateBytes($row);
         $position = $this->log->position($documentId);
         $header = [
