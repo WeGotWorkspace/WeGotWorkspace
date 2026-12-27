@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Database\Migrations\UpdaterProcessBindings;
 use App\Database\Migrations\WgwMigration;
 use App\Services\Notify\AlertDueScheduler;
 use Illuminate\Database\Schema\Blueprint;
@@ -27,6 +28,7 @@ return new class extends WgwMigration
         }
 
         if ($this->wgwHasTable('calendarobjects') && $this->wgwHasTable('calendarobject_facts')) {
+            UpdaterProcessBindings::ensure(app());
             app(AlertDueScheduler::class)->plan();
         }
     }
