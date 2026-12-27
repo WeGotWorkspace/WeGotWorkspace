@@ -197,8 +197,10 @@ Route::middleware([
     AddQueuedCookiesToResponse::class,
     StartSession::class,
 ])->group(function (): void {
-    Route::get('installer/bootstrap', InstallerBootstrapController::class);
-    Route::post('installer/action', InstallerActionController::class);
+    // One request at a time per session: the wizard state lives in a file
+    // session, and two overlapping requests would write it in turn (#3115).
+    Route::get('installer/bootstrap', InstallerBootstrapController::class)->block(120, 60);
+    Route::post('installer/action', InstallerActionController::class)->block(120, 60);
 });
 
 $filesSession = [
