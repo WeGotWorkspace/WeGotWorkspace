@@ -145,6 +145,49 @@ final class IcsJmapTaskConverterTest extends TestCase
         $this->assertSame(['2026-06-03T09:00:00'], $roundTrip[0]['excludedRecurrenceDates']);
     }
 
+    /** #3145: tasks send RFC 8984 rules, like events; the old form stays one release. */
+    public function test_recurrence_rules_use_the_rfc_8984_form_with_a_legacy_copy(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:r1\r\nSUMMARY:Review\r\nDUE:20260602T100000\r\n"
+            ."RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=MO,-1FR;BYHOUR=9\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $task = $this->reader->tasksFromIcs($ics)[0];
+
+        $this->assertSame([[
+            '@type' => 'RecurrenceRule',
+            'frequency' => 'yearly',
+            'byDay' => [
+                ['@type' => 'NDay', 'day' => 'mo'],
+                ['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1],
+            ],
+            'byMonth' => ['3'],
+            'byHour' => [9],
+        ]], $task['recurrenceRules']);
+        $this->assertSame([[
+            '@type' => 'RecurrenceRule',
+            'frequency' => 'yearly',
+            'byDay' => ['MO', '-1FR'],
+            'byMonth' => [3],
+        ]], $task['recurrenceRulesLegacy']);
+    }
+
+    /** #3145: a rule written in either form is stored the same way. */
+    public function test_recurrence_rules_in_either_form_write_the_same_rrule(): void
+    {
+        $base = ['@type' => 'Task', 'uid' => 'r2', 'title' => 'Review', 'due' => '2026-06-02T10:00:00'];
+        $legacy = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
+            '@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['MO', '-1FR'], 'byMonth' => [3],
+        ]]]);
+        $rfc = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
+            '@type' => 'RecurrenceRule', 'frequency' => 'yearly',
+            'byDay' => [['@type' => 'NDay', 'day' => 'mo'], ['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]],
+            'byMonth' => ['3'],
+        ]]]);
+
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $legacy);
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $rfc);
+    }
+
     public function test_recurrence_override_from_recurrence_id(): void
     {
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:series-1\r\nSUMMARY:Weekly review\r\nDUE:20260602T100000\r\nRRULE:FREQ=WEEKLY\r\nEND:VTODO\r\nBEGIN:VTODO\r\nUID:series-1\r\nRECURRENCE-ID:20260609T100000\r\nSUMMARY:Weekly review (moved)\r\nDUE:20260609T140000\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";

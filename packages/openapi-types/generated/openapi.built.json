@@ -6695,9 +6695,17 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
+                            "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                        },
+                        "description": "RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145)."
+                    },
+                    "recurrenceRulesLegacy": {
+                        "type": "array",
+                        "items": {
                             "$ref": "#/components/schemas/TaskRecurrenceRule"
                         },
-                        "description": "RRULE-only; clients expand instances per JMAP Tasks draft."
+                        "deprecated": true,
+                        "description": "Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -6877,8 +6885,16 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/TaskRecurrenceRule"
-                        }
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
+                                }
+                            ]
+                        },
+                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -7017,8 +7033,16 @@
                     "recurrenceRules": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/TaskRecurrenceRule"
-                        }
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/CalendarRecurrenceRule"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/TaskRecurrenceRule"
+                                }
+                            ]
+                        },
+                        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
                     },
                     "excludedRecurrenceDates": {
                         "type": "array",
@@ -17921,7 +17945,8 @@
                     }
                 },
                 "additionalProperties": false,
-                "description": "Task recurrence in the pre-RFC-8984 wire form tasks have always used: byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Calendar events use the RFC 8984 form (CalendarRecurrenceRule); moving tasks to it is a later breaking change."
+                "deprecated": true,
+                "description": "Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146."
             },
             "TaskImportFailed": {
                 "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
