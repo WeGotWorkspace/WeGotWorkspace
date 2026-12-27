@@ -13,6 +13,7 @@ use App\Services\Federation\Host\FederationInvites;
 use App\Services\Federation\Host\PartnerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Host admin: invitations for people at a partner (Epic #2569, chunk C). The link is returned
@@ -47,11 +48,11 @@ final class InvitationsController
         return response()->json($this->payload($this->invites->reissue((int) $invitation)));
     }
 
-    public function destroy(string $invitation): JsonResponse
+    public function destroy(string $invitation): Response
     {
         $this->invites->revoke((int) $invitation);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Http\Requests\Api\V1\NotebookPatchRequest;
 use App\Services\Notes\NotebookRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class NotebooksController
 {
@@ -44,13 +45,13 @@ final class NotebooksController
         return response()->json($this->notebooks->update($principal['username'], $notebookId, $request->validated()));
     }
 
-    public function destroy(NotebookDeleteRequest $request, string $notebookId): JsonResponse
+    public function destroy(NotebookDeleteRequest $request, string $notebookId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json(
-            $this->notebooks->delete($principal['username'], $notebookId, $request->validated()),
-        );
+        $this->notebooks->delete($principal['username'], $notebookId, $request->validated());
+
+        return response()->noContent();
     }
 
     public function changes(Request $request): JsonResponse

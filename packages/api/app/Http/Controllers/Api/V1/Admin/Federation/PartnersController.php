@@ -15,6 +15,7 @@ use App\Services\Federation\Host\FederationAdminLimits;
 use App\Services\Federation\Host\PartnerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Host admin: the home workspaces this one trusts (Epic #2569, chunk C). Org admin only.
@@ -62,11 +63,11 @@ final class PartnersController
         return response()->json((new PartnerResource($this->partners->suspend((int) $partner)))->resolve());
     }
 
-    public function destroy(string $partner): JsonResponse
+    public function destroy(string $partner): Response
     {
         $this->partners->remove((int) $partner);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /** The people of one workspace: who came in, and who was invited and has not yet. */

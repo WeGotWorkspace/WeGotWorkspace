@@ -427,24 +427,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Purged",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "ok"
-                  ],
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
-          },
+          "204": { "description": "Purged" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -788,16 +771,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -1414,16 +1388,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Group created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Group created" },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -1477,16 +1442,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Group updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Group updated" },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -1959,21 +1915,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "description": "Missing or invalid token",
             "content": {
@@ -2402,21 +2344,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "description": "Missing or invalid token",
             "content": {
@@ -2628,16 +2556,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Membership added",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Membership added" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -2680,16 +2599,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Membership removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Membership removed" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -2713,7 +2623,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "description": "The reindex job started or is already running.",
             "content": {
               "application/json": {
@@ -3128,16 +3038,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Deleted" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -3778,16 +3679,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "User created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "User created" },
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
             "content": {
@@ -3839,16 +3731,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Reset",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Reset" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -3899,16 +3782,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "User updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "User updated" },
           "400": {
             "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
             "content": {
@@ -3967,16 +3841,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "User deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "User deleted" },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -4421,16 +4286,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Generic acknowledgement (no enumeration)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Generic acknowledgement (no enumeration)" },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -4658,16 +4514,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Generic acknowledgement (no user/email enumeration)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Generic acknowledgement (no user/email enumeration)" },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -4730,16 +4577,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Password updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Password updated" },
           "400": {
             "description": "Invalid or expired token, or password too short",
             "content": {
@@ -4888,16 +4726,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Revocation result",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Revocation result" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           }
@@ -5146,16 +4975,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Signed out; the answer is the same for an unknown token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Signed out; the answer is the same for an unknown token" },
           "400": {
             "description": "`refresh_token` is missing",
             "content": {
@@ -5851,7 +5671,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "headers": {
               "Deprecation": { "$ref": "#/components/headers/Deprecation" }
             },
@@ -7310,7 +7130,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "headers": {
               "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" },
               "Deprecation": { "$ref": "#/components/headers/Deprecation" }
@@ -7835,7 +7655,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "headers": {
               "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" },
               "Deprecation": { "$ref": "#/components/headers/Deprecation" }
@@ -9541,16 +9361,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "All app passwords revoked",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "All app passwords revoked" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -9584,16 +9395,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "App password revoked",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "App password revoked" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -9718,16 +9520,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Two-factor is off",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Two-factor is off" },
           "400": {
             "description": "Code missing",
             "content": {
@@ -9994,16 +9787,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Device signed out",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Device signed out" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10080,16 +9864,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Grant revoked",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Grant revoked" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10326,16 +10101,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamWriteResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10381,16 +10147,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamWriteResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10448,16 +10205,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamWriteResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10513,16 +10261,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamWriteResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Done" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -10907,24 +10646,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Task list deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
-                }
-              }
-            }
-          },
+          "204": { "description": "Task list deleted" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -11538,16 +11260,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Task deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Task deleted" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -11753,25 +11466,13 @@
           }
         },
         "responses": {
-          "200": {
+          "204": {
             "description": "Saved.",
             "headers": {
               "ETag": {
                 "description": "State tag (sha1 of the Yjs bytes) for the next If-Match.",
                 "schema": {
                   "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  }
                 }
               }
             }
@@ -12115,16 +11816,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Deleted" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -12500,25 +12192,13 @@
           }
         },
         "responses": {
-          "200": {
+          "204": {
             "description": "Saved. ETag is the sha1 of the stored Yjs state.",
             "headers": {
               "ETag": {
                 "description": "State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save.",
                 "schema": {
                   "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  }
                 }
               }
             }
@@ -12698,16 +12378,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Deleted" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -12748,16 +12419,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Starred",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Starred" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -12793,16 +12455,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Unstarred",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Unstarred" },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -13159,16 +12812,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Deleted" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -13503,16 +13147,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Read marker stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Read marker stored" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -13671,16 +13306,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Deleted" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -16636,16 +16262,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Notifications marked read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationOkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Notifications marked read" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -16683,16 +16300,7 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Local deliveries acknowledged",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationOkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Local deliveries acknowledged" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },
@@ -16779,16 +16387,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Local delivery acknowledged",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationOkResponse"
-                }
-              }
-            }
-          },
+          "204": { "description": "Local delivery acknowledged" },
           "400": {
             "$ref": "#/components/responses/JmapBadRequest"
           },

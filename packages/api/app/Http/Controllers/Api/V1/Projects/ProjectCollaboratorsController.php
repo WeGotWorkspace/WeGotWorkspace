@@ -8,6 +8,7 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Projects\ProjectCollaborators;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Collaborators from outside the organization on one Project (Epic #2841). Members of the
@@ -27,11 +28,11 @@ final class ProjectCollaboratorsController
         return response()->json($this->collaborators->add($this->username($request), $project, $request->json()->all()), 201);
     }
 
-    public function destroy(Request $request, string $project, string $username): JsonResponse
+    public function destroy(Request $request, string $project, string $username): Response
     {
         $this->collaborators->remove($this->username($request), $project, $username);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     private function username(Request $request): string

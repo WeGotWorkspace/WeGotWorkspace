@@ -35,14 +35,6 @@
       "unreadCount": { "type": "integer", "minimum": 0 }
     }
   },
-  "NotificationOkResponse": {
-    "type": "object",
-    "required": ["ok"],
-    "additionalProperties": false,
-    "properties": {
-      "ok": { "type": "boolean", "const": true }
-    }
-  },
   "NotificationAckBatchRequest": {
     "type": "object",
     "required": ["ids"],
