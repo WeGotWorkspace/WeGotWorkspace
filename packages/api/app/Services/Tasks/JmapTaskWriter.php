@@ -98,7 +98,7 @@ final class JmapTaskWriter
             if ($ifMatch !== null && ! OptimisticConcurrency::ifMatchSatisfied($ifMatch, is_string($etag) ? $etag : null)) {
                 throw new ApiHttpException(412, 'Task etag does not match wgw:ifMatch.', 'precondition_failed');
             }
-            // An absent map reads as null; a pointer such as `keywords/<tag>` or
+            // An absent map reads as empty, so a pointer such as `keywords/<tag>` or
             // `participants/<id>` still adds the first entry.
             foreach (self::MAPS as $map) {
                 $current[$map] ??= [];
