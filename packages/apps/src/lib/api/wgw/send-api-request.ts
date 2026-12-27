@@ -23,15 +23,12 @@ function rememberApiRoot(url: string, path: string): void {
 }
 
 /**
- * Reads and JMAP calls get a response-headers timeout; other writes do not, since
- * some (a backup, an import) may take long before the server answers. An upload with
- * progress keeps its own transport.
+ * Every API request gets a response-headers timeout, writes included, so a hybrid write
+ * to a server that never answers falls back to its outbox. A request opts out with
+ * `noResponseTimeout`; an upload with progress keeps its own transport.
  */
-function hasResponseHeadersTimeout(path: string, init: WgwRequestInit): boolean {
-  if (init.onUploadProgress) return false;
-  const method = (init.method ?? "GET").toUpperCase();
-  if (method === "GET" || method === "HEAD") return true;
-  return path.split("?")[0] === "/jmap";
+function hasResponseHeadersTimeout(init: WgwRequestInit): boolean {
+  return !init.onUploadProgress && !init.noResponseTimeout;
 }
 
 /**
@@ -58,7 +55,7 @@ export async function sendWgwApiRequest(
 ): Promise<Response> {
   rememberApiRoot(url, path);
   const send = (sendInit: WgwRequestInit) => sendWgwRequest(url, sendInit);
-  const res = hasResponseHeadersTimeout(path, init)
+  const res = hasResponseHeadersTimeout(init)
     ? await withResponseHeadersTimeout(send, init)
     : await send(init);
   return noteServerAnswer(res);

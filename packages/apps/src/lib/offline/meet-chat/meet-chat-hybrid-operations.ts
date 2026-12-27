@@ -115,7 +115,8 @@ function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
 
 /**
  * Queue instead of failing the write. Auth (401/403) and semantic rejections
- * (4xx) stay thrown; network errors and 5xx enqueue — message ops replay
+ * (4xx, a plain 500) stay thrown; an unreachable server (network failure, timeout,
+ * host 502/503/504) enqueues — message ops replay
  * idempotently (client ULIDs / tombstones / toggle pair-cancel).
  */
 function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
@@ -123,8 +124,6 @@ function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
   const status = meetChatHttpStatus(error);
   if (status === 401 || status === 403) return false;
-  if (status != null && status >= 500) return true;
-  if (status != null) return false;
   return isServerUnreachableError(error);
 }
 

@@ -277,6 +277,7 @@ async function importVcardsOnce(
       headers: { "Content-Type": "text/vcard", Accept: "application/json" },
       body,
       signal: opts.signal,
+      noResponseTimeout: true,
     });
     const result = await readContactCardImportResponse(res);
     wakeAfterCollectionWrite([cachedCollectionAudience("contacts", [opts.addressBookId])]);

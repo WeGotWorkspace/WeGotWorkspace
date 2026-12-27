@@ -83,7 +83,7 @@ function shouldQueueNotesUpsert(error: unknown, signal?: AbortSignal): boolean {
   const status = persistHttpStatus(error);
   if (status === 401 || status === 403) return false;
   if (status === 412) return true;
-  return status != null && status >= 500;
+  return isServerUnreachableError(error);
 }
 
 /**
