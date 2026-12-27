@@ -178,7 +178,7 @@ The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 an
 - **id:** `v-escrow`
 - **Skill:** api, apps-ui, security, testing
 - **Inputs:** spec section 6.
-- **Done when:** escrow key creation on an admin's device with the offline kit; escrow admins, added and removed; escrow key rotation on admin removal or a lost kit; the escrow key signed into each vault's membership chain by a manager, with fingerprint display and a blocking warning on change; escrow wraps per vault with the default on; turning escrow off deletes the wraps; recovery of a reset identity; member-visible log entries for every escrow use.
+- **Done when:** escrow seed creation on an admin's device with the offline kit, deriving the escrow key pair and the escrow signing key pair; the seed wrapped for every escrow admin; escrow admins, added and removed; seed rotation on admin removal or a lost kit; both escrow fingerprints signed into each vault's membership chain by a manager; identity resets counter-signed with the escrow signing key over the account and new public keys, and accepted automatically only where the chain pins that signing key (D15); with fingerprint display and a blocking warning on change; escrow wraps per vault with the default on; turning escrow off deletes the wraps; recovery of a reset identity; member-visible log entries for every escrow use.
 - **Verify with:** `pnpm test:api-done-gate`; e2e recovery of a member who lost every device and the recovery key.
 - **Parallel with:** `v-files`, `v-collab`, `v-wipe`
 
@@ -196,7 +196,7 @@ The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 an
 - **id:** `v-native`
 - **Skill:** security, testing
 - **Inputs:** spec sections 5 and 8; the native contract — [native-clients.md](../../../docs/architecture/native-clients.md).
-- **Done when:** the crypto core vectors pass; Keychain or Keystore device keys; offline ciphertext store under the device storage policy; thumbnails, Quick Look, Spotlight and Windows Search indexing off for vault folders; File Provider ciphertext placeholders with decryption on demand into a short-lived, backup-excluded copy removed after close, after a timeout and at client start (D8); `NativeContract::VERSION` raised so old clients skip vault nodes.
+- **Done when:** the crypto core vectors pass; Keychain or Keystore device keys; offline ciphertext store under the device storage policy; thumbnails, Quick Look, Spotlight and Windows Search indexing off for vault folders; File Provider ciphertext placeholders with decryption on demand into a short-lived, backup-excluded copy; saves by the other app uploaded as new versions; the copy removed only when no app has it open and no upload is pending, with a timeout after that; changed leftovers at client start uploaded or kept as a conflict version before deletion (D8); `NativeContract::VERSION` raised so old clients skip vault nodes.
 - **Verify with:** the native client's test suite; a manual check that no vault name or content appears in Spotlight or the thumbnail cache, and that no decrypted copy is left after a file is closed.
 - **Parallel with:** follows `v-identity`, `v-membership` and `v-files`
 
@@ -207,7 +207,7 @@ The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 an
 - **Inputs:** spec D11 and D14; the folder flag from `p2-opaque-folder`; version blobs — `path: packages/api/app/Services/Versions/VersionBlobs.php:33` (blob keys under `versions/<documentId>/`); backup expiry from WeGotWorkspace/saas-infra#38 and Epic #3030.
 - **Done when:** the vault (epoch 1, membership chain from the folder's current members, escrow signed in) created before any file is encrypted; a confirm dialog that lists every share below the folder and ends them; the folder marked "converting" so plain writes get a conflict and writers keep a local copy, plus If-Match on each replace; client-side encryption of every file with visible progress, chunked and resumable on any member's device; Docs and Sheets rewritten into the vault collab format and their threads encrypted and keyed by node id; per file, old versions and search, AI and thumbnail data deleted only after the vault version is stored (the dialog said so first); server reading off per converted node and for the folder at the end; the dialog states when backup copies expire; the same flow per file when a file is moved into a vault.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Vault/VaultConversionTest.php`; e2e conversion interrupted halfway and resumed on a second device.
-- **Parallel with:** follows `v-files`; parallel with `v-collab`, `v-escrow`, `v-wipe`
+- **Parallel with:** follows `v-files`, `v-collab` and `v-escrow`; parallel with `v-wipe`
 
 ### Chunk V: Cross-chunk verify
 

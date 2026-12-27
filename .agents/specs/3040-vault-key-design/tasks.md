@@ -26,6 +26,6 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 ## Notes
 
 - Chunk ids match `plan.md`. `p1`, `p2` and `p3` run in parallel now. The `v-` chunks wait for those three and for issues in the "E2EE vault v1" milestone, which are filed from this plan when that milestone starts.
-- Order inside the milestone: `v-crypto-core`, then `v-identity`, then `v-membership`, then `v-files`, `v-collab`, `v-escrow` and `v-wipe` in parallel, `v-convert` after `v-files`, `v-native` following the chunks it uses, `v-verify` last.
+- Order inside the milestone: `v-crypto-core`, then `v-identity`, then `v-membership`, then `v-files`, `v-collab`, `v-escrow` and `v-wipe` in parallel, `v-convert` after `v-files`, `v-collab` and `v-escrow`, `v-native` following the chunks it uses, `v-verify` last.
 - Q1 to Q8 are decided (spec.md D8 to D15). Q9 and Q13 each block one `v-` chunk, as listed in plan.md "Open decisions". They do not block `p1`, `p2` or `p3`.
 - On scope change: update the issue first, then re-sync these files and the body-hash in `spec.md`.
