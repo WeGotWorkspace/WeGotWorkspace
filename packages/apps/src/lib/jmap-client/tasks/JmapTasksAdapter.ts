@@ -1,3 +1,4 @@
+import { taskRecurrenceRuleToRfc8984 } from "@/lib/models/task-recurrence";
 import type {
   Task,
   TaskCreate,
@@ -31,7 +32,15 @@ const TASK_INBOUND_SKIP = new Set([
 ]);
 
 /** App fields the server never takes back: server-set, or the REST era's own. */
-const TASK_OUTBOUND_DROP = new Set(["etag", "icsProps", "id", "@type", "isDraft"]);
+/** `recurrenceRulesLegacy` is REST's read-only old-form copy (#3145); a JMAP write refuses it. */
+const TASK_OUTBOUND_DROP = new Set([
+  "etag",
+  "icsProps",
+  "id",
+  "@type",
+  "isDraft",
+  "recurrenceRulesLegacy",
+]);
 
 function keywordsToCategories(keywords: unknown): string[] {
   if (!keywords || typeof keywords !== "object") return [];
@@ -123,6 +132,12 @@ function outboundFields(source: Loose, isPatch: boolean): Loose {
         if (keywords || isPatch) out.keywords = keywords;
         break;
       }
+      case "recurrenceRules":
+        // A write queued before #3145 can hold the old form: send RFC 8984.
+        out.recurrenceRules = Array.isArray(value)
+          ? value.map((rule: object) => taskRecurrenceRuleToRfc8984(rule))
+          : value;
+        break;
       case "recurrenceOverrides":
         out.recurrenceOverrides =
           value && typeof value === "object"

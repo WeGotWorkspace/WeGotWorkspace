@@ -112,6 +112,25 @@ describe("JmapTasksAdapter: Task outbound", () => {
     });
   });
 
+  it("sends a queued old-form recurrence rule in the RFC 8984 form, without the legacy copy (#3145)", () => {
+    const patch = taskPatchToJmap({
+      recurrenceRules: [
+        { "@type": "RecurrenceRule", frequency: "monthly", byDay: ["-1FR"], byMonth: [3] },
+      ],
+      recurrenceRulesLegacy: [{ frequency: "monthly", byDay: ["-1FR"] }],
+    } as unknown as TaskPatch);
+    expect(patch).toEqual({
+      recurrenceRules: [
+        {
+          "@type": "RecurrenceRule",
+          frequency: "monthly",
+          byDay: [{ "@type": "NDay", day: "fr", nthOfPeriod: -1 }],
+          byMonth: ["3"],
+        },
+      ],
+    });
+  });
+
   it("builds taskListIds from an app task's taskListId", () => {
     const create = taskCreateToJmap({ ...taskFromJmap(jmapTask), id: "local-x" } as Task);
     expect(create.taskListIds).toEqual({ inbox: true });
