@@ -7,6 +7,8 @@ import {
   resetConnectivityHubForTests,
 } from "@/lib/offline/core/browser-online";
 import { resetAuthRefreshLockForTests } from "./auth-refresh-lock";
+import { uploadJmapPart } from "./drive-blob-jmap";
+import type { DriveJmapSession } from "./drive-jmap";
 import {
   resetWgwSessionStateForTests,
   wgwFetch,
@@ -142,6 +144,25 @@ describe("wgwFetch during a server outage (#3194)", () => {
 
     let settled = false;
     void wgwFetch("/admin/updates/backups", { method: "POST", noResponseTimeout: true }).then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await vi.advanceTimersByTimeAsync(RESPONSE_HEADERS_TIMEOUT_MS * 2);
+
+    expect(settled).toBe(false);
+  });
+
+  it("keeps waiting for a Drive part sent without progress reporting", async () => {
+    vi.useFakeTimers();
+    installSession(Date.now() + 3_600_000);
+    neverAnswers();
+
+    const session = {
+      accountId: "a1",
+      uploadUrl: "/jmap/upload/{accountId}/",
+    } as unknown as DriveJmapSession;
+    let settled = false;
+    void uploadJmapPart(session, new Blob(["x"]), { mediaType: "text/plain" }).then(
       () => (settled = true),
       () => (settled = true),
     );
