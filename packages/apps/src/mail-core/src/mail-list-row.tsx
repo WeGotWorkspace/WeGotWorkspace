@@ -97,9 +97,9 @@ export const MailListRow = memo(function MailListRow({
       footer={
         account ? <span className="mail-list__mailbox">{mailAccountLabel(account, L)}</span> : null
       }
-      // Phones: the smaller mark puts the row text on the line of the header title.
+      // Sized so the row text starts on the line of the header title (after its sidebar toggle).
       leading={
-        <UserAvatar displayName={addressLabel(correspondent)} compact size={narrow ? "xs" : "md"} />
+        <UserAvatar displayName={addressLabel(correspondent)} compact size={narrow ? "xs" : "sm"} />
       }
       isActive={false}
       isSelected={false}
