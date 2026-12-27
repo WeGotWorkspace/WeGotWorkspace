@@ -10,6 +10,7 @@ use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\Concerns\ValidatesChangesArguments;
 use App\Services\Tasks\JmapTaskReader;
 use App\Services\Tasks\JmapTaskStateService;
+use App\Services\Tasks\TaskListRepository;
 
 /**
  * Task/changes (draft-ietf-jmap-tasks-07 §4.4, #3170): per task, not per
@@ -25,6 +26,7 @@ final class TaskChangesMethod implements JmapMethodInterface
     public function __construct(
         private readonly JmapTaskReader $reader,
         private readonly JmapTaskStateService $states,
+        private readonly TaskListRepository $taskLists,
     ) {}
 
     public function handle(string $username, array $args): array
@@ -35,6 +37,8 @@ final class TaskChangesMethod implements JmapMethodInterface
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
 
+        // Provisions the Inbox first, so the state matches TaskList/get and Task/set.
+        $this->taskLists->jmapState($username);
         $lists = $this->reader->lists($username);
         $tokens = $this->reader->tokens($lists);
         $created = [];
@@ -57,10 +61,14 @@ final class TaskChangesMethod implements JmapMethodInterface
             array_push($destroyed, ...$this->states->idsForList($username, (string) $goneListId));
         }
 
-        // RFC 8620 §5.2: an id is in one list only. A task that moved lists is
-        // created in its new list, and an id that exists now is never destroyed.
-        $created = array_values(array_unique($created));
-        $updated = array_values(array_diff(array_unique($updated), $created));
+        // RFC 8620 §5.2: an id is in one list only. A task that moved lists keeps
+        // its id: destroyed in the old list and created in the new one means the
+        // client already holds it, so it is updated. An id that exists now is
+        // never destroyed.
+        $created = array_unique($created);
+        $moved = array_intersect($created, array_unique($destroyed));
+        $created = array_values(array_diff($created, $moved));
+        $updated = array_values(array_diff(array_unique(array_merge($updated, $moved)), $created));
         $destroyed = array_values(array_diff(array_unique($destroyed), $created, $updated));
 
         return [

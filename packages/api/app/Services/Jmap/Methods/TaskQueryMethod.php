@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Methods;
 
-use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\Concerns\HandlesQueryArguments;
 use App\Services\Tasks\JmapTaskQuery;
 use App\Services\Tasks\JmapTaskReader;
+use App\Services\Tasks\TaskListRepository;
 
 /**
  * Task/query (draft-ietf-jmap-tasks-07 §4.8, #3170): the filters and sorts of
@@ -22,7 +22,10 @@ final class TaskQueryMethod implements JmapMethodInterface
 {
     use HandlesQueryArguments;
 
-    public function __construct(private readonly JmapTaskReader $reader) {}
+    public function __construct(
+        private readonly JmapTaskReader $reader,
+        private readonly TaskListRepository $taskLists,
+    ) {}
 
     public static function name(): string
     {
@@ -48,8 +51,8 @@ final class TaskQueryMethod implements JmapMethodInterface
         $query = JmapTaskQuery::fromArgs($args, $filter);
         [$position, $limit] = $this->queryWindowArguments($args);
 
+        $queryState = $this->taskLists->jmapState($username);
         $lists = $this->reader->lists($username);
-        $queryState = JmapAccountStateCodec::compose($this->reader->tokens($lists));
         $listIds = isset($filter['inTaskList']) ? array_intersect([$filter['inTaskList']], array_keys($lists)) : array_keys($lists);
 
         $tasks = [];

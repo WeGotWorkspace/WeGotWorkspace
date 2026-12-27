@@ -177,12 +177,48 @@ final class JmapTaskMethodsTest extends WgwDatabaseTestCase
 
         $this->assertSame([$team => true], $this->call1('bob', 'Task/get', ['accountId' => 'bob', 'ids' => [$id]])['list'][0]['taskListIds']);
         $changes = $this->call1('bob', 'Task/changes', ['accountId' => 'bob', 'sinceState' => $since]);
-        $this->assertContains($id, array_merge($changes['created'], $changes['updated']));
+        // The id is stable across a move, so the client that holds it sees an update.
+        $this->assertContains($id, $changes['updated']);
+        $this->assertNotContains($id, $changes['created']);
         $this->assertNotContains($id, $changes['destroyed']);
 
         // Carol shares the Team list and sees the moved task.
         $this->call1('carol', 'TaskList/get', ['accountId' => 'carol']);
         $this->assertSame([], $this->call1('carol', 'Task/get', ['accountId' => 'carol', 'ids' => [$id]])['notFound']);
+    }
+
+    public function test_a_patch_removes_single_alerts_and_participants(): void
+    {
+        $alarm = static fn (string $trigger): string => "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:r\r\nTRIGGER:{$trigger}\r\nEND:VALARM\r\n";
+        $id = $this->seedTaskViaPdo('bob', 'alerts.ics', $this->ics(
+            'Alerts',
+            'u-alerts',
+            "DUE:20260601T090000Z\r\nATTENDEE;CN=Guest;RSVP=TRUE:mailto:guest@ex.com\r\n".$alarm('-PT10M').$alarm('-PT1H'),
+        ));
+        $read = fn (): array => $this->call1('bob', 'Task/get', ['accountId' => 'bob', 'ids' => [$id]])['list'][0];
+        $alerts = array_keys($read()['alerts']);
+        $this->assertCount(2, $alerts);
+
+        $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ["alerts/{$alerts[0]}" => null]]]);
+        $this->assertArrayHasKey($id, $set['updated'], json_encode($set['notUpdated']) ?: '');
+        $this->assertSame([$alerts[1]], array_keys($read()['alerts']));
+
+        $participant = array_key_first($read()['participants']);
+        $set = $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ["participants/{$participant}" => null]]]);
+        $this->assertArrayHasKey($id, $set['updated'], json_encode($set['notUpdated']) ?: '');
+        $this->assertEmpty($read()['participants'] ?? []);
+
+        // A whole-map replacement and an empty map drop entries the same way.
+        $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ['alerts' => [
+            'x1' => ['@type' => 'Alert', 'trigger' => ['@type' => 'OffsetTrigger', 'offset' => '-PT5M', 'relativeTo' => 'start']],
+            'x2' => ['@type' => 'Alert', 'trigger' => ['@type' => 'OffsetTrigger', 'offset' => '-PT30M', 'relativeTo' => 'start']],
+        ]]]]);
+        $this->assertCount(2, $read()['alerts']);
+        $keys = array_keys($read()['alerts']);
+        $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ['alerts' => [$keys[0] => $read()['alerts'][$keys[0]]]]]]);
+        $this->assertSame([$keys[0]], array_keys($read()['alerts']));
+        $this->call1('bob', 'Task/set', ['accountId' => 'bob', 'update' => [$id => ['alerts' => (object) []]]]);
+        $this->assertEmpty($read()['alerts'] ?? []);
     }
 
     public function test_a_multi_vtodo_task_cannot_move_and_two_lists_are_refused(): void

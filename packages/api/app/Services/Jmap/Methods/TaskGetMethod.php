@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Methods;
 
-use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Methods\Concerns\HandlesGetArguments;
 use App\Services\Tasks\JmapTaskMapper;
 use App\Services\Tasks\JmapTaskReader;
+use App\Services\Tasks\TaskListRepository;
 
 /**
  * Task/get (draft-ietf-jmap-tasks-07 §4.3, #3170): tasks in the -07 shape
- * ({@see JmapTaskMapper}) with a per-task `state`.
+ * ({@see JmapTaskMapper}) with a read-only `wgw:etag` each.
  * `ids: null` reads every task in every list the caller can see, bounded by
  * maxObjectsInGet. The state is the account state TaskList/get and the push
  * source report.
@@ -21,7 +21,10 @@ final class TaskGetMethod implements JmapMethodInterface
 {
     use HandlesGetArguments;
 
-    public function __construct(private readonly JmapTaskReader $reader) {}
+    public function __construct(
+        private readonly JmapTaskReader $reader,
+        private readonly TaskListRepository $taskLists,
+    ) {}
 
     public static function name(): string
     {
@@ -42,8 +45,8 @@ final class TaskGetMethod implements JmapMethodInterface
     {
         $projection = $this->getProjection($args);
         $ids = $this->requestedIds($args);
+        $state = $this->taskLists->jmapState($username);
         $lists = $this->reader->lists($username);
-        $state = JmapAccountStateCodec::compose($this->reader->tokens($lists));
 
         $list = [];
         $notFound = [];

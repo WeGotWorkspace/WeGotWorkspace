@@ -105,6 +105,16 @@ final class JmapTaskWriter
                     $changed[$key] = $next[$key] ?? null;
                 }
             }
+            // The REST merge works per entry for these maps, so an entry the
+            // patch removed has to be sent as an explicit null.
+            foreach (['alerts', 'participants', 'recurrenceOverrides'] as $key) {
+                if (! array_key_exists($key, $changed) || ! is_array($current[$key] ?? null)) {
+                    continue;
+                }
+                $kept = is_array($next[$key] ?? null) ? $next[$key] : [];
+                $removed = array_fill_keys(array_map('strval', array_keys(array_diff_key($current[$key], $kept))), null);
+                $changed[$key] = $kept + $removed;
+            }
             $immutable = array_values(array_intersect(self::IMMUTABLE, array_keys($changed)));
             if ($immutable !== []) {
                 throw self::invalid($immutable);
@@ -165,6 +175,14 @@ final class JmapTaskWriter
                     'type' => 'wgw:etagMismatch',
                     'description' => 'The task changed since the etag in wgw:ifMatch.',
                     'wgw:etag' => $this->reader->task($username, $taskId)['wgw:etag'] ?? null,
+                ]];
+            }
+
+            if (in_array($e->errorCode(), [TaskAssigneeGuard::INVALID_PARTICIPANT, TaskAssigneeGuard::STALE_PARTICIPANT_ID], true)) {
+                return [null, [
+                    'type' => 'invalidParticipant',
+                    'description' => $e->getMessage(),
+                    'properties' => ['participants'],
                 ]];
             }
 
