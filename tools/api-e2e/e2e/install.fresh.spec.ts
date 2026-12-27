@@ -12,11 +12,13 @@ async function assertInstallerNotInstalled(page: Page): Promise<void> {
   const response = await page.request.get("/api/v1/installer/bootstrap");
   expect(response.ok(), "installer bootstrap must respond before the wizard starts").toBe(true);
   const body = (await response.json()) as {
-    state?: { already_installed?: boolean; step?: string };
+    // already_installed: the name before #3139; release mode installs an older release.
+    state?: { alreadyInstalled?: boolean; already_installed?: boolean; step?: string };
   };
-  expect(body.state?.already_installed ?? false, "fresh install requires an uninstalled tree").toBe(
-    false,
-  );
+  expect(
+    body.state?.alreadyInstalled ?? body.state?.already_installed ?? false,
+    "fresh install requires an uninstalled tree",
+  ).toBe(false);
   expect(body.state?.step).not.toBe("installed");
 }
 

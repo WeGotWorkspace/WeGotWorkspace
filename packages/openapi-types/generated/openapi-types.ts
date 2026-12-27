@@ -4003,10 +4003,35 @@ export interface components {
         };
         InstallerChecks: components["schemas"]["InstallerCheck"][];
         InstallerDbState: {
+            sqlitePath?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `sqlitePath`.
+             */
             sqlite_path?: string;
+            mysqlHost?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlHost`.
+             */
             mysql_host?: string;
+            mysqlPort?: number;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlPort`.
+             */
             mysql_port?: number;
+            mysqlDb?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlDb`.
+             */
             mysql_db?: string;
+            mysqlUser?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `mysqlUser`.
+             */
             mysql_user?: string;
         };
         /** @description Where a fresh install will store the database, keys, and backups. */
@@ -4014,26 +4039,98 @@ export interface components {
             path: string;
             /** @enum {string} */
             reason: "environment" | "outside" | "fallback_owned" | "fallback_unavailable";
-            inside_web_root: boolean;
+            insideWebRoot: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `insideWebRoot`.
+             */
+            inside_web_root?: boolean;
         };
         InstallerRuntimeState: {
             step: components["schemas"]["InstallerStep"];
             flash: string | null;
-            db_driver: components["schemas"]["InstallerDbDriver"];
+            dbDriver: components["schemas"]["InstallerDbDriver"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbDriver`.
+             */
+            db_driver?: components["schemas"]["InstallerDbDriver"];
             db: components["schemas"]["InstallerDbState"];
             timezone: string;
-            base_uri: string;
-            enable_files: boolean;
-            enable_calendars: boolean;
-            enable_contacts: boolean;
-            show_browser_ui: boolean;
+            baseUri: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `baseUri`.
+             */
+            base_uri?: string;
+            enableFiles: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableFiles`.
+             */
+            enable_files?: boolean;
+            enableCalendars: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableCalendars`.
+             */
+            enable_calendars?: boolean;
+            enableContacts: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `enableContacts`.
+             */
+            enable_contacts?: boolean;
+            showBrowserUi: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `showBrowserUi`.
+             */
+            show_browser_ui?: boolean;
             checks: components["schemas"]["InstallerChecks"];
+            alreadyInstalled?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `alreadyInstalled`.
+             */
             already_installed?: boolean;
+            adminUpdatesUrl?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUpdatesUrl`.
+             */
             admin_updates_url?: string;
+            adminUsername?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminUsername`.
+             */
             admin_username?: string;
+            adminEmail?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminEmail`.
+             */
             admin_email?: string;
+            adminDisplayName?: string;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `adminDisplayName`.
+             */
             admin_display_name?: string;
+            dataDir?: components["schemas"]["InstallerDataDir"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dataDir`.
+             */
             data_dir?: components["schemas"]["InstallerDataDir"];
+            /** @description Whether the database settings come from the environment, so the database step is skipped. */
+            dbFromEnv?: boolean;
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `dbFromEnv`. Whether the database settings come from the environment, so the database step is skipped.
+             */
+            db_from_env?: boolean;
         };
         InstallerBootstrapResponse: {
             state: components["schemas"]["InstallerRuntimeState"];
@@ -4042,6 +4139,11 @@ export interface components {
             ok: boolean;
             /** @description English text for display. */
             error?: string;
+            errorCode?: components["schemas"]["InstallerErrorCode"];
+            /**
+             * @deprecated
+             * @description Old name, kept one release (#3139); use `errorCode`.
+             */
             error_code?: components["schemas"]["InstallerErrorCode"];
             redirect?: string;
             state?: components["schemas"]["InstallerRuntimeState"];

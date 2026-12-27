@@ -21,22 +21,22 @@ export const MOCK_DATA_DIR_PATH = "/var/www/wgw-content";
 const DEFAULT_INSTALLER_STATE: WgwInstallerRuntimeState = {
   step: "welcome",
   flash: null,
-  already_installed: false,
-  db_driver: "sqlite",
+  alreadyInstalled: false,
+  dbDriver: "sqlite",
   db: {
-    sqlite_path: "wgw-content/db.sqlite",
+    sqlitePath: "wgw-content/db.sqlite",
   },
-  data_dir: {
+  dataDir: {
     path: MOCK_DATA_DIR_PATH,
     reason: "outside",
-    inside_web_root: false,
+    insideWebRoot: false,
   },
-  enable_files: true,
-  enable_contacts: true,
-  enable_calendars: true,
+  enableFiles: true,
+  enableContacts: true,
+  enableCalendars: true,
   timezone: "UTC",
-  base_uri: "/",
-  show_browser_ui: false,
+  baseUri: "/",
+  showBrowserUi: false,
   checks: [
     { label: "PHP version", ok: true, detail: "8.3" },
     { label: "Writable data directory", ok: true, detail: "wgw-content is writable" },
