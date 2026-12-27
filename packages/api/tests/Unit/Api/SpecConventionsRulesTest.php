@@ -222,6 +222,29 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['Entry.editedAt', 'Entry.modifiedAt', 'Entry.updated'], (new SpecConventions($doc))->violations()['date-time']);
     }
 
+    public function test_a_start_end_or_due_says_which_kind_of_time_it_is(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Event' => ['type' => 'object', 'properties' => [
+                    'start' => ['$ref' => '#/components/schemas/JmapLocalDateTime'],
+                    'end' => ['type' => 'string'],
+                    'due' => ['anyOf' => [['$ref' => '#/components/schemas/JmapLocalDateTime'], ['type' => 'null']]],
+                ]],
+                'Notice' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => ['string', 'null'], 'format' => 'date-time'],
+                    'due' => ['type' => ['string', 'null']],
+                ]],
+                'Day' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Event.end', 'Notice.due'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
     public function test_a_path_parameter_is_named_after_its_thing(): void
     {
         $op = fn (string $id): array => ['get' => ['operationId' => $id, 'responses' => ['204' => ['description' => 'Done']]]];
