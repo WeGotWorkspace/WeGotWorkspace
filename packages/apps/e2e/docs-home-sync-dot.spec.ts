@@ -40,14 +40,16 @@ test.describe("Docs home syncing dot (live app)", () => {
     });
 
     // Go offline on the open page (no reload): the dot must clear.
-    await blockReachabilityAndApi(page);
+    await page.context().setOffline(true);
     await expect(page.locator('[data-connectivity="offline"]').first()).toBeVisible({
       timeout: 30_000,
     });
     await page.waitForTimeout(BODY_RUN_REFRESH_MS * 2);
     await expect(page.locator(SYNCING)).toHaveCount(0);
 
-    // Reload while still offline: no row may show the dot; nothing is running.
+    // Reload while the API stays unreachable: no row may show the dot; nothing is running.
+    await blockReachabilityAndApi(page);
+    await page.context().setOffline(false);
     await page.reload();
     await expect(page.locator(".docs-home-pane")).toBeVisible({ timeout: 30_000 });
     await expect(docsHomeRow(page, names[0]!)).toBeVisible({ timeout: 30_000 });
