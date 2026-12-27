@@ -305,6 +305,7 @@ final class TaskRepository
 
     /**
      * @param  array<string, mixed>  $patch
+     * @param  string|null  $targetListId  Moves the task to this list (JMAP `taskListIds`); REST never moves on PATCH.
      * @return array<string, mixed>
      */
     public function patch(
@@ -314,6 +315,7 @@ final class TaskRepository
         ?string $ifMatch = null,
         ?string $ifUnmodifiedSince = null,
         bool $requirePrecondition = true,
+        ?string $targetListId = null,
     ): array {
         $this->assignees->assertPatchUsesStableIds($patch);
 
@@ -325,6 +327,7 @@ final class TaskRepository
             $ifUnmodifiedSince,
             $requirePrecondition,
             'Could not load patched task.',
+            $targetListId,
         );
     }
 

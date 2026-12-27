@@ -56,6 +56,8 @@ use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
 use App\Services\Jmap\Methods\QuotaQueryMethod;
+use App\Services\Jmap\Methods\TaskChangesMethod;
+use App\Services\Jmap\Methods\TaskGetMethod;
 use App\Services\Jmap\Methods\TaskListChangesMethod;
 use App\Services\Jmap\Methods\TaskListGetMethod;
 use App\Services\Jmap\Methods\TaskListSetMethod;
@@ -64,6 +66,9 @@ use App\Services\Jmap\Methods\TaskNotificationGetMethod;
 use App\Services\Jmap\Methods\TaskNotificationQueryChangesMethod;
 use App\Services\Jmap\Methods\TaskNotificationQueryMethod;
 use App\Services\Jmap\Methods\TaskNotificationSetMethod;
+use App\Services\Jmap\Methods\TaskQueryChangesMethod;
+use App\Services\Jmap\Methods\TaskQueryMethod;
+use App\Services\Jmap\Methods\TaskSetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Support\Timing\RequestTimings;
@@ -109,6 +114,11 @@ final class JmapMethodDispatcher
         TaskListGetMethod::class,
         TaskListChangesMethod::class,
         TaskListSetMethod::class,
+        TaskGetMethod::class,
+        TaskChangesMethod::class,
+        TaskSetMethod::class,
+        TaskQueryMethod::class,
+        TaskQueryChangesMethod::class,
         TaskNotificationGetMethod::class,
         TaskNotificationChangesMethod::class,
         TaskNotificationSetMethod::class,
