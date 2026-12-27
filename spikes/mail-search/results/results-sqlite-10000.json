@@ -1,0 +1,456 @@
+{
+  "runs": [
+    {
+      "n": 10000,
+      "mode": "worker-opfs-sahpool-laptop",
+      "init": {
+        "wasmMs": 14,
+        "vfsMs": 78.5,
+        "openMs": 1.7000000476837158,
+        "opfsVfsPresent": false,
+        "crossOriginIsolated": false,
+        "version": "3.54.1",
+        "callMs": 101.79999995231628
+      },
+      "build": {
+        "genMs": 211.20000004768372,
+        "insertMs": 902.7999999523163,
+        "optimizeMs": 187.20000004768372,
+        "textMB": 35.701393127441406,
+        "callMs": 1326.6000001430511
+      },
+      "memAfterBuild": {
+        "wasmHeapMB": 11.5625,
+        "pageCacheMB": 7.8125,
+        "jsHeapMB": 3.9
+      },
+      "insert100": {
+        "insert100Ms": 16
+      },
+      "sets": {
+        "1-rare": [
+          [
+            "lirate"
+          ],
+          [
+            "lentil"
+          ],
+          [
+            "hypocondylar"
+          ],
+          [
+            "discoverer"
+          ],
+          [
+            "theriodonta"
+          ],
+          [
+            "unrinsed"
+          ]
+        ],
+        "1-common": [
+          [
+            "bloodbeat"
+          ],
+          [
+            "stereotypist"
+          ],
+          [
+            "jinx"
+          ],
+          [
+            "slap"
+          ],
+          [
+            "chiviatite"
+          ],
+          [
+            "upyoke"
+          ]
+        ],
+        "2-rare": [
+          [
+            "pyrophanite",
+            "hexoctahedron"
+          ],
+          [
+            "unsuperannuated",
+            "packware"
+          ],
+          [
+            "dysergasia",
+            "jinx"
+          ],
+          [
+            "declaredly",
+            "chic"
+          ],
+          [
+            "treasurable",
+            "culex"
+          ],
+          [
+            "arthralgia",
+            "midway"
+          ]
+        ],
+        "2-common": [
+          [
+            "unrusted",
+            "turkic"
+          ],
+          [
+            "probal",
+            "ouija"
+          ],
+          [
+            "amylodextrin",
+            "jinx"
+          ],
+          [
+            "uninvited",
+            "stereotypist"
+          ],
+          [
+            "prophylaxis",
+            "insulsity"
+          ],
+          [
+            "midway",
+            "upyoke"
+          ]
+        ],
+        "3-rare": [
+          [
+            "pulpalgia",
+            "ilokano",
+            "unrusted"
+          ],
+          [
+            "liquidation",
+            "unrusted",
+            "manioc"
+          ],
+          [
+            "dysergasia",
+            "amylodextrin",
+            "fathomable"
+          ],
+          [
+            "declaredly",
+            "chic",
+            "midway"
+          ],
+          [
+            "theriodonta",
+            "pinproof",
+            "midway"
+          ],
+          [
+            "arthralgia",
+            "midway",
+            "upyoke"
+          ]
+        ],
+        "3-common": [
+          [
+            "unrusted",
+            "compulsion",
+            "hexoctahedron"
+          ],
+          [
+            "ruing",
+            "plighted",
+            "hunchy"
+          ],
+          [
+            "arabella",
+            "jinx",
+            "fathomable"
+          ],
+          [
+            "carlot",
+            "heptarchic",
+            "chic"
+          ],
+          [
+            "brachygnathia",
+            "midway",
+            "tarnishable"
+          ],
+          [
+            "midway",
+            "realgar",
+            "upyoke"
+          ]
+        ],
+        "1-everymail": [
+          [
+            "polyergic"
+          ]
+        ],
+        "1-prefix3": [
+          [
+            "ade"
+          ],
+          [
+            "con"
+          ],
+          [
+            "ste"
+          ],
+          [
+            "pro"
+          ],
+          [
+            "int"
+          ],
+          [
+            "tra"
+          ]
+        ]
+      },
+      "queries": {
+        "1-rare": {
+          "median": 0.1,
+          "p95": 0.1,
+          "avgHits": 10
+        },
+        "1-common": {
+          "median": 0.5,
+          "p95": 0.8,
+          "avgHits": 1227
+        },
+        "2-rare": {
+          "median": 0.2,
+          "p95": 0.3,
+          "avgHits": 6
+        },
+        "2-common": {
+          "median": 0.4,
+          "p95": 0.9,
+          "avgHits": 662
+        },
+        "3-rare": {
+          "median": 0.2,
+          "p95": 0.4,
+          "avgHits": 5
+        },
+        "3-common": {
+          "median": 0.5,
+          "p95": 0.7,
+          "avgHits": 385
+        },
+        "1-everymail": {
+          "median": 2.5,
+          "p95": 2.6,
+          "avgHits": 10062
+        },
+        "1-prefix3": {
+          "median": 2.7,
+          "p95": 6.2,
+          "avgHits": 5296
+        }
+      },
+      "queriesLimit200": {
+        "1-everymail": {
+          "firstQueryMs": 2.799999952316284,
+          "hits": 200
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 13.875,
+        "pageCacheMB": 7.8125,
+        "jsHeapMB": 4
+      },
+      "disk": {
+        "opfsBytes": 26316800,
+        "dbBytes": 26292224,
+        "usage": 73401654,
+        "quota": 10810819894,
+        "persisted": false,
+        "files": 6
+      },
+      "persistRequest": false,
+      "secondTab": {
+        "ok": false,
+        "error": "Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file.",
+        "ms": 38
+      }
+    },
+    {
+      "n": 10000,
+      "mode": "cold-start",
+      "label": "rare",
+      "terms": [
+        "lirate"
+      ],
+      "wasmMs": 16.09999990463257,
+      "vfsMs": 6.700000047683716,
+      "openMs": 2,
+      "opfsVfsPresent": false,
+      "crossOriginIsolated": false,
+      "version": "3.54.1",
+      "firstQueryMs": 6.5,
+      "hits": 10,
+      "totalMs": 40.89999985694885,
+      "mem": {
+        "wasmHeapMB": 8,
+        "pageCacheMB": 16,
+        "jsHeapMB": 1.4
+      }
+    },
+    {
+      "n": 10000,
+      "mode": "cold-start",
+      "label": "common",
+      "terms": [
+        "bloodbeat"
+      ],
+      "wasmMs": 15.899999856948853,
+      "vfsMs": 3.700000047683716,
+      "openMs": 1.5,
+      "opfsVfsPresent": false,
+      "crossOriginIsolated": false,
+      "version": "3.54.1",
+      "firstQueryMs": 11.600000143051147,
+      "hits": 1234,
+      "totalMs": 40.799999952316284,
+      "mem": {
+        "wasmHeapMB": 8,
+        "pageCacheMB": 16,
+        "jsHeapMB": 1.4
+      }
+    },
+    {
+      "n": 10000,
+      "mode": "main-thread-memory-1x",
+      "init": {
+        "wasmMs": 17,
+        "openMs": 1.0999999046325684,
+        "opfsVfsPresent": false,
+        "version": "3.54.1"
+      },
+      "build": {
+        "genMs": 222.3999993801117,
+        "insertMs": 716.400000333786,
+        "optimizeMs": 100,
+        "textMB": 35.701393127441406
+      },
+      "insert100": {
+        "insert100Ms": 5.299999952316284
+      },
+      "queries": {
+        "1-rare": {
+          "median": 0,
+          "p95": 0.1,
+          "avgHits": 10
+        },
+        "1-common": {
+          "median": 0.4,
+          "p95": 0.6,
+          "avgHits": 1227
+        },
+        "2-rare": {
+          "median": 0.1,
+          "p95": 0.2,
+          "avgHits": 6
+        },
+        "2-common": {
+          "median": 0.4,
+          "p95": 0.8,
+          "avgHits": 662
+        },
+        "3-rare": {
+          "median": 0.2,
+          "p95": 0.3,
+          "avgHits": 5
+        },
+        "3-common": {
+          "median": 0.5,
+          "p95": 0.7,
+          "avgHits": 385
+        },
+        "1-everymail": {
+          "median": 2.7,
+          "p95": 3,
+          "avgHits": 10062
+        },
+        "1-prefix3": {
+          "median": 3,
+          "p95": 6.5,
+          "avgHits": 5296
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 41.8125,
+        "pageCacheMB": 7.8125
+      }
+    },
+    {
+      "n": 10000,
+      "mode": "main-thread-memory-4x",
+      "init": {
+        "wasmMs": 63.799999952316284,
+        "openMs": 4.299999952316284,
+        "opfsVfsPresent": false,
+        "version": "3.54.1"
+      },
+      "build": {
+        "genMs": 897.0000002384186,
+        "insertMs": 3051.299999475479,
+        "optimizeMs": 421.7000000476837,
+        "textMB": 35.701393127441406
+      },
+      "insert100": {
+        "insert100Ms": 25.09999990463257
+      },
+      "queries": {
+        "1-rare": {
+          "median": 0.1,
+          "p95": 0.8,
+          "avgHits": 10
+        },
+        "1-common": {
+          "median": 2.2,
+          "p95": 3.2,
+          "avgHits": 1227
+        },
+        "2-rare": {
+          "median": 0.6,
+          "p95": 1.1,
+          "avgHits": 6
+        },
+        "2-common": {
+          "median": 1.7,
+          "p95": 3.9,
+          "avgHits": 662
+        },
+        "3-rare": {
+          "median": 1,
+          "p95": 1.6,
+          "avgHits": 5
+        },
+        "3-common": {
+          "median": 2,
+          "p95": 3,
+          "avgHits": 385
+        },
+        "1-everymail": {
+          "median": 10.7,
+          "p95": 10.9,
+          "avgHits": 10062
+        },
+        "1-prefix3": {
+          "median": 11.5,
+          "p95": 24.9,
+          "avgHits": 5296
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 41.8125,
+        "pageCacheMB": 7.8125
+      }
+    }
+  ]
+}

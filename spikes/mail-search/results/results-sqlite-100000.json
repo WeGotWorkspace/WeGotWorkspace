@@ -1,0 +1,456 @@
+{
+  "runs": [
+    {
+      "n": 100000,
+      "mode": "worker-opfs-sahpool-laptop",
+      "init": {
+        "wasmMs": 14.100000143051147,
+        "vfsMs": 66.89999985694885,
+        "openMs": 1.7000000476837158,
+        "opfsVfsPresent": false,
+        "crossOriginIsolated": false,
+        "version": "3.54.1",
+        "callMs": 92.59999990463257
+      },
+      "build": {
+        "genMs": 2097.299999475479,
+        "insertMs": 12342.700000047684,
+        "optimizeMs": 2159.100000143051,
+        "textMB": 353.29456424713135,
+        "callMs": 16626.700000047684
+      },
+      "memAfterBuild": {
+        "wasmHeapMB": 11.5625,
+        "pageCacheMB": 7.8125,
+        "jsHeapMB": 4
+      },
+      "insert100": {
+        "insert100Ms": 27.700000047683716
+      },
+      "sets": {
+        "1-rare": [
+          [
+            "sibyl"
+          ],
+          [
+            "overmature"
+          ],
+          [
+            "proclivitous"
+          ],
+          [
+            "nonmultiple"
+          ],
+          [
+            "paradoxology"
+          ],
+          [
+            "syne"
+          ]
+        ],
+        "1-common": [
+          [
+            "carlot"
+          ],
+          [
+            "hardfist"
+          ],
+          [
+            "ferreous"
+          ],
+          [
+            "kryokonite"
+          ],
+          [
+            "brachygnathia"
+          ],
+          [
+            "rhus"
+          ]
+        ],
+        "2-rare": [
+          [
+            "anguid",
+            "interclass"
+          ],
+          [
+            "abovestairs",
+            "uninvited"
+          ],
+          [
+            "distillage",
+            "prophylaxis"
+          ],
+          [
+            "laky",
+            "manioc"
+          ],
+          [
+            "paradoxology",
+            "brachygnathia"
+          ],
+          [
+            "sapucaia",
+            "pseudosolution"
+          ]
+        ],
+        "2-common": [
+          [
+            "turkic",
+            "antesunrise"
+          ],
+          [
+            "cosmesis",
+            "nodose"
+          ],
+          [
+            "womanbody",
+            "brachygnathia"
+          ],
+          [
+            "sparpiece",
+            "gekkota"
+          ],
+          [
+            "foxproof",
+            "kryokonite"
+          ],
+          [
+            "estafette",
+            "reetam"
+          ]
+        ],
+        "3-rare": [
+          [
+            "agrostologic",
+            "concubinary",
+            "antesunrise"
+          ],
+          [
+            "somnambular",
+            "cotton",
+            "ouija"
+          ],
+          [
+            "royt",
+            "brachygnathia",
+            "endomycetaceae"
+          ],
+          [
+            "prei",
+            "outworld",
+            "stoneshot"
+          ],
+          [
+            "repromulgate",
+            "tarnishable",
+            "inoperative"
+          ],
+          [
+            "ignorantism",
+            "estafette",
+            "reetam"
+          ]
+        ],
+        "3-common": [
+          [
+            "cion",
+            "concubinary",
+            "turkic"
+          ],
+          [
+            "hardfist",
+            "nodose",
+            "sanctilogy"
+          ],
+          [
+            "siss",
+            "bloodbeat",
+            "galactometry"
+          ],
+          [
+            "politzerization",
+            "digoneutic",
+            "stoneshot"
+          ],
+          [
+            "pseudosolution",
+            "kryokonite",
+            "uvular"
+          ],
+          [
+            "delsartian",
+            "concubinary",
+            "ganglionic"
+          ]
+        ],
+        "1-everymail": [
+          [
+            "polyergic"
+          ]
+        ],
+        "1-prefix3": [
+          [
+            "ade"
+          ],
+          [
+            "con"
+          ],
+          [
+            "ste"
+          ],
+          [
+            "pro"
+          ],
+          [
+            "int"
+          ],
+          [
+            "tra"
+          ]
+        ]
+      },
+      "queries": {
+        "1-rare": {
+          "median": 0.2,
+          "p95": 0.9,
+          "avgHits": 331
+        },
+        "1-common": {
+          "median": 17.5,
+          "p95": 23.1,
+          "avgHits": 19728
+        },
+        "2-rare": {
+          "median": 1,
+          "p95": 1.1,
+          "avgHits": 50
+        },
+        "2-common": {
+          "median": 11,
+          "p95": 16.8,
+          "avgHits": 8371
+        },
+        "3-rare": {
+          "median": 1.9,
+          "p95": 11.4,
+          "avgHits": 684
+        },
+        "3-common": {
+          "median": 5.5,
+          "p95": 10.6,
+          "avgHits": 2957
+        },
+        "1-everymail": {
+          "median": 36.6,
+          "p95": 43.3,
+          "avgHits": 99760
+        },
+        "1-prefix3": {
+          "median": 38.6,
+          "p95": 68.6,
+          "avgHits": 52279
+        }
+      },
+      "queriesLimit200": {
+        "1-everymail": {
+          "firstQueryMs": 35.5,
+          "hits": 200
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 25.25,
+        "pageCacheMB": 7.8125,
+        "jsHeapMB": 4.1
+      },
+      "disk": {
+        "opfsBytes": 211083264,
+        "dbBytes": 211058688,
+        "usage": 603981108,
+        "quota": 11341399348,
+        "persisted": false,
+        "files": 6
+      },
+      "persistRequest": false,
+      "secondTab": {
+        "ok": false,
+        "error": "Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file.",
+        "ms": 45
+      }
+    },
+    {
+      "n": 100000,
+      "mode": "cold-start",
+      "label": "rare",
+      "terms": [
+        "sibyl"
+      ],
+      "wasmMs": 14.400000095367432,
+      "vfsMs": 3.0999999046325684,
+      "openMs": 1.2999999523162842,
+      "opfsVfsPresent": false,
+      "crossOriginIsolated": false,
+      "version": "3.54.1",
+      "firstQueryMs": 6.799999952316284,
+      "hits": 206,
+      "totalMs": 35.5,
+      "mem": {
+        "wasmHeapMB": 8,
+        "pageCacheMB": 16,
+        "jsHeapMB": 1.4
+      }
+    },
+    {
+      "n": 100000,
+      "mode": "cold-start",
+      "label": "common",
+      "terms": [
+        "carlot"
+      ],
+      "wasmMs": 15.299999952316284,
+      "vfsMs": 3.0999999046325684,
+      "openMs": 1.3000001907348633,
+      "opfsVfsPresent": false,
+      "crossOriginIsolated": false,
+      "version": "3.54.1",
+      "firstQueryMs": 32.90000009536743,
+      "hits": 25008,
+      "totalMs": 61,
+      "mem": {
+        "wasmHeapMB": 20.0625,
+        "pageCacheMB": 16,
+        "jsHeapMB": 1.4
+      }
+    },
+    {
+      "n": 100000,
+      "mode": "main-thread-memory-1x",
+      "init": {
+        "wasmMs": 14.799999952316284,
+        "openMs": 1,
+        "opfsVfsPresent": false,
+        "version": "3.54.1"
+      },
+      "build": {
+        "genMs": 2186.699998855591,
+        "insertMs": 9016.000000238419,
+        "optimizeMs": 853.5,
+        "textMB": 353.29456424713135
+      },
+      "insert100": {
+        "insert100Ms": 5.6000001430511475
+      },
+      "queries": {
+        "1-rare": {
+          "median": 0.1,
+          "p95": 0.8,
+          "avgHits": 331
+        },
+        "1-common": {
+          "median": 8.4,
+          "p95": 11.5,
+          "avgHits": 19728
+        },
+        "2-rare": {
+          "median": 0.9,
+          "p95": 1.1,
+          "avgHits": 50
+        },
+        "2-common": {
+          "median": 4.8,
+          "p95": 9.3,
+          "avgHits": 8371
+        },
+        "3-rare": {
+          "median": 1.8,
+          "p95": 7.9,
+          "avgHits": 684
+        },
+        "3-common": {
+          "median": 3.2,
+          "p95": 7.1,
+          "avgHits": 2957
+        },
+        "1-everymail": {
+          "median": 28.7,
+          "p95": 30.2,
+          "avgHits": 99760
+        },
+        "1-prefix3": {
+          "median": 29.4,
+          "p95": 64.4,
+          "avgHits": 52279
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 373.75,
+        "pageCacheMB": 7.8125
+      }
+    },
+    {
+      "n": 100000,
+      "mode": "main-thread-memory-4x",
+      "init": {
+        "wasmMs": 62.09999990463257,
+        "openMs": 4.599999904632568,
+        "opfsVfsPresent": false,
+        "version": "3.54.1"
+      },
+      "build": {
+        "genMs": 9092.200000047684,
+        "insertMs": 39845.299999952316,
+        "optimizeMs": 4627.900000095367,
+        "textMB": 353.29456424713135
+      },
+      "insert100": {
+        "insert100Ms": 34.299999952316284
+      },
+      "queries": {
+        "1-rare": {
+          "median": 1.7,
+          "p95": 9.3,
+          "avgHits": 331
+        },
+        "1-common": {
+          "median": 44.6,
+          "p95": 57.4,
+          "avgHits": 19728
+        },
+        "2-rare": {
+          "median": 4.5,
+          "p95": 6.1,
+          "avgHits": 50
+        },
+        "2-common": {
+          "median": 28.7,
+          "p95": 45.7,
+          "avgHits": 8371
+        },
+        "3-rare": {
+          "median": 8.2,
+          "p95": 39.3,
+          "avgHits": 684
+        },
+        "3-common": {
+          "median": 14.9,
+          "p95": 37.6,
+          "avgHits": 2957
+        },
+        "1-everymail": {
+          "median": 143,
+          "p95": 202.9,
+          "avgHits": 99760
+        },
+        "1-prefix3": {
+          "median": 154.8,
+          "p95": 338.5,
+          "avgHits": 52279
+        }
+      },
+      "mem": {
+        "wasmHeapMB": 373.75,
+        "pageCacheMB": 7.8125
+      }
+    }
+  ]
+}
