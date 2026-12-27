@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useWatch } from "react-hook-form";
 import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
@@ -37,6 +38,7 @@ export function SettingsMailPane({
   const accounts = useSettingsMailAccounts(givenAccounts) ?? [];
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const { control } = controller.form;
+  const remoteImages = useWatch({ control, name: "remoteImages" });
   return (
     <SettingsPrefsFormPane controller={controller} continued={continued}>
       <FormField
@@ -74,7 +76,8 @@ export function SettingsMailPane({
           </FieldLabelRow>
         )}
       />
-      <SettingsMailImageSenders store={senders} />
+      {/* The list only counts with Ask: Never and Always load the same for every sender. */}
+      {remoteImages === "ask" ? <SettingsMailImageSenders store={senders} /> : null}
       <FormField
         control={control}
         name="signReplies"
