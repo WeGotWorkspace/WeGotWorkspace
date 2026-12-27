@@ -26,7 +26,7 @@ final class NotificationRowFacts
             return null;
         }
 
-        return NotificationRowFacts::nonEmpty(substr($value, strlen($prefix)));
+        return self::nonEmpty(substr($value, strlen($prefix)));
     }
 
     public static function queryParam(string $url, string $name): ?string
@@ -37,7 +37,7 @@ final class NotificationRowFacts
         }
         parse_str($query, $params);
 
-        return NotificationRowFacts::nonEmpty($params[$name] ?? null);
+        return self::nonEmpty($params[$name] ?? null);
     }
 
     public static function nonEmpty(mixed $value): ?string
