@@ -30,7 +30,7 @@ export function MailSnoozeMenu({ L, now, snoozed, onSnooze, onPickTime }: MailSn
   if (snoozed) {
     entries.push({
       id: "remove",
-      label: L.toastSnoozeRemoved,
+      label: L.snoozeRemove,
       onClick: () => onSnooze(null),
     });
   }

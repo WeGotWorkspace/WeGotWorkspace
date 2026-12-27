@@ -3,6 +3,7 @@ import type { MailMailbox, MailMailboxRole, MailThread } from "@/lib/models/mail
 import {
   isUnifiedView,
   MAIL_VIEW_ALL_INBOXES,
+  MAIL_VIEW_SNOOZED,
   MAIL_VIEW_UNREAD,
   mailboxView,
   roleView,
@@ -53,6 +54,17 @@ const ids = (view: string) =>
     .sort();
 
 describe("views across every mailbox", () => {
+  it("Snoozed lists a conversation once: its Sent part with your reply is already in the Inbox row", () => {
+    const until = "2026-12-25T08:00:00Z";
+    const inbox = thread("plan-in", "me:inbox", false, until);
+    const reply = { ...inbox.messages[0], id: "plan-reply" };
+    inbox.messages.push(reply);
+    const sent = { ...thread("plan-sent", "me:sent", false, until), messages: [reply] };
+    const onlySent = thread("waiting-sent", "me:sent", false, until);
+    const listed = threadsForView([inbox, sent, onlySent], mailboxes, MAIL_VIEW_SNOOZED, now);
+    expect(listed.map((item) => item.id).sort()).toEqual(["plan-in", "waiting-sent"]);
+  });
+
   it("Unread lists unread mail of every mailbox, but not Spam, Trash or snoozed mail", () => {
     expect(ids(MAIL_VIEW_UNREAD)).toEqual(["me-archive-unread", "me-in-unread", "team-in-unread"]);
     expect(viewBadgeCount(threads, mailboxes, MAIL_VIEW_UNREAD, now)).toBe(3);

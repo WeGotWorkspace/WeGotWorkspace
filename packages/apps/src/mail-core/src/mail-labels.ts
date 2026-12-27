@@ -69,6 +69,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   snoozeUntil: string;
   snoozePresets: Record<MailSnoozeId, string>;
   snoozePick: string;
+  /** The Snooze menu item that ends a snooze (an action, not the toast). */
+  snoozeRemove: string;
   tags: string;
   newTag: string;
   newTagPlaceholder: string;
@@ -288,6 +290,7 @@ export const defaultMailLabels: MailUILabels = {
     "next-week": "Next week",
   },
   snoozePick: "Pick date and time",
+  snoozeRemove: "Remove snooze",
   tags: "Tags",
   newTag: "New tag",
   newTagPlaceholder: "newsletters",

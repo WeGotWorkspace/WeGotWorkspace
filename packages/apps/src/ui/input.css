@@ -385,7 +385,7 @@ input.input:focus-visible:not(:read-only),
  */
 .select-ui__content,
 .popover-ui--frost {
-  @apply frost-chrome;
+  @apply frost-chrome-solid;
 }
 
 .select-ui__item {

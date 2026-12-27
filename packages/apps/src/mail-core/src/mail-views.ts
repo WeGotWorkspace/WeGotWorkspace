@@ -89,7 +89,27 @@ export function threadsForView(
     // all-inboxes
     return role === "inbox" && !isSnoozed(thread, now);
   });
-  return visible.sort((a, b) => compareThreadsDesc(a, b, now.getTime()));
+  const listed = view === MAIL_VIEW_SNOOZED ? withoutCopies(visible, mailboxes) : visible;
+  return listed.sort((a, b) => compareThreadsDesc(a, b, now.getTime()));
+}
+
+/**
+ * The server snoozes a whole conversation, so its Sent and Drafts parts are snoozed too. They
+ * already show inside the Inbox row (your own reply is part of it): leave out such a part
+ * when another listed row holds every one of its messages.
+ */
+function withoutCopies(threads: MailThread[], mailboxes: readonly MailMailbox[]): MailThread[] {
+  const shownElsewhere = (thread: MailThread) =>
+    threads.some(
+      (other) =>
+        other !== thread &&
+        other.accountId === thread.accountId &&
+        thread.messages.every((message) => other.messages.some((m) => m.id === message.id)),
+    );
+  return threads.filter((thread) => {
+    const role = roleOf(mailboxes, thread);
+    return !((role === "sent" || role === "drafts") && shownElsewhere(thread));
+  });
 }
 
 /** The number next to a sidebar row: unread threads, or every draft in Drafts. */
