@@ -98,8 +98,6 @@ final class DriveService
     }
 
     /**
-     * `nextOffset` is where the next page starts, null when this one reached the end (#3141).
-     *
      * @return array{location: string, nextOffset: int|null, files: list<array{type: string, path: string, name: string, size: int, time: int, permissions: int, myRights: array{mayView: bool, mayComment: bool, mayReview: bool, mayEditContent: bool, mayManageStructure: bool, mayShare: bool}, hasShares?: bool, hasPublicShare?: bool, hasTeamShare?: bool}>}
      */
     public function search(string $username, string $query, int $limit, int $offset = 0): array
@@ -117,13 +115,8 @@ final class DriveService
         $limit = max(1, min(100, $limit));
         $offset = max(0, $offset);
         $matches = $this->listEntries('/', $principal, true, $query);
-        $end = $offset + $limit;
 
-        return [
-            'location' => '/',
-            'nextOffset' => $end < count($matches) ? $end : null,
-            'files' => array_slice($matches, $offset, $limit),
-        ];
+        return ['location' => '/', 'nextOffset' => $offset + $limit < count($matches) ? $offset + $limit : null, 'files' => array_slice($matches, $offset, $limit)];
     }
 
     /**
