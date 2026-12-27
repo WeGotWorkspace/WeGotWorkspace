@@ -135,6 +135,19 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_a_backup_that_is_not_a_readable_zip_is_not_served(): void
+    {
+        $planted = $this->plantBackup();
+        file_put_contents($planted, "APP_KEY=base64:planted\n");
+
+        try {
+            app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+            $this->fail('Expected the download to be refused.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('is not served', $e->getMessage());
+        }
+    }
+
     /**
      * @return array<string, string>
      */

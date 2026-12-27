@@ -27,7 +27,13 @@ final class AdminBackupsTest extends WgwDatabaseTestCase
     public function test_admin_can_list_and_delete_backup(): void
     {
         $backupName = 'test-backup-0.1.0-to-0.1.1.zip';
-        app(WgwStorage::class)->data()->put('updates/backup/'.$backupName, 'fake-backup-bytes');
+        $tmp = tempnam(sys_get_temp_dir(), 'wgw-backup');
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+        $zip->addFromString('database.sqlite', 'fake-backup-bytes');
+        $zip->close();
+        app(WgwStorage::class)->data()->put('updates/backup/'.$backupName, (string) file_get_contents($tmp));
+        @unlink($tmp);
 
         $token = $this->adminBearerToken();
 
