@@ -7,7 +7,7 @@ import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
 import { docsHomeFolderTrail } from "@/docs-core/src/docs-home-folder-trail";
 import { useDocsHomeNewFolder } from "@/docs-core/src/use-docs-home-new-folder";
 import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
@@ -59,8 +59,7 @@ import { getDocsSyncRunner } from "@/lib/offline/docs/docs-sync-runner";
 import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
 import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
 import { setDriveSyncConflictListener } from "@/lib/offline/drive/drive-sync-conflicts";
-import { readDocsBodySyncProgress } from "@/lib/offline/docs/docs-body-sync";
-import { useOfflineBodySyncRunning } from "@/lib/offline/core/use-offline-body-sync-running";
+import { contentRunKey } from "@/lib/offline/core/content-run-queue";
 import { DOCS_DOMAIN } from "@/lib/offline/docs/docs-schema";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
 import { useDomainOutboxNotice } from "@/lib/offline/core/use-domain-outbox-notice";
@@ -258,11 +257,13 @@ export function DocsHomeWorkspace({
   const files = tagOverrides.files;
   const reload = listing.reload;
 
-  const { offlineAvailableIds, offlinePendingSyncIds, refresh } = useDocsHomeOfflineAvailability(
-    files,
-    Boolean(offlineUsername),
-    offlineUsername,
-  );
+  const {
+    offlineAvailableIds,
+    offlinePendingSyncIds,
+    hasResolved: offlineAvailabilityResolved,
+    bodyRunQueued,
+    refresh,
+  } = useDocsHomeOfflineAvailability(files, Boolean(offlineUsername), offlineUsername);
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
   // "Changes synced" only when this reconnect's queued changes all reached the server.
@@ -322,34 +323,6 @@ export function DocsHomeWorkspace({
     [offlineUsername],
   );
 
-  const bodySyncDoneRef = useRef(-1);
-  const readBodySyncProgress = useCallback(() => {
-    if (!offlineUsername) {
-      return Promise.resolve({
-        running: false,
-        total: 0,
-        synced: 0,
-        failed: 0,
-        updatedAt: 0,
-      });
-    }
-    return readDocsBodySyncProgress(offlineUsername).then((progress) => {
-      // A run over many Docs takes a while: each body it stores drops that
-      // row's "Syncing offline" badge now, not when the whole run ends.
-      const done = progress.synced + progress.failed;
-      if (done !== bodySyncDoneRef.current) {
-        bodySyncDoneRef.current = done;
-        refresh();
-      }
-      return progress;
-    });
-  }, [offlineUsername, refresh]);
-
-  const docsBodySyncRunning = useOfflineBodySyncRunning({
-    enabled: Boolean(offlineUsername),
-    readProgress: readBodySyncProgress,
-  });
-
   useOfflineSyncToast(reconnectSync.syncing, labels.toastSynced, reconnectSync.landed);
 
   useEffect(() => {
@@ -358,8 +331,14 @@ export function DocsHomeWorkspace({
 
   /** Row badge dots: only pending body sync or unsaved/outbox/collab — never green "available offline". */
   const offlineSyncingIds = useMemo(
-    () => docsHomeOfflineSyncingIds(files, docsBodySyncRunning, offlineAvailableIds),
-    [docsBodySyncRunning, files, offlineAvailableIds],
+    () =>
+      docsHomeOfflineSyncingIds(files, {
+        isQueued: (file) => Boolean(file.apiPath && bodyRunQueued.has(contentRunKey(file.apiPath))),
+        offlineAvailableIds,
+        availabilityResolved: offlineAvailabilityResolved,
+        online,
+      }),
+    [bodyRunQueued, files, offlineAvailabilityResolved, offlineAvailableIds, online],
   );
   const offlineBadgePendingIds = useMemo(
     () => docsHomeOfflineBadgePendingIds(offlinePendingSyncIds, offlineSyncingIds),
@@ -633,7 +612,7 @@ export function DocsHomeWorkspace({
             error={listing.error}
             notice={<NoticeBar label={labels.noticeBarLabel} notices={[syncNotice]} />}
             offlinePendingSyncIds={offlineBadgePendingIds}
-            offlineLabels={docsHomePaneOfflineLabels(labels, docsBodySyncRunning)}
+            offlineLabels={docsHomePaneOfflineLabels(labels, offlineSyncingIds.size > 0)}
             query={query}
             onQueryChange={setQuery}
             searchEnabled
