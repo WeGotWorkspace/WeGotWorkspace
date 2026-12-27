@@ -96,6 +96,9 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - No vault plaintext reaches IndexedDB, localStorage, the service worker cache or y-indexeddb in the browser. Proof: `path: packages/apps/src/lib/offline/core/offline-storage-gate.test.ts` (extended with a vault domain that must write nothing durable), and `path: packages/apps/e2e/vault-no-plaintext-at-rest.spec.ts` assertion `vault session leaves no sentinel in any browser store` (new).
 - The server stores no vault name or content in plaintext. Proof: `path: packages/api/tests/Feature/Vault/VaultSentinelTest.php` assertion `test_no_table_or_disk_file_contains_the_sentinel` (new; a client fixture uploads a file, a doc save and comments with a sentinel name and body; every table and the disk are searched).
 - Keys are wrapped only for members whose membership entry verifies. A client that trusts the server's member list wraps for an injected member. Proof: `path: packages/apps/src/lib/crypto/vault-membership.test.ts` assertion `refuses to wrap for an unsigned member` (new).
+- Keys are wrapped for escrow only when a vault manager signed that escrow key into the vault's chain. A client that trusts the directory's escrow key wraps every epoch for a key the server planted. Proof: `path: packages/apps/src/lib/crypto/vault-escrow.test.ts` assertion `refuses to wrap for an escrow key the chain does not name` (new).
+- An epoch without a wrap for every enrolled member, and for escrow when on, is refused. Proof: `path: packages/api/tests/Feature/Vault/VaultEpochTest.php` assertion `test_an_epoch_missing_a_member_wrap_is_refused` (new).
+- Device approval encrypts only to the authenticated one-time key. Proof: `path: packages/apps/src/lib/crypto/device-approval.test.ts` assertion `a key revealed after the nonce that does not match the commitment is refused` (new).
 - A removed member gets no key for content written after removal. Proof: `path: packages/apps/src/lib/crypto/vault-rotation.test.ts` assertion `content after removal uses an epoch the removed identity cannot unwrap` (new).
 - Collab for non-vault documents is unchanged. Proof: `path: packages/apps/src/lib/collab/docs-collab-persistence.test.ts` (unchanged, must stay green) and `cmd: pnpm test:apps-done-gate`.
 - Every chunk leaves main working without the next one; vault UI stays behind a feature flag until `v-native` and `v-collab` land. Proof: `cmd: pnpm test:api-done-gate && pnpm test:apps-done-gate`.
@@ -143,7 +146,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-identity`
 - **Skill:** api, apps-ui, security, testing
 - **Inputs:** spec sections 3 and 5; device rows for native clients — [native-clients.md](../../../docs/architecture/native-clients.md); storage profiles — `path: packages/apps/src/lib/offline/core/storage-policy.ts:30`.
-- **Done when:** enrolment with the blocking recovery key step; device keys per platform; device approval with a short code; recovery with the recovery key; the browser device registry; the per-organisation key log with signed entries, head checks and pinning; safety numbers; identity rotation on device removal.
+- **Done when:** enrolment with the blocking recovery key step; device keys per platform; device approval by QR fingerprint or a commit-then-reveal short code; recovery through the recovery key pair and the sealed server copy; the browser device registry; the per-organisation key log with signed entries, one-head compare-and-set, head checks and pinning; safety numbers; identity rotation on device removal, signed by the old and new key, with the recovery copy re-sealed.
 - **Verify with:** `pnpm test:api-done-gate`; `pnpm test:apps-done-gate`; e2e enrolment, second device approval and recovery.
 - **Parallel with:** none
 
@@ -152,7 +155,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-membership`
 - **Skill:** api, apps-ui, security, testing
 - **Inputs:** spec sections 2, 4 and 7.
-- **Done when:** vault creation; signed membership chain; the generic key store; epochs with the chain; progressive enrolment; guest members; internal links and the "request access" flow; removal with lazy rotation by compare-and-set; vault settings.
+- **Done when:** vault creation; signed membership chain with one-head compare-and-set and signatures checked against the key current at that log position; the generic key store; epochs with the chain and a complete wrap set; progressive enrolment; guest members; internal links and the "request access" flow; removal with lazy rotation by compare-and-set; vault settings.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/crypto/vault-membership.test.ts src/lib/crypto/vault-rotation.test.ts`; `pnpm test:api-done-gate`.
 - **Parallel with:** none
 
@@ -179,7 +182,7 @@ Product questions from spec.md "Open questions". Each blocks only the chunk name
 - **id:** `v-escrow`
 - **Skill:** api, apps-ui, security, testing
 - **Inputs:** spec section 6.
-- **Done when:** escrow key creation on an admin's device with the offline kit; escrow admins; escrow wraps per vault with the default on; turning escrow off deletes the wraps; recovery of a reset identity; member-visible log entries for every escrow use.
+- **Done when:** escrow key creation on an admin's device with the offline kit; escrow admins, added and removed; escrow key rotation on admin removal or a lost kit; the escrow key signed into each vault's membership chain by a manager, with fingerprint display and a blocking warning on change; escrow wraps per vault with the default on; turning escrow off deletes the wraps; recovery of a reset identity; member-visible log entries for every escrow use.
 - **Verify with:** `pnpm test:api-done-gate`; e2e recovery of a member who lost every device and the recovery key.
 - **Parallel with:** `v-files`, `v-collab`, `v-wipe`
 

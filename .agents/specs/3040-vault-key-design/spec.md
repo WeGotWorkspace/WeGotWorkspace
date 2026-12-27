@@ -36,7 +36,7 @@ In one paragraph: every file version gets a random content key. Content keys are
 | Attacker | Protected? | How |
 |---|---|---|
 | Someone with the server's disks, database or backups (including us) | Yes: contents and names | Only ciphertext and wrapped keys are stored. No key that opens them is on the server. |
-| The operator running modified server code that is not served to clients (API, collab relay, storage) | Yes: contents and names. No: availability, metadata (sizes, tree, times, who and when) | Clients verify signatures on keys and memberships (sections 3 and 4). Rollback and dropping of messages are only partly detectable (section 9). |
+| The operator running modified server code that is not served to clients (API, collab relay, storage) | Yes: contents and names. No: availability, metadata (sizes, tree, times, who and when) | Clients verify signatures on keys, memberships and the vault's escrow key (sections 3, 4 and 6). A key seen for the first time is trusted on first use until someone compares safety numbers or the escrow fingerprint, so a server that plants a key before anyone compares is caught only by that comparison. Rollback and dropping of messages are only partly detectable (sections 9 and 11). |
 | The operator serving modified web app code | Only for members who verify the build (section 10) or use the native client | #3043. In the browser this is the weakest point and is said so in the product. |
 | A removed member | Only for files added after removal | Lazy rotation (D5). What they could read before stays possibly copied. |
 | A lost or stolen device, locked | Yes | Local data is ciphertext under a device key in Keychain or Keystore (D4). |
@@ -133,7 +133,8 @@ organisation escrow key pair (hybrid KEM), one per organisation, when any vault 
 device key (symmetric, never leaves the device), one per device
   └── encrypts ── the member's identity private key on that device
 personal recovery key (random 256-bit, kept by the person)
-  └── encrypts ── a server-held copy of the identity private key
+  └── derives (HKDF) ── recovery key pair (hybrid KEM, deterministic from the recovery key)
+                          └── its public key seals ── a server-held copy of the identity private key
 ```
 
 Choices made here:
@@ -141,6 +142,7 @@ Choices made here:
 - **"Folder key" is the vault key.** The decision names a folder key. In v1 a vault has one membership, set on its top folder, so subfolders do not get keys of their own: every node in the vault uses the vault key of the epoch it was written in. Subfolders with their own, narrower membership are [Q4](#open-questions).
 - **A content key per file version, not per file.** Every upload or save is a new random key. Versions are whole encrypted blobs (D7), so a new version never has to reuse a nonce under an old key, and lazy rotation (D5) follows by itself: anything written after a removal uses the new epoch.
 - **Epoch chain.** Each new vault key wraps the previous one. A new member is wrapped only the current vault key and can open every older epoch through the chain. A removed member knows the old epochs, which is what D5 accepts, but not the new one.
+- **Recovery copy sealed to a public key.** The recovery key does not encrypt the server copy directly. HKDF turns it into the seed of an X-Wing key pair, whose public key is published at enrolment (signed by the identity key). The server copy of the identity private key is HPKE-sealed to that public key. Any of the person's devices can therefore re-seal the copy after an identity rotation (section 5) without knowing the recovery key, and a lost device cannot open the new copy.
 - **Generic key store**, taken over from #336: one table of wrapped keys (`resource_type`, `resource_id`, `principal`, `key_id`, `wrapped_key`, `envelope_version`). Resource types: `vault_epoch`, `content`, `document`. Principals: a user's identity key id, the escrow key id, or a vault epoch. No plaintext key is ever stored on the server.
 
 ### 3. Identity keys, distribution and verification
@@ -149,11 +151,13 @@ Each person who uses a vault has one identity: a hybrid KEM key pair (others wra
 
 **Distribution.** The server publishes identity public keys in a key directory. A client never takes a public key from the directory without checking it as follows.
 
-**Key log (key transparency, minimal form).** Every change to the directory (a new identity, a new device approved, an identity reset, an escrow key) is an entry in an append-only log per organisation. Each entry is signed by the key that authorises it (see below) and holds the hash of the previous entry. The server publishes the head hash. Clients:
+**Key log (key transparency, minimal form).** Every change to the directory (a new identity, a new device approved, an identity rotation, an identity reset, an escrow key and its rotation, an escrow admin added or removed) is an entry in an append-only log per organisation. Each entry is signed by the key that authorises it (see below) and holds the hash of the previous entry. The server publishes the head hash. Clients:
 
 - remember, per organisation, the last head they saw and check that each new head extends it (no entry removed or rewritten);
 - remember, per person, the identity key they last used (pinning) and show a warning when it changes;
 - verify each entry's signature before using the key in it.
+
+**One head, compare-and-set.** The server appends an entry only if the entry's previous hash is the current head, the same compare-and-set as vault epochs (section 7). Two clients that append at once cannot fork the log: the loser gets a conflict, re-reads the head, checks its entry still applies, and retries. The vault membership chain (below) follows the same rule.
 
 A server that shows different logs to different people (a split view) is not caught by this alone; that needs gossip between clients or an external witness, which is later. Members who want certainty compare safety numbers (below).
 
@@ -164,12 +168,13 @@ A server that shows different logs to different people (a split view) is not cau
 | New identity (first enrolment) | The new identity key itself (self-signed). Trust comes from the safety number or from the first use being pinned. |
 | New device for an existing identity | The identity signing key, on a device that already has it (section 5). |
 | Recovery with the recovery key | Nothing new: the identity key is the same, only a device is added, signed by the identity key the recovery key opened. |
+| Identity rotation (after a device is removed, section 5) | Both the old identity key (on a remaining or recovered device) and the new one. Other members' clients move their pin to the new key without a warning, because the old key vouches for it, and wrap new epochs only for the new key from then on. The entry also carries the re-sealed recovery copy's hash. |
 | Identity reset (all devices and the recovery key lost; escrow recovery) | The new identity key, and counter-signed by the escrow admin who did the recovery. Other members see "identity of X was reset by the organisation" and must accept before their client wraps keys for it. |
-| Organisation escrow key | The escrow admin's identity key. |
+| Organisation escrow key, its rotation, adding or removing an escrow admin | An escrow admin's identity key. This alone is not trusted for wrapping: admin status is the server's word, so each vault manager also signs the escrow key into the vault's membership chain (section 6). |
 
 **Safety numbers.** Each pair of members can compare a short number derived from both identity keys, in person or over a call, as in Signal. A member whose number was compared shows "verified"; a later change of that key shows a blocking warning instead of a soft one.
 
-**Membership is signed too.** The server could otherwise add a member (or a fake user) to a vault and wait for clients to wrap the vault key for it. Every change to a vault's member list is an entry signed by a vault manager's identity key, chained like the key log. A client wraps keys only for members whose addition it can verify back to the vault's creation entry. An organisation admin who is not a vault member cannot add themselves cryptographically; they can only reach a vault through escrow, which is logged (section 6).
+**Membership is signed too.** The server could otherwise add a member (or a fake user) to a vault and wait for clients to wrap the vault key for it. Every change to a vault's member list is an entry signed by a vault manager's identity key, chained like the key log. A client wraps keys only for members whose addition it can verify back to the vault's creation entry. Appends use one head with compare-and-set, as the key log does. A manager's signature is checked against the identity key that was current for that manager at that point of the key log, so an identity rotation later does not invalidate older membership entries, and an entry signed with a key that was already rotated away is refused. An organisation admin who is not a vault member cannot add themselves cryptographically; they can only reach a vault through escrow, which is logged (section 6).
 
 ### 4. Vault membership, sharing and roles
 
@@ -178,7 +183,7 @@ A server that shows different logs to different people (a split view) is not cau
 - **Members without keys yet** (progressive enrolment, from #339): a person can be invited before they have enrolled. They are listed as "waiting for setup"; once they enrol, the next online manager's client wraps the key for them. One member without keys never blocks the vault.
 - **Guest members**: guests (`users.origin = guest`, Epic #2840) sign in with an email link and have no password. They enrol like anyone else: identity key, device key, recovery key. Their identity is shown with a "guest" badge, and the share dialog nudges the inviter to compare safety numbers, because an email-link sign-in is a weaker proof of who they are. Guests are never escrow admins. Escrow covers guests when it is on.
 - **Read and comment members** hold the vault key like writers do. Who may change content stays enforced by the server (it refuses uploads and saves from readers), not by cryptography. A reader with a modified client could make ciphertext that decrypts, but the server will not store or relay it as a write. This matches today's update guard model for collab.
-- **Internal links** (D6) are `/drive/node/<node id>` style links. Opening one runs the normal access check; a non-member gets "request access", and a manager who approves goes through "adding a member". A Drive "request access" flow does not exist yet and is part of v1 (plan, chunk `v-sharing`).
+- **Internal links** (D6) are `/drive/node/<node id>` style links. Opening one runs the normal access check; a non-member gets "request access", and a manager who approves goes through "adding a member". A Drive "request access" flow does not exist yet and is part of v1 (plan, chunk `v-membership`).
 
 ### 5. Devices, enrolment, unlock and personal recovery
 
@@ -187,20 +192,25 @@ A server that shows different logs to different people (a split view) is not cau
 - **Device key.** Each device makes a random symmetric device key that never leaves it:
   - macOS and iOS: Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, protected by the Secure Enclave where the device has one.
   - Android: Keystore, hardware-backed where available, user authentication required to use it.
+  - Windows, when the native client ships there (today it is macOS first, `docs/architecture/native-clients.md`): a CNG key in the TPM through the Platform Crypto Provider, falling back to DPAPI bound to the user where there is no TPM.
   - Browser: a non-extractable WebCrypto AES-GCM key in IndexedDB, only on a device whose storage profile is `own` (`docs/architecture/storage-policy.md`). On a `shared` profile, or with Drive storage `off`, nothing is kept: keys live in tab memory and every new session must unlock again with an approval or the recovery key.
 - The identity private keys are stored on the device encrypted under the device key. That is key material, not vault content, so the browser may keep it in IndexedDB on an `own` device without breaking D4. The vault content itself stays online only in the browser.
 - **Device registry.** Every device that holds an identity key is listed (browser devices get rows next to `native_devices`), with a label and last use. The person can remove one; an admin can remove one for a person.
 
-**Enrolment (first device).** The client makes the identity key pairs and the personal recovery key, then shows a blocking step: "Save your recovery key. We cannot recover it for you." The step needs the person to type back part of the key or confirm a download; it is not a settings toggle (#337). The server receives the identity public keys, the self-signed log entry, and the identity private key encrypted under the recovery key.
+**Enrolment (first device).** The client makes the identity key pairs and the personal recovery key, then shows a blocking step: "Save your recovery key. We cannot recover it for you." The step needs the person to type back part of the key or confirm a download; it is not a settings toggle (#337). The server receives the identity public keys, the recovery public key (section 2), the self-signed log entry, and the identity private key sealed to the recovery public key.
 
 **Recovery key format.** 256 random bits, shown as groups of characters from an unambiguous alphabet with a checksum, offered as a printable sheet and as a file. It is not derived from anything the person chose.
 
 **A new device, two ways.**
 
-1. **Approval from a device the person already has.** The new device makes a one-time HPKE key pair and shows a short code. The existing device sees a request listing the new device's label, the person compares the code, and the existing device encrypts the identity private keys to the one-time key and signs a "device added" entry. The server only carries the encrypted bundle.
-2. **Recovery key.** The new device fetches the server copy, decrypts it with the recovery key, and signs its own "device added" entry with the recovered identity key.
+1. **Approval from a device the person already has.** The new device makes a one-time X-Wing key pair. The existing device sees a request listing the new device's label, and the person authenticates the one-time public key in one of two ways:
+   - **QR code (default when the existing device has a camera):** the new device shows a QR code holding the full SHA-256 fingerprint of its one-time public key; the existing device scans it and compares the full fingerprint with the key the server delivered.
+   - **Short code (when there is no camera):** commit-then-reveal short authentication string, as in ZRTP and Bluetooth numeric comparison. The new device first sends a commitment (hash of its one-time public key and a random nonce); only after the server has delivered that commitment does the existing device send its own random nonce; then the new device reveals its key and nonce. Both devices show a 6-digit code derived from both nonces and the key. Because the new side is committed before it sees the other nonce, a server cannot try keys until the codes match; its one chance to guess succeeds with probability one in a million.
 
-**Lost device.** Removing a device from the registry stops its tokens at once (today's native device sign-out). The lost device still knows the identity private key and the vault keys it had. So removing a device also rotates the person's identity key (a new key, signed by the old one from a remaining device) and starts a lazy rotation in every vault the person is in, exactly as for a removed member (section 7). If the person has no remaining device, they rotate after recovering with the recovery key.
+   The existing device encrypts the identity private keys only to the one-time key that the QR code or the short code authenticated, and signs a "device added" entry. The server only carries the encrypted bundle.
+2. **Recovery key.** The new device fetches the server copy, derives the recovery key pair from the recovery key, opens the copy, and signs its own "device added" entry with the recovered identity key.
+
+**Lost device.** Removing a device from the registry stops its tokens at once (today's native device sign-out). The lost device still knows the identity private key and the vault keys it had. So removing a device also rotates the person's identity key: a remaining device makes the new key pair, signs the rotation entry with the old and the new key (section 3), re-seals the server recovery copy to the unchanged recovery public key, and starts a lazy rotation in every vault the person is in, exactly as for a removed member (section 7). If the person has no remaining device, they rotate after recovering with the recovery key.
 
 **Admin sign-out of a person** (sign-out everywhere, disabled account) ends server access; the clients wipe at next contact (section 8). It does not delete the person's keys.
 
@@ -211,8 +221,16 @@ A server that shows different logs to different people (a split view) is not cau
 - The escrow key pair is made on the device of an organisation admin, who becomes the first **escrow admin**. The private key is wrapped for each escrow admin's identity key and stored on the server, and is also offered once as an offline escrow kit (printable and file, same format as a recovery key) for the organisation to keep in a safe.
 - WeGotWorkspace never sees the escrow private key. In SaaS, our staff cannot become escrow admins of a customer organisation.
 - Adding another escrow admin is done by an existing one, who wraps the escrow private key for the new admin and signs the log entry.
+- **Removing an escrow admin, or reporting the offline kit lost,** rotates the escrow key: a remaining escrow admin's device makes a new escrow key pair and a new offline kit, wraps the new private key for the remaining escrow admins, and signs the log entry. The server deletes the wraps of the old escrow private key. Each escrow-on vault then needs its manager to sign the new escrow key into the membership chain (next paragraph); until that happens, clients keep wrapping for nobody but members, and the vault shows "escrow paused: waiting for a manager". When a manager signs the new key, that vault starts a lazy rotation (section 7) whose new epoch is wrapped for the new escrow key, and the old escrow wraps of that vault are deleted. As with D5, the former admin or kit holder may have kept the old escrow key and so can still open what was wrapped for it before; the settings say so.
 
-**Per vault.** When escrow is on for a vault (the default, D1), every vault epoch key is also wrapped for the escrow public key, by the client that makes the epoch. Clients check, before wrapping, that the escrow public key comes from a signed log entry. When the vault manager turns escrow off, the escrow wraps of that vault are deleted on the server; the UI says that an escrow admin who already used them may have kept keys. Turning escrow on later makes the next online manager wrap all epochs for escrow.
+**Per vault.** When escrow is on for a vault (the default, D1), every vault epoch key is also wrapped for the escrow public key, by the client that makes the epoch.
+
+**Root of trust for the escrow key.** A log entry signed by "an escrow admin" is not enough, because who is an organisation or escrow admin is only the server's word; a modified server could make up an admin and an escrow key, and every client would wrap every epoch for it. So:
+
+- When a vault is created with escrow on, and whenever escrow is turned on or the escrow key rotates, a vault manager's client signs the escrow public key's fingerprint into the vault's membership chain.
+- Clients wrap only for the escrow key named in the vault's chain, never for whatever the directory currently says.
+- The vault settings list the escrow admins and show the escrow key's fingerprint, so a manager can compare it with an escrow admin out of band, as with safety numbers. The manager's client shows the fingerprint and the admins' names before signing.
+- A change of the escrow key in the directory that no manager has signed yet shows a blocking warning to the vault's managers, not a silent switch. When the vault manager turns escrow off, the escrow wraps of that vault are deleted on the server; the UI says that an escrow admin who already used them may have kept keys. Turning escrow on later makes the next online manager wrap all epochs for escrow.
 
 **Recovery with escrow.** A person who lost every device and their recovery key:
 
@@ -229,10 +247,11 @@ Turning the escrow off only stops new wraps. It does not unshare anything the es
 **Decided by product lead 2026-12-27** (D5); mechanics:
 
 1. A manager removes the member. The server ends their access at once, deletes the key store rows wrapped for them, records a signed membership entry, and marks the vault "rotation pending".
-2. The next remaining member's client that opens the vault (any member with write or manage) makes vault key epoch n+1, wraps it for every remaining member and for escrow when on, wraps epoch n under n+1, and posts it. The server accepts it only if the vault is still at epoch n (compare-and-set), so two clients racing produce one epoch.
-3. While rotation is pending, clients do not write new content with epoch n: the client that wants to write does the rotation first.
-4. Existing files keep their keys. Docs and Sheets start a new document key generation at their next save (section 9).
-5. "Re-encrypt everything" later re-encrypts old content keys and blobs from a remaining member's device, chunked and resumable, because of the shared-hosting constraint (no queue workers, 30 to 60 second requests).
+2. The next remaining member's client that opens the vault (any member with write or manage) makes vault key epoch n+1, wraps it for every remaining member that has keys and for the chain's escrow key when on, wraps epoch n under n+1, and posts it. The server accepts it only if the vault is still at epoch n (compare-and-set), so two clients racing produce one epoch.
+3. **Complete wrap set.** The server refuses epoch n+1 unless it carries a wrap for every current member with an enrolled identity and for escrow when on; members still "waiting for setup" are wrapped later (section 4). The rotating client checks the same list against the signed membership chain, not the server's list. A remaining member's client that cannot unwrap the current epoch with its own key reports it and asks a manager's client to wrap it again; it does not fall back to writing with an older epoch.
+4. While rotation is pending, clients do not write new content with epoch n: the client that wants to write does the rotation first.
+5. Existing files keep their keys. Docs and Sheets start a new document key generation at their next save (section 9).
+6. "Re-encrypt everything" later re-encrypts old content keys and blobs from a remaining member's device, chunked and resumable, because of the shared-hosting constraint (no queue workers, 30 to 60 second requests).
 
 ### 8. Devices and the rule "never stored readable" (#3047)
 
@@ -257,7 +276,7 @@ Further rules:
 **Decided by product lead 2026-12-27** that this is in v1 (D7). How collab works today, from reading `main`:
 
 - Peers form a WebRTC mesh with HTTP signaling, all in plain PHP request and response; there is no Yjs or websocket server process (`DocCollabSignalingService.php:19`, `docs/architecture/jmap-push.md:22`).
-- Sync and awareness frames travel on data channels (`use-docs-collab-mesh.ts:152`). When a channel is not up within 5 seconds, Yjs updates go through the server mailbox in `collab_messages` as base64 in JSON (`docs-collab-http-fallback.ts:15`, `CollabYjsMailbox.php:20`). The server checks shape, size (64 KiB) and rate, and refuses updates from read peers; it never decodes them. Awareness is not relayed over HTTP (`RtcSignalingPolicy.php:94`).
+- Sync and awareness frames travel on data channels (`use-docs-collab-mesh.ts:153`). When a channel is not up within 5 seconds (`docs-collab-http-wire.ts:12`), Yjs updates go through the server mailbox in `collab_messages` as base64 in JSON (`CollabYjsMailbox.php:20`). The server checks shape, size (64 KiB) and rate, and refuses updates from read peers; it never decodes them. Awareness is not relayed over HTTP (`RtcSignalingPolicy.php:94`).
 - Room ids are `f_` + base64url of the path (`RoomIdCodec.php:12`); `collab_peers.room_path` stores the path in plaintext (`2026_11_21_000955_wgw_collab_peers_room_path.php:22`).
 - Saves: the client renders the document text (`.md`, `.txt`, `.csv`, `.ycsv`) and sends it framed together with the full `Y.encodeStateAsUpdate` (`docs-collab-server-io.ts:206`, `FramedPayload.php:9`). The server writes the text, and the Yjs state to the hidden sidecar `.{name}.yjs` (`CollabSidecarPaths.php:37`, `DocCollabDocumentService.php:214`), then indexes the text for search and records a version (`DocCollabDocumentService.php:232`). Sheets gzip the sidecar on the client (`collab-sidecar-gzip.ts:1`).
 - `doc_yjs_state` holds only hashes (sha256 of the text, sha1 of the sidecar) for external-write detection (`2026_10_18_000650_wgw_create_doc_yjs_state.php:27`). No compaction exists; every save is a full snapshot.
@@ -323,7 +342,7 @@ What we tell customers: with the extension or the native client, the vault prote
 
 ### 11. Names, metadata and search
 
-- **Stored per node** (vault key of the node's epoch, AES-256-GCM, associated data = vault id and node id so a name cannot be moved to another node): name, media type, client-side modified time. The server keeps: node id, parent node id, size of the ciphertext, server timestamps, version count, owner and members.
+- **Stored per node** (vault key of the node's epoch, AES-256-GCM, associated data = vault id, node id, epoch key id and a name version that grows with every rename, so a name cannot be moved to another node): name, media type, client-side modified time. The client remembers, in memory, the highest name version it saw per node this session and refuses an older one, so a server that serves an old name to roll back a rename is caught within a session; across sessions this is not detected in v1, as for snapshots (section 9). The server keeps: node id, parent node id, size of the ciphertext, server timestamps, version count, owner and members.
 - Files are stored under their node id (#3041); a vault node never has a readable name in `jmap_file_nodes`, `storage_key`, `drive_shares`, `drive_starred_items`, `search_documents`, notifications or logs.
 - **Name list endpoint**: one call returns, for a vault, every node id with its parent and its encrypted name. The client decrypts in memory and keeps no copy on disk in the browser; the native client may keep the encrypted list in its ciphertext store.
 - **Search UI**: the client runs the local name search over the decrypted list and merges the hits into the existing search results; vault hits are marked with the vault. No server content index, no blind index (D3).
@@ -333,13 +352,15 @@ What we tell customers: with the extension or the native client, the vault prote
 ### 12. File content encryption
 
 - Segmented AES-256-GCM, 1 MiB plaintext segments, nonce = segment counter with a final-segment flag (the STREAM construction), so segments cannot be reordered, dropped or cut off at the end undetected. The content key is new per version, so counter nonces never repeat.
-- Segments line up with the chunked upload API (#1500), so large files are encrypted and uploaded piece by piece without holding the file in memory.
+- Segments are independent of upload parts: the client encrypts in 1 MiB segments and the existing chunked upload path (#1500) splits the ciphertext into its adaptive part sizes (`drive-upload-part-size.ts`, which can go down to 256 KiB). Large files are encrypted and uploaded piece by piece without holding the file in memory.
 - Whole-blob versions (D7); no dedup by hash (D7): equal files in different vaults or versions look different.
 
 ## Edge cases
 
 - **Member is in many vaults and loses a device**: one identity rotation, then lazy rotation in each vault, done by whoever opens each vault next.
-- **Two managers remove members at the same time**: compare-and-set on the epoch; the losing client re-reads and rotates again from the new state.
+- **Two managers remove members at the same time**: compare-and-set on the membership chain head and on the epoch; the losing client re-reads and retries from the new state.
+- **An escrow admin leaves the organisation, or the offline escrow kit is lost**: escrow key rotation (section 6); escrow pauses in each vault until a manager signs the new escrow key in; then lazy rotation. What the old key could open stays possibly opened.
+- **A rotating client posts an epoch that leaves a member out**: the server refuses it (complete wrap set, section 7); a remaining member whose client still cannot unwrap the current epoch gets it wrapped again by a manager.
 - **Last manager leaves**: the server refuses removing the last manager; an organisation admin can make another member a manager only by a membership entry signed by a remaining manager, or through escrow (logged).
 - **Vault with escrow off and every member lost every key**: the content is gone for good. The vault settings show this risk when escrow is turned off.
 - **Moving a file from normal Drive into a vault**: the client downloads, encrypts and uploads it as a new vault file, then deletes the original. The server had the original in plaintext, which the move dialog says.
