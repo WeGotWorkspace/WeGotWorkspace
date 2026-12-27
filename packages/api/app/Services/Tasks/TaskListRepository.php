@@ -19,6 +19,7 @@ use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Guest\ExternalUserGate;
+use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Notify\CollectionSharedNotify;
 use App\Services\Notify\NotificationProjects;
 use App\Services\Tasks\Threads\TaskThreadHooks;
@@ -34,6 +35,8 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 final class TaskListRepository
 {
     private const CALENDAR_COLOR_PROPERTY = '{http://apple.com/ns/ical/}calendar-color';
+
+    private const CALENDAR_ORDER_PROPERTY = '{http://apple.com/ns/ical/}calendar-order';
 
     public function __construct(
         private readonly UserCalendarCollectionsProvisioner $calendarCollectionsProvisioner,
@@ -132,6 +135,9 @@ final class TaskListRepository
         if (array_key_exists('color', $payload) && is_string($payload['color']) && trim($payload['color']) !== '') {
             $properties[self::CALENDAR_COLOR_PROPERTY] = trim($payload['color']);
         }
+        if (array_key_exists('sortOrder', $payload)) {
+            $properties[self::CALENDAR_ORDER_PROPERTY] = self::sortOrder($payload['sortOrder']);
+        }
 
         try {
             $this->backends->make()->createCollection(CollectionKind::TaskList, $principalUri, $uri, $properties);
@@ -145,6 +151,17 @@ final class TaskListRepository
         }
 
         return $this->mapTaskList($username, $instance, $groupSlug);
+    }
+
+    /**
+     * Brings a dismissed share back when the patch subscribes, so a caller can
+     * load it afterwards ({@see show()} hides dismissed shares).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function restoreWhenSubscribing(string $username, string $taskListId, array $payload): void
+    {
+        $this->collectionAccess->restoreWhenSubscribing($username, CollectionKind::TaskList, $taskListId, $payload);
     }
 
     /**
@@ -169,6 +186,10 @@ final class TaskListRepository
             );
 
             $mutations = $this->collectionAccess->propertyMutations($payload);
+            if (array_key_exists('sortOrder', $payload)) {
+                // Per instance, like the name: a sharee orders their own copy.
+                $mutations[self::CALENDAR_ORDER_PROPERTY] = self::sortOrder($payload['sortOrder']);
+            }
 
             if ($mutations !== []) {
                 $propPatch = new PropPatch($mutations);
@@ -239,15 +260,49 @@ final class TaskListRepository
      * {@see changes()} over the given accessible task list instances.
      *
      * @param  iterable<CalendarInstance>  $instances
-     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>}
+     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>, hasMoreChanges: bool}
      */
     public function changesOf(iterable $instances, ?string $since): array
     {
-        return $this->collections->changes(
+        $instances = is_array($instances) ? $instances : iterator_to_array($instances, false);
+        $changes = $this->collections->changes(
             $instances,
             $since,
             fn (CalendarInstance $instance): string => $this->apiIdForInstance($instance),
         );
+        // The same list as the JMAP account state, sorted by id (#3170): the pushed `Task`
+        // state equals what the shipped app stores, so a push does not look stale.
+        // Reading a `since` does not depend on the order.
+        $changes['newState'] = JmapAccountStateCodec::compose($this->syncTokensFor($instances));
+
+        return $changes;
+    }
+
+    /**
+     * The JMAP account state of TaskList and Task (draft-ietf-jmap-tasks-07): the
+     * caller's accessible task lists and their Sabre synctokens. Provisions the Inbox first, so the state matches `TaskList/get`.
+     */
+    public function jmapState(string $username): string
+    {
+        $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
+
+        return JmapAccountStateCodec::compose(
+            $this->syncTokensFor($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList)),
+        );
+    }
+
+    /**
+     * @param  iterable<CalendarInstance>  $instances
+     * @return array<string, string> task list id => synctoken
+     */
+    public function syncTokensFor(iterable $instances): array
+    {
+        $tokens = [];
+        foreach ($instances as $instance) {
+            $tokens[$this->apiIdForInstance($instance)] = (string) (int) ($instance->calendar->synctoken ?? 1);
+        }
+
+        return $tokens;
     }
 
     public function findAccessibleTaskList(string $username, string $taskListId): ?CalendarInstance
@@ -492,6 +547,15 @@ final class TaskListRepository
             'isSubscribed' => true,
             ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
+    }
+
+    private static function sortOrder(mixed $value): int
+    {
+        if (! is_int($value) || $value < 0) {
+            throw new ApiHttpException(400, 'sortOrder must be a non-negative integer.', 'invalidProperties', ['sortOrder']);
+        }
+
+        return $value;
     }
 
     /** @param  Builder<Calendar>  $query */

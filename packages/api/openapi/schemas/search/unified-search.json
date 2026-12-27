@@ -44,7 +44,7 @@
   },
   "UnifiedSearchFilters": {
     "type": "object",
-    "required": ["categories", "extensions", "modified_from", "modified_to", "path_prefix"],
+    "required": ["categories", "extensions", "modifiedFrom", "modifiedTo", "pathPrefix"],
     "properties": {
       "categories": {
         "type": "array",
@@ -54,17 +54,20 @@
         "type": "array",
         "items": { "type": "string" }
       },
-      "modified_from": { "type": ["integer", "null"] },
-      "modified_to": { "type": ["integer", "null"] },
-      "path_prefix": { "type": ["string", "null"] }
+      "modifiedFrom": {"type": ["string", "null"], "format": "date-time"},
+      "modified_from": {"type": ["integer", "null"], "deprecated": true, "description": "Old name, kept one release (#3139); use `modifiedFrom`."},
+      "modifiedTo": {"type": ["string", "null"], "format": "date-time"},
+      "modified_to": {"type": ["integer", "null"], "deprecated": true, "description": "Old name, kept one release (#3139); use `modifiedTo`."},
+      "pathPrefix": {"type": ["string", "null"]},
+      "path_prefix": {"type": ["string", "null"], "deprecated": true, "description": "Old name, kept one release (#3139); use `pathPrefix`."}
     },
     "additionalProperties": false,
     "description": "Normalized filters echoed back on the search response."
   },
   "UnifiedSearchResponse": {
     "type": "object",
-    "description": "REST response for GET /search/results, including offset/hasMore pagination.",
-    "required": ["list", "query", "limit", "offset", "hasMore", "sources", "filters"],
+    "description": "REST response for GET /search/results, paged with cursor and nextCursor.",
+    "required": ["list", "query", "limit", "offset", "hasMore", "sources", "filters", "nextCursor"],
     "properties": {
       "list": {
         "type": "array",
@@ -79,10 +82,14 @@
         "type": "integer"
       },
       "offset": {
-        "type": "integer"
+        "type": "integer",
+        "deprecated": true,
+        "description": "Old paging, kept one release (#3141); use `nextCursor`."
       },
       "hasMore": {
-        "type": "boolean"
+        "type": "boolean",
+        "deprecated": true,
+        "description": "Old paging, kept one release (#3141); use `nextCursor`."
       },
       "sources": {
         "type": "array",
@@ -122,7 +129,8 @@
         "additionalProperties": false,
         "deprecated": true,
         "description": "Deprecated: the same fields with the list as results, sent for one release (#3120). Read the top-level fields."
-      }
+      },
+      "nextCursor": {"type": ["string", "null"], "description": "Opaque cursor for the next page, to send as `cursor`. Null on the last page."}
     },
     "additionalProperties": false
   }

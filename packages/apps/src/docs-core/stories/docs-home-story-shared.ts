@@ -69,8 +69,8 @@ export function mapStoryDocsHomeResults(results: readonly WgwUnifiedSearchResult
 }
 
 /**
- * Mock fetcher: 3-per-page browse with offset/hasMore, optional `q` title filter
- * and optional `pathPrefix` drive scope (mirrors the server-side `path_prefix`).
+ * Mock fetcher: 3-per-page browse with cursor/nextCursor, optional `q` title filter
+ * and optional `pathPrefix` drive scope (mirrors the server-side `pathPrefix`).
  */
 export function createDocsHomePaginatedFetcher(all: WgwUnifiedSearchResult[]): DocsHomeFetcher {
   const PAGE = 3;
@@ -79,18 +79,17 @@ export function createDocsHomePaginatedFetcher(all: WgwUnifiedSearchResult[]): D
     const prefix = params.pathPrefix?.trim() ?? "";
     const scoped = prefix ? all.filter((item) => item.sourceKey.startsWith(`${prefix}/`)) : all;
     const filtered = q ? scoped.filter((item) => item.title.toLowerCase().includes(q)) : scoped;
-    const start = params.offset ?? 0;
+    const start = Number(params.cursor ?? 0);
     const results = filtered.slice(start, start + PAGE);
     const data: WgwUnifiedSearchData = {
       query: params.q ?? "",
       limit: params.limit ?? PAGE,
-      offset: start,
-      hasMore: start + results.length < filtered.length,
+      nextCursor: start + results.length < filtered.length ? String(start + results.length) : null,
       sources: params.sources ?? ["file"],
       filters: {
         categories: params.categories,
         extensions: params.extensions,
-        path_prefix: prefix || null,
+        pathPrefix: prefix || null,
       },
       results,
     };

@@ -57,6 +57,7 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 - Version prefix `/api/v1` (breaking replace — no legacy aliases).
 - Prefer query parameters for filters and sub-resource selectors (`?path=`, `?search=`).
 - Name a path parameter after its thing: `{projectId}`, `{taskId}` for an id, `{teamSlug}` for a slug. Values that are not an id keep their own name (`{username}`, `{token}`, `{name}`); the `path-parameter` rule in `tests/Support/Contract/SpecConventions.php` lists them. The name reaches generated clients and CLI options.
+- Name fields and query parameters of our own in camelCase (`dbDriver`, `modifiedFrom`, `recoveryCodes`). OAuth and OpenID Connect fields keep their RFC names (`access_token`, `client_id`, `redirect_uris`); the `camel-case` rule lists them. When renaming, send and accept both names for one release, the old one marked `deprecated`.
 
 ## Conventions (decided in #3085)
 
@@ -67,7 +68,8 @@ New endpoints follow paging, lists and preconditions now. Errors are a target: u
 - In: `limit` (positive integer, with a documented maximum) and `cursor` (opaque string from the previous page).
 - Out: `nextCursor`, a string, or `null` on the last page. No `total` unless it is cheap and exact.
 - No `offset`/`page`: items shift while a person pages.
-- Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus the next state out.
+- Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus `newState` and `hasMoreChanges` out.
+- The `paging` rule in `SpecConventions` enforces this; an old name (`offset`, `before`, `hasMore`, `nextBefore`) may stay one release, marked `deprecated`.
 
 ### Lists
 

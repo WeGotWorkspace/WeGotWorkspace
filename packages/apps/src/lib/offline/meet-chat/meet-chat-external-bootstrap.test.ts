@@ -107,7 +107,7 @@ describe("Meet bootstrap for an external account", () => {
           mentions: [],
         } as never,
       ],
-      hasMore: false,
+      nextCursor: null,
     });
     vi.mocked(fetchMeetChatDirectory).mockResolvedValue({
       directory: [{ id: "lead", displayName: "Lead", principalType: "user" }],

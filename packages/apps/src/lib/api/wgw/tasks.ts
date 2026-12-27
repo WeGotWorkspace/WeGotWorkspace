@@ -124,6 +124,7 @@ export async function listTaskListChanges(
     created: parseIds(json?.created),
     updated: parseIds(json?.updated),
     destroyed: parseIds(json?.destroyed),
+    hasMoreChanges: json?.hasMoreChanges === true,
   };
 }
 

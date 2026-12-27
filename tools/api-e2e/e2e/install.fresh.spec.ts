@@ -12,11 +12,13 @@ async function assertInstallerNotInstalled(page: Page): Promise<void> {
   const response = await page.request.get("/api/v1/installer/bootstrap");
   expect(response.ok(), "installer bootstrap must respond before the wizard starts").toBe(true);
   const body = (await response.json()) as {
-    state?: { already_installed?: boolean; step?: string };
+    // already_installed: the name before #3139; release mode installs an older release.
+    state?: { alreadyInstalled?: boolean; already_installed?: boolean; step?: string };
   };
-  expect(body.state?.already_installed ?? false, "fresh install requires an uninstalled tree").toBe(
-    false,
-  );
+  expect(
+    body.state?.alreadyInstalled ?? body.state?.already_installed ?? false,
+    "fresh install requires an uninstalled tree",
+  ).toBe(false);
   expect(body.state?.step).not.toBe("installed");
 }
 
@@ -58,6 +60,75 @@ async function createWorkspace(page: Page): Promise<void> {
   }
 }
 
+/**
+ * The wizard from Get started to Create workspace; resolves with the install answer, or with
+ * the first installer action that failed before it. The installer answers a failed action with
+ * HTTP 200 and `ok: false`, and the controller then sends no further request.
+ */
+async function runWizard(page: Page): Promise<Response> {
+  await page.goto("/install/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+  await page.getByRole("button", { name: "Get started" }).click();
+
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByText("Needs attention.")).toHaveCount(0);
+
+  if (database === "sqlite") {
+    await page.getByRole("group", { name: "Database type" }).getByRole("button", { name: "SQLite" }).click();
+  } else {
+    await page.getByLabel("Host", { exact: true }).fill(process.env.WGW_E2E_DB_HOST ?? "127.0.0.1");
+    await page.getByLabel("Port", { exact: true }).fill(process.env.WGW_E2E_DB_PORT ?? "3306");
+    await page.getByLabel("Database", { exact: true }).fill(process.env.WGW_E2E_DB_NAME ?? "wgw");
+    await page.getByLabel("User", { exact: true }).fill(process.env.WGW_E2E_DB_USER ?? "wgw");
+    await page.getByLabel("Password", { exact: true }).fill(process.env.WGW_E2E_DB_PASSWORD ?? "wgw");
+  }
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await page.getByLabel("Username", { exact: true }).fill(adminUser);
+  await page.getByLabel("Email", { exact: true }).fill(adminEmail);
+  await page.getByLabel("Password", { exact: true }).fill(adminPass);
+  // The installer answers a failed action with HTTP 200 and `ok: false`, and the controller
+  // then sends no further request. Settle on the install answer or the first failure.
+  const settled = page.waitForResponse(
+    async (response) => {
+      if (!isInstallerAction(response.request())) return false;
+      if (isInstallerAction(response.request(), "install")) return true;
+      return !(await installerActionSucceeded(response));
+    },
+    { timeout: 120_000 },
+  );
+  settled.catch(() => {}); // awaited below; this only keeps an early failure from going unhandled.
+  await createWorkspace(page);
+  return settled;
+}
+
+/**
+ * Only the pinned-release run (`MODE=release` in e2e-zip-update.sh) restarts the wizard: the
+ * 0.1.138 installer can lose its session between the database step and `install` (#3115), and
+ * that release cannot be changed. Runs against this revision's installer must fail on it.
+ */
+const restartOnSessionLoss = process.env.WGW_E2E_INSTALL_RELEASE === "1";
+
+/**
+ * One wizard run. In the pinned-release run a lost session can also stall the wizard before
+ * install (Get started leads nowhere): that resolves null, so the test starts over. The last
+ * try, and every run against this revision, fails on it as usual.
+ */
+async function runWizardOnce(page: Page, restart: number): Promise<Response | null> {
+  if (!restartOnSessionLoss || restart >= 3) return runWizard(page);
+  try {
+    return await runWizard(page);
+  } catch (error) {
+    const reason = String(error).split("\n")[0];
+    test.info().annotations.push({ type: "flaky", description: `Wizard stalled before install: ${reason}` });
+    return null;
+  }
+}
+
+function sessionExpired(text: string): boolean {
+  return text.includes("Your session expired");
+}
+
 test.describe("Fresh install", () => {
   test.use({
     baseURL: installBaseURL,
@@ -65,44 +136,24 @@ test.describe("Fresh install", () => {
   });
 
   test("installs a fresh release and signs in", async ({ page }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(480_000);
 
     await assertInstallerNotInstalled(page);
 
-    await page.goto("/install/", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
-    await page.getByRole("button", { name: "Get started" }).click();
-
-    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
-    await expect(page.getByText("Needs attention.")).toHaveCount(0);
-
-    if (database === "sqlite") {
-      await page.getByRole("group", { name: "Database type" }).getByRole("button", { name: "SQLite" }).click();
-    } else {
-      await page.getByLabel("Host", { exact: true }).fill(process.env.WGW_E2E_DB_HOST ?? "127.0.0.1");
-      await page.getByLabel("Port", { exact: true }).fill(process.env.WGW_E2E_DB_PORT ?? "3306");
-      await page.getByLabel("Database", { exact: true }).fill(process.env.WGW_E2E_DB_NAME ?? "wgw");
-      await page.getByLabel("User", { exact: true }).fill(process.env.WGW_E2E_DB_USER ?? "wgw");
-      await page.getByLabel("Password", { exact: true }).fill(process.env.WGW_E2E_DB_PASSWORD ?? "wgw");
+    let answer = await runWizardOnce(page, 0);
+    for (
+      let restart = 1;
+      restartOnSessionLoss && restart <= 3 && (answer === null || sessionExpired(await answer.text().catch(() => "")));
+      restart++
+    ) {
+      test.info().annotations.push({
+        type: "flaky",
+        description: `The installer lost its session (#3115); starting the wizard over (${restart})`,
+      });
+      await page.context().clearCookies();
+      answer = await runWizardOnce(page, restart);
     }
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    await page.getByLabel("Username", { exact: true }).fill(adminUser);
-    await page.getByLabel("Email", { exact: true }).fill(adminEmail);
-    await page.getByLabel("Password", { exact: true }).fill(adminPass);
-    // The installer answers a failed action with HTTP 200 and `ok: false`, and the controller
-    // then sends no further request. Settle on the install answer or the first failure.
-    const settled = page.waitForResponse(
-      async (response) => {
-        if (!isInstallerAction(response.request())) return false;
-        if (isInstallerAction(response.request(), "install")) return true;
-        return !(await installerActionSucceeded(response));
-      },
-      { timeout: 120_000 },
-    );
-    settled.catch(() => {}); // awaited below; this only keeps an early failure from going unhandled.
-    await createWorkspace(page);
-    const answer = await settled;
+    if (answer === null) throw new Error("The wizard did not reach install after 3 restarts (#3115)");
     const action = (answer.request().postDataJSON() as { action?: string } | null)?.action ?? "installer action";
     expect(
       await installerActionSucceeded(answer),

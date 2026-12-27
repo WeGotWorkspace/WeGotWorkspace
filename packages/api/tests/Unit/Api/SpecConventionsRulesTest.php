@@ -61,10 +61,145 @@ final class SpecConventionsRulesTest extends TestCase
             'precondition-header' => ['DELETE /tasks/items/{taskId}'],
             'list-key' => ['GET /tasks/items'],
             'enum' => ['Task.workflowStatus'],
+            'enum-case' => [],
             'nullable' => ['Task.title'],
             'path-parameter' => [],
             'date-time' => [],
+            'data-wrapper' => [],
+            'camel-case' => [],
+            'paging' => [],
         ], $violations);
+    }
+
+    public function test_a_single_resource_comes_back_without_a_data_wrapper(): void
+    {
+        $share = ['type' => 'object', 'properties' => ['id' => ['type' => 'string']]];
+        $violations = $this->check([
+            '/files/shares/{shareId}' => [
+                'get' => ['operationId' => 'getShare', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['data' => $share]])]],
+                'patch' => ['operationId' => 'updateShare', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'id' => ['type' => 'string'],
+                    'data' => $share + ['deprecated' => true],
+                ]])]],
+            ],
+            '/notifications/{notificationId}/ack' => ['post' => ['operationId' => 'ackNotification', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                'id' => ['type' => 'string'],
+                'data' => ['type' => ['object', 'null']],
+            ]])]]],
+        ]);
+
+        $this->assertSame(['GET /files/shares/{shareId} 200'], $violations['data-wrapper']);
+    }
+
+    public function test_a_list_pages_with_a_cursor_and_a_feed_says_whether_more_changes_wait(): void
+    {
+        $query = fn (string $name, bool $deprecated = false): array => ['name' => $name, 'in' => 'query', 'schema' => ['type' => 'string']] + ($deprecated ? ['deprecated' => true] : []);
+        $violations = $this->check([
+            '/search/results' => ['get' => [
+                'operationId' => 'listSearchResults',
+                'parameters' => [$query('cursor'), $query('offset')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'list' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'nextCursor' => ['type' => ['string', 'null']],
+                    'hasMore' => ['type' => 'boolean'],
+                ]])],
+            ]],
+            '/files/versions' => ['get' => [
+                'operationId' => 'listFileVersions',
+                'parameters' => [$query('cursor'), $query('before', true)],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'list' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'nextCursor' => ['type' => ['string', 'null']],
+                    'nextBefore' => ['type' => ['string', 'null'], 'deprecated' => true],
+                ]])],
+            ]],
+            '/tasks/tasklists/changes' => ['get' => [
+                'operationId' => 'listTaskListChanges',
+                'parameters' => [$query('since')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'oldState' => ['type' => 'string'],
+                    'newState' => ['type' => 'string'],
+                ]])],
+            ]],
+            '/notes/items/changes' => ['get' => [
+                'operationId' => 'listNoteChanges',
+                'parameters' => [$query('since')],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'newState' => ['type' => 'string'],
+                    'hasMoreChanges' => ['type' => 'boolean'],
+                ]])],
+            ]],
+        ]);
+
+        $this->assertSame([
+            'GET /search/results 200 hasMore',
+            'GET /search/results query offset',
+            'GET /tasks/tasklists/changes 200 without hasMoreChanges',
+        ], $violations['paging']);
+    }
+
+    public function test_a_field_name_is_camel_case(): void
+    {
+        $doc = [
+            'paths' => [
+                '/search/results' => ['get' => [
+                    'operationId' => 'listSearchResults',
+                    'parameters' => [
+                        ['name' => 'pathPrefix', 'in' => 'query', 'schema' => ['type' => 'string']],
+                        ['name' => 'path_prefix', 'in' => 'query', 'schema' => ['type' => 'string']],
+                        ['name' => 'modified_from', 'in' => 'query', 'deprecated' => true, 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => ['204' => ['description' => 'Done']],
+                ]],
+            ],
+            'components' => ['schemas' => [
+                'Installer' => ['type' => 'object', 'properties' => [
+                    'dbDriver' => ['type' => 'string'],
+                    'db_driver' => ['type' => 'string', 'deprecated' => true],
+                    'base_uri' => ['type' => 'string'],
+                    'db' => ['type' => 'object', 'properties' => ['mysql_host' => ['type' => 'string']]],
+                ]],
+                'Token' => ['type' => 'object', 'properties' => [
+                    'access_token' => ['type' => 'string'],
+                    'refresh_token' => ['type' => 'string'],
+                    'expires_in' => ['type' => 'integer'],
+                    'refresh_expires_in' => ['type' => 'integer'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame([
+            'GET /search/results query path_prefix',
+            'Installer.base_uri',
+            'Installer.db.mysql_host',
+            'Token.refresh_expires_in',
+        ], (new SpecConventions($doc))->violations()['camel-case']);
+    }
+
+    public function test_own_enum_values_are_snake_case_and_standard_or_deprecated_ones_pass(): void
+    {
+        $violations = $this->check([
+            '/shares' => ['get' => [
+                'operationId' => 'listShares',
+                'parameters' => [
+                    ['name' => 'kind', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => ['groupOnly', 'group_only']]],
+                    ['name' => 'status', 'in' => 'query', 'deprecated' => true, 'schema' => ['type' => 'string', 'enum' => ['active', 'CANCELLED']]],
+                ],
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['list' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'method' => ['type' => 'string', 'enum' => ['deleteInvite', 'patch_share_with', 'ice-batch', 'read/write']],
+                    'itip' => ['type' => 'string', 'enum' => ['REQUEST', 'needs-action', 'image/png', '/drive']],
+                    'old' => ['type' => 'string', 'enum' => ['FINAL'], 'deprecated' => true],
+                ]]]]])],
+            ]],
+        ]);
+
+        $this->assertSame([
+            'GET /shares 200.list[].method deleteInvite',
+            'GET /shares 200.list[].method ice-batch',
+            'GET /shares 200.list[].method read/write',
+            'GET /shares ?kind groupOnly',
+        ], $violations['enum-case']);
     }
 
     public function test_a_time_is_an_iso_string_with_the_date_time_format(): void

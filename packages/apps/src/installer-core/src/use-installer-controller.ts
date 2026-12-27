@@ -64,7 +64,7 @@ export function useInstallerController({
       if (!response.ok) {
         throw new InstallerActionError(
           response.error || response.state?.flash || "Installer action failed.",
-          response.error_code ?? null,
+          response.errorCode ?? null,
         );
       }
       return response;
@@ -91,8 +91,8 @@ export function useInstallerController({
     setActionPending(true);
     try {
       await runAction(() => operations.welcomeNext());
-      const driver = includeDatabaseStep ? "mysql" : (installerState?.db_driver ?? "mysql");
-      const checked = await runAction(() => operations.requirementsCheck({ db_driver: driver }));
+      const driver = includeDatabaseStep ? "mysql" : (installerState?.dbDriver ?? "mysql");
+      const checked = await runAction(() => operations.requirementsCheck({ dbDriver: driver }));
       if (installerBlockingChecks(checked.state ?? null).length > 0) {
         setScreen("interrupt");
         return;
@@ -111,7 +111,7 @@ export function useInstallerController({
   }, [
     actionPending,
     includeDatabaseStep,
-    installerState?.db_driver,
+    installerState?.dbDriver,
     operations,
     persistDatabase,
     runAction,
@@ -164,7 +164,7 @@ export function useInstallerController({
               values.username,
               values.password,
               values.email,
-              installerAppUrl(window.location.origin, installerState?.base_uri),
+              installerAppUrl(window.location.origin, installerState?.baseUri),
             ),
           ),
         );
@@ -216,8 +216,8 @@ export function useInstallerController({
     if (!operations || actionPending) return;
     setActionPending(true);
     try {
-      const driver = installerState?.db_driver ?? "mysql";
-      const checked = await runAction(() => operations.requirementsCheck({ db_driver: driver }));
+      const driver = installerState?.dbDriver ?? "mysql";
+      const checked = await runAction(() => operations.requirementsCheck({ dbDriver: driver }));
       if (installerBlockingChecks(checked.state ?? null).length === 0) {
         setScreen(includeDatabaseStep ? "database" : "account");
       }
@@ -226,7 +226,7 @@ export function useInstallerController({
     } finally {
       setActionPending(false);
     }
-  }, [actionPending, includeDatabaseStep, installerState?.db_driver, operations, runAction]);
+  }, [actionPending, includeDatabaseStep, installerState?.dbDriver, operations, runAction]);
 
   return {
     screen,

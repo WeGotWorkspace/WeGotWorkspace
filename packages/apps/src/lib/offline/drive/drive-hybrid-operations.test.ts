@@ -40,7 +40,7 @@ vi.mock("@/lib/api/wgw/drive", () => ({
     downloadSelection: vi.fn(async () => undefined),
     readFileBlob: vi.fn(),
     listStars: vi.fn(async () => []),
-    listAllFiles: vi.fn(async () => ({ entries: [], nextOffset: 0, hasMore: false })),
+    listAllFiles: vi.fn(async () => ({ entries: [], nextCursor: null })),
     setStar: vi.fn(),
     changeDir: vi.fn(),
     listDirectory: vi.fn(),
@@ -496,16 +496,16 @@ describe("createHybridDriveOperations listAllFiles", () => {
     vi.mocked(readBrowserOnline).mockReturnValue(false);
     const ops = createHybridDriveOperations(username, bootstrap());
 
-    const first = await ops.listAllFiles?.({ offset: 0, limit: 2 });
+    const first = await ops.listAllFiles?.({ limit: 2 });
     expect(first?.entries.map((file) => file.path)).toEqual([
       "/users/alice/Projects/new.md",
       "/groups/design/brief.md",
     ]);
-    expect(first).toMatchObject({ nextOffset: 2, hasMore: true });
+    expect(first).toMatchObject({ nextCursor: "offline:2" });
 
-    const second = await ops.listAllFiles?.({ offset: 2, limit: 2 });
+    const second = await ops.listAllFiles?.({ cursor: first?.nextCursor, limit: 2 });
     expect(second?.entries.map((file) => file.path)).toEqual(["/users/alice/old.md"]);
-    expect(second).toMatchObject({ nextOffset: 3, hasMore: false });
+    expect(second).toMatchObject({ nextCursor: null });
   });
 
   it("falls back to the cache when the live listing fails on the network", async () => {
@@ -516,7 +516,7 @@ describe("createHybridDriveOperations listAllFiles", () => {
     };
     live.listAllFiles.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    const page = await ops.listAllFiles?.({ offset: 0, limit: 10 });
+    const page = await ops.listAllFiles?.({ limit: 10 });
 
     expect(live.listAllFiles).toHaveBeenCalled();
     expect(page?.entries).toHaveLength(3);
@@ -528,12 +528,11 @@ describe("createHybridDriveOperations listAllFiles", () => {
     const live = vi.mocked(createWgwDriveOperations).mock.results.at(-1)?.value as {
       listAllFiles: ReturnType<typeof vi.fn>;
     };
-    live.listAllFiles.mockResolvedValueOnce({ entries: [], nextOffset: 0, hasMore: false });
+    live.listAllFiles.mockResolvedValueOnce({ entries: [], nextCursor: null });
 
-    await expect(ops.listAllFiles?.({ offset: 0, limit: 10 })).resolves.toEqual({
+    await expect(ops.listAllFiles?.({ limit: 10 })).resolves.toEqual({
       entries: [],
-      nextOffset: 0,
-      hasMore: false,
+      nextCursor: null,
     });
   });
 });
