@@ -4,18 +4,11 @@ import { shareLabels } from "@/share-ui/share-labels";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ADDRESS_BOOK_DOT_COLORS,
-  addressBookDotColor,
-} from "@/contacts-core/src/contacts-addressbook-color";
-import {
   ContactsAddressBookDialog,
   contactsAddressBookDialogLabelsFrom,
 } from "@/contacts-core/src/contacts-addressbook-dialog";
 import { defaultContactsLabels } from "@/contacts-core/src/contacts-labels";
-import {
-  CONTACTS_VIEW_PREFS_STORAGE_KEY,
-  contactsViewPrefs,
-} from "@/contacts-core/src/contacts-view-prefs";
+import { CONTACTS_VIEW_PREFS_STORAGE_KEY } from "@/contacts-core/src/contacts-view-prefs";
 import { noTeamYetCopy } from "@/share-ui/share-labels";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -77,38 +70,8 @@ describe("ContactsAddressBookDialog", () => {
     expect(
       screen.getByRole("button", { name: defaultContactsLabels.addressBookDialogDone }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
-    ).toBeTruthy();
-  });
-
-  it("persists a chosen color to viewPrefs and addressBookDotColor", () => {
-    const hashed = addressBookDotColor({ id: "default" });
-    const override = ADDRESS_BOOK_DOT_COLORS.find((color) => color !== hashed) ?? "#ec4899";
-
-    renderDialog(
-      <ContactsAddressBookDialog
-        dialog={{
-          bookId: "default",
-          name: "Ada",
-          mayShare: false,
-          isSharee: false,
-          shareWith: null,
-        }}
-        labels={labels}
-        onClose={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
-    );
-    fireEvent.click(screen.getByRole("radio", { name: override }));
-
-    expect(contactsViewPrefs.read()?.addressBookColors?.default).toBe(override);
-    expect(addressBookDotColor({ id: "default" })).toBe(override);
-    expect(addressBookDotColor({ id: "default" })).not.toBe(hashed);
-    expect(addressBookDotColor({ id: "group-eng" })).not.toBe(override);
+    // Address books have no colour: no swatch, no picker.
+    expect(screen.queryByRole("button", { name: /colou?r/i })).toBeNull();
   });
 
   it("tells a viewer without a Team in the share section", () => {
@@ -189,16 +152,6 @@ describe("ContactsAddressBookDialog", () => {
     it("is quiet until something changes", () => {
       shared(async () => undefined);
       expect(tag().className).toContain("autosave-status--faded");
-    });
-
-    it("shows Saved at once for the colour pick, a local preference", async () => {
-      shared(async () => undefined);
-      fireEvent.click(
-        screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
-      );
-      fireEvent.click(screen.getAllByRole("radio")[1]!);
-      await waitFor(() => expect(tag().textContent).toBe("Saved"));
-      expect(tag().className).not.toContain("autosave-status--faded");
     });
 
     it("shows Saving while a share change runs, then Saved", async () => {

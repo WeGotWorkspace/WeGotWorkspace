@@ -9,7 +9,7 @@ import {
   newContactMapId,
   phoneTypeToPatch,
 } from "@/lib/models/contacts-edit-draft";
-import { enabledAddressBookIds } from "@/contacts-core/src/contacts-addressbook-color";
+import { enabledAddressBookIds } from "@/contacts-core/src/contacts-addressbook-ids";
 import { resolveDefaultCreateAddressBook } from "@/contacts-core/src/contacts-addressbook-write";
 import { synthesizeNameFromComponents } from "@/lib/models/contacts-display";
 import { canWriteContactGroup } from "@/contacts-core/src/contacts-group-utils";

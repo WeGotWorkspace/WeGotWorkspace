@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
-import { addressBookDotColor } from "./contacts-addressbook-color";
 import { ContactsSidebarGroupRows } from "./contacts-sidebar-group-rows";
 import type { ContactCard } from "@/lib/models/contacts-types";
 
@@ -27,7 +26,7 @@ const orphanGroup = {
 } as unknown as ContactCard;
 
 describe("ContactsSidebarGroupRows", () => {
-  it("tints the group icon from the address book color and opens edit", () => {
+  it("shows the group icon without a book colour and opens edit", () => {
     const onEdit = vi.fn();
     const onSelect = vi.fn();
     const { container } = render(
@@ -45,9 +44,7 @@ describe("ContactsSidebarGroupRows", () => {
     );
 
     const icon = container.querySelector(".contacts-group-icon") as HTMLElement | null;
-    expect(icon?.style.getPropertyValue("--collection-row-color")).toBe(
-      addressBookDotColor({ id: "default" }),
-    );
+    expect(icon?.style.getPropertyValue("--collection-row-color")).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Friends" }));
     expect(onSelect).toHaveBeenCalledWith("group-friends");
     expect(onEdit).not.toHaveBeenCalled();
@@ -55,7 +52,7 @@ describe("ContactsSidebarGroupRows", () => {
     expect(onEdit).toHaveBeenCalledWith(friendsGroup);
   });
 
-  it("hides edit when the group is not writable and leaves unresolved icons untinted", () => {
+  it("hides edit when the group is not writable", () => {
     const { container } = render(
       <TooltipProvider delayDuration={0}>
         <ContactsSidebarGroupRows

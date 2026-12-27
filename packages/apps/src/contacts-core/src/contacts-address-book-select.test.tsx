@@ -58,11 +58,11 @@ describe("ContactsAddressBookSelect", () => {
     cleanup();
   });
 
-  it("reuses ColorSwatchTrigger for the swatch variant (icon + chevron, no caption)", () => {
+  it("names the book on the ghost trigger, with no colour dot", () => {
     const { container } = renderSelect(
       <ContactsAddressBookSelect
         variant="toolbar"
-        triggerVariant="swatch"
+        triggerVariant="ghost"
         label={defaultContactsLabels.toolbarMoveToAddressBook}
         books={twoBooks}
         value="default"
@@ -73,21 +73,18 @@ describe("ContactsAddressBookSelect", () => {
     const trigger = screen.getByRole("combobox", {
       name: defaultContactsLabels.personalAddressBook,
     });
-    expect(trigger.className).toContain("color-swatch-trigger");
-    expect(trigger.className).toContain("contacts-address-book-select--swatch");
-    expect(trigger.querySelector(".color-swatch-trigger__chevron")).toBeTruthy();
-    expect(trigger.querySelector(".collection-color-dot")).toBeTruthy();
-    expect(trigger.querySelector(".color-swatch-trigger__caption")).toBeNull();
-    expect(trigger.querySelector(".collection-select__name")).toBeNull();
-    expect(container.querySelector(".select-trigger__icon")).toBeNull();
+    expect(trigger.className).toContain("contacts-address-book-select--ghost");
+    expect(trigger.textContent).toContain(defaultContactsLabels.personalAddressBook);
+    expect(trigger.style.getPropertyValue("--collection-row-color")).toBe("");
+    expect(container.querySelector(".collection-color-dot")).toBeNull();
   });
 
-  it("moves when choosing another address book from the swatch trigger", () => {
+  it("moves when choosing another address book, listed by name only", () => {
     const onValueChange = vi.fn();
     renderSelect(
       <ContactsAddressBookSelect
         variant="toolbar"
-        triggerVariant="swatch"
+        triggerVariant="ghost"
         label={defaultContactsLabels.toolbarMoveToAddressBook}
         books={twoBooks}
         value="default"
@@ -98,6 +95,7 @@ describe("ContactsAddressBookSelect", () => {
     fireEvent.click(
       screen.getByRole("combobox", { name: defaultContactsLabels.personalAddressBook }),
     );
+    expect(document.querySelector(".collection-color-dot")).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Engineering" }));
     expect(onValueChange).toHaveBeenCalledWith("group-eng");
   });

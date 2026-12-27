@@ -28,7 +28,7 @@ import {
   contactsAddressBookDialogLabelsFrom,
 } from "@/contacts-core/src/contacts-addressbook-dialog";
 import { contactDisplayName } from "@/lib/models/contacts-display";
-import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-color";
+import { firstEnabledAddressBookId } from "@/contacts-core/src/contacts-addressbook-ids";
 import {
   ContactsCreateGroupDialog,
   contactsCreateGroupDialogLabelsFrom,

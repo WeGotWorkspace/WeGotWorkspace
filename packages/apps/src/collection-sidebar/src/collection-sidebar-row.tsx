@@ -25,7 +25,8 @@ export const COLLECTION_SIDEBAR_ROW_BLOCK = "collection-sidebar-row";
 
 export type CollectionSidebarRowProps = {
   name: string;
-  color: string;
+  /** The collection's colour. Omit for a collection shown by name only (address books). */
+  color?: string;
   selected?: boolean;
   /** On, off, or `"mixed"` (an "All" row while some of its rows are on). */
   visible?: VisibilityDotChecked;
