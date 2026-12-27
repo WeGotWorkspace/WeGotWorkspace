@@ -1,6 +1,7 @@
 import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { rememberOfflineTasksUsername } from "@/lib/offline/core/offline-session";
 import type { Task, TaskList, TaskListMember, TaskPatch } from "@/lib/models/tasks-types";
+import { taskWithRfc8984Recurrence } from "@/lib/models/task-recurrence";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
   parseMirrorRows,
@@ -40,7 +41,8 @@ function taskRow(task: Task, pendingSync: boolean): OfflineTaskRow {
   return {
     id: task.id,
     taskListId: task.taskListId,
-    data: JSON.stringify(task),
+    // Rules are kept in the RFC 8984 form only (#3145).
+    data: JSON.stringify(taskWithRfc8984Recurrence(task)),
     pendingSync,
     updatedAt: Date.now(),
   };
@@ -58,7 +60,8 @@ export async function readTasksBootstrapFromCache(
   if (lists.length === 0 && items.length === 0) return null;
 
   const taskLists = parseMirrorRows<TaskList>(lists);
-  const tasks = parseMirrorRows<Task>(items);
+  // A row cached before #3145 can hold the old recurrence form.
+  const tasks = parseMirrorRows<Task>(items).map(taskWithRfc8984Recurrence);
   const groupsRow = await db.meta.get(META_GROUPS);
   const groups = groupsRow?.value
     ? (JSON.parse(groupsRow.value) as TasksAppBootstrap["data"]["groups"])
@@ -106,7 +109,7 @@ export async function upsertTaskInCache(
 export async function getTaskFromCache(username: string, taskId: string): Promise<Task | null> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const row = await tasksItemsTable(db).get(taskId);
-  return row ? (JSON.parse(row.data) as Task) : null;
+  return row ? taskWithRfc8984Recurrence(JSON.parse(row.data) as Task) : null;
 }
 
 export async function removeTaskFromCache(username: string, taskId: string): Promise<void> {
@@ -130,7 +133,7 @@ export async function removeTaskListFromCache(username: string, listId: string):
 export async function listCachedTasksForList(username: string, listId: string): Promise<Task[]> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const rows = await tasksItemsTable(db).where("taskListId").equals(listId).toArray();
-  return rows.map((row) => JSON.parse(row.data) as Task);
+  return rows.map((row) => taskWithRfc8984Recurrence(JSON.parse(row.data) as Task));
 }
 
 export function readTasksChangesState(username: string): Promise<string | null> {

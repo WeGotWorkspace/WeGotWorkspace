@@ -6510,8 +6510,13 @@ export interface components {
             /** Format: date-time */
             updated?: string | null;
             etag?: components["schemas"]["DavEtag"];
-            /** @description RRULE-only; clients expand instances per JMAP Tasks draft. */
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145). */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
+            /**
+             * @deprecated
+             * @description Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes.
+             */
+            recurrenceRulesLegacy?: components["schemas"]["TaskRecurrenceRule"][];
             /** @description EXDATE values for excluded recurrence instances. */
             excludedRecurrenceDates?: string[];
             /** @description Per-instance patches keyed by recurrence id (RECURRENCE-ID). */
@@ -6564,7 +6569,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
+            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -6602,7 +6608,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
+            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -9828,7 +9835,10 @@ export interface components {
             list?: unknown[];
             errors?: components["schemas"]["ContactCardImportError"][];
         };
-        /** @description Task recurrence in the pre-RFC-8984 wire form tasks have always used: byDay as iCalendar weekday strings ("MO", "1MO", "-1FR") and byMonth as numbers, no byHour/byMinute/bySecond. Calendar events use the RFC 8984 form (CalendarRecurrenceRule); moving tasks to it is a later breaking change. */
+        /**
+         * @deprecated
+         * @description Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings ("MO", "1MO", "-1FR") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146.
+         */
         TaskRecurrenceRule: {
             /** @constant */
             "@type": "RecurrenceRule";

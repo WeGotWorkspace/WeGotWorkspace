@@ -108,7 +108,7 @@ Code locations (all under `packages/api/app/Services/`):
 | `sequence` | 4.1.7 | ❌ | ❌ | SEQUENCE | Dropped (RT-T2) |
 | `relatedTo` | 4.1.3 | ✅ | ✅ | RELATED-TO | One `Relation` per UID, RELTYPE lower-cased into `relation` (none = `parent`). Subtasks in the web app and MCP ([#1415](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1415), [spec](../../.agents/specs/1415-task-subtasks/spec.md)). |
 | `locations`, `links` | 4.2.5/7 | ❌ | ❌ | LOCATION, GEO, URL | icsProps |
-| `recurrenceRules` | 4.3.3 | ⚠️ | ✅ | RRULE | Legacy wire types (`byDay` strings, `byMonth` ints) |
+| `recurrenceRules` | 4.3.3 | ✅ | ✅ | RRULE | RFC 8984 wire types since #3145. REST also sends the old form (`byDay` strings, `byMonth` ints) under the deprecated `recurrenceRulesLegacy` and accepts it on writes, for one release (#3146 removes it). |
 | `excludedRecurrenceRules`, RDATE | 4.3.4/5 | ❌ | ❌ | EXRULE, RDATE | icsProps. Not expanded. Copied into overrides (RT-T4). |
 | `recurrenceOverrides` | 4.3.5 | ⚠️ | ⚠️ | override VTODOs, EXDATE | Fixed field subset. All-day RECURRENCE-ID is invalid on write (RT-T3). |
 | `alerts` | 4.5.2 | ✅ | ⚠️ | VALARM | Conformant trigger shapes, including `acknowledged`. DESCRIPTION/UID lost (RT-T6). |
@@ -126,7 +126,7 @@ Code locations (all under `packages/api/app/Services/`):
 | **Link** | `href`, `rel`, `contentType` | Missing `cid`, `size`, `display`, `title`. Only the first link is written. |
 | **Relation** | — | Not implemented |
 | **Alert** | `trigger`, `action` (events). Tasks also have `acknowledged`. | Events: trigger `@type` is `RelativeAlert`/`AbsoluteAlert` with `relatedTo` (spec: `OffsetTrigger`/`AbsoluteTrigger` with `relativeTo`). Missing `acknowledged` (events), `relatedTo` (snooze). `UnknownTrigger` is unsupported. Unknown ACTION (e.g. `X-…`, `PROCEDURE`) is coerced to `display`. |
-| **RecurrenceRule** | `frequency`, `interval`, `count`, `until`, `byDay`, `byMonth`, `byMonthDay`, `byYearDay`, `byWeekNo`, `byHour`, `byMinute`, `bySecond`, `bySetPosition`, `firstDayOfWeek` | Missing `rscale`, `skip` (RFC 7529). `until` is not a LocalDateTime when UNTIL is a DATE (`YYYY-MM-DD`) or UTC (`…Z`). Tasks use legacy wire types. |
+| **RecurrenceRule** | `frequency`, `interval`, `count`, `until`, `byDay`, `byMonth`, `byMonthDay`, `byYearDay`, `byWeekNo`, `byHour`, `byMinute`, `bySecond`, `bySetPosition`, `firstDayOfWeek` | Missing `rscale`, `skip` (RFC 7529). `until` is not a LocalDateTime when UNTIL is a DATE (`YYYY-MM-DD`) or UTC (`…Z`). |
 | **NDay** | `day`, `nthOfPeriod` | — |
 | **TimeZone / TimeZoneRule** | `tzid`, `icsDefinition` (opaque VTIMEZONE) | Spec shape (`tzId`, `updated`, `url`, `validUntil`, `aliases`, `standard`, `daylight`) not implemented. Round-trip is lossless via `icsDefinition`. |
 | **Group** (§5.3) | — | Not implemented (not needed: JMAP serves Events/Tasks) |
@@ -432,6 +432,6 @@ Format: **Title** · What is going wrong · What should happen · Acceptance cri
 - AC:
   - [ ] `progress` (string) and `percentComplete` (int) alongside the legacy names behind a documented deprecation
   - [ ] `estimatedDuration` ↔ DURATION
-  - [ ] Task RecurrenceRule uses RFC 8984 wire types
+  - [x] Task RecurrenceRule uses RFC 8984 wire types (#3145)
 
 Other B items (`descriptionContentType`, multi-location, `attachments` → `links`, LAST-MODIFIED bump, `until` shape) can be filed when a consumer needs them.

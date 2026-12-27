@@ -15,8 +15,10 @@ use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
+use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
 use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\VObject\ICalendarInPlacePatcher;
+use App\Services\VObject\ICalendarRecurrence;
 use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Database\Eloquent\Model;
@@ -617,6 +619,15 @@ final class TaskRepository
     {
         $task = $payload;
         unset($task['id'], $task['taskListId'], $task['taskListIds'], $task['@type']);
+        // #3145: rules are stored and compared in the RFC 8984 form; the legacy
+        // copy a client may echo back is read-only.
+        unset($task[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES]);
+        if (isset($task['recurrenceRules']) && is_array($task['recurrenceRules'])) {
+            $task['recurrenceRules'] = array_map(
+                static fn (mixed $rule): mixed => is_array($rule) ? ICalendarRecurrence::toRfc8984Rule($rule) : $rule,
+                $task['recurrenceRules'],
+            );
+        }
 
         if (! isset($task['uid']) || ! is_string($task['uid']) || trim($task['uid']) === '') {
             $task['uid'] = $existingTask['uid'] ?? 'urn:uuid:'.Str::uuid()->toString();
