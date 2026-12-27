@@ -52,9 +52,9 @@ final class NotificationViews
 
     /**
      * Binds the sources and the views, scoped to one request or job. Called by
-     * the app's service provider, and by the references migration when the
-     * previous release's updater runs it in its own process, where the new
-     * provider's bindings were never registered.
+     * the app's service provider, and by UpdaterProcessBindings::ensure() when
+     * the previous release's updater runs migrations in its own process, where
+     * the new provider's bindings were never registered.
      */
     public static function register(Container $app): void
     {
