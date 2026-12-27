@@ -70,7 +70,7 @@ export function mapStoryDocsHomeResults(results: readonly WgwUnifiedSearchResult
 
 /**
  * Mock fetcher: 3-per-page browse with offset/hasMore, optional `q` title filter
- * and optional `pathPrefix` drive scope (mirrors the server-side `path_prefix`).
+ * and optional `pathPrefix` drive scope (mirrors the server-side `pathPrefix`).
  */
 export function createDocsHomePaginatedFetcher(all: WgwUnifiedSearchResult[]): DocsHomeFetcher {
   const PAGE = 3;
@@ -90,7 +90,7 @@ export function createDocsHomePaginatedFetcher(all: WgwUnifiedSearchResult[]): D
       filters: {
         categories: params.categories,
         extensions: params.extensions,
-        path_prefix: prefix || null,
+        pathPrefix: prefix || null,
       },
       results,
     };
