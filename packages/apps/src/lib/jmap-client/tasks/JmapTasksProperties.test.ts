@@ -63,8 +63,9 @@ describe("Task/get properties (#3170)", () => {
   });
 
   it("decides every field of the app's Task: asked for, or left out for a reason", () => {
-    const schema = (openapi as { components: { schemas: Record<string, { properties: object }> } })
-      .components.schemas.Task!;
+    const schema = (
+      openapi as unknown as { components: { schemas: Record<string, { properties: object }> } }
+    ).components.schemas.Task!;
     const undecided = Object.keys(schema.properties).filter(
       (field) => !(field in NOT_REQUESTED) && !requested.has(wire(field)),
     );
