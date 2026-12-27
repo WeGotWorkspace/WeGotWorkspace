@@ -110,7 +110,7 @@ export function buildInstallerDatabasePayload(
   return {
     dbDriver: engine,
     sqlitePath: state?.db.sqlitePath ?? DEFAULT_SQLITE_PATH,
-    ...(dataDir !== undefined && dataDir !== "" ? { dataDir: dataDir } : {}),
+    ...(dataDir !== undefined && dataDir !== "" ? { dataDir } : {}),
     mysqlHost: mysql?.host ?? state?.db.mysqlHost ?? "127.0.0.1",
     mysqlPort: Number(mysql?.port || state?.db.mysqlPort || 3306),
     mysqlDb: mysql?.database ?? state?.db.mysqlDb ?? "wgw",

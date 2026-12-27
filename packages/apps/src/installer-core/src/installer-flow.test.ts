@@ -15,9 +15,7 @@ import {
 } from "@/installer-core/src/installer-flow";
 import type { WgwInstallerRuntimeState } from "@/lib/models/installer-types";
 
-type RuntimeWithEnv = WgwInstallerRuntimeState;
-
-function state(patch: Partial<RuntimeWithEnv> = {}): RuntimeWithEnv {
+function state(patch: Partial<WgwInstallerRuntimeState> = {}): WgwInstallerRuntimeState {
   return {
     step: "welcome",
     flash: null,

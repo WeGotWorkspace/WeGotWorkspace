@@ -21,6 +21,9 @@ final class JmapCapabilities
 
     public const CONTACTS = 'urn:ietf:params:jmap:contacts';
 
+    /** draft-ietf-jmap-tasks-07 (Epic #3170): TaskList, Task and an empty TaskNotification. */
+    public const TASKS = 'urn:ietf:params:jmap:tasks';
+
     public const FILENODE = 'urn:ietf:params:jmap:filenode';
 
     /** RFC 9404 blob management (Blob/upload, Blob/get; no lookups, no digests). */
@@ -154,6 +157,26 @@ final class JmapCapabilities
             'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
             'maxParticipantsPerEvent' => null,
             'mayCreateCalendar' => true,
+        ];
+    }
+
+    /**
+     * draft-ietf-jmap-tasks-07 §1.5.1 account-level capability object. The
+     * session-level value for the tasks URN is the empty object. The date
+     * bounds are Calendar's: both live in the same CalDAV store.
+     *
+     * @return array<string, mixed>
+     */
+    public static function tasksAccountCapability(bool $mayCreateTaskList): array
+    {
+        return [
+            // Storage keys each VTODO object to exactly one CalDAV collection.
+            'maxTaskListsPerTask' => 1,
+            'minDateTime' => '1970-01-01T00:00:00Z',
+            'maxDateTime' => '2100-01-01T00:00:00Z',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
+            // An invited guest has no lists of their own (Epic #2840).
+            'mayCreateTaskList' => $mayCreateTaskList,
         ];
     }
 

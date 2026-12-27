@@ -224,6 +224,79 @@ final class UpdateRunnerPackageIoTest extends TestCase
         }
     }
 
+    public function test_apply_paths_swaps_files_and_directories_without_leftovers(): void
+    {
+        $source = $this->scratch.'/source';
+        $target = $this->scratch.'/target';
+        $this->writeTree($source, ['index.php' => 'new-index', 'packages/apps/marker.txt' => 'apps-new']);
+        $this->writeTree($target, [
+            'index.php' => 'old-index',
+            'packages/apps/marker.txt' => 'apps-old',
+            'packages/apps/dropped.txt' => 'gone in the release',
+        ]);
+
+        $this->packages()->applyPaths($source, $target, ['index.php', 'packages/apps']);
+
+        $this->assertSame('new-index', file_get_contents($target.'/index.php'));
+        $this->assertSame('apps-new', file_get_contents($target.'/packages/apps/marker.txt'));
+        $this->assertFileDoesNotExist($target.'/packages/apps/dropped.txt');
+        $this->assertSame([], $this->swapLeftovers($target));
+    }
+
+    /**
+     * The outage this guards against: the old updater deleted index.php and
+     * then copied the new one, and a request killed in between left the site
+     * without index.php. A copy that fails now leaves the live path alone.
+     */
+    public function test_a_failed_copy_leaves_the_installed_path_serving(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('chmod cannot deny reads to the root user.');
+        }
+        $source = $this->scratch.'/source';
+        $target = $this->scratch.'/target';
+        $this->writeTree($source, ['bootstrap/a.php' => 'new-a', 'bootstrap/b.php' => 'new-b']);
+        $this->writeTree($target, ['bootstrap/a.php' => 'old-a', 'bootstrap/b.php' => 'old-b']);
+        chmod($source.'/bootstrap/b.php', 0000);
+
+        try {
+            $this->packages()->applyPaths($source, $target, ['bootstrap']);
+            $this->fail('Expected an unreadable release file to stop the copy.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Could not copy file', $e->getMessage());
+        } finally {
+            chmod($source.'/bootstrap/b.php', 0644);
+        }
+
+        $this->assertSame('old-a', file_get_contents($target.'/bootstrap/a.php'));
+        $this->assertSame('old-b', file_get_contents($target.'/bootstrap/b.php'));
+        $this->assertSame([], $this->swapLeftovers($target));
+    }
+
+    public function test_apply_paths_recovers_what_an_interrupted_update_left(): void
+    {
+        $source = $this->scratch.'/source';
+        $target = $this->scratch.'/target';
+        $this->writeTree($source, ['index.php' => 'new-index']);
+        $this->writeTree($target, [
+            // Killed between the two renames of a directory swap.
+            'bootstrap.wgw-old/app.php' => 'old-bootstrap',
+            // Killed while copying.
+            'index.php' => 'old-index',
+            'index.php.wgw-new' => 'half',
+            // Killed after the swap, before the old copy was removed.
+            'packages/apps/marker.txt' => 'apps-installed',
+            'packages/apps.wgw-old/marker.txt' => 'apps-before',
+        ]);
+
+        $this->packages()->applyPaths($source, $target, ['index.php', 'bootstrap', 'packages/apps']);
+
+        $this->assertSame('new-index', file_get_contents($target.'/index.php'));
+        $this->assertSame('old-bootstrap', file_get_contents($target.'/bootstrap/app.php'));
+        $this->assertSame('apps-installed', file_get_contents($target.'/packages/apps/marker.txt'));
+        $this->assertSame([], $this->swapLeftovers($target));
+    }
+
     public function test_latest_from_state_requires_a_prior_check(): void
     {
         try {
@@ -232,6 +305,36 @@ final class UpdateRunnerPackageIoTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('No checked update metadata found', $e->getMessage());
         }
+    }
+
+    /** @param array<string, string> $files */
+    private function writeTree(string $root, array $files): void
+    {
+        foreach ($files as $relative => $contents) {
+            $path = $root.'/'.$relative;
+            if (! is_dir(dirname($path))) {
+                mkdir(dirname($path), 0775, true);
+            }
+            file_put_contents($path, $contents);
+        }
+    }
+
+    /** @return list<string> */
+    private function swapLeftovers(string $root): array
+    {
+        $found = [];
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST,
+        );
+        foreach ($items as $item) {
+            $name = $item->getFilename();
+            if (str_ends_with($name, UpdateRunnerPackageIo::STAGED_SUFFIX) || str_ends_with($name, UpdateRunnerPackageIo::RETIRED_SUFFIX)) {
+                $found[] = substr($item->getPathname(), strlen($root) + 1);
+            }
+        }
+
+        return $found;
     }
 
     private function packages(): UpdateRunnerPackageIo
