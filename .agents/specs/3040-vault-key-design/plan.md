@@ -4,7 +4,7 @@ Derived from [spec.md](./spec.md). Build chunks for the three preparation tasks 
 
 ## Goal
 
-Make the vault buildable: files stored under IDs, a folder flag that turns server reading off, verifiable web code, then the vault itself (crypto core, identities and devices, membership and keys, files and names, encrypted collab, escrow, removal and wipe) in both the web app and the native files client. See spec.md for the design and the product decisions D1 to D7.
+Make the vault buildable: files stored under IDs, a folder flag that turns server reading off, verifiable web code, then the vault itself (crypto core, identities and devices, membership and keys, files and names, encrypted collab, escrow, removal and wipe) in both the web app and the native files client. See spec.md for the design and the product decisions D1 to D15.
 
 ## Budget
 
@@ -36,7 +36,7 @@ Draws from the "E2EE vault: ready to build" milestone (#3041, #3042, #3043) and 
 - The device storage policy has profiles (`own`, `shared`) and a per-app `maxFileSizeBytes`. `path: packages/apps/src/lib/offline/core/storage-policy.ts:30`, [storage-policy.md](../../../docs/architecture/storage-policy.md)
 - The native client signs in with PKCE and has a device row whose sign-out stops it at once. [native-clients.md](../../../docs/architecture/native-clients.md)
 - Guests are users with `origin = guest` and sign in by email link. [2840 spec](../2840-external-guests/spec.md)
-- Product decisions D1 to D7. [#3040 comment of 2026-12-27](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3040)
+- Product decisions D1 to D7, and D8 to D15 (the answers to Q1 to Q8). [#3040 comment of 2026-12-27](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3040)
 - Incremental collab saves (#2446) are specified but not built, and keep the server Yjs-blind. `path: .agents/specs/2446-incremental-collab-saves/spec.md:16`
 
 ## Considered
@@ -87,8 +87,8 @@ The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 an
 - A folder without the #3042 flag behaves exactly as today: search, diffs, sniffing, dedup, chat checks, MCP and zip. Proof: `cmd: pnpm test:api-done-gate`.
 - In a folder with the #3042 flag the server never reads file bytes. A feature that still reads them shows garbage or leaks. Proof: `path: packages/api/tests/Feature/Drive/OpaqueFolderTest.php` assertion `test_no_feature_reads_bytes_in_an_opaque_folder` (new; one case per feature in #3042).
 - The release build is reproducible and every script has SRI. A non-deterministic build makes the manifest unverifiable. Proof: `cmd: pnpm --dir packages/apps build:verify` (new; builds twice and compares hashes, checks SRI on every script and style in `index.html`).
-- A decrypted copy made for another app is removed after close or the timeout, and any leftover is swept at client start. A copy that stays makes the device rule false. Proof: `cmd: files-client test suite, case "vault open-in-app copy is removed after close, after timeout and after a crash"` (new, native client repository).
-- Converting a folder ends every share below it, deletes old versions and removes search, AI and thumbnail data, and resumes after an interruption. Proof: `path: packages/api/tests/Feature/Vault/VaultConversionTest.php` assertion `test_conversion_leaves_no_share_version_or_derived_data` (new).
+- A decrypted copy made for another app is never deleted while open or with an upload pending; saves are uploaded as new versions; a changed leftover at client start is uploaded (or kept as a conflict version) before it is deleted; otherwise the copy is removed after close or the timeout. A copy that stays makes the device rule false; one deleted too early loses edits. Proof: `cmd: files-client test suite, case "vault open-in-app copy is removed after close, after timeout and after a crash"` (new, native client repository).
+- Converting a folder creates the vault first, ends every share below it, refuses plain writes while it runs, replaces each file conditionally, deletes a file's old versions and derived data only after its vault version is stored, encrypts Docs sidecars and comment threads, and resumes on another device after an interruption. Proof: `path: packages/api/tests/Feature/Vault/VaultConversionTest.php` assertion `test_conversion_leaves_no_share_version_or_derived_data` (new).
 - No vault plaintext reaches IndexedDB, localStorage, the service worker cache or y-indexeddb in the browser. Proof: `path: packages/apps/src/lib/offline/core/offline-storage-gate.test.ts` (extended with a vault domain that must write nothing durable), and `path: packages/apps/e2e/vault-no-plaintext-at-rest.spec.ts` assertion `vault session leaves no sentinel in any browser store` (new).
 - The server stores no vault name or content in plaintext. Proof: `path: packages/api/tests/Feature/Vault/VaultSentinelTest.php` assertion `test_no_table_or_disk_file_contains_the_sentinel` (new; a client fixture uploads a file, a doc save and comments with a sentinel name and body; every table and the disk are searched).
 - Keys are wrapped only for members whose membership entry verifies. A client that trusts the server's member list wraps for an injected member. Proof: `path: packages/apps/src/lib/crypto/vault-membership.test.ts` assertion `refuses to wrap for an unsigned member` (new).
@@ -204,8 +204,8 @@ The product questions Q1 to Q8 were decided by the product lead on 2026-12-27 an
 
 - **id:** `v-convert`
 - **Skill:** api, apps-ui, workspace, security, testing
-- **Inputs:** spec D11 and D14; the folder flag from `p2-opaque-folder`; version blobs — `path: packages/api/app/Services/Versions/VersionBlobs.php:1`; backup expiry from WeGotWorkspace/saas-infra#38 and Epic #3030.
-- **Done when:** a confirm dialog that lists every share below the folder and ends them; client-side encryption of every file with visible progress, chunked and resumable on any member's device; old versions deleted after the dialog said so; search, AI and thumbnail data removed on the server; the dialog states when backup copies expire; the same flow per file when a file is moved into a vault.
+- **Inputs:** spec D11 and D14; the folder flag from `p2-opaque-folder`; version blobs — `path: packages/api/app/Services/Versions/VersionBlobs.php:33` (blob keys under `versions/<documentId>/`); backup expiry from WeGotWorkspace/saas-infra#38 and Epic #3030.
+- **Done when:** the vault (epoch 1, membership chain from the folder's current members, escrow signed in) created before any file is encrypted; a confirm dialog that lists every share below the folder and ends them; the folder marked "converting" so plain writes get a conflict and writers keep a local copy, plus If-Match on each replace; client-side encryption of every file with visible progress, chunked and resumable on any member's device; Docs and Sheets rewritten into the vault collab format and their threads encrypted and keyed by node id; per file, old versions and search, AI and thumbnail data deleted only after the vault version is stored (the dialog said so first); server reading off per converted node and for the folder at the end; the dialog states when backup copies expire; the same flow per file when a file is moved into a vault.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Vault/VaultConversionTest.php`; e2e conversion interrupted halfway and resumed on a second device.
 - **Parallel with:** follows `v-files`; parallel with `v-collab`, `v-escrow`, `v-wipe`
 
