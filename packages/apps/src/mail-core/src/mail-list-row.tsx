@@ -22,7 +22,7 @@ export type MailListRowProps = {
   thread: MailThread;
   L: MailUILabels;
   myEmails: ReadonlySet<string>;
-  /** Set when the list mixes accounts: the row shows which one it belongs to. */
+  /** Set when the list mixes accounts: the row's foot names the one it belongs to. */
   account: MailAccount | null;
   isTouch: boolean;
   dragging: boolean;
@@ -58,11 +58,6 @@ export const MailListRow = memo(function MailListRow({
     unread ? (
       <span key="unread" className="mail-list__unread-dot" role="img" aria-label={L.unread} />
     ) : null,
-    account ? (
-      <span key="account" className="mail-list__account" role="img" aria-label={account.name}>
-        <CollectionColorDot color={account.color} />
-      </span>
-    ) : null,
     threadHasAttachments(thread) ? (
       <span key="attachment" className="mail-list__mark" role="img" aria-label={L.hasAttachment}>
         <Paperclip className="size-3.5" aria-hidden />
@@ -96,6 +91,15 @@ export const MailListRow = memo(function MailListRow({
       date={formatListDateTime(threadDate(thread))}
       icons={icons}
       text={threadPreview(thread) || null}
+      /* Suite list norm: where the item lives sits at its foot, dot and name, as in Notes. */
+      footer={
+        account ? (
+          <span className="mail-list__mailbox">
+            <CollectionColorDot color={account.color} />
+            <span className="mail-list__mailbox-name">{account.name}</span>
+          </span>
+        ) : null
+      }
       leading={<UserAvatar displayName={addressLabel(correspondent)} compact size="md" />}
       isActive={false}
       isSelected={false}

@@ -47,9 +47,17 @@
   color: var(--workspace-accent);
 }
 
-.mail-list__account,
 .mail-list__label {
   @apply inline-flex items-center;
+}
+
+/* Row foot in a mixed list: the mailbox's colour dot and name. */
+.mail-list__mailbox {
+  @apply inline-flex min-w-0 items-center gap-1.5;
+}
+
+.mail-list__mailbox-name {
+  @apply truncate;
 }
 
 /* The filter button: a dot while a quick filter is on. */
