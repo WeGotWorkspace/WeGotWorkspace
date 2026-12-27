@@ -11129,6 +11129,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     updateFilesCollaboration: {
