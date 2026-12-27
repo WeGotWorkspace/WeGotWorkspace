@@ -68,7 +68,9 @@ final class UpdateStateService
 
         $path = $storage->path($key);
         // A backup made by the updater that installed this fix still holds .env (#3039).
-        $this->backups->removeLegacyEnvEntry($path);
+        if (! $this->backups->removeLegacyEnvEntry($path)) {
+            throw new \RuntimeException('Could not remove packages/api/.env from this backup; it was not served.');
+        }
 
         return $path;
     }

@@ -213,38 +213,44 @@ final class UpdateRunnerBackupArchive
         return date('YmdHis', is_int($mtime) ? $mtime : 0).$name;
     }
 
-    /** Drops the .env entry that archives made before #3039 hold; also run before a download is served. */
-    public function removeLegacyEnvEntry(string $path): void
+    /**
+     * Drops the .env entry that archives made before #3039 hold; also run before a download is served.
+     *
+     * @return bool true only when the backup is known to hold no .env entry afterwards
+     */
+    public function removeLegacyEnvEntry(string $path): bool
     {
         if (is_dir($path)) {
             if (is_file($path.'/'.self::LEGACY_ENV_ENTRY)) {
                 @unlink($path.'/'.self::LEGACY_ENV_ENTRY);
             }
 
-            return;
+            return ! is_file($path.'/'.self::LEGACY_ENV_ENTRY);
         }
         $zip = new \ZipArchive;
         if ($zip->open($path) !== true) {
             $this->store->appendLog('Could not open the backup '.basename($path).' to check it for packages/api/.env.');
 
-            return;
+            return false;
         }
         if ($zip->locateName(self::LEGACY_ENV_ENTRY) === false) {
             $zip->close();
 
-            return;
+            return true;
         }
         $mtime = @filemtime($path);
         $zip->deleteName(self::LEGACY_ENV_ENTRY);
         if (! $zip->close()) {
             $this->store->appendLog('Could not remove packages/api/.env from the old backup '.basename($path).'.');
 
-            return;
+            return false;
         }
         if (is_int($mtime)) {
             @touch($path, $mtime);
         }
         $this->store->appendLog('Removed packages/api/.env from the old backup '.basename($path).'.');
+
+        return true;
     }
 
     /** Drops .env copies whose backup is gone (deleted by an admin, or pruned). */

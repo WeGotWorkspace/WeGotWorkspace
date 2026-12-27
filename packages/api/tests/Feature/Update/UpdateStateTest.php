@@ -119,6 +119,15 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('APP_KEY', (string) file_get_contents($path));
     }
 
+    public function test_a_backup_that_cannot_be_cleaned_is_not_served(): void
+    {
+        $planted = $this->plantBackup();
+        file_put_contents($planted, 'APP_KEY=base64:planted');
+
+        $this->expectException(\RuntimeException::class);
+        app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+    }
+
     /**
      * @return array<string, string>
      */
