@@ -262,7 +262,7 @@ final class CollabTicketTest extends WgwDatabaseTestCase
             'defaultAccess' => $access,
             'shareWith' => ['carol' => ['access' => $access]],
         ]);
-        $created->assertOk();
+        $created->assertCreated();
         $this->shareId = (string) $created->json('data.id');
         $this->shareUpdatedAt = (string) $created->json('data.updatedAt');
     }

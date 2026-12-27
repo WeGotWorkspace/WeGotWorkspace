@@ -139,7 +139,7 @@ final class InstalledAppForkTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $browser)
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame(1, (int) $this->row($browser)->revoked);
         $this->refresh($app)->assertOk();
@@ -153,7 +153,7 @@ final class InstalledAppForkTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $browser)
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk();
+            ->assertNoContent();
 
         $this->fork($browser)->assertUnauthorized();
         $this->fork(bin2hex(random_bytes(32)))->assertUnauthorized();

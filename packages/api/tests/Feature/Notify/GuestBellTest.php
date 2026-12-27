@@ -107,7 +107,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
         $rootId = $this->ulid('GA');
         $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'GB', 'answer');
@@ -214,7 +214,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     private function commentAs(string $token, string $rootId, string $body): void

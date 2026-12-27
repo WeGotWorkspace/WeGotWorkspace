@@ -44,14 +44,14 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=alice'
@@ -82,7 +82,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/design-team' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=priya'
@@ -106,7 +106,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal='.urlencode('wren@outside.dev')
@@ -128,7 +128,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'wren@outside.dev')
@@ -161,7 +161,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'wren@outside.dev')
@@ -191,7 +191,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal='.urlencode('groups/team')
@@ -218,14 +218,14 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=alice&scope='.urlencode('/users/bob/projects/q3')

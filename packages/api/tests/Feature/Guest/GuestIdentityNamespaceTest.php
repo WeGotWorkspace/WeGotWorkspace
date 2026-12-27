@@ -241,7 +241,7 @@ final class GuestIdentityNamespaceTest extends WgwDatabaseTestCase
         }
         $this->assertFalse(User::query()->where('username', $name)->firstOrFail()->is_admin);
         $this->assertNull(Principal::forUsername($name)?->email);
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Gina O.'])->assertOk();
+        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Gina O.'])->assertNoContent();
     }
 
     public function test_blocking_a_guest_revokes_their_sessions(): void

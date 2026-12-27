@@ -36,7 +36,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $aliceToken = $this->adminBearerToken();
         $this->withBearer($aliceToken)
@@ -67,7 +67,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'comment',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $aliceToken = $this->adminBearerToken();
         $this->withBearer($aliceToken)
@@ -97,7 +97,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             'defaultAccess' => 'review',
             'shareWith' => ['alice' => ['access' => 'review']],
         ])
-            ->assertOk()
+            ->assertCreated()
             ->assertJsonPath('data.defaultAccess', 'edit')
             ->assertJsonPath('data.shareWith.alice.access', 'edit');
 
@@ -128,7 +128,7 @@ final class DocsShareCollabTest extends WgwDatabaseTestCase
             'path' => '/users/bob/docs/plan.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => (string) $share->json('data.publicToken'),

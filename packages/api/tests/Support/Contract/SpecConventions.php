@@ -31,6 +31,7 @@ final class SpecConventions
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
+        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body; a background job started → 202; anything else → 200. A create* POST that answers 200 on purpose (it issues a token, returns what already exists, or returns the parent) goes in SpecConventions::CREATE_ANSWERS_200 with its reason.',
     ];
 
     /** Query parameters and answer fields of paging styles other than cursor/nextCursor (#3141). */
@@ -78,6 +79,19 @@ final class SpecConventions
         'GET /calendars/working-hours',
         'GET /capabilities',
         'GET /settings/state',
+    ];
+
+    /** create* POSTs that answer 200 on purpose, with the reason (#3143). */
+    private const CREATE_ANSWERS_200 = [
+        'createAuthToken', 'createNativeToken', 'createAuthGuestSession', 'createFilesShareSession', // issue tokens: an OAuth token answer is 200 (RFC 6749 §5.1)
+        'createFilesRoom', // resolves the existing collab room of a document
+        'createLinkPreview', // the same link answers the same stored preview
+        'createChatChannelFileAccess', // a read-only check
+        'createFilesVersionCheckpoint', // a checkpoint sent again answers the version stored the first time
+        'createFilesStar', // starring twice is the same star; answers the node
+        'createSettingsTotp', // starts a setup; nothing exists until it is confirmed
+        'createCalendarRsvp', // a reply to an existing invitation
+        'createThreadEntryReaction', 'createFilesThreadReaction', 'createChatMessageReaction', 'createFilesThreadReply', // answer the parent with the reaction or reply in it
     ];
 
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
@@ -138,6 +152,23 @@ final class SpecConventions
                 if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
                     $found['error-schema'][] = "{$key} {$status}";
                 }
+            }
+
+            foreach ($responses as $status => $response) {
+                foreach ($this->resolve($response)['content'] ?? [] as $media) {
+                    if (preg_match('~/([A-Za-z]*OkResponse)$~', (string) ($media['schema']['$ref'] ?? ''), $ok) === 1) {
+                        $found['status-code'][] = "{$key} {$status} {$ok[1]}";
+                    } elseif (array_keys($this->topLevelProperties($media['schema'] ?? null)) === ['ok']) {
+                        $found['status-code'][] = "{$key} {$status} ok-only body";
+                    }
+                }
+            }
+            $successes = array_values(array_filter(array_map('strval', array_keys($responses)), fn (string $status) => $status[0] === '2'));
+            if ($method === 'post' && is_string($id) && str_starts_with($id, 'create') && $successes === ['200'] && ! in_array($id, self::CREATE_ANSWERS_200, true)) {
+                $found['status-code'][] = "{$key} create answers 200";
+            }
+            if ($method === 'post' && preg_match('~/[a-z-]*jobs$~', $key) === 1 && ! in_array('202', $successes, true)) {
+                $found['status-code'][] = "{$key} job start without 202";
             }
 
             if ((isset($responses['412']) || isset($responses['428'])) && ! $this->declaresPrecondition($op, $pathParameters)) {

@@ -143,7 +143,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $this->assertNotNull($head);
 
         $named = $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $id, 'name' => 'Draft for Bob'])
-            ->assertOk()->assertJsonPath('data.versionId', $head->version_id)->assertJsonPath('data.name', 'Draft for Bob');
+            ->assertCreated()->assertJsonPath('data.versionId', $head->version_id)->assertJsonPath('data.name', 'Draft for Bob');
         $this->assertNotNull($named->json('data.sealedAt'));
         $this->assertNull($this->openHeadOf($id));
 
@@ -194,7 +194,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
             'path' => '/users/alice/shared',
             'kind' => 'public',
             'defaultAccess' => 'edit',
-        ])->assertOk();
+        ])->assertCreated();
         $this->flushHeaders();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => (string) $share->json('data.publicToken')])
             ->assertOk()->json('access_token');
@@ -379,7 +379,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
         ]);
-        $this->assertSame(200, $response->status(), (string) $response->getContent());
+        $this->assertSame(201, $response->status(), (string) $response->getContent());
     }
 
     private function collabUrl(string $key): string

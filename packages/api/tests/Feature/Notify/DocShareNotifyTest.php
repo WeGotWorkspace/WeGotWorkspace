@@ -39,7 +39,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'alice' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->assertSame(1, Notification::query()->where('principal', 'alice')->where('action', 'shared')->count());
         $this->assertSame(0, Notification::query()->where('principal', 'bob')->where('action', 'shared')->count());
@@ -66,7 +66,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'alice' => ['access' => 'view'],
             ],
-        ])->assertOk()->json('data');
+        ])->assertCreated()->json('data');
 
         Notification::query()->delete();
 
@@ -93,7 +93,7 @@ final class DocShareNotifyTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'view'],
                 'carol' => ['access' => 'view'],
             ],
-        ])->assertOk()->json('data');
+        ])->assertCreated()->json('data');
 
         Notification::query()->delete();
 

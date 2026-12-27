@@ -63,7 +63,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
                 'carol' => ['access' => 'edit'],
                 'dave' => ['access' => 'edit'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
         $bob = $this->join($this->userBearerToken(), 'Bob');
         $carol = $this->join($this->carolBearerToken(), 'Carol');
         $daveToken = $this->issueBearerTokenFor('dave');
@@ -217,7 +217,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => $access,
             'shareWith' => ['carol' => ['access' => $access]],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     /**

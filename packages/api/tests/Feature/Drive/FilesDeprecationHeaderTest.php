@@ -43,7 +43,7 @@ final class FilesDeprecationHeaderTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
         ]);
-        $create->assertOk()->assertHeader('Deprecation', self::DEPRECATED_SINCE);
+        $create->assertCreated()->assertHeader('Deprecation', self::DEPRECATED_SINCE);
 
         $this->withBearer($token)->deleteJson('/api/v1/files/shares/'.$create->json('id'))
             ->assertOk()

@@ -42,7 +42,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $memberToken = $this->carolBearerToken();
 
@@ -74,7 +74,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();
@@ -95,7 +95,7 @@ final class DriveShareListingQueryTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertOk();

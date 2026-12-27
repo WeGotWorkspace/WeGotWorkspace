@@ -57,7 +57,7 @@ final class TaskTextCaldavMoveTest extends WgwDatabaseTestCase
                 'If-None-Match' => '*',
                 CollabExternalWrite::HEADER => $seen,
             ], 'Plan')
-            ->assertOk();
+            ->assertNoContent();
         $sourceId = (int) CalendarObject::query()->where('uri', 'moving.ics')->value('id');
         $this->assertSame(1, TaskYjsState::query()->where('calendar_object_id', $sourceId)->count());
 

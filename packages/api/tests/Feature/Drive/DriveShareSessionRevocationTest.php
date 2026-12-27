@@ -39,7 +39,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $shareId = (string) $share->json('data.id');
         $session = $this->postJson('/api/v1/files/share-sessions', [
@@ -65,7 +65,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
             'password' => 'old-password',
-        ])->assertOk();
+        ])->assertCreated();
 
         $shareId = (string) $share->json('data.id');
         $updatedAt = (string) $share->json('data.updatedAt');
@@ -116,7 +116,7 @@ final class DriveShareSessionRevocationTest extends WgwDatabaseTestCase
             'path' => self::SHARE_FILE,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $shareId = (string) $share->json('data.id');
         $updatedAt = (string) $share->json('data.updatedAt');

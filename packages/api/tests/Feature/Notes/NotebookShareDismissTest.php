@@ -37,7 +37,7 @@ final class NotebookShareDismissTest extends WgwDatabaseTestCase
         [$notebookId, $sharedId, $noteId] = $this->sharedNotebookWithNote('Dismiss Me');
         $ownNoteId = $this->createNote('alice', CalendarCollectionUris::NOTE_GENERAL, 'Mine');
 
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
 
         $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/notes/notebooks/'.$sharedId));
         $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/notes/notebooks/'.$sharedId, ['name' => 'Renamed']));
@@ -78,7 +78,7 @@ final class NotebookShareDismissTest extends WgwDatabaseTestCase
     public function test_restoring_a_dismissed_notebook_brings_access_back(): void
     {
         [, $sharedId, $noteId] = $this->sharedNotebookWithNote('Come Back');
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
 
         $this->asUser('alice')
             ->patchJson('/api/v1/notes/notebooks/'.$sharedId, ['isSubscribed' => true])
@@ -94,7 +94,7 @@ final class NotebookShareDismissTest extends WgwDatabaseTestCase
     public function test_jmap_restore_brings_a_dismissed_notebook_back(): void
     {
         [, $sharedId, $noteId] = $this->sharedNotebookWithNote('Via Jmap');
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
 
         $restored = $this->jmapAs('alice', [
             ['Notebook/set', ['accountId' => 'alice', 'update' => [$sharedId => ['isSubscribed' => true]]], 'c0'],
@@ -107,7 +107,7 @@ final class NotebookShareDismissTest extends WgwDatabaseTestCase
     public function test_a_rejected_restore_leaves_the_notebook_dismissed(): void
     {
         [, $sharedId, $noteId] = $this->sharedNotebookWithNote('Stay Gone');
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
         $patch = fn (array $body): TestResponse => $this->asUser('alice')->patchJson('/api/v1/notes/notebooks/'.$sharedId, $body);
 
         $patch(['isSubscribed' => true, 'description' => 'Not mine to change'])->assertForbidden();
@@ -136,7 +136,7 @@ final class NotebookShareDismissTest extends WgwDatabaseTestCase
     public function test_a_revoked_share_cannot_be_restored(): void
     {
         [$notebookId, $sharedId] = $this->sharedNotebookWithNote('Revoked');
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
         $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$notebookId, ['shareWith' => ['alice' => null]])->assertOk();
 
         $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/notes/notebooks/'.$sharedId, ['isSubscribed' => true]));

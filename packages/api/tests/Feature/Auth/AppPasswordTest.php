@@ -186,7 +186,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
 
         // A revoked one frees its place.
         $id = (int) AppPassword::query()->where('username', 'bob')->value('id');
-        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$id)->assertOk();
+        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$id)->assertNoContent();
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
             'name' => 'Now it fits',
             'currentPassword' => 'secret',
@@ -202,7 +202,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $this->withBearer($bobToken)->deleteJson('/api/v1/settings/app-passwords/'.$carolId)
             ->assertNotFound()
             ->assertJsonPath('code', 'not_found');
-        $this->withBearer($bobToken)->postJson('/api/v1/settings/app-passwords/revocations')->assertOk();
+        $this->withBearer($bobToken)->postJson('/api/v1/settings/app-passwords/revocations')->assertNoContent();
         $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
 
         $this->assertNull(AppPassword::query()->whereKey($carolId)->value('revoked_at'));
@@ -217,7 +217,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $token = $this->issueBearerTokenFor('bob');
         $oneId = (int) AppPassword::query()->where('name', 'One')->value('id');
 
-        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$oneId)->assertOk();
+        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$oneId)->assertNoContent();
         $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$oneId)->assertNotFound();
         $this->dav('bob', $one)->assertStatus(401);
         $this->dav('bob', $two)->assertStatus(207);
@@ -228,8 +228,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
             ->assertJsonCount(2, 'list');
 
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords/revocations')
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
         $this->dav('bob', $two)->assertStatus(401);
         $this->dav('bob', $three)->assertStatus(401);
         $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');

@@ -147,8 +147,7 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $clientId = $list->json('list.0.clientId');
         $this->withBearer($token)
             ->deleteJson('/api/v1/settings/mcp-grants/'.$clientId)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->getJson('/api/v1/settings/mcp-grants')
