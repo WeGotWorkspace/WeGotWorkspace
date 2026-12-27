@@ -585,6 +585,77 @@
         }
       }
     },
+    "/mail/account/drive-folder": {
+      "put": {
+        "operationId": "updateMailAccountDriveFolder",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Choose the Drive folder for my mailbox's attachments",
+        "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "description": "Not a folder id, or not a folder the caller sees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The folder is outside the mailbox's own Drive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mail account is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/mail/account/test": {
       "post": {
         "operationId": "testMailAccount",
@@ -813,6 +884,88 @@
             }
           }
         ]
+      }
+    },
+    "/teams/{teamSlug}/mail/account/drive-folder": {
+      "put": {
+        "operationId": "updateTeamMailAccountDriveFolder",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Choose the Drive folder for the Team mailbox's attachments",
+        "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "description": "Not a folder id, or not a folder the caller sees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The folder is outside the mailbox's own Drive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mail account is connected, or not a Team the caller manages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/teams/{teamSlug}/mail/account/test": {
