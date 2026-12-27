@@ -146,16 +146,23 @@ final class UpdateRunnerBackupArchive
     }
 
     /**
-     * After a successful update, or one that stopped before any file was
-     * replaced, the live .env is intact and its copy goes. Otherwise the copy
-     * stays for recovery; it is never part of the downloadable archive.
+     * Runs once an update ends. A successful one prunes old backups and drops
+     * every .env copy: the live .env is current. A failed one prunes nothing,
+     * so a half-made backup never pushes out a good one. Its .env copy stays
+     * for recovery only when files were already being replaced (#3039).
      */
-    public function settleEnvCopy(string $envCopyPath, bool $keep): void
+    public function afterUpdate(string $envCopyPath, bool $succeeded, bool $filesTouched): void
     {
+        if ($succeeded) {
+            $this->pruneBackups();
+            $this->removeEnvCopies(static fn (string $base): bool => true);
+
+            return;
+        }
         if (! is_file($envCopyPath)) {
             return;
         }
-        if ($keep) {
+        if ($filesTouched) {
             $this->store->appendLog('Kept the copy of packages/api/.env at '.$envCopyPath
                 .' for recovery. It is not part of the downloadable backup.');
 
@@ -185,7 +192,10 @@ final class UpdateRunnerBackupArchive
             foreach (array_slice($names, 0, $keep) as $name) {
                 $this->removeLegacyEnvEntry($dir.'/'.$name);
             }
-            $this->removeOrphanEnvCopies($dir);
+            // Copies whose backup is gone (deleted by an admin, or pruned).
+            $this->removeEnvCopies(
+                static fn (string $base): bool => ! file_exists($dir.'/'.$base.'.zip') && ! is_dir($dir.'/'.$base)
+            );
         } catch (\Throwable $e) {
             // The update itself is done; a leftover backup is not a failure.
             $this->store->appendLog('Removing old update backups failed: '.$e->getMessage());
@@ -213,47 +223,51 @@ final class UpdateRunnerBackupArchive
         return date('YmdHis', is_int($mtime) ? $mtime : 0).$name;
     }
 
-    /** Drops the .env entry that archives made before #3039 hold; also run before a download is served. */
-    public function removeLegacyEnvEntry(string $path): void
+    /**
+     * Drops the .env entry that archives made before #3039 hold; also run
+     * before a download is served. False only when the entry is there and
+     * could not be removed; a file that is not a readable ZIP was not written
+     * by the updater and is left alone.
+     */
+    public function removeLegacyEnvEntry(string $path): bool
     {
         if (is_dir($path)) {
-            if (is_file($path.'/'.self::LEGACY_ENV_ENTRY)) {
-                @unlink($path.'/'.self::LEGACY_ENV_ENTRY);
-            }
+            $legacy = $path.'/'.self::LEGACY_ENV_ENTRY;
 
-            return;
+            return ! is_file($legacy) || @unlink($legacy);
         }
         $zip = new \ZipArchive;
         if ($zip->open($path) !== true) {
             $this->store->appendLog('Could not open the backup '.basename($path).' to check it for packages/api/.env.');
 
-            return;
+            return true;
         }
         if ($zip->locateName(self::LEGACY_ENV_ENTRY) === false) {
             $zip->close();
 
-            return;
+            return true;
         }
         $mtime = @filemtime($path);
         $zip->deleteName(self::LEGACY_ENV_ENTRY);
-        if (! $zip->close()) {
+        if (! @$zip->close()) {
             $this->store->appendLog('Could not remove packages/api/.env from the old backup '.basename($path).'.');
 
-            return;
+            return false;
         }
         if (is_int($mtime)) {
             @touch($path, $mtime);
         }
         $this->store->appendLog('Removed packages/api/.env from the old backup '.basename($path).'.');
+
+        return true;
     }
 
-    /** Drops .env copies whose backup is gone (deleted by an admin, or pruned). */
-    private function removeOrphanEnvCopies(string $backupDir): void
+    /** @param  callable(string): bool  $shouldRemove  gets the backup base name of each copy */
+    private function removeEnvCopies(callable $shouldRemove): void
     {
         $copies = glob($this->store->absolutePath($this->store->envBackupDir()).'/*.env');
         foreach (is_array($copies) ? $copies : [] as $copy) {
-            $base = basename($copy, '.env');
-            if (! file_exists($backupDir.'/'.$base.'.zip') && ! is_dir($backupDir.'/'.$base)) {
+            if ($shouldRemove(basename($copy, '.env'))) {
                 @unlink($copy);
             }
         }

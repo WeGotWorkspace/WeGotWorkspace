@@ -47,7 +47,7 @@ WeGotWorkspace **runtime** data uses `WGW_*` keys in `packages/api/.env` (loaded
 ### Apache / shared hosting
 
 `.env.example` defaults to `SESSION_DRIVER=file`, `CACHE_STORE=file`, and `QUEUE_CONNECTION=sync` so a host does not need `packages/api/database/database.sqlite`.  
-In-place updates **preserve** an existing `packages/api/.env`, session files, and logs. Update backups do **not** include `.env` or `APP_KEY`, so a downloaded backup cannot unlock stored passwords. The updater keeps its own copy in `updates/env-backup/` in the data folder until the update succeeds; after a failed file swap that copy stays for recovery. Only the two newest update backups are kept. Keep a host-level backup of `.env` anyway.
+In-place updates **preserve** an existing `packages/api/.env`, session files, and logs. Update backups do **not** include `.env` or `APP_KEY`, so a downloaded backup cannot decrypt fields encrypted with `APP_KEY`. Older backups that still hold `packages-api.env` lose it before they are downloaded. The updater keeps its own copy of `.env` in `updates/env-backup/` in the data folder until the update succeeds; after a failed file swap that copy stays for recovery. Only the two newest update backups are kept. Keep a host-level backup of `.env` anyway.
 
 Password reset delivery runs after the HTTP response via Laravel `defer()`. That stays off the client clock only when the SAPI finishes the request (`fastcgi_finish_request` or `litespeed_finish_request`). A mod_php host has neither, including the shipped Docker images; LiteSpeed and PHP-FPM finish the request. Output compression on that path can make the timing difference visible again.
 

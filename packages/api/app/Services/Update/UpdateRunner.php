@@ -426,9 +426,8 @@ final class UpdateRunner
                 } catch (\Throwable $archiveError) {
                     $this->store->appendLog('Backup archive creation failed: '.$archiveError->getMessage());
                 }
-                $this->backups->pruneBackups();
             }
-            $this->backups->settleEnvCopy($envCopyPath, $result['ok'] !== true && self::didStartApplyingFiles());
+            $this->backups->afterUpdate($envCopyPath, $result['ok'] === true, self::didStartApplyingFiles());
             $result['finishedAt'] = date('c');
             $state = $this->store->read();
             $state['last_result'] = $result;

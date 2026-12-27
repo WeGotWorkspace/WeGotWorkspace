@@ -612,7 +612,12 @@ final class UpdateRunnerPackageIo
         if (@copy($env, $destPath)) {
             @chmod($destPath, 0600);
             $this->store->appendLog('Copied packages/api/.env aside until the update finishes (not part of the backup archive).');
+
+            return;
         }
+        $reason = $this->files->lastFilesystemError();
+        $this->store->appendLog('Could not copy packages/api/.env aside'.($reason !== '' ? ' ('.$reason.')' : '')
+            .'. If file replacement fails, restore it from your own backup.');
     }
 
     private function copyRecursive(string $source, string $dest, bool $allowCancellation = false): void

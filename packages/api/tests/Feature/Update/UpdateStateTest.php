@@ -119,6 +119,22 @@ final class UpdateStateTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('APP_KEY', (string) file_get_contents($path));
     }
 
+    public function test_a_legacy_backup_whose_env_cannot_be_removed_is_not_served(): void
+    {
+        $this->skipWhenRootIgnoresModeBits();
+        $planted = $this->plantBackup(withLegacyEnv: true);
+        $dir = dirname($planted);
+        chmod($dir, 0555);
+        try {
+            app(UpdateStateService::class)->backupAbsolutePath(basename($planted));
+            $this->fail('Expected the download to be refused.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('is not served', $e->getMessage());
+        } finally {
+            chmod($dir, 0775);
+        }
+    }
+
     /**
      * @return array<string, string>
      */
