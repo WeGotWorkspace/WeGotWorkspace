@@ -4,8 +4,3 @@
 .record-dialog__failure {
   @apply m-0 pt-2 text-sm text-destructive;
 }
-
-/* Says what Save does, quietly, beside the buttons. */
-.record-dialog__footer-note {
-  @apply m-0 text-sm text-muted-foreground;
-}

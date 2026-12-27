@@ -29,7 +29,6 @@ export const mailAccountLabels = {
   saved: "Mailbox saved",
   moreOptions: (name: string) => `More options: ${name}`,
   dialogTitle: "Mailbox",
-  testedBeforeSaving: "Both servers are tested before saving",
   name: "Name",
   email: "Email",
   incoming: "Incoming · IMAP",

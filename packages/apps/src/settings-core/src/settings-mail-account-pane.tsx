@@ -398,7 +398,6 @@ function MailAccountDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      footerNote={labels.testedBeforeSaving}
       failure={failure}
       busy={busy === "save"}
       saveLabel={account ? labels.save : labels.connect}

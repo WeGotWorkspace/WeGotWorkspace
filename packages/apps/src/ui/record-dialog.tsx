@@ -27,8 +27,6 @@ export type RecordDialogProps = {
   /** Shown instead of `saveLabel` while `busy`. */
   busyLabel?: string;
   cancelLabel?: string;
-  /** Quiet text at the start of the button row ("Both servers are tested before saving"). */
-  footerNote?: ReactNode;
   onSave: () => void | Promise<void>;
 };
 
@@ -49,7 +47,6 @@ export function RecordDialog({
   saveLabel = "Save",
   busyLabel,
   cancelLabel = "Cancel",
-  footerNote,
   onSave,
 }: RecordDialogProps) {
   return (
@@ -72,11 +69,7 @@ export function RecordDialog({
               {failure}
             </p>
           ) : null}
-          <DialogFooter
-            start={
-              footerNote ? <p className="record-dialog__footer-note">{footerNote}</p> : undefined
-            }
-          >
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
