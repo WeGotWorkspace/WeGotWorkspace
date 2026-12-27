@@ -185,8 +185,10 @@ test.describe("Drive first sync on a new device", () => {
 
     // A second tab on Tasks, on the same account, while Drive copies.
     const tasks = await page.context().newPage();
-    const taskLists = tasks.waitForResponse((response) =>
-      response.url().includes("/api/v1/tasks/tasklists"),
+    const taskLists = tasks.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/jmap") &&
+        (response.request().postData() ?? "").includes("TaskList/"),
     );
     await tasks.goto("/tasks");
     expect((await taskLists).status()).toBe(200);
@@ -203,7 +205,7 @@ test.describe("Drive first sync on a new device", () => {
       probes.push(
         await tasks.evaluate(async () => {
           const token = localStorage.getItem("wgw.api.access_token");
-          const res = await fetch("/api/v1/tasks/tasklists", {
+          const res = await fetch("/api/v1/jmap/session", {
             headers: { Authorization: `Bearer ${token}` },
           });
           return res.status;
