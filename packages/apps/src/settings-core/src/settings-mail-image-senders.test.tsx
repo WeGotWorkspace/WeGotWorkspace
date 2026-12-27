@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mailPrefsLabels as T } from "@/lib/mail-prefs";
 import { createMailImageSendersStore } from "@/lib/mail/mail-image-senders";
-import { SettingsMailImageSenders } from "@/settings-core/src/settings-mail-image-senders";
+import { SettingsMailImageSendersDialog } from "@/settings-core/src/settings-mail-image-senders";
 import { TooltipProvider } from "@/ui/tooltip";
 
 const connectivity = vi.hoisted(() => ({ online: true }));
@@ -21,7 +21,7 @@ function setup() {
   const store = createMailImageSendersStore(transport);
   render(
     <TooltipProvider>
-      <SettingsMailImageSenders store={store} />
+      <SettingsMailImageSendersDialog open onOpenChange={() => {}} store={store} />
     </TooltipProvider>,
   );
   return { transport, store };
@@ -32,7 +32,7 @@ afterEach(() => {
   connectivity.online = true;
 });
 
-describe("SettingsMailImageSenders", () => {
+describe("SettingsMailImageSendersDialog", () => {
   it("lists the senders and removes one by id", async () => {
     const { transport } = setup();
     const remove = await screen.findByRole("button", {
@@ -63,7 +63,7 @@ describe("SettingsMailImageSenders", () => {
       add: vi.fn(),
       remove: vi.fn(),
     });
-    render(<SettingsMailImageSenders store={store} />);
+    render(<SettingsMailImageSendersDialog open onOpenChange={() => {}} store={store} />);
     expect(await screen.findByText(T.imageSendersEmpty)).toBeTruthy();
   });
 });

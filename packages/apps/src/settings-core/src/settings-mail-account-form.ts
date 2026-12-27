@@ -3,11 +3,6 @@ import type { MailAccountRecord, MailAccountUpdate } from "@/lib/api/wgw/mail-ac
 /** Copy of Settings → Mail → Mailboxes (#401). */
 export const mailAccountLabels = {
   title: "Mailboxes",
-  about: "About mailboxes",
-  aboutBody:
-    "Mail reads your mailbox over IMAP and sends with SMTP. Your mail stays on your mail server; this server keeps only a small list to show it fast.",
-  providers:
-    "Gmail needs an app password (turn on 2-Step Verification first). Outlook.com, Hotmail and Microsoft 365 cannot connect yet.",
   personal: "Your mailbox",
   team: (name: string) => `${name} mailbox`,
   teamHint: "Everyone in the Team reads and sends from it. Only Team admins can change it.",

@@ -41,7 +41,7 @@ export const Default: Story = {
   },
 };
 
-/** The senders whose images always load (from Always from this sender); × removes one. */
+/** Remote images ⋮ → Edit allowed senders…: the senders whose images always load; × removes one. */
 export const ImageSenders: Story = {
   tags: ["vitest-ci"],
   args: {
@@ -52,11 +52,15 @@ export const ImageSenders: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "More options: Remote images" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Edit allowed senders…" }));
+    const dialog = within(await page.findByRole("dialog", { name: "Allowed senders" }));
     await userEvent.click(
-      await canvas.findByRole("button", { name: "Stop loading images from news@shop.example" }),
+      await dialog.findByRole("button", { name: "Stop loading images from news@shop.example" }),
     );
-    await expect(canvas.queryByText("news@shop.example")).not.toBeInTheDocument();
-    await expect(canvas.getByText("editor@fieldnotes.example")).toBeInTheDocument();
+    await expect(dialog.queryByText("news@shop.example")).not.toBeInTheDocument();
+    await expect(dialog.getByText("editor@fieldnotes.example")).toBeInTheDocument();
     await expect(args.imageSenders?.getSnapshot().senders.map((s) => s.address)).toEqual([
       "editor@fieldnotes.example",
     ]);

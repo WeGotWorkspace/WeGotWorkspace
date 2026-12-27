@@ -17,3 +17,8 @@
 .settings-mail-image-senders__note {
   @apply m-0 text-sm text-muted-foreground;
 }
+
+/* The Remote images dropdown with the button that opens the list beside it. */
+.settings-mail-image-senders__control {
+  @apply inline-flex items-center gap-1;
+}

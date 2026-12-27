@@ -8,7 +8,6 @@ import type { MailAccountOperations, MailAccountOwner } from "@/lib/api/wgw/mail
 import type { MailFolderRoleOperations } from "@/lib/api/wgw/mail-folder-roles";
 import type { SettingsGroup } from "@/lib/models/settings-types";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
-import { SettingsInfoButton } from "@/settings-core/src/settings-info-button";
 import {
   mailAccountLabels as labels,
   mailAccountNeedsPasswordAgain,
@@ -73,7 +72,7 @@ export function SettingsMailAccountPane({
 }) {
   const adminTeams = groups.filter((group) => group.isTeamAdmin);
   return (
-    <SettingsPaneCard title={labels.title} action={<AboutMailboxes />}>
+    <SettingsPaneCard title={labels.title}>
       <MailAccountRow
         owner={{ kind: "personal" }}
         title={labels.personal}
@@ -99,15 +98,6 @@ export function SettingsMailAccountPane({
         );
       })}
     </SettingsPaneCard>
-  );
-}
-
-function AboutMailboxes() {
-  return (
-    <SettingsInfoButton label={labels.about}>
-      <p>{labels.aboutBody}</p>
-      <p>{labels.providers}</p>
-    </SettingsInfoButton>
   );
 }
 
