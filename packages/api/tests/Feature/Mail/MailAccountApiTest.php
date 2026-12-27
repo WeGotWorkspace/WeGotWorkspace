@@ -25,7 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * `GET|PUT|DELETE /api/v1/mail/account`, `POST .../test`, and the same under
- * `/teams/{team}` for Team admins (#401 chunk C).
+ * `/teams/{teamSlug}` for Team admins (#401 chunk C).
  *
  * bob is team admin of t1; dave is a plain member of t1; carol is not in t1.
  */
