@@ -619,7 +619,7 @@
     "description": "409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once.",
     "allOf": [
       {
-        "$ref": "#/components/schemas/Error"
+        "$ref": "#/components/schemas/ProblemDetails"
       },
       {
         "type": "object",

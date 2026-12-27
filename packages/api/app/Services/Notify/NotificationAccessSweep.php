@@ -15,11 +15,12 @@ use App\Storage\StoragePaths;
  * bell of everyone who can no longer read them (Epic #2840): a title and a comment excerpt of a
  * file you lost are not yours to keep. Colleagues and people from outside alike.
  *
- * Rows point at their file by node id (#3034); rows written before that still carry its path.
+ * Rows point at their file by node id (#3034); the migration of that issue rewrote older rows,
+ * which carried its path, the same way.
  */
 final class NotificationAccessSweep
 {
-    /** Domains whose rows are about a file, by `data.nodeId` or, on older rows, `data.path`. */
+    /** Domains whose rows are about a file, by `data.nodeId`. */
     private const FILE_DOMAINS = ['docs', 'sheets'];
 
     /** Node ids per query: a revoked folder can hold many files. */
@@ -44,9 +45,6 @@ final class NotificationAccessSweep
         }
         /** @var array<string, array<string, list<string>>> $candidates reader => path => row ids */
         $candidates = [];
-        foreach ($this->rowsByPath($root) as [$id, $reader, $path]) {
-            $candidates[$reader][$path][] = $id;
-        }
         foreach ($this->rowsByNode($root) as [$id, $reader, $path]) {
             $candidates[$reader][$path][] = $id;
         }
@@ -76,33 +74,6 @@ final class NotificationAccessSweep
         }
 
         return $deleted;
-    }
-
-    /**
-     * Rows written before #3034, about $root or a file below it by their stored path.
-     *
-     * @return list<array{0: string, 1: string, 2: string}> row id, reader, path
-     */
-    private function rowsByPath(string $root): array
-    {
-        // LIKE is a coarse filter (_ and % are wildcards); the prefix check below decides.
-        $rows = Notification::query()
-            ->whereIn('domain', self::FILE_DOMAINS)
-            ->where(function ($query) use ($root): void {
-                $query->where('data->path', $root)
-                    ->orWhere('data->path', 'like', $root.'/%');
-            })
-            ->get(['id', 'principal', 'data']);
-
-        $out = [];
-        foreach ($rows as $row) {
-            $path = is_array($row->data) ? ($row->data['path'] ?? null) : null;
-            if (is_string($path) && ($path === $root || str_starts_with($path, $root.'/'))) {
-                $out[] = [(string) $row->id, strtolower((string) $row->principal), $path];
-            }
-        }
-
-        return $out;
     }
 
     /**

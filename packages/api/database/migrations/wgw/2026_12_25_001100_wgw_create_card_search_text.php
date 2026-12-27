@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Database\Migrations\UpdaterProcessBindings;
 use App\Database\Migrations\WgwMigration;
 use App\Services\Contacts\CardTextIndex;
 use Illuminate\Database\Schema\Blueprint;
@@ -24,6 +25,7 @@ return new class extends WgwMigration
         }
 
         if ($this->wgwHasTable('cards')) {
+            UpdaterProcessBindings::ensure(app());
             app(CardTextIndex::class)->refresh();
         }
     }

@@ -49,6 +49,7 @@ use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use App\Support\Cache\ExpiredCacheEntryPruner;
 use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
@@ -670,6 +671,14 @@ Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePrun
 
     return Command::SUCCESS;
 })->purpose('Delete expired Team availability cache files that are never read again');
+
+Artisan::command('wgw:cache:prune-expired', function (ExpiredCacheEntryPruner $pruner): int {
+    $store = config('cache.default');
+    $result = $pruner->prune(is_string($store) ? $store : 'file');
+    $this->info(sprintf('Deleted %d expired cache entr(ies); kept %d.', $result['deleted'], $result['kept']));
+
+    return Command::SUCCESS;
+})->purpose('Delete expired entries of the default cache store (file or database) that are never read again');
 
 Artisan::command('wgw:jmap:blobs-gc {--max-seconds= : Stop starting hash steps after this many seconds (default: the step time limit, 60 on the CLI)}', function (JmapBlobMaintenance $maintenance): int {
     $maxSeconds = $this->option('max-seconds');

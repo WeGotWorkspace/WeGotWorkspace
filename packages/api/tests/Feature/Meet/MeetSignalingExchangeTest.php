@@ -77,7 +77,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
             'sessionKey' => $guest['sessionKey'],
         ])
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'bad_type', 'code' => 'bad_type']);
+            ->assertProblem('bad_type', 'bad_type');
     }
 
     public function test_leave_removes_peer_from_roster(): void

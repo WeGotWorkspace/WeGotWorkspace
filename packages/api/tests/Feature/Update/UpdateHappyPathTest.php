@@ -84,5 +84,54 @@ final class UpdateHappyPathTest extends WgwDatabaseTestCase
         $this->assertIsInt($replaceAt);
         $this->assertLessThan($replaceAt, $backupAt);
         $this->assertStringContainsString('Update finished successfully.', $log);
+        $this->assertSame([], $this->envCopies(), 'The .env copy is removed after a successful update.');
+    }
+
+    public function test_an_update_keeps_only_the_two_newest_backups(): void
+    {
+        $oldest = $this->plantBackup('backup-20200101120000-from-0.0.1-to-0.0.2.zip');
+        $older = $this->plantBackup('backup-20210101120000-from-0.0.2-to-0.0.3.zip', withLegacyEnv: true);
+        $legacyDir = $this->dataRoot.'/updates/backup/backup-20190101120000-from-0.0.0-to-0.0.1';
+        mkdir($legacyDir, 0775, true);
+        file_put_contents($legacyDir.'/packages-api.env', "APP_KEY=base64:legacy\n");
+        $envDir = $this->dataRoot.'/updates/env-backup';
+        mkdir($envDir, 0700, true);
+        // Kept by an earlier failed update; its backup is pruned now.
+        file_put_contents($envDir.'/backup-20200101120000-from-0.0.1-to-0.0.2.env', "APP_KEY=base64:old\n");
+        // Newest by file time, oldest by name: the name decides.
+        touch($oldest, time() + 60);
+
+        $fixture = $this->releaseFixture;
+        $this->assertNotNull($fixture);
+        $this->publishRelease('0.2.0', $fixture->zip($this->releaseTree()));
+        $this->operations()->check();
+        $this->withBackupDatabase(function (): void {
+            $this->assertTrue($this->operations()->apply(['version' => '0.2.0'])['ok']);
+        });
+
+        $zips = $this->backupZips();
+        $this->assertCount(2, $zips);
+        $this->assertSame($older, $zips[0]);
+        $this->assertStringContainsString('-from-0.1.0-to-0.2.0.zip', $zips[1]);
+        $this->assertDirectoryDoesNotExist($legacyDir);
+        foreach ($zips as $zip) {
+            $this->assertBackupHoldsNoAppKey($zip);
+        }
+        $this->assertSame([], $this->envCopies());
+        $this->assertStringContainsString('Removed old update backup backup-20200101120000', $this->logText());
+    }
+
+    public function test_deleting_a_backup_removes_its_env_copy(): void
+    {
+        $zip = $this->plantBackup();
+        $envDir = $this->dataRoot.'/updates/env-backup';
+        mkdir($envDir, 0700, true);
+        $copy = $envDir.'/'.basename($zip, '.zip').'.env';
+        file_put_contents($copy, "APP_KEY=base64:old\n");
+
+        $this->app->make(UpdateStateService::class)->deleteBackup(basename($zip));
+
+        $this->assertFileDoesNotExist($zip);
+        $this->assertFileDoesNotExist($copy);
     }
 }

@@ -11,6 +11,7 @@ final class UpdateStateService
     public function __construct(
         private UpdateStateStore $store,
         private UpdateRunner $runner,
+        private UpdateRunnerBackupArchive $backups,
     ) {}
 
     /**
@@ -48,6 +49,7 @@ final class UpdateStateService
         } else {
             $storage->delete($path);
         }
+        $this->backups->removeEnvCopy($name);
 
         return $this->snapshot();
     }
@@ -64,7 +66,13 @@ final class UpdateStateService
             throw new \InvalidArgumentException('Backup not found.');
         }
 
-        return $storage->path($key);
+        $path = $storage->path($key);
+        // A backup made by the updater that installed this fix still holds .env (#3039).
+        if (! $this->backups->removeLegacyEnvEntry($path)) {
+            throw new \RuntimeException('This backup may still hold packages/api/.env and is not served. Delete it instead.');
+        }
+
+        return $path;
     }
 
     private function ensureBackupName(string $name): string

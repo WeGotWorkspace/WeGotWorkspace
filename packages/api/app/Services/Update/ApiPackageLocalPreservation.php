@@ -77,8 +77,8 @@ final class ApiPackageLocalPreservation
     public function restore(string $apiRoot, array $preserved): void
     {
         // Every file and directory is tried; a failure is reported once at
-        // the end, and its temp copy is kept (the only one left besides the
-        // update backup).
+        // the end, and its temp copy is kept (for .env, the only one left
+        // besides the copy the updater keeps after a failed update).
         $failed = [];
         foreach ($preserved['files'] as $relative => $tmp) {
             if (! is_file($tmp)) {
@@ -116,7 +116,7 @@ final class ApiPackageLocalPreservation
                 $where[] = 'packages/api/'.$relative.' (copy at '.$tmp.')';
             }
             throw new \RuntimeException(
-                'Could not restore '.implode(', ', $where).'. The update backup has them too.'
+                'Could not restore '.implode(', ', $where).'.'
             );
         }
     }

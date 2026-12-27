@@ -166,7 +166,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'name' => 'One too many',
         ])
             ->assertStatus(409)
-            ->assertExactJson(['error' => 'room_full', 'code' => 'room_full']);
+            ->assertProblem('room_full', 'room_full');
     }
 
     public function test_knock_on_empty_room_returns_not_active(): void
@@ -176,7 +176,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'name' => self::KNOCK_PREFIX.'Waiting Guest',
         ])
             ->assertNotFound()
-            ->assertExactJson(['error' => 'room_not_active', 'code' => 'room_not_active']);
+            ->assertProblem('room_not_active', 'room_not_active');
     }
 
     public function test_knock_join_succeeds_when_host_is_present(): void
