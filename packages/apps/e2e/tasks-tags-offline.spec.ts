@@ -5,9 +5,9 @@
 // connection back. The server ends up with the tag, and tab B (same account, its own
 // browser cache, never reloaded) lists it in its sidebar and finds the task under it.
 // Tab A then renames the tag and presses Undo: the server and both tabs keep the old tag.
+import { readTask } from "./helpers/tasks-jmap";
 import { expect, test } from "./helpers/live-test";
 import {
-  api,
   cleanUpCase,
   createList,
   createTask,
@@ -29,7 +29,7 @@ function caseId(): string {
 }
 
 async function serverCategories(taskId: string): Promise<string[]> {
-  const res = await api(OWNER, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+  const res = await readTask(taskId);
   return [...((res.json as { categories?: string[] }).categories ?? [])].sort();
 }
 

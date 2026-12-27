@@ -1,3 +1,4 @@
+import { writeNewTask } from "./tasks-jmap";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "./live-test";
 import { api, chatMessageId, openUser, passwordFor, type Tab } from "./live-matrix";
@@ -231,10 +232,7 @@ export async function openWakeWorld(
   };
   const taskTitle = `Wake task ${run}`;
   const task = (await ok(
-    api(lead, "POST", "/tasks/items", {
-      taskListIds: { [full.resources.taskListId]: true },
-      title: taskTitle,
-    }),
+    writeNewTask({ taskListIds: { [full.resources.taskListId]: true }, title: taskTitle }, lead),
   )) as { id: string };
   const docPath = `${full.resources.driveFolderPath.replace(/\/+$/, "")}/Brief ${run}.md`;
   await putFileAs(lead, docPath, `# Brief\n\nWake anchor ${run}\n`);

@@ -28,6 +28,7 @@
 // A write is held in the queue while the tab stays online by failing its
 // request at the network (`holdRequests`), which is what a flaky connection
 // does. Run one case with --grep "title · same · aOff".
+import { writeTaskListDelete } from "./helpers/tasks-jmap";
 import {
   expect,
   test,
@@ -38,7 +39,6 @@ import {
   type Route,
 } from "@playwright/test";
 import {
-  api,
   calendarSpot,
   cleanUpCase,
   conflictDialog,
@@ -1303,9 +1303,7 @@ async function cleanUpTeammateLists(caseId: string) {
   for (const list of (await serverState(caseId, TEAMMATE).catch(() => null))?.lists ?? []) {
     // The owner's lists show up too; only the teammate's own are writable and unshared.
     if (!names.has(list.name) || !list.writable || list.shares.length > 0) continue;
-    await api(TEAMMATE, "DELETE", `/tasks/tasklists/${encodeURIComponent(list.id)}`, {
-      onDestroyRemoveContents: true,
-    });
+    await writeTaskListDelete(list.id, TEAMMATE);
   }
 }
 
