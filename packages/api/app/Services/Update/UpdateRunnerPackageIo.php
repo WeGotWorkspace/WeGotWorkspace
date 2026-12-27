@@ -437,7 +437,7 @@ final class UpdateRunnerPackageIo
                 $preservation->cleanupSnapshot($apiSnapshot);
             } elseif (($apiSnapshot['restored'] ?? false) !== true && $apiSnapshot['files'] !== []) {
                 $this->store->appendLog('Kept install-local packages/api files at '
-                    .implode(', ', array_values($apiSnapshot['files'])).' (also in the update backup).');
+                    .implode(', ', array_values($apiSnapshot['files'])).' (a copy of .env is also kept until the update succeeds).');
             }
             throw $e;
         }
@@ -590,7 +590,12 @@ final class UpdateRunnerPackageIo
         }
     }
 
-    public function backupApiEnvFile(string $backupDir): void
+    /**
+     * Copies packages/api/.env to $destPath, outside the backup archive: the
+     * .env holds APP_KEY, which unlocks the secrets in the database dump
+     * (#3039). Owner-only, as the original.
+     */
+    public function backupApiEnvFile(string $destPath): void
     {
         $apiRoot = $this->apiEnv->apiPackageRoot($this->install->installRoot());
         if ($apiRoot === null) {
@@ -600,9 +605,19 @@ final class UpdateRunnerPackageIo
         if (! is_file($env)) {
             return;
         }
-        if (@copy($env, $backupDir.'/packages-api.env')) {
-            $this->store->appendLog('Backed up packages/api/.env into the update backup folder.');
+        $dir = dirname($destPath);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0700, true);
         }
+        if (@copy($env, $destPath)) {
+            @chmod($destPath, 0600);
+            $this->store->appendLog('Copied packages/api/.env aside until the update finishes (not part of the backup archive).');
+
+            return;
+        }
+        $reason = $this->files->lastFilesystemError();
+        $this->store->appendLog('Could not copy packages/api/.env aside'.($reason !== '' ? ' ('.$reason.')' : '')
+            .'. If file replacement fails, restore it from your own backup.');
     }
 
     private function copyRecursive(string $source, string $dest, bool $allowCancellation = false): void
