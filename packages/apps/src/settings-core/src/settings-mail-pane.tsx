@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { EllipsisVertical } from "lucide-react";
+import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import {
   DropdownMenu,
@@ -11,6 +12,10 @@ import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
 import { SettingsMailImageSendersDialog } from "@/settings-core/src/settings-mail-image-senders";
+import {
+  newMailSignature,
+  SettingsMailSignatures,
+} from "@/settings-core/src/settings-mail-signatures";
 import { useSettingsMailAccounts } from "@/settings-core/src/use-settings-mail-accounts";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { useSettingsMailForm } from "@/settings-core/src/use-settings-mail-form";
@@ -19,14 +24,13 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form, FormField } from "@/ui/form";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
-import { Textarea } from "@/ui/textarea";
 
 const isRemoteImages = (value: string): value is MailRemoteImages =>
   value === "never" || value === "ask" || value === "always";
 
 /**
  * Device settings for Mail: conversations, remote images (and the senders whose images always
- * load, a list kept on the server), then Signatures: one per account, under its own heading.
+ * load, a list kept on the server), then Signatures: any number, each for the mailboxes you pick.
  */
 export function SettingsMailPane({
   accounts: givenAccounts,
@@ -46,6 +50,8 @@ export function SettingsMailPane({
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const { control } = controller.form;
   const [sendersOpen, setSendersOpen] = useState(false);
+  const [editing, setEditing] =
+    useState<ComponentProps<typeof SettingsMailSignatures>["editing"]>(null);
   return (
     <Form {...controller.form}>
       <SettingsPaneCard continued={continued}>
@@ -113,7 +119,36 @@ export function SettingsMailPane({
           store={senders}
         />
       </SettingsPaneCard>
-      <SettingsPaneCard title={T.signatures}>
+      <SettingsPaneCard
+        title={T.signatures}
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            label={T.signatureNew}
+            onClick={() =>
+              setEditing({
+                signature: newMailSignature(controller.form.getValues("signatures"), accounts),
+                isNew: true,
+              })
+            }
+          />
+        }
+      >
+        <FormField
+          control={control}
+          name="signatures"
+          render={({ field }) => (
+            <SettingsMailSignatures
+              value={field.value}
+              onChange={field.onChange}
+              accounts={accounts}
+              editing={editing}
+              onEditingChange={setEditing}
+            />
+          )}
+        />
         <FormField
           control={control}
           name="signReplies"
@@ -132,32 +167,6 @@ export function SettingsMailPane({
             </FieldLabelRow>
           )}
         />
-        {accounts.map((account) => (
-          <FormField
-            key={account.id}
-            control={control}
-            name="signatures"
-            render={({ field }) => (
-              <FieldLabelRow
-                layout="inline"
-                fill
-                label={`${T.signature}: ${account.name}`}
-                description={account.address}
-                htmlFor={`mail-signature-${account.id}`}
-              >
-                <Textarea
-                  id={`mail-signature-${account.id}`}
-                  rows={3}
-                  placeholder={T.signaturePlaceholder}
-                  value={field.value[account.id] ?? ""}
-                  onChange={(event) =>
-                    field.onChange({ ...field.value, [account.id]: event.target.value })
-                  }
-                />
-              </FieldLabelRow>
-            )}
-          />
-        ))}
       </SettingsPaneCard>
     </Form>
   );

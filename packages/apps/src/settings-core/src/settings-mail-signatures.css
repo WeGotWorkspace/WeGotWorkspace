@@ -1,0 +1,18 @@
+@import "../../styles.css" reference;
+
+/* Settings → Mail → Signatures: a row per signature, Edit and its menu at the end. */
+.settings-mail-signatures__actions {
+  @apply inline-flex items-center gap-3;
+}
+
+.settings-mail-signatures__empty {
+  @apply m-0 py-4 text-sm text-muted-foreground;
+}
+
+/* "Use in": a quiet heading over the mailbox switches, apart from the text above. */
+.settings-mail-signatures__section {
+  margin: 1.5rem 0 0.25rem;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}

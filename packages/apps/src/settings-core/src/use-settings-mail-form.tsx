@@ -6,19 +6,15 @@ import {
   subscribeMailPrefs,
   writeMailPrefs,
   type MailPrefs,
+  type MailSignature,
 } from "@/lib/mail-prefs";
 import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-form";
 
 export const settingsMailFormSchema = z.object({
   threaded: z.boolean(),
   remoteImages: z.enum(["never", "ask", "always"]),
-  // `z.custom`, not `z.record`: the entry bundle already carries it, and record would add ~1 KiB.
-  signatures: z.custom<Record<string, string>>(
-    (value) =>
-      !!value &&
-      typeof value === "object" &&
-      Object.values(value).every((text) => typeof text === "string"),
-  ),
+  // `z.custom`: `readMailPrefs` already checked each signature.
+  signatures: z.custom<MailSignature[]>((value) => Array.isArray(value)),
   signReplies: z.boolean(),
 });
 

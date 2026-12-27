@@ -174,6 +174,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   composeReplyTitle: string;
   composeForwardTitle: string;
   composeFrom: string;
+  composeSignature: string;
+  composeNoSignature: string;
   composeToPlaceholder: string;
   composeAddRecipient: string;
   composeRemoveRecipient: (who: string) => string;
@@ -389,6 +391,8 @@ export const defaultMailLabels: MailUILabels = {
   composeReplyTitle: "Reply",
   composeForwardTitle: "Forward",
   composeFrom: "From",
+  composeSignature: "Signature",
+  composeNoSignature: "No signature",
   composeToPlaceholder: "Add people",
   composeAddRecipient: "Add recipient",
   composeRemoveRecipient: (who) => `Remove ${who}`,

@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { MAIL_PREFS_DEFAULT, readMailPrefs } from "@/lib/mail-prefs";
+import {
+  defaultSignatureFor,
+  MAIL_PREFS_DEFAULT,
+  readMailPrefs,
+  signaturesFor,
+} from "@/lib/mail-prefs";
 
 afterEach(() => localStorage.clear());
 
@@ -17,5 +22,34 @@ describe("mail prefs: remote images", () => {
     expect(readMailPrefs().remoteImages).toBe("always");
     localStorage.setItem("wgw.mail.prefs", JSON.stringify({ remoteImages: "sometimes" }));
     expect(readMailPrefs().remoteImages).toBe("ask");
+  });
+});
+
+describe("mail prefs: signatures", () => {
+  it("turns the old one-per-mailbox texts into signatures for that mailbox", () => {
+    localStorage.setItem(
+      "wgw.mail.prefs",
+      JSON.stringify({ signatures: { acc1: "Alex", acc2: "  " } }),
+    );
+    expect(readMailPrefs().signatures).toEqual([
+      { id: "sig-acc1", name: "Signature", text: "Alex", accountIds: ["acc1"] },
+    ]);
+  });
+
+  it("offers a mailbox the signatures for it, in order; the first is the default", () => {
+    localStorage.setItem(
+      "wgw.mail.prefs",
+      JSON.stringify({
+        signatures: [
+          { id: "a", name: "Work", text: "A", accountIds: ["team"] },
+          { id: "b", name: "Short", text: "B", accountIds: ["me", "team"] },
+          { id: "c", name: "Empty", text: " ", accountIds: ["me"] },
+        ],
+      }),
+    );
+    const prefs = readMailPrefs();
+    expect(signaturesFor(prefs, "team").map((s) => s.id)).toEqual(["a", "b"]);
+    expect(defaultSignatureFor(prefs, "me")?.id).toBe("b");
+    expect(defaultSignatureFor(prefs, "other")).toBeNull();
   });
 });

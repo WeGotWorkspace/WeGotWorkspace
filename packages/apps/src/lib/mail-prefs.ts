@@ -4,13 +4,23 @@ import { subscribeStoredPreference } from "@/lib/stored-preference-subscription"
 /** When remote images in a message load: never, after asking per message, or always. */
 export type MailRemoteImages = "never" | "ask" | "always";
 
-/** Mail preferences of this device. A JMAP source maps signatures to the account's Identity later. */
+/** A signature you wrote, and the mailboxes compose may offer it for. */
+export type MailSignature = {
+  id: string;
+  name: string;
+  /** Plain text. */
+  text: string;
+  /** Mail account ids it applies to; empty applies to none. */
+  accountIds: string[];
+};
+
+/** Mail preferences of this device. */
 export type MailPrefs = {
   /** Group messages into conversations in the list. */
   threaded: boolean;
   remoteImages: MailRemoteImages;
-  /** Plain-text signature per account id. */
-  signatures: Record<string, string>;
+  /** In order: the first that applies to a mailbox is the one compose starts with. */
+  signatures: MailSignature[];
   /** Also sign replies and forwards. */
   signReplies: boolean;
 };
@@ -18,7 +28,7 @@ export type MailPrefs = {
 export const MAIL_PREFS_DEFAULT: MailPrefs = {
   threaded: true,
   remoteImages: "ask",
-  signatures: {},
+  signatures: [],
   signReplies: true,
 };
 
@@ -31,8 +41,26 @@ export const mailPrefsLabels = {
   remoteAsk: "Ask for each message",
   remoteAlways: "Always load",
   signature: "Signature",
-  signatureHint: "Added below new messages. Plain text.",
+  signatureNone: "No signature",
   signaturePlaceholder: "Your name, role, links",
+  signatureName: "Name",
+  signatureNameDefault: "Signature",
+  signatureText: "Text",
+  signatureUseIn: "Use in",
+  signatureNoMailboxes: "Not used in any mailbox",
+  signatureNew: "New signature",
+  signatureNewTitle: "New signature",
+  signatureEditTitle: "Edit signature",
+  signatureEdit: "Edit",
+  signatureDelete: "Delete",
+  signatureDeleteTitle: "Delete this signature?",
+  signatureDeleteDescription: "Messages you already wrote keep it.",
+  signatureMore: (name: string) => `More options: ${name}`,
+  signatureTextRequired: "Write the signature first.",
+  signaturesEmpty: "No signatures yet.",
+  personalMailbox: "Personal",
+  cancel: "Cancel",
+  save: "Save",
   signReplies: "Sign replies and forwards",
   signRepliesHint: "Puts the signature below the quoted text.",
   imageSenders: "Allowed senders",
@@ -52,14 +80,41 @@ export const mailPrefsLabels = {
 const STORAGE_KEY = "wgw.mail.prefs";
 const CHANGE_EVENT = "wgw-mail-prefs";
 
+function readSignatures(raw: unknown): MailSignature[] {
+  // Before the list: one text per account id. Each becomes a signature for that mailbox.
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return Object.entries(raw as Record<string, unknown>)
+      .filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1].trim(),
+      )
+      .map(([accountId, text]) => ({
+        id: `sig-${accountId}`,
+        name: mailPrefsLabels.signatureNameDefault,
+        text,
+        accountIds: [accountId],
+      }));
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): MailSignature[] => {
+    if (!item || typeof item !== "object") return [];
+    const { id, name, text, accountIds } = item as Partial<MailSignature>;
+    if (typeof id !== "string" || typeof text !== "string" || !text.trim()) return [];
+    return [
+      {
+        id,
+        name: typeof name === "string" && name.trim() ? name : mailPrefsLabels.signatureNameDefault,
+        text,
+        accountIds: Array.isArray(accountIds)
+          ? accountIds.filter((accountId): accountId is string => typeof accountId === "string")
+          : [],
+      },
+    ];
+  });
+}
+
 function normalise(raw: unknown): MailPrefs {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<MailPrefs>;
-  const signatures: Record<string, string> = {};
-  if (value.signatures && typeof value.signatures === "object") {
-    for (const [id, text] of Object.entries(value.signatures)) {
-      if (typeof text === "string" && text.trim() !== "") signatures[id] = text;
-    }
-  }
+  const signatures = readSignatures(value.signatures);
   return {
     threaded: typeof value.threaded === "boolean" ? value.threaded : MAIL_PREFS_DEFAULT.threaded,
     remoteImages:
@@ -116,8 +171,12 @@ export function useMailPrefs(): MailPrefs {
   return useSyncExternalStore(subscribeMailPrefs, readMailPrefs, () => MAIL_PREFS_DEFAULT);
 }
 
-/** The signature block for an account: a blank line, the dashes, the text. Empty when none is set. */
-export function signatureBlock(prefs: MailPrefs, accountId: string): string {
-  const text = prefs.signatures[accountId]?.trim();
-  return text ? `-- \n${text}` : "";
+/** The signatures compose may offer for an account, in your order. */
+export function signaturesFor(prefs: MailPrefs, accountId: string): MailSignature[] {
+  return prefs.signatures.filter((signature) => signature.accountIds.includes(accountId));
+}
+
+/** The signature compose starts with for an account: the first that applies, or none. */
+export function defaultSignatureFor(prefs: MailPrefs, accountId: string): MailSignature | null {
+  return signaturesFor(prefs, accountId)[0] ?? null;
 }

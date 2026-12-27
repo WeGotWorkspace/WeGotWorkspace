@@ -10,6 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
 import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
+import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
 import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
 
@@ -259,5 +260,37 @@ describe("Mail: Save as draft", () => {
     await saveFromMenu(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({ subject: "Plan" }));
+  });
+});
+
+describe("Mail: signatures in compose", () => {
+  afterEach(() => localStorage.clear());
+
+  it("starts with the mailbox's first signature and the picker swaps it in the text", async () => {
+    writeMailPrefs({
+      ...MAIL_PREFS_DEFAULT,
+      signatures: [
+        { id: "full", name: "Full", text: "Alex Morgan\nNorthwind", accountIds: ["me"] },
+        { id: "short", name: "Short", text: "Alex", accountIds: ["me", "support"] },
+        { id: "team", name: "Team only", text: "Support desk", accountIds: ["support"] },
+      ],
+    });
+    await renderMail();
+    answer("Reply");
+    const dialog = await composer();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(body.textContent).toContain("Northwind"));
+
+    const picker = dialog.getByRole("combobox", { name: "Signature" });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    expect(screen.queryByRole("option", { name: "Team only" })).toBeNull();
+    fireEvent.click(await screen.findByRole("option", { name: "Short" }));
+    await waitFor(() => expect(body.textContent).not.toContain("Northwind"));
+    expect(body.textContent).toContain("Alex");
+    expect(body.textContent).toContain("Priya Nair wrote:");
+
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Signature" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "No signature" }));
+    await waitFor(() => expect(body.textContent).not.toMatch(/--/));
   });
 });

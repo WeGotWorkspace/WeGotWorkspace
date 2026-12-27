@@ -24,6 +24,11 @@ export type MailComposeDraft = {
   /** The same text without markup: the plain-text part of the message. */
   text: string;
   attachments: MailAttachment[];
+  /**
+   * The signature in the text, from your signatures in Settings: null is none. Absent when not
+   * known (a stored draft), so the picker changes nothing in the text until you choose one.
+   */
+  signatureId?: string | null;
 };
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -250,13 +255,22 @@ export function draftFromSendInput(input: MailSendInput): MailComposeDraft {
   };
 }
 
+/** A signature as it stands in a message: the dashes, then the text. */
+export function signatureBlockText(text: string): string {
+  return `-- \n${text.trim()}`;
+}
+
+/** A signature block as editor HTML: one paragraph, its lines kept. */
+export function signatureBlockHtml(text: string): string {
+  return `<p>${escapeHtml(signatureBlockText(text)).replace(/\n/g, "<br>")}</p>`;
+}
+
 /** The signature under what you write, above the quoted text of a reply. Empty leaves it as is. */
 export function withSignatureBlock(draft: MailComposeDraft, signature: string): MailComposeDraft {
   if (!signature) return draft;
-  const signatureHtml = `<p>${escapeHtml(signature).replace(/\n/g, "<br>")}</p>`;
   return {
     ...draft,
-    html: `<p></p>${signatureHtml}${draft.html}`,
-    text: `\n\n${signature}${draft.text}`,
+    html: `<p></p>${signatureBlockHtml(signature)}${draft.html}`,
+    text: `\n\n${signatureBlockText(signature)}${draft.text}`,
   };
 }

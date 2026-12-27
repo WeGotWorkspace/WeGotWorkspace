@@ -3,7 +3,9 @@ import { Paperclip } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type { MailAccount, MailAddress, MailAttachment } from "@/lib/models/mail-types";
+import { defaultSignatureFor, signaturesFor, useMailPrefs } from "@/lib/mail-prefs";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
+import { swapComposeSignature } from "@/mail-core/src/mail-compose-signature";
 import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailRecipientField } from "@/mail-core/src/mail-recipient-field";
@@ -31,6 +33,9 @@ export type MailComposeFormProps = {
   error?: string | null;
   autoFocusBody?: boolean;
 };
+
+/** The picker's value for no signature (Select items need a non-empty value). */
+const NO_SIGNATURE = "__none";
 
 let attachmentCounter = 0;
 
@@ -78,12 +83,33 @@ export function MailComposeForm({
     },
     [onChange],
   );
+  const editorRef = useRef<Editor | null>(null);
   const onEditorReady = useCallback(
     (editor: Editor | null) => {
+      editorRef.current = editor;
       if (editor && autoFocusBody) editor.commands.focus("start");
     },
     [autoFocusBody],
   );
+
+  // Your signatures (Settings → Mail): the picker offers those for the From mailbox.
+  const prefs = useMailPrefs();
+  const signatureText = (id: string | null | undefined) =>
+    prefs.signatures.find((signature) => signature.id === id)?.text ?? null;
+  const chooseSignature = (id: string | null) => {
+    const from = signatureText(latest.current.signatureId);
+    patch({ signatureId: id });
+    if (editorRef.current) swapComposeSignature(editorRef.current, from, signatureText(id));
+  };
+  const changeFrom = (accountId: string) => {
+    const current = latest.current.signatureId;
+    patch({ accountId });
+    // A signature that is not for the new mailbox gives way to that mailbox's first one.
+    if (current === undefined) return;
+    const fits = signaturesFor(prefs, accountId).some((signature) => signature.id === current);
+    if (!fits) chooseSignature(defaultSignatureFor(prefs, accountId)?.id ?? null);
+  };
+  const offered = signaturesFor(prefs, draft.accountId);
 
   return (
     <div className="mail-compose">
@@ -92,7 +118,7 @@ export function MailComposeForm({
           <span className="mail-compose__label" id="mail-compose-from-label">
             {L.composeFrom}
           </span>
-          <Select value={draft.accountId} onValueChange={(accountId) => patch({ accountId })}>
+          <Select value={draft.accountId} onValueChange={changeFrom}>
             <SelectTrigger size="sm" aria-labelledby="mail-compose-from-label">
               <SelectValue />
             </SelectTrigger>
@@ -100,6 +126,29 @@ export function MailComposeForm({
               {accounts.map((account) => (
                 <SelectItem key={account.id} value={account.id}>
                   {account.name} &lt;{account.address}&gt;
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      {offered.length > 0 ? (
+        <div className="mail-compose__row">
+          <span className="mail-compose__label" id="mail-compose-signature-label">
+            {L.composeSignature}
+          </span>
+          <Select
+            value={draft.signatureId ?? NO_SIGNATURE}
+            onValueChange={(id) => chooseSignature(id === NO_SIGNATURE ? null : id)}
+          >
+            <SelectTrigger size="sm" aria-labelledby="mail-compose-signature-label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_SIGNATURE}>{L.composeNoSignature}</SelectItem>
+              {offered.map((signature) => (
+                <SelectItem key={signature.id} value={signature.id}>
+                  {signature.name}
                 </SelectItem>
               ))}
             </SelectContent>

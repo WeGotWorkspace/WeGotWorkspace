@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import { signatureBlock } from "@/lib/mail-prefs";
+import { defaultSignatureFor } from "@/lib/mail-prefs";
 import type { MailAccount, MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
 import {
   buildReplyDraft,
@@ -104,10 +104,15 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     accountAddress,
   });
 
-  /** The account's signature goes under what you write; above the quoted text in replies. */
+  /** The mailbox's first signature goes under what you write; above the quoted text in replies. */
   const withSignature = useCallback(
-    (draft: MailComposeDraft, enabled: boolean): MailComposeDraft =>
-      withSignatureBlock(draft, enabled ? signatureBlock(prefs, draft.accountId) : ""),
+    (draft: MailComposeDraft, enabled: boolean): MailComposeDraft => {
+      const signature = enabled ? defaultSignatureFor(prefs, draft.accountId) : null;
+      return {
+        ...withSignatureBlock(draft, signature?.text ?? ""),
+        signatureId: signature?.id ?? null,
+      };
+    },
     [prefs],
   );
 

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
-import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { MAIL_PREFS_DEFAULT, readMailPrefs, writeMailPrefs } from "@/lib/mail-prefs";
 import { createMailSeedData } from "@/lib/api/mock/mail-seed";
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
 import { SettingsMailPane } from "@/settings-core/src/settings-mail-pane";
@@ -64,5 +64,34 @@ export const ImageSenders: Story = {
     await expect(args.imageSenders?.getSnapshot().senders.map((s) => s.address)).toEqual([
       "editor@fieldnotes.example",
     ]);
+  },
+};
+
+/** Signatures: New signature opens the dialog; each is for the mailboxes switched on. */
+export const Signatures: Story = {
+  tags: ["vitest-ci"],
+  beforeEach: () => {
+    writeMailPrefs({
+      ...MAIL_PREFS_DEFAULT,
+      signatures: [{ id: "full", name: "Full", text: "Alex Morgan", accountIds: ["me"] }],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(canvas.getByText("Full")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "New signature" }));
+    const dialog = within(await page.findByRole("dialog", { name: "New signature" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Text" }), "Support desk");
+    await userEvent.clear(dialog.getByRole("textbox", { name: "Name" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Team");
+    await userEvent.click(dialog.getByRole("switch", { name: "Personal" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Team")).toBeInTheDocument();
+    // The settings save themselves a moment later.
+    await waitFor(() =>
+      expect(readMailPrefs().signatures.map((s) => s.name)).toEqual(["Full", "Team"]),
+    );
+    await expect(readMailPrefs().signatures[1].accountIds).not.toContain("me");
   },
 };
