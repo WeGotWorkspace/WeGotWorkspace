@@ -11,6 +11,7 @@ use App\Services\Calendars\Imip\ImipReplyOutcome;
 use App\Services\Calendars\Imip\ImipReplyRateLimiter;
 use App\Services\Calendars\Imip\ImipSenderAuthentication;
 use App\Services\Imap\MailHeaders;
+use App\Services\Notify\NotificationViews;
 use Illuminate\Support\Facades\Cache;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;
@@ -48,7 +49,13 @@ final class ImipReplyIngestTest extends WgwDatabaseTestCase
         $this->assertSame('NEEDS-ACTION', $this->attendeeStatus(self::UID, 'other@elsewhere.test'));
         $row = Notification::query()->where('principal', 'bob')->where('action', 'rsvp')->first();
         $this->assertNotNull($row);
-        $this->assertSame('Guest Person accepted Planning', $row->title);
+        // The row keeps references (#3034). The guest is named by the CN on
+        // their line of the organizer's event, not the reply's (decision 4 in
+        // the #3034 spec: no name from outside is stored).
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+        $this->assertSame('Guest accepted Planning', $views->of($row)->title);
+        $this->assertSame('guest@elsewhere.test', $row->data['attendee'] ?? null);
     }
 
     public function test_reply_without_trusted_authentication_is_skipped(): void

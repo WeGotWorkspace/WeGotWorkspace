@@ -264,21 +264,36 @@
       "version": {
         "type": "string"
       },
+      "packageUrl": {
+        "type": "string"
+      },
       "package_url": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `packageUrl`."
+      },
+      "checksumSha256": {
         "type": "string"
       },
       "checksum_sha256": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `checksumSha256`."
+      },
+      "checksumSignature": {
         "type": "string"
       },
       "checksum_signature": {
-        "type": "string"
+        "type": "string",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `checksumSignature`."
       }
     },
     "required": [
       "version",
-      "package_url",
-      "checksum_sha256",
-      "checksum_signature"
+      "packageUrl",
+      "checksumSha256",
+      "checksumSignature"
     ]
   },
   "UpdateProgress": {

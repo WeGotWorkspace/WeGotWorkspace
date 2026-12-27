@@ -1,16 +1,24 @@
 {
   "FederationProviderSettings": {
     "type": "object",
-    "required": ["enabled", "allowed_origins", "issuer"],
+    "required": ["enabled", "allowedOrigins", "issuer"],
     "properties": {
       "enabled": {
         "type": "boolean"
+      },
+      "allowedOrigins": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       },
       "allowed_origins": {
         "type": "array",
         "items": {
           "type": "string"
-        }
+        },
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
       },
       "issuer": {
         "type": "string",
@@ -24,13 +32,23 @@
       "enabled": {
         "type": "boolean"
       },
-      "allowed_origins": {
+      "allowedOrigins": {
         "type": "array",
         "maxItems": 100,
         "items": {
           "type": "string",
           "description": "An https origin like https://work.example, no path."
         }
+      },
+      "allowed_origins": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "string",
+          "description": "An https origin like https://work.example, no path."
+        },
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `allowedOrigins`."
       }
     }
   },
@@ -107,8 +125,14 @@
       "origin": {
         "type": "string"
       },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
       "created_at": {
-        "type": "string"
+        "type": "string",
+        "deprecated": true,
+        "description": "Old name, kept one release (#3139); use `createdAt`."
       }
     }
   }

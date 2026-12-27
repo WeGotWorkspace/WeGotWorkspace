@@ -147,4 +147,13 @@ final class AdminProviderApiTest extends ProviderTestCase
         $state = $this->admin()->getJson('/api/v1/admin/state')->assertOk();
         $this->assertStringNotContainsString((string) AppSetting::getValue('federation_secret'), (string) $state->getContent());
     }
+
+    public function test_admin_sets_origins_under_the_camel_case_name(): void
+    {
+        // The web app sends only allowedOrigins (#3139).
+        $this->admin()->putJson('/api/v1/admin/federation/provider', ['enabled' => true, 'allowedOrigins' => ['https://Host.example/']])
+            ->assertOk()
+            ->assertJsonPath('allowedOrigins', ['https://host.example'])
+            ->assertJsonPath('allowed_origins', ['https://host.example']);
+    }
 }

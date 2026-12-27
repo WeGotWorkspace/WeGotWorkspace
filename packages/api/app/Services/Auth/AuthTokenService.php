@@ -41,7 +41,7 @@ final class AuthTokenService
      *   refresh_expires_in: int,
      *   role: 'guest'|'user'|'admin',
      *   username: string
-     * }|array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}
+     * }|array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauthUri: string, otpauth_uri: string, skippable: bool, deadline: string|null}
      */
     public function issueFromCredentials(string $identifier, string $password, string $ip, string $host = ''): array
     {

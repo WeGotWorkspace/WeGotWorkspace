@@ -124,13 +124,13 @@ describe("web app sign-in", () => {
         challenge: "c2",
         client: "spa",
         secret: "ABC",
-        otpauth_uri: "otpauth://totp/x?secret=ABC",
+        otpauthUri: "otpauth://totp/x?secret=ABC",
       }),
     );
     const step = await createWgwSignInOperations().verify("c1", {
       recoveryCode: "3F9A-C27E 81D4-0B6E",
     });
-    expect(sentBody()).toEqual({ recovery_code: "3f9ac27e81d40b6e" });
+    expect(sentBody()).toEqual({ recoveryCode: "3f9ac27e81d40b6e" });
     expect(step).toEqual({
       status: "mfa_replace_required",
       challenge: "c2",
@@ -146,7 +146,7 @@ describe("web app sign-in", () => {
   });
 
   it("confirms the replacement and reads its recovery codes", async () => {
-    fetchMock.mockResolvedValueOnce(json({ ...tokenBody, recovery_codes: ["a", "b"] }));
+    fetchMock.mockResolvedValueOnce(json({ ...tokenBody, recoveryCodes: ["a", "b"] }));
     const confirmed = await createWgwSignInOperations().confirmReplacement("c2", "123 456");
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/auth/mfa-challenges/c2/replacement");
     expect(sentBody()).toEqual({ code: "123456" });
@@ -161,7 +161,7 @@ describe("web app sign-in", () => {
         challenge: "s1",
         client: "spa",
         secret: "ABC",
-        otpauth_uri: "otpauth://totp/x?secret=ABC",
+        otpauthUri: "otpauth://totp/x?secret=ABC",
         skippable: true,
         deadline: "2026-12-29T09:00:00+00:00",
       }),
@@ -176,7 +176,7 @@ describe("web app sign-in", () => {
     });
     expect(wgwCurrentAccessToken()).toBeNull();
 
-    fetchMock.mockResolvedValueOnce(json({ ...tokenBody, recovery_codes: ["a"] }));
+    fetchMock.mockResolvedValueOnce(json({ ...tokenBody, recoveryCodes: ["a"] }));
     const confirmed = await operations.confirmSetup("s1", "123 456");
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/v1/auth/mfa-challenges/s1/setup");
     expect(sentBody(1)).toEqual({ code: "123456" });
@@ -190,7 +190,7 @@ describe("web app sign-in", () => {
   it("reads a setup step without a deadline as not skippable unless the server says so", () => {
     expect(
       signInStepFromBody(
-        { status: "mfa_setup_required", challenge: "s1", secret: "A", otpauth_uri: "otpauth://x" },
+        { status: "mfa_setup_required", challenge: "s1", secret: "A", otpauthUri: "otpauth://x" },
         "spa",
       ),
     ).toMatchObject({ skippable: false, deadline: null });
@@ -239,7 +239,7 @@ describe("assistant connect", () => {
 
   it("confirms a replacement on oauth/session and keeps its recovery codes", async () => {
     fetchMock.mockResolvedValueOnce(
-      json({ ok: true, redirect: "/oauth/authorize?s=2", recovery_codes: ["a"] }),
+      json({ ok: true, redirect: "/oauth/authorize?s=2", recoveryCodes: ["a"] }),
     );
     const confirmed = await createWgwAssistantSignInOperations("i").confirmReplacement(
       "r1",
