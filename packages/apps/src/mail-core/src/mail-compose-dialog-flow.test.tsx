@@ -228,10 +228,14 @@ describe("Mail: Save as draft", () => {
     }
   });
 
-  it("a refused save keeps the window open with what was written and says so", async () => {
-    const saveDraft = vi.fn(async (_input: MailSendInput) => {
-      throw new Error("offline");
-    });
+  it("closes at once; a refused save opens the window again with what was written and says so", async () => {
+    let refuse: (error: Error) => void = () => {};
+    const saveDraft = vi.fn(
+      (_input: MailSendInput) =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
     await renderMail({ saveDraft });
     answer("Reply");
     const dialog = await composer();
@@ -239,14 +243,16 @@ describe("Mail: Save as draft", () => {
       key: "s",
       ctrlKey: true,
     });
+    // Closed while the server still stores it.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => refuse(new Error("offline")));
     await waitFor(() => expect(toast.showError).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveProperty(
+    const reopened = await composer();
+    expect(reopened.getByRole("textbox", { name: "Subject" })).toHaveProperty(
       "value",
       `Re: ${SUBJECT}`,
     );
     expect(toast.show).not.toHaveBeenCalledWith("Saved to Drafts");
-    expect(dialog.queryByText("Draft saved")).toBeNull();
   });
 
   it("a new message saves from the menu too", async () => {

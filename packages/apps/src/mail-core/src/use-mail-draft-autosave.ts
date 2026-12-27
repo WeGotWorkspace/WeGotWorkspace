@@ -39,6 +39,7 @@ export function useMailDraftAutosave({
 }) {
   const { L, operations, setThreads, clock, show, showMutationError } = shell;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastThreadIdRef = useRef<string | null>(null);
 
   const clearSaveTimer = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -55,6 +56,7 @@ export function useMailDraftAutosave({
     if (!state || !draftHasContent(state.draft)) return null;
     const { draft } = state;
     const threadId = state.draftThreadId ?? nextMailLocalId();
+    lastThreadIdRef.current = threadId;
     const stored: MailThread = {
       id: threadId,
       accountId: draft.accountId,
@@ -113,41 +115,32 @@ export function useMailDraftAutosave({
   }, [saveState, draftThreadId, setCompose]);
 
   /**
-   * Save as draft: the pending autosave is stored now, then the composer closes. A refusal keeps
-   * it open with what was written. Answers whether it closed.
+   * Save as draft: the composer closes at once and the draft is stored behind it. A refusal opens
+   * it again with what was written, and says so. Answers whether it closed.
    */
   const saveDraftAndClose = useCallback(async (): Promise<boolean> => {
     const state = composeRef.current;
     if (!state) return false;
     clearSaveTimer();
+    const threadIdBefore = state.draftThreadId;
     const stored = persistDraft();
-    if (stored) {
-      try {
-        await stored;
-      } catch {
-        // Not "Saved": the composer stays open with what was written.
-        setCompose((prev) =>
-          prev?.sessionKey === state.sessionKey ? { ...prev, saveState: "idle" } : prev,
-        );
-        showMutationError();
-        return false;
-      }
-    }
-    const current = composeRef.current;
-    // Closed or replaced while it was stored: nothing left to close.
-    if (current?.sessionKey !== state.sessionKey) return true;
-    // Typed while it was stored: that goes along, as when the composer is closed.
-    clearSaveTimer();
-    if (current.draft !== state.draft) persistQuietly();
+    // The Drafts thread the save just wrote to, so a reopened composer keeps saving there.
+    const draftThreadId = threadIdBefore ?? lastThreadIdRef.current;
     setCompose(null);
-    if (stored) show(L.toastSavedToDrafts);
+    if (!stored) return true;
+    try {
+      await stored;
+      show(L.toastSavedToDrafts);
+    } catch {
+      setCompose((prev) => prev ?? { ...state, draftThreadId, saveState: "idle" });
+      showMutationError();
+    }
     return true;
   }, [
     L.toastSavedToDrafts,
     clearSaveTimer,
     composeRef,
     persistDraft,
-    persistQuietly,
     setCompose,
     show,
     showMutationError,
