@@ -85,6 +85,7 @@ export const liveTierSpecs = [
   "drive-offline-home",
   "drive-offline-indicator",
   "drive-selection-download",
+  "drive-share-push",
   "drive-tags",
   "drive-tags-bulk",
   "drive-upload-batch-dialog",

@@ -11,6 +11,14 @@ import {
 } from "./helpers/live-test";
 import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { putDoc } from "./helpers/docs-matrix";
+import {
+  createInviteBody,
+  createShareBody,
+  createdShare,
+  FILE_SHARE_JMAP_PATH,
+  jmapResult,
+  type FileShareInvite,
+} from "./helpers/file-shares-jmap";
 import { docsUrlForFile } from "./helpers/docs-live";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import { processTree, signal, stallTargets } from "./helpers/network-stall";
@@ -286,20 +294,24 @@ async function setUp(kind: Kind, stamp: string): Promise<{ url: string; people: 
   const [owner] = await iceUsers(stamp, 1);
   const apiPath = `/users/${owner}/ice-batch.md`;
   await putDoc(owner!, apiPath, "# Ice batch\n\nShared.\n");
-  const share = await api(owner!, "POST", "/files/shares", {
-    path: apiPath,
-    kind: "member",
-    defaultAccess: "view",
-  });
+  const share = await api(
+    owner!,
+    "POST",
+    FILE_SHARE_JMAP_PATH,
+    createShareBody(owner!, { path: apiPath, kind: "member", defaultAccess: "view" }),
+  );
   if (share.status >= 300) throw new Error(`share ${share.status} ${JSON.stringify(share.json)}`);
-  const shareId = (share.json as { data: { id: string } }).data.id;
+  const shareId = createdShare(share.json).id;
   const people: Person[] = [{ user: owner! }];
   for (let i = 1; i < PEOPLE; i += 1) {
-    const invited = await api(owner!, "POST", `/files/shares/${shareId}/invites`, {
-      email: `iceb-${stamp}-${i}@outside.example`,
-      access: "edit",
-    });
-    const link = (invited.json as { data?: { inviteLink?: string | null } }).data?.inviteLink;
+    const invited = await api(
+      owner!,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createInviteBody(owner!, shareId, `iceb-${stamp}-${i}@outside.example`, "edit"),
+    );
+    const created = jmapResult(invited.json).created as Record<string, FileShareInvite> | null;
+    const link = created?.i?.inviteLink;
     const token = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
     if (!token) throw new Error(`invite ${invited.status} ${JSON.stringify(invited.json)}`);
     const accepted = await fetch(`${API}/api/v1/auth/guest-invitations/accept`, {

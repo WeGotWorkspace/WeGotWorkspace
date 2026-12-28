@@ -117,6 +117,14 @@ final class JmapCapabilities
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
 
     /**
+     * Vendor Drive sharing (#3223): FileShare (the caller's own shares and the
+     * shares granted to them), FileShareInvite (email invitations) and
+     * FileSharePath (the share dialog of one path). No IETF datatype covers
+     * Drive shares; JMAP Sharing (RFC 9670) shares collections, not paths.
+     */
+    public const FILESHARE = 'urn:wgw:jmap:fileshare';
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature

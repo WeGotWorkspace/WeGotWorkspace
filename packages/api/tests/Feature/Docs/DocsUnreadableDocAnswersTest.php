@@ -61,7 +61,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
 
     public function test_a_view_sharee_reads_but_may_not_save_and_loses_the_doc_on_revoke(): void
     {
-        $share = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -75,7 +75,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             ->assertProblem('forbidden', 'forbidden');
 
         $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/files/shares/'.$share->json('data.id'))
+            ->shareJmap('DELETE', '/api/v1/files/shares/'.$share->json('data.id'))
             ->assertOk();
 
         $this->withBearer($carol)->get($this->collabUrl(self::PATH))
@@ -86,7 +86,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
     public function test_a_share_link_guest_is_refused_live_collaboration_inside_and_outside_its_link(): void
     {
         $this->seedDocFile('bob', 'other.md', 'other');
-        $share = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -138,7 +138,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
 
     public function test_a_view_sharee_lists_threads_but_may_not_comment(): void
     {
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::PATH,
             'kind' => 'member',
             'defaultAccess' => 'view',

@@ -103,7 +103,7 @@ final class DriveGuestDownloadTicketTest extends WgwDatabaseTestCase
         $this->flushHeaders();
         $this->get($path)->assertOk();
 
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$this->shareId)->assertSuccessful();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)->assertSuccessful();
         $this->flushHeaders();
 
         $this->get($path)->assertNotFound();
@@ -209,7 +209,7 @@ final class DriveGuestDownloadTicketTest extends WgwDatabaseTestCase
     private function guestToken(): string
     {
         $owner = $this->userBearerToken();
-        $share = $this->withBearer($owner)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared',
             'kind' => 'public',
             'defaultAccess' => 'view',

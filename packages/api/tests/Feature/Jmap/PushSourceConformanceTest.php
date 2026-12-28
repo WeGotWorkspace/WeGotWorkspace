@@ -57,7 +57,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'fileshares',
     ];
 
     protected function setUp(): void
@@ -183,6 +183,15 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 ]);
                 app(MailChangeLog::class)->record($account, MailChangeLog::EMAIL, 1, MailChangeLog::CREATED);
             }, ['alice', 'bob']],
+            'fileshares' => [function () use ($bob) {
+                $this->createDriveFile($bob(), '/users/bob', 'shared.md');
+                $this->shareJmap('POST', '/api/v1/files/shares', [
+                    'path' => '/users/bob/shared.md',
+                    'kind' => 'member',
+                    'defaultAccess' => 'view',
+                    'shareWith' => ['alice' => ['access' => 'view']],
+                ], ['Authorization' => 'Bearer '.$bob()])->assertCreated();
+            }, ['bob', 'alice']],
         ];
     }
 

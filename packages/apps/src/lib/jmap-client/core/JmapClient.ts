@@ -4,6 +4,7 @@ import {
   CONTACTS_CAPABILITY,
   CORE_CAPABILITY,
   FILENODE_CAPABILITY,
+  FILESHARE_CAPABILITY,
   NOTES_CAPABILITY,
   TASKS_CAPABILITY,
   type JmapId,
@@ -72,9 +73,17 @@ export class JmapClient {
     // A share-link guest's upload Session has FileNode only (#1715).
     const hasFileNodes = FILENODE_CAPABILITY in session.capabilities;
     const hasTasks = TASKS_CAPABILITY in session.capabilities;
-    if (!hasCalendars && !hasContacts && !hasNotes && !hasFileNodes && !hasTasks) {
+    const hasFileShares = FILESHARE_CAPABILITY in session.capabilities;
+    if (
+      !hasCalendars &&
+      !hasContacts &&
+      !hasNotes &&
+      !hasFileNodes &&
+      !hasTasks &&
+      !hasFileShares
+    ) {
       throw new JmapRequestError(
-        `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, or ${TASKS_CAPABILITY}`,
+        `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, ${TASKS_CAPABILITY}, or ${FILESHARE_CAPABILITY}`,
       );
     }
     this.#session = session;

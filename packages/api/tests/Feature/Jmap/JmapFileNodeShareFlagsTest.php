@@ -139,7 +139,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $share = $this->createShare('/users/bob/doc.md', 'member', ['alice' => ['access' => 'view']]);
         $state = app(FileNodeSyncState::class)->current('bob');
 
-        $this->withBearer($this->userBearerToken())->patchJson('/api/v1/files/shares/'.$share['id'], [
+        $this->withBearer($this->userBearerToken())->shareJmap('PATCH', '/api/v1/files/shares/'.$share['id'], [
             'updatedAt' => $share['updatedAt'],
             'defaultAccess' => 'edit',
         ])->assertOk();
@@ -154,7 +154,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $share = $this->createShare('/users/bob/doc.md', 'public');
         $state = app(FileNodeSyncState::class)->current('bob');
 
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$share['id'])->assertSuccessful();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$share['id'])->assertSuccessful();
 
         $this->assertSame([$id], $this->changes($state)['updated']);
         $this->assertSame(self::NONE, $this->getByName(['doc.md'], ['name', 'shareFlags'])['doc.md']['shareFlags']);
@@ -170,7 +170,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $this->createShare('/users/bob/Folder/b.md', 'public');
         $state = app(FileNodeSyncState::class)->current('bob');
 
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/public/revoke-all?path='.rawurlencode('/users/bob/Folder'))->assertOk();
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares/public/revoke-all?path='.rawurlencode('/users/bob/Folder'))->assertOk();
 
         $updated = $this->changes($state)['updated'];
         sort($updated);
@@ -197,7 +197,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('bob', 'doc.md');
         $id = $this->idOf('doc.md');
         $share = $this->createShare('/users/bob/doc.md', 'member');
-        $invite = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$share['id'].'/invites', [
+        $invite = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares/'.$share['id'].'/invites', [
             'email' => 'alice@example.test',
             'access' => 'view',
         ])->assertSuccessful();
@@ -296,7 +296,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
      */
     private function createShare(string $path, string $kind, ?array $shareWith = null): array
     {
-        return $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        return $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => $kind,
             'defaultAccess' => 'view',

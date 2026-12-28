@@ -12,6 +12,7 @@ use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Tasks\TaskListRepository;
 use App\Support\WgwSettings;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -119,13 +120,15 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->seedSharedTeam('team', 'carol');
         $this->dump('15 carol joins the team');
 
-        // Share ids are random and part of the grant pairs: pin them.
+        // Share ids are random and part of the grant pairs: pin them. The FileShare state
+        // hashes each share's timestamps, so the clock is pinned too.
+        Carbon::setTestNow('2030-01-01 12:00:00');
         $n = 0;
         Str::createUuidsUsing(static function () use (&$n) {
             return Uuid::fromString(sprintf('00000000-0000-4000-8000-%012d', ++$n));
         });
         $this->createDriveDirectory('/users/alice', 'Shared');
-        $shareId = (string) $this->withBearer($alice)->postJson('/api/v1/files/shares', [
+        $shareId = (string) $this->withBearer($alice)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/Shared',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -133,8 +136,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         ])->assertCreated()->json('data.id');
         $this->dump('16 share with carol');
 
-        $this->withBearer($alice)->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->withBearer($alice)->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertSuccessful();
         $this->dump('17 share revoked');
+        Carbon::setTestNow();
 
         $project = $this->withBearer($alice)->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
         $this->assertContains($project->getStatusCode(), [200, 201]);

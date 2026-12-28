@@ -190,7 +190,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $id = $this->nodeId(self::SHARED_DOC);
         $this->collabSave(self::SHARED_DOC, "plan v2\n");
         $version = (string) $this->versionsOf($id)[0]->version_id;
-        $share = $this->withBearer($this->token)->postJson('/api/v1/files/shares', [
+        $share = $this->withBearer($this->token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/alice/shared',
             'kind' => 'public',
             'defaultAccess' => 'edit',
@@ -373,7 +373,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
     /** @param  array<string, string>  $grants  username → access */
     private function shareFolder(string $path, array $grants): void
     {
-        $response = $this->withBearer($this->token)->postJson('/api/v1/files/shares', [
+        $response = $this->withBearer($this->token)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

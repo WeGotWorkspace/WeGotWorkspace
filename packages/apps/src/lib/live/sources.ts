@@ -151,6 +151,13 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Share dialogs and Shared with me (#3223). A share names its sharees (`X-Wgw-Notified`);
+  // a member's shared roots also arrive as FileNode changes.
+  FileShares: {
+    pushTypes: ["FileShare"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

@@ -131,7 +131,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $disk->put('users/bob/shared/plan.md', 'shared');
         $disk->put('users/bob/shared/notes.md', 'shared too');
         $disk->put('users/bob/private.md', 'private');
-        $this->asMember()->postJson('/api/v1/files/shares', [
+        $this->asMember()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -167,25 +167,25 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $path = '/users/'.$this->guest->username.'/plan.md';
 
-        $this->asGuest()->postJson('/api/v1/files/shares', [
+        $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path, 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertForbidden();
         $this->assertSame(0, DB::table('drive_shares')->count());
-        $this->asGuest()->getJson('/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
 
         // Nor a group path, of either kind: a guest belongs to no group.
         foreach ([$path, '/groups/team/plan.md'] as $anyPath) {
-            $this->asGuest()->postJson('/api/v1/files/shares', [
+            $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => $anyPath, 'kind' => 'member', 'defaultAccess' => 'view',
             ])->assertForbidden();
         }
-        $this->asGuest()->postJson('/api/v1/files/shares', [
+        $this->asGuest()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/groups/team/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertForbidden();
         $this->assertSame(0, DB::table('drive_shares')->count());
 
         // A member still shares their own file.
-        $this->asMember()->postJson('/api/v1/files/shares', [
+        $this->asMember()->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
         ])->assertSuccessful();
     }
@@ -237,8 +237,8 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_9_no_member_directory_or_pickers(): void
     {
-        $this->asGuest()->getJson('/api/v1/files/shares/principals')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/principals')->assertForbidden();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
         $this->asGuest()->getJson('/api/v1/calendars/scheduling/invitees')->assertForbidden();
         $this->asGuest()->getJson('/api/v1/teams/team/member-candidates')->assertForbidden();
         $this->asGuest()->getJson('/api/v1/search/results?q=bob')->assertForbidden();
@@ -313,7 +313,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     public function test_what_a_guest_keeps(): void
     {
         $this->asGuest()->getJson('/api/v1/me')->assertOk();
-        $this->asGuest()->getJson('/api/v1/files/shared-with-me')->assertOk();
+        $this->asGuest()->shareJmap('GET', '/api/v1/files/shared-with-me')->assertOk();
         $this->asGuest()->getJson('/api/v1/notifications')->assertOk();
     }
 

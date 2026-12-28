@@ -400,15 +400,18 @@ const TREE_MAX_MINUTES = Number(process.env.WGW_TRAFFIC_TREE_MAX_MINUTES ?? "30"
 const TREE_QUIET_MS = 90_000;
 
 /**
- * A request that lists files: a JMAP request with `FileNode/query`, the search
- * route Docs home listed through before #2063, and the REST listings.
+ * A request that lists files: a JMAP request with `FileNode/query` or `FileShare/query`
+ * (Shared with me, a REST route before #3223), the search route Docs home listed through
+ * before #2063, and the REST listings.
  */
 function isListingRequest(request: Request): boolean {
   const { pathname } = new URL(request.url());
   if (pathname.endsWith("/jmap")) {
-    return request.method() === "POST" && (request.postData() ?? "").includes('"FileNode/query"');
+    return (
+      request.method() === "POST" && /"File(Node|Share)\/query"/.test(request.postData() ?? "")
+    );
   }
-  return /^\/api\/v1\/(search\/results|files\/(children|starred|shared-with-me))$/.test(pathname);
+  return /^\/api\/v1\/(search\/results|files\/(children|starred))$/.test(pathname);
 }
 
 /**
@@ -427,6 +430,11 @@ function listingKind(request: Request): string {
     return "POST /jmap (unreadable)";
   }
   const queries = calls.filter(([name]) => name === "FileNode/query").map(([, args]) => args);
+  const shareQuery = calls.find(([name]) => name === "FileShare/query");
+  if (queries.length === 0 && shareQuery) {
+    const shareFilter = (shareQuery[1].filter ?? {}) as Record<string, unknown>;
+    return `FileShare/query filter ${Object.keys(shareFilter).sort().join(",") || "none"}`;
+  }
   const walk = queries.some((args) =>
     ["idAfter", "#idAfter", "asOfState", "#asOfState"].some((key) => key in args),
   );

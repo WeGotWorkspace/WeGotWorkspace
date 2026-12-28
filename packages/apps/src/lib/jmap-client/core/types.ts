@@ -17,6 +17,8 @@ export const NOTES_CAPABILITY = "urn:wgw:jmap:notes";
 /** draft-ietf-jmap-tasks-07 (#3170): TaskList/* and Task/*. */
 export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
+/** Vendor Drive shares and invitations (#3223): FileShare, FileShareInvite, FileSharePath. */
+export const FILESHARE_CAPABILITY = "urn:wgw:jmap:fileshare";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
 /**

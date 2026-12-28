@@ -74,7 +74,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame($unknown->json(), $hidden->json());
         $this->assertNotContains('Projects', $this->fileNodeNames('carol'));
         $this->assertCannotCalculateChanges('carol', $carolState);
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonMissingPath('data.shareWith.carol');
         $this->assertNotContains('carol', $this->effectiveGrantees('bob', self::FILE));
         $this->assertSame([], $this->byPrincipalPaths('bob', 'carol'));
@@ -95,7 +95,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $shareId = $this->share('bob', self::FOLDER, ['groups/t3' => 'view']);
         $this->assertSame([self::FOLDER], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonPath('data.shareWith.groups/t3.access', 'view');
         $rows = $this->grantRowSnapshot();
 
@@ -113,7 +113,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->assertSame([self::FOLDER], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonPath('data.shareWith.groups/t3.access', 'view');
         $this->assertSame($rows, $this->grantRowSnapshot());
     }
@@ -140,7 +140,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
 
         $this->assertSame([], $this->sharedWithMePaths('carol'));
         $this->assertNotContains('Board', $this->fileNodeNames('carol'));
-        $this->asUser('alice')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('alice')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonMissingPath('data.shareWith.carol');
         $this->assertNotContains('carol', $this->effectiveGrantees('alice', '/users/alice/Board'));
     }
@@ -152,8 +152,8 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $carolGrant = $this->carolGrantRow();
         $count = DriveShareGrant::query()->count();
 
-        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
-        $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
+        $updatedAt = (string) $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['alice' => ['access' => 'edit']],
         ])->assertOk()
@@ -163,7 +163,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame($carolGrant, $this->carolGrantRow());
         $this->assertSame($count, DriveShareGrant::query()->count());
 
-        $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
+        $this->asUser('bob')->shareJmap('DELETE', '/api/v1/files/shares/'.$shareId)->assertOk();
         $this->join('carol', 't1');
 
         $this->assertSame([], $this->sharedWithMePaths('carol'));
@@ -197,8 +197,8 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $stream = $this->readEventSource($this->token('carol'), 'FileNode');
         $seq = app(FileNodeIndexService::class)->currentSeq();
 
-        $updatedAt = (string) $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
-        $this->asUser('bob')->patchJson('/api/v1/files/shares/'.$shareId, [
+        $updatedAt = (string) $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asUser('bob')->shareJmap('PATCH', '/api/v1/files/shares/'.$shareId, [
             'updatedAt' => $updatedAt,
             'shareWith' => ['carol' => ['access' => 'edit']],
         ])->assertOk();
@@ -288,7 +288,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     public function test_public_links_and_email_grants_are_unaffected(): void
     {
         $this->share('bob', self::FOLDER, ['carol' => 'view', 'guest@example.com' => 'view']);
-        $public = $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        $public = $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::FOLDER,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -313,7 +313,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             $shareWith[$grantee] = ['access' => $access];
         }
 
-        return (string) $this->asUser($owner)->postJson('/api/v1/files/shares', [
+        return (string) $this->asUser($owner)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -326,7 +326,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         $this->assertSame([self::FOLDER], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertOk();
         $this->assertContains('Projects', $this->fileNodeNames('carol'));
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonPath('data.shareWith.carol.access', 'view');
         $this->assertContains('carol', $this->effectiveGrantees('bob', self::FILE));
         $this->assertSame([self::FOLDER], $this->byPrincipalPaths('bob', 'carol'));
@@ -336,7 +336,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     {
         $this->assertSame([], $this->sharedWithMePaths('carol'));
         $this->asUser('carol')->get('/api/v1/files/content?path='.urlencode(self::FILE))->assertNotFound();
-        $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId)->assertOk()
+        $this->asUser('bob')->shareJmap('GET', '/api/v1/files/shares/'.$shareId)->assertOk()
             ->assertJsonMissingPath('data.shareWith.groups/t3');
     }
 
@@ -362,7 +362,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     {
         return array_values(array_map(
             static fn (array $row): string => (string) $row['share']['path'],
-            (array) $this->asUser($username)->getJson('/api/v1/files/shared-with-me')->assertOk()->json('data'),
+            (array) $this->asUser($username)->shareJmap('GET', '/api/v1/files/shared-with-me')->assertOk()->json('data'),
         ));
     }
 
@@ -373,7 +373,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     {
         return array_values(array_map(
             static fn (array $row): string => (string) $row['principal'],
-            (array) $this->asUser($owner)->getJson('/api/v1/files/shares/at-path?path='.urlencode($path))
+            (array) $this->asUser($owner)->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode($path))
                 ->assertOk()->json('data.effectiveGrants'),
         ));
     }
@@ -385,7 +385,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
     {
         return array_values(array_map(
             static fn (array $row): string => (string) $row['source']['sharePath'],
-            (array) $this->asUser($owner)->getJson('/api/v1/files/shares/by-principal?principal='.urlencode($principal))
+            (array) $this->asUser($owner)->shareJmap('GET', '/api/v1/files/shares/by-principal?principal='.urlencode($principal))
                 ->assertOk()->json('data.entries'),
         ));
     }
