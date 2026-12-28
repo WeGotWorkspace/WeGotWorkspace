@@ -332,7 +332,9 @@ describe("HttpSignalingClient", () => {
       apiBase: "/api/v1/rooms",
       fetchImpl,
     });
-    await expect(client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" })).rejects.toMatchObject({
+    await expect(
+      client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" }),
+    ).rejects.toMatchObject({
       status: 403,
       code: "forbidden",
     });
