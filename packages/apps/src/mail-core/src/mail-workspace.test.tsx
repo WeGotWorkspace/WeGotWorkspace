@@ -19,7 +19,7 @@ vi.mock("@/mail-core/src/mail-sidebar-model", () => ({
   useMailSidebarModel: () => ({ primaryItems: [], accountSections: [], tagEntries: [] }),
 }));
 vi.mock("@/mail-core/src/mail-list-panel", () => ({ MailListPanel: () => ({}) }));
-vi.mock("@/mail-core/src/mail-compose-dialog", () => ({ MailComposeDialog: () => null }));
+vi.mock("@/mail-core/src/mail-compose-dialog", () => ({ MailComposeWindow: () => null }));
 vi.mock("@/lib/document-title", () => ({ useDocumentTitle: () => undefined }));
 vi.mock("@/workspace-app/src/workspace-app", () => ({
   WorkspaceApp: ({
@@ -92,9 +92,21 @@ const designOnly = {
   mailboxes: [full.mailboxes[1]],
 } as unknown as MailUIData;
 
-function shell(view: string, setView = vi.fn(), composer: object = { compose: null }) {
+function shell(
+  view: string,
+  setView = vi.fn(),
+  composer: object = { compose: null, composeStore: { current: null } },
+) {
   return {
-    shell: { L: {}, view, viewLabel: "", visibleThreads: [], searching: false, setView },
+    shell: {
+      L: {},
+      view,
+      viewLabel: "",
+      visibleThreads: [],
+      searching: false,
+      setView,
+      mailboxes: [],
+    },
     list: { active: null, activeId: null, selectedIds: [] },
     mutations: {},
     composer,
@@ -103,7 +115,11 @@ function shell(view: string, setView = vi.fn(), composer: object = { compose: nu
 }
 
 const props = (data: MailUIData, extra: Partial<MailWorkspaceProps> = {}) =>
-  ({ data, session: {}, ...extra }) as unknown as MailWorkspaceProps;
+  ({
+    data,
+    session: { user: { displayName: "Me", username: "me" } },
+    ...extra,
+  }) as unknown as MailWorkspaceProps;
 
 describe("MailWorkspace", () => {
   beforeEach(() => controller.mockReset());
@@ -114,7 +130,7 @@ describe("MailWorkspace", () => {
     render(<MailWorkspace {...props(full)} />);
     expect(screen.getAllByText(/filter keeps no mailbox/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Toggle sidebar")).toBeTruthy();
-    expect(screen.queryByText("Compose")).toBeNull();
+    expect(screen.queryByText("New email")).toBeNull();
     expect(controller).toHaveBeenCalled();
   });
 
@@ -143,7 +159,11 @@ describe("MailWorkspace", () => {
   it("saves and closes an open draft when the filter keeps no mailbox", () => {
     const closeCompose = vi.fn();
     controller.mockReturnValue(
-      shell("mb:me:inbox", vi.fn(), { compose: { draft: { accountId: "me" } }, closeCompose }),
+      shell("mb:me:inbox", vi.fn(), {
+        compose: { sessionKey: "s1", accountId: "me" },
+        composeStore: { current: { draft: { accountId: "me" } } },
+        closeCompose,
+      }),
     );
     scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
     render(<MailWorkspace {...props(full)} />);
@@ -154,7 +174,12 @@ describe("MailWorkspace", () => {
     const changeDraft = vi.fn();
     const draft = { accountId: "me" };
     controller.mockReturnValue(
-      shell("all-inboxes", vi.fn(), { compose: { draft }, changeDraft, closeCompose: vi.fn() }),
+      shell("all-inboxes", vi.fn(), {
+        compose: { sessionKey: "s1", accountId: "me" },
+        composeStore: { current: { draft } },
+        changeDraft,
+        closeCompose: vi.fn(),
+      }),
     );
     scoped = designOnly;
     render(<MailWorkspace {...props(full)} />);

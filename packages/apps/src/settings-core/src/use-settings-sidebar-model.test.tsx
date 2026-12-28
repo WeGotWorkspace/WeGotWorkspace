@@ -32,13 +32,13 @@ describe("useSettingsSidebarModel", () => {
     ]);
     expect(result.current.about.map((section) => section.id)).toEqual(["about"]);
     expect(result.current.apps.map((section) => section.id)).toEqual([
-      "calendar",
-      "tasks",
-      "contacts",
       "notes",
+      "calendar",
+      "contacts",
+      "tasks",
       "docs",
-      "mail",
       "meet",
+      "mail",
     ]);
     expect(
       result.current.connections.some((section) => section.label === "Connected assistants"),
@@ -54,13 +54,13 @@ describe("useSettingsSidebarModel", () => {
     ]);
     expect(result.current.connections.map((section) => section.id)).toEqual(["incoming-email"]);
     expect(result.current.apps.map((section) => section.id)).toEqual([
-      "calendar",
-      "tasks",
-      "contacts",
       "notes",
+      "calendar",
+      "contacts",
+      "tasks",
       "docs",
-      "mail",
       "meet",
+      "mail",
     ]);
     expect(
       result.current.connections.some((section) => section.label === "Connected assistants"),

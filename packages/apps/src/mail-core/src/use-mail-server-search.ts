@@ -31,7 +31,10 @@ const NONE: ReadonlySet<string> = new Set();
 
 /** What of a parsed search the server checks; null when it holds nothing for the server (tags). */
 export function serverSearchOf(query: MailSearchQuery): MailServerSearch | null {
-  const { terms, from, to, subject, isUnread, isStarred, hasAttachment } = query;
+  const { from, to, subject, isUnread, isStarred, hasAttachment } = query;
+  // The server has no body-only condition: Body words go as text (subject, people and body), so
+  // its hits may also match a Body word elsewhere in the mail.
+  const terms = [...query.terms, ...query.body];
   const any =
     terms.length + from.length + to.length + subject.length > 0 ||
     isUnread ||

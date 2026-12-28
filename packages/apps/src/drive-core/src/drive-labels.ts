@@ -36,6 +36,8 @@ export const driveLabels = {
   pickerNewFolderReadOnly: "You can't add folders here",
   /** Why *New folder* is off above a drive (no folder is open yet). */
   pickerNewFolderOpenFolder: "Open a drive or folder first",
+  /** The chevron at a folder row's end in a picker: opens it with one tap. */
+  pickerOpenFolder: (name: string) => `Open ${name}`,
   pickerNewFolderExists: (name: string) => `A folder named “${name}” already exists here`,
   pickerNewFolderInvalid: "A folder name can't contain a slash",
   pickerNewFolderFailed: "The folder could not be created. Check your connection and try again.",

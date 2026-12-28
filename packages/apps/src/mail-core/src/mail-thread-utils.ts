@@ -28,7 +28,7 @@ export function threadIsDraft(thread: MailThread): boolean {
 }
 
 /** When the thread counts as new: its last message, or the moment a snooze ran out if later. */
-function sortTime(thread: MailThread, now: number): number {
+export function threadSortTime(thread: MailThread, now: number): number {
   const last = parseTimestamp(threadDate(thread)) ?? 0;
   const woke = thread.snoozedUntil ? (parseTimestamp(thread.snoozedUntil) ?? 0) : 0;
   return woke <= now && woke > last ? woke : last;
@@ -36,10 +36,32 @@ function sortTime(thread: MailThread, now: number): number {
 
 /** Newest first (a snoozed thread comes back at the top); ties break on id so the order is stable. */
 export function compareThreadsDesc(a: MailThread, b: MailThread, now = Date.now()): number {
-  const da = sortTime(a, now);
-  const db = sortTime(b, now);
+  const da = threadSortTime(a, now);
+  const db = threadSortTime(b, now);
   if (da !== db) return db - da;
   return b.id.localeCompare(a.id);
+}
+
+/**
+ * Sorts `threads` in place, newest first, the order `compareThreadsDesc` gives. Each thread's
+ * time is read once, not on every comparison (a list of thousands has tens of thousands).
+ */
+export function sortThreadsDesc(threads: MailThread[], now = Date.now()): MailThread[] {
+  const times = new Map<MailThread, number>();
+  const timeOf = (thread: MailThread) => {
+    let time = times.get(thread);
+    if (time === undefined) {
+      time = threadSortTime(thread, now);
+      times.set(thread, time);
+    }
+    return time;
+  };
+  return threads.sort((a, b) => {
+    const da = timeOf(a);
+    const db = timeOf(b);
+    if (da !== db) return db - da;
+    return b.id.localeCompare(a.id);
+  });
 }
 
 export function addressLabel(address: MailAddress): string {
@@ -87,8 +109,20 @@ export function threadParticipantsLabel(
 }
 
 /** First line of the newest message, for the second line of a row. */
+/** Runs of a decoration character (`*****`, `=====`, `-----`) that plain-text mail draws as rules. */
+const PREVIEW_RULE = /([*=_~#+-])\1{2,}/g;
+
+/** The list's one line of the newest message: its first words, without plain-text rules. */
 export function threadPreview(thread: MailThread): string {
-  return lastMessage(thread).body.find((line) => line.trim().length > 0) ?? "";
+  const last = lastMessage(thread);
+  // The server's preview first: the body's first paragraph is often a newsletter's title.
+  const preview = last.preview?.replace(PREVIEW_RULE, " ").replace(/\s+/g, " ").trim();
+  if (preview) return preview;
+  for (const line of last.body) {
+    const text = line.replace(PREVIEW_RULE, " ").replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  return "";
 }
 
 export function formatBytes(bytes: number): string {
@@ -148,4 +182,24 @@ export function undoThreadPatch(
 /** Every tag on any conversation, sorted. */
 export function mailTagsInUse(threads: readonly MailThread[]): string[] {
   return [...new Set(threads.flatMap((thread) => thread.tags))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The loaded conversation's bodies, with what the user did here kept: the answer may have left
+ * the server before the open marked it read (or before a star), and would bring the unread dot
+ * back for a moment. Messages the list did not have yet come as the server has them.
+ */
+export function withLoadedBodies(local: MailThread, loaded: MailThread): MailThread {
+  const unread = new Map(local.messages.map((message) => [message.id, message.unread]));
+  return {
+    ...loaded,
+    starred: local.starred,
+    tags: local.tags,
+    mailboxId: local.mailboxId,
+    snoozedUntil: local.snoozedUntil,
+    messages: loaded.messages.map((message) => {
+      const kept = unread.get(message.id);
+      return kept === undefined || kept === message.unread ? message : { ...message, unread: kept };
+    }),
+  };
 }

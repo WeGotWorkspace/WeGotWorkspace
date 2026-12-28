@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronRight, Folder, Mail } from "lucide-react";
+import { Folder, Mail } from "lucide-react";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { DestinationPickerFrame } from "@/destination-picker/src/destination-picker-frame";
+import { DestinationPickerList } from "@/destination-picker/src/destination-picker-list";
 import {
   DestinationPickerNewFolderRow,
   type DestinationPickerNewFolderControl,
@@ -9,7 +10,6 @@ import {
 import { refocusListAfterNavigation } from "@/hooks/list-item-focus";
 import { handlePickerListKeyDown } from "@/hooks/picker-list-keydown";
 import type { MailMailbox } from "@/lib/models/mail-types";
-import { cn } from "@/lib/utils";
 import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import {
@@ -186,56 +186,31 @@ export function MailFolderPicker({
       {rows.length === 0 && draft === null ? (
         <CollectionState icon={<Folder className="size-12" />}>{L.moveEmptyFolder}</CollectionState>
       ) : (
-        <ul className="mail-folder-picker__list" role="listbox" aria-label={L.moveLocation}>
-          {rows.map((mailbox, index) => {
-            const disabled = !acceptsMail(mailbox);
-            const label = mailboxLabel(mailbox, L);
-            // Roving tab stop: one row is in the tab order (the chosen one, else the first).
-            const tabStop = rows.some((row) => row.id === selectedId)
-              ? mailbox.id === selectedId
-              : index === 0;
-            return (
-              <li key={mailbox.id} role="none">
-                <div
-                  className={cn(
-                    "mail-folder-picker__row",
-                    mailbox.id === selectedId && "mail-folder-picker__row--selected",
-                  )}
-                >
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={mailbox.id === selectedId}
-                    aria-disabled={disabled || undefined}
-                    data-list-item-id={mailbox.id}
-                    data-list-item-focus=""
-                    tabIndex={tabStop ? 0 : -1}
-                    className="mail-folder-picker__main"
-                    onClick={() => !disabled && select(mailbox)}
-                    onDoubleClick={() => canOpen(mailbox) && open(mailbox)}
-                  >
-                    <Folder className="mail-folder-picker__icon size-4" aria-hidden />
-                    <span className="mail-folder-picker__name">{label}</span>
-                    {mailbox.id === current.id ? (
-                      <span className="mail-folder-picker__hint">{L.moveCurrentLocation}</span>
-                    ) : null}
-                  </button>
-                  {canOpen(mailbox) ? (
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      className="mail-folder-picker__open"
-                      aria-label={L.openFolder(label)}
-                      onClick={() => open(mailbox)}
-                    >
-                      <ChevronRight className="size-4" aria-hidden />
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <DestinationPickerList
+          items={rows}
+          getId={(mailbox) => mailbox.id}
+          icon={() => (
+            <span className="destination-picker-list__tile" aria-hidden>
+              <Folder />
+            </span>
+          )}
+          name={(mailbox) => (
+            <>
+              <span>{mailboxLabel(mailbox, L)}</span>
+              {mailbox.id === current.id ? (
+                <span className="destination-picker-list__hint">{L.moveCurrentLocation}</span>
+              ) : null}
+            </>
+          )}
+          nameHead={L.moveColumnName}
+          ariaLabel={L.moveLocation}
+          selectedIds={selectedId ? [selectedId] : []}
+          isDisabled={(mailbox) => !acceptsMail(mailbox)}
+          onSelect={(id) => select(byId.get(id) ?? null)}
+          onOpen={(mailbox) => canOpen(mailbox) && open(mailbox)}
+          canOpen={canOpen}
+          openLabel={(mailbox) => L.openFolder(mailboxLabel(mailbox, L))}
+        />
       )}
     </DestinationPickerFrame>
   );

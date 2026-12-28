@@ -1,18 +1,7 @@
 import { useCallback, useState } from "react";
-import { Button } from "@/button/src/button";
-import {
-  DestinationPickerNewFolderButton,
-  type DestinationPickerNewFolderControl,
-} from "@/destination-picker/src/destination-picker-new-folder";
+import { DestinationPickerDialog } from "@/destination-picker/src/destination-picker-dialog";
+import type { DestinationPickerNewFolderControl } from "@/destination-picker/src/destination-picker-new-folder";
 import type { MailMailbox } from "@/lib/models/mail-types";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/dialog";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailFolderPicker } from "@/mail-core/src/mail-folder-picker";
 import { mailboxLabel } from "@/mail-core/src/mail-mailbox-tree";
@@ -54,60 +43,37 @@ export function MailMoveDialog({
     [],
   );
   const same = destination?.id === current.id;
-  const disabled = !destination || same || Boolean(newFolder?.creating);
+  const confirm = () => {
+    if (!destination || same) return;
+    onMove(destination);
+    onClose();
+  };
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        className="mail-dialog-surface"
-        // Escape in the folder-name field drops that row, not the dialog.
-        onEscapeKeyDown={(event) => {
-          if (newFolder?.active) event.preventDefault();
+    <DestinationPickerDialog
+      open={open}
+      onClose={onClose}
+      title={L.moveDialogTitle(count)}
+      description={L.moveDialogDescription}
+      surfaceClassName="mail-dialog-surface"
+      newFolder={{ label: L.moveNewFolder, control: newFolder }}
+      cancelLabel={L.dialogCancel}
+      confirmLabel={L.moveDialogConfirm(destination ? mailboxLabel(destination, L) : "…")}
+      confirmDisabled={!destination || same}
+      onConfirm={confirm}
+    >
+      <MailFolderPicker
+        L={L}
+        mailboxes={mailboxes}
+        accountId={current.accountId}
+        accountName={accountName}
+        current={current}
+        onDestinationChange={handleDestination}
+        onCreateFolder={onCreateFolder}
+        onNewFolderChange={setNewFolder}
+        onConfirm={() => {
+          if (!newFolder?.creating) confirm();
         }}
-      >
-        <DialogHeader>
-          <DialogTitle>{L.moveDialogTitle(count)}</DialogTitle>
-          <DialogDescription>{L.moveDialogDescription}</DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <MailFolderPicker
-            L={L}
-            mailboxes={mailboxes}
-            accountId={current.accountId}
-            accountName={accountName}
-            current={current}
-            onDestinationChange={handleDestination}
-            onCreateFolder={onCreateFolder}
-            onNewFolderChange={setNewFolder}
-            onConfirm={() => {
-              if (!disabled && destination) {
-                onMove(destination);
-                onClose();
-              }
-            }}
-          />
-        ) : null}
-        <DialogFooter>
-          <div className="mr-auto">
-            <DestinationPickerNewFolderButton label={L.moveNewFolder} control={newFolder} />
-          </div>
-          <Button variant="outline" onClick={onClose}>
-            {L.dialogCancel}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={disabled}
-            onClick={() => {
-              if (!destination || disabled) return;
-              onMove(destination);
-              onClose();
-            }}
-          >
-            {destination
-              ? L.moveDialogConfirm(mailboxLabel(destination, L))
-              : L.moveDialogConfirm("…")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      />
+    </DestinationPickerDialog>
   );
 }

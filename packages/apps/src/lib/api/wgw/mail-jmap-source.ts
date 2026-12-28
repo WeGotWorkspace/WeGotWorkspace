@@ -13,7 +13,6 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
-  attachmentOperations,
   attachmentFiles,
   bodiesInWindow,
   emailCreateBody,
@@ -34,10 +33,12 @@ import {
   queuedDraftBody,
   sessionAccounts,
 } from "@/lib/api/wgw/mail-jmap-session";
+import { mailAttachmentOperations, sessionDownloadUrl } from "@/lib/api/wgw/mail-jmap-attachments";
 import { mailDraftSaves } from "@/lib/api/wgw/mail-jmap-draft-saves";
 import { mailSends } from "@/lib/api/wgw/mail-jmap-sends";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
+import { wgwSignedInUsername } from "@/lib/api/wgw/http";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
 import type {
   MailAPIOperations,
@@ -95,6 +96,13 @@ export {
 /** Fill pages one load waits for; the rest arrive in the background. */
 const FIRST_LOAD_PAGES = 1;
 
+/**
+ * While a first fill runs in the background, the list is shown again at most this often, and
+ * once when a mailbox is complete. Each showing reads the whole mirror and rebuilds every thread,
+ * so showing every page made a big first fill grow with the square of its size.
+ */
+const FILL_SHOW_EVERY_MS = 10_000;
+
 type AccountState = {
   account: MailSessionAccount;
   mailboxes: JmapMailboxRecord[];
@@ -117,7 +125,23 @@ export type MailJmapSource = {
  * storage policy allows, and queues writes in the outbox. One instance per page; ids it hands
  * the UI carry their account.
  */
-export function createMailJmapSource(client: JmapClient = mailJmapClient()): MailJmapSource {
+export type MailJmapSourceOptions = {
+  /**
+   * Who is signed in (the session's token by default). A warm start shows this device's mirror
+   * only when it belongs to this user, so a shared computer never shows someone else's mail.
+   */
+  signedInUsername?: () => string | null;
+  /** How often a first fill shows what it has so far (see `FILL_SHOW_EVERY_MS`). */
+  fillShowEveryMs?: number;
+};
+
+export function createMailJmapSource(
+  client: JmapClient = mailJmapClient(),
+  {
+    signedInUsername = wgwSignedInUsername,
+    fillShowEveryMs = FILL_SHOW_EVERY_MS,
+  }: MailJmapSourceOptions = {},
+): MailJmapSource {
   let username: string | null = null;
   let online = false;
   let order: string[] = [];
@@ -368,15 +392,26 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     if (background || !online) return;
     background = (async () => {
       const name = user();
-      for (const state of [...accounts.values()]) {
-        for (let done = false; !done;) {
-          const result = await paced("first", () => syncAccount(state.account, 1));
-          done = result.done;
-          if (result.changed) {
-            await readStore();
-            notify();
+      let shownAt = Date.now();
+      let unshown = false;
+      const show = async () => {
+        unshown = false;
+        await readStore();
+        notify();
+        shownAt = Date.now();
+      };
+      try {
+        for (const state of [...accounts.values()]) {
+          for (let done = false; !done;) {
+            const result = await paced("first", () => syncAccount(state.account, 1));
+            done = result.done;
+            unshown ||= result.changed;
+            if (unshown && (done || Date.now() - shownAt >= fillShowEveryMs)) await show();
           }
         }
+      } finally {
+        // A fill that stopped (offline again) still shows the pages it stored.
+        if (unshown) await show().catch(() => {});
       }
       if (storagePolicy("mail").mode !== "full") return;
       for (const state of [...accounts.values()]) {
@@ -401,7 +436,57 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       });
   };
 
+  /**
+   * A warm device: the mirror this user's last visit left is read into memory, so the first load
+   * can answer at once. False when there is none (a first visit, another user, no offline copy).
+   */
+  const readWarmMirror = async (): Promise<boolean> => {
+    const cached = readOfflineUsername(MAIL_DOMAIN);
+    if (!cached || cached !== signedInUsername()) return false;
+    username = cached;
+    try {
+      await readStore();
+    } catch {
+      accounts.clear();
+    }
+    if (accounts.size > 0) return true;
+    username = null;
+    return false;
+  };
+
+  /** The server part of a load runs once at a time; a load during it waits for that one. */
+  let connecting: Promise<MailLiveData> | null = null;
+
+  /**
+   * Offline first: this page's first load on a warm device shows the mirror at once, and the
+   * server catches up behind it (its mail reaches the listeners). Otherwise a load connects, sends
+   * what is queued and syncs the first page before it answers.
+   */
   const load = async (): Promise<MailLiveData> => {
+    if (connecting) return connecting;
+    const firstLoad = username === null && accounts.size === 0;
+    if (firstLoad && (await readWarmMirror())) {
+      void loadFromServer().then(
+        (data) => {
+          for (const listener of listeners) listener(data);
+        },
+        () => {
+          // Offline or the server is down: the mirror stays; the next load tries again.
+        },
+      );
+      return liveData();
+    }
+    return loadFromServer();
+  };
+
+  const loadFromServer = (): Promise<MailLiveData> => {
+    connecting ??= connectAndSync().finally(() => {
+      connecting = null;
+    });
+    return connecting;
+  };
+
+  const connectAndSync = async (): Promise<MailLiveData> => {
     try {
       await client.connect();
       username = client.session.username;
@@ -668,7 +753,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
           {
             accountId,
             ids: missing,
-            properties: ["id", "bodyValues", "textBody", "htmlBody", "attachments"],
+            properties: ["id", "bodyValues", "textBody", "htmlBody", "attachments", "remoteImages"],
             fetchTextBodyValues: true,
             fetchHTMLBodyValues: true,
           },
@@ -708,7 +793,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       loadThread,
       loadOlder,
       searchMail,
-      ...attachmentOperations(client, (id) => attachments.get(id)),
+      ...mailAttachmentOperations({ attachments, call, downloadUrl: sessionDownloadUrl(client) }),
       subscribeNotices,
     },
   };

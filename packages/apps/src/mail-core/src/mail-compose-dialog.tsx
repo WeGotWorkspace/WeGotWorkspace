@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
+import {
+  LazyMailComposeForm,
+  loadedMailComposeForm,
+  loadMailComposeForm,
+} from "@/mail-core/src/mail-compose-form-loader";
 import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import { Tag } from "@/tag/src/tag";
-import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
+import { useMailComposeView, type MailComposeStore } from "@/mail-core/src/mail-compose-store";
 import { canSendDraft, type MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailSendButton } from "@/mail-core/src/mail-send-button";
@@ -17,9 +22,18 @@ import {
   DialogTitle,
 } from "@/ui/dialog";
 
+/** Fetches the compose form (and its editor) in the background; see `MailComposeWindow`. */
+function preloadMailComposeForm(): void {
+  void loadMailComposeForm().catch(() => {
+    // Offline before it was cached: opening compose tries again.
+  });
+}
+
 export type MailComposeDialogProps = {
   /** Open while a draft is set. */
   draft: MailComposeDraft | null;
+  /** The draft as it is now, when `draft` may be behind on the text (see `MailComposeWindow`). */
+  latestDraft?: () => MailComposeDraft | null;
   saveState?: MailDraftSaveState;
   /** Why the last save failed, shown with the form. */
   saveError?: string | null;
@@ -32,6 +46,8 @@ export type MailComposeDialogProps = {
   onClose: () => void;
   onDiscard: () => void;
   onSend: (sendAt?: Date) => boolean;
+  /** Save as draft (menu or Cmd/Ctrl+S): stores it and closes; answers whether it closed. */
+  onSaveDraft?: () => Promise<boolean>;
 };
 
 function titleFor(draft: MailComposeDraft, L: MailUILabels): string {
@@ -40,9 +56,15 @@ function titleFor(draft: MailComposeDraft, L: MailUILabels): string {
   return L.composeTitle;
 }
 
-/** The compose window: new messages, forwards and replies popped out of a thread. */
+/** True for Cmd+S (Mac) or Ctrl+S, the save shortcut. */
+function isSaveShortcut(event: KeyboardEvent): boolean {
+  return (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s";
+}
+
+/** The compose window: new messages, replies and forwards. */
 export function MailComposeDialog({
   draft,
+  latestDraft,
   saveState = "idle",
   saveError = null,
   accounts,
@@ -53,9 +75,36 @@ export function MailComposeDialog({
   onClose,
   onDiscard,
   onSend,
+  onSaveDraft,
 }: MailComposeDialogProps) {
   const { confirmDialog, requestConfirm } = useConfirmDialog();
+  // Once loaded, the form renders directly: going through Suspense again would hold it back
+  // (React shows suspended content in steps of up to 300 ms). Chosen once per compose window,
+  // so a form that was still loading is not swapped (and remounted) mid-edit.
+  const [MailComposeForm] = useState(() => loadedMailComposeForm() ?? LazyMailComposeForm);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+  // The form's changes go up through one stable callback, so the editor is not rendered again.
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+  const onFormChange = useCallback((next: MailComposeDraft) => {
+    setError(null);
+    changeRef.current(next);
+  }, []);
+
+  const saveDraft = () => {
+    if (!onSaveDraft || saving.current) return;
+    saving.current = true;
+    void onSaveDraft().finally(() => {
+      saving.current = false;
+    });
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!onSaveDraft || !isSaveShortcut(event)) return;
+    // Not the browser's Save page dialog.
+    event.preventDefault();
+    saveDraft();
+  };
 
   const attemptSend = (sendAt?: Date) => {
     if (!draft) return;
@@ -89,7 +138,7 @@ export function MailComposeDialog({
   return (
     <>
       <Dialog open={draft !== null} onOpenChange={(next) => !next && onClose()}>
-        <DialogContent className="mail-dialog-surface mail-compose-dialog">
+        <DialogContent className="mail-dialog-surface mail-compose-dialog" onKeyDown={onKeyDown}>
           {draft ? (
             <>
               <DialogHeader end={status}>
@@ -98,18 +147,21 @@ export function MailComposeDialog({
                   {L.composeBodyPlaceholder}
                 </DialogDescription>
               </DialogHeader>
-              <MailComposeForm
-                draft={draft}
-                onChange={(next) => {
-                  setError(null);
-                  onChange(next);
-                }}
-                accounts={accounts}
-                contacts={contacts}
-                L={L}
-                error={error ?? saveError}
-                autoFocusBody={draft.to.length > 0}
-              />
+              <Suspense fallback={<div className="mail-compose__loading" />}>
+                <MailComposeForm
+                  draft={draft}
+                  latestDraft={latestDraft}
+                  onChange={onFormChange}
+                  accounts={accounts}
+                  contacts={contacts}
+                  L={L}
+                  error={error ?? saveError}
+                  // A reply starts in the text, a new message or a forward at its recipients.
+                  autoFocusBody={
+                    draft.mode === "reply" || draft.mode === "replyAll" || draft.to.length > 0
+                  }
+                />
+              </Suspense>
               <DialogFooter
                 start={
                   <DialogDangerButton
@@ -132,6 +184,7 @@ export function MailComposeDialog({
                   now={now}
                   onSend={() => attemptSend()}
                   onSendLater={(at) => attemptSend(at)}
+                  onSaveDraft={onSaveDraft ? saveDraft : undefined}
                 />
               </DialogFooter>
             </>
@@ -140,5 +193,37 @@ export function MailComposeDialog({
       </Dialog>
       {confirmDialog}
     </>
+  );
+}
+
+export type MailComposeWindowProps = Omit<
+  MailComposeDialogProps,
+  "draft" | "latestDraft" | "saveState" | "saveError"
+> & {
+  store: MailComposeStore;
+};
+
+/** The compose window on the open draft's store: a keystroke re-renders this window, never the workspace around it. */
+export function MailComposeWindow({ store, ...props }: MailComposeWindowProps) {
+  const compose = useMailComposeView(store);
+  useEffect(() => {
+    // After the list is on screen: fetch the form while nothing else is going on.
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preloadMailComposeForm, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preloadMailComposeForm, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const latestDraft = useCallback(() => store.current?.draft ?? null, [store]);
+  return (
+    <MailComposeDialog
+      key={compose?.sessionKey ?? "closed"}
+      draft={compose?.draft ?? null}
+      latestDraft={latestDraft}
+      saveState={compose?.saveState}
+      saveError={compose?.saveError}
+      {...props}
+    />
   );
 }

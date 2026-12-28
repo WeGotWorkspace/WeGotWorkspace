@@ -1,5 +1,7 @@
-import { Mail, PenSquare } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
+import type { MailListFilters } from "@/mail-core/src/mail-list-model";
+import { FolderPlus, Mail, PenSquare } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -15,21 +17,22 @@ import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-a
 import { useDocumentTitle } from "@/lib/document-title";
 import { cn } from "@/lib/utils";
 import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
-import { MailComposeDialog } from "@/mail-core/src/mail-compose-dialog";
+import { MailComposeWindow } from "@/mail-core/src/mail-compose-dialog";
 import { MailDetailActionBar } from "@/mail-core/src/mail-detail-action-bar";
 import { MailMoveDialog } from "@/mail-core/src/mail-move-dialog";
-import { MailInlineReply } from "@/mail-core/src/mail-inline-reply";
 import { MailListPanel } from "@/mail-core/src/mail-list-panel";
 import { useMailSidebarModel } from "@/mail-core/src/mail-sidebar-model";
 import { MailThreadView } from "@/mail-core/src/mail-thread-view";
 import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 import { useMailController } from "@/mail-core/src/use-mail-controller";
 import {
+  isUnifiedView,
   MAIL_VIEW_ALL_INBOXES,
-  MAIL_VIEW_SNOOZED,
-  MAIL_VIEW_STARRED,
+  mailboxView,
   viewMailboxId,
 } from "@/mail-core/src/mail-views";
+import { MailNewFolderDialog } from "@/mail-core/src/mail-new-folder-dialog";
+import { useMailSaveToDrive } from "@/mail-core/src/use-mail-save-to-drive";
 import { useMailProjectScope } from "@/mail-core/src/use-mail-project-scope";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
@@ -65,6 +68,7 @@ function MailWorkspaceScoped({
   session,
   labels,
   operations,
+  drive,
   listLoading = false,
   now,
   onLogout,
@@ -99,13 +103,14 @@ function MailWorkspaceScoped({
     if (id !== null && hiddenMailboxIds.has(id)) setView(MAIL_VIEW_ALL_INBOXES);
   }, [view, hiddenMailboxIds, setView, filteredOut]);
 
-  const openDraft = composer.compose?.draft;
-  const { changeDraft } = composer;
+  const openAccountId = composer.compose?.accountId;
+  const { changeDraft, composeStore } = composer;
   useEffect(() => {
+    const openDraft = composeStore.current?.draft;
     if (!openDraft || data.accounts.length === 0) return;
     if (data.accounts.some((account) => account.id === openDraft.accountId)) return;
     changeDraft({ ...openDraft, accountId: data.accounts[0].id });
-  }, [openDraft, data.accounts, changeDraft]);
+  }, [openAccountId, composeStore, data.accounts, changeDraft]);
 
   // A filter that keeps no mailbox has nothing to send from; what was typed is kept as a draft.
   const composeOpen = Boolean(composer.compose);
@@ -113,6 +118,16 @@ function MailWorkspaceScoped({
   useEffect(() => {
     if (filteredOut && composeOpen) closeCompose();
   }, [filteredOut, composeOpen, closeCompose]);
+
+  // A folder view may hold more mail than the device keeps: scrolling to its end asks for it.
+  const olderMailboxId = searching ? null : viewMailboxId(view);
+  const loadOlder = useMemo(
+    () =>
+      olderMailboxId && operations?.loadOlder
+        ? () => operations.loadOlder!(olderMailboxId)
+        : undefined,
+    [olderMailboxId, operations],
+  );
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
@@ -135,34 +150,80 @@ function MailWorkspaceScoped({
     moveToMailbox: mutations.moveToMailbox,
   });
 
+  const saveToDrive = useMailSaveToDrive({
+    L,
+    accounts: data.accounts,
+    operations,
+    drive,
+    username: session.user.username ?? "",
+  });
+
   const activeRole = active
     ? (shell.mailboxes.find((mailbox) => mailbox.id === active.mailboxId)?.role ?? undefined)
     : undefined;
-  const showAccount =
-    view === MAIL_VIEW_ALL_INBOXES ||
-    view === MAIL_VIEW_STARRED ||
-    view === MAIL_VIEW_SNOOZED ||
-    searching;
+  const showAccount = isUnifiedView(view) || searching;
 
   const multi = selectedIds.length > 1;
   const showDetail = !multi && active !== null;
-  const inlineDraft =
-    composer.compose && composer.compose.placement === "inline" ? composer.compose : null;
-  const dialogDraft =
-    composer.compose && composer.compose.placement === "dialog" ? composer.compose : null;
 
   useDocumentTitle(showDetail && active ? active.subject || L.noSubject : viewLabel);
 
-  const composeMenuItems: DropdownMenuItemProps[] =
-    data.accounts.length > 1
-      ? data.accounts.map((account) => ({
-          id: `compose-${account.id}`,
-          label: account.name,
-          description: account.address,
-          icon: <PenSquare aria-hidden />,
-          onClick: () => composer.openNew(account.id),
-        }))
-      : [];
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const viewAccountId =
+    shell.mailboxes.find((mailbox) => mailbox.id === viewMailboxId(view))?.accountId ?? null;
+  // The sidebar's fixed parts are made once: a click in the list or sidebar re-renders the
+  // workspace, and these would otherwise render again with it.
+  const { openNew } = composer;
+  const { setFilters } = shell;
+  const closeSidebarRef = useRef<() => void>(() => {});
+  const composeMenuItems = useMemo<DropdownMenuItemProps[]>(
+    () => [
+      ...(data.accounts.length > 1
+        ? data.accounts.map((account) => ({
+            id: `compose-${account.id}`,
+            label: account.name,
+            description: account.address,
+            icon: <PenSquare aria-hidden />,
+            onClick: () => openNew(account.id),
+          }))
+        : []),
+      ...(data.accounts.length > 0
+        ? [
+            {
+              id: "new-folder",
+              label: L.newFolderMenu,
+              icon: <FolderPlus aria-hidden />,
+              onClick: () => setNewFolderOpen(true),
+            },
+          ]
+        : []),
+    ],
+    [data.accounts, L.newFolderMenu, openNew],
+  );
+  const newMenu = useMemo(
+    () =>
+      filteredOut ? undefined : (
+        <SidebarSegmentedNewMenu
+          mainLabel={L.compose}
+          menuLabel={L.composeMenu}
+          icon={<PenSquare />}
+          onMainAction={() => {
+            openNew();
+            dismissSidebarOverlay(closeSidebarRef.current);
+          }}
+          items={composeMenuItems}
+        />
+      ),
+    [filteredOut, L.compose, L.composeMenu, openNew, composeMenuItems],
+  );
+  const sidebarFooter = useMemo(
+    () => <WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />,
+    [session, onLogout],
+  );
+  const onToggleFilter = useCallback(
+    (key: keyof MailListFilters) => setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
+    [setFilters],
+  );
 
   const answerActive = useCallback(
     (mode: "reply" | "replyAll" | "forward", messageId?: string) => {
@@ -184,47 +245,21 @@ function MailWorkspaceScoped({
         detailScrollResetKey={showDetail && active ? active.id : ""}
         // The suite detail desk (Notes, Tasks, Contacts): empty state placement, action bar inset.
         workspaceRoot={{ className: cn("mail-workspace note-detail-desk", className) }}
-        sidebar={(c) => (
-          <AppSidebar
-            appSwitchSubtitle={L.appName}
-            open={c.sidebarOpen}
-            onCloseMobile={c.closeSidebar}
-            footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
-            primaryButton={
-              filteredOut ? undefined : (
-                <SidebarSegmentedNewMenu
-                  mainLabel={L.compose}
-                  menuLabel={L.composeMenu}
-                  icon={<PenSquare />}
-                  onMainAction={() => {
-                    composer.openNew();
-                    dismissSidebarOverlay(c.closeSidebar);
-                  }}
-                  items={composeMenuItems}
-                />
-              )
-            }
-          >
-            {filteredOut ? null : (
-              <>
-                <SidebarSection
-                  items={sidebar.primaryItems.map((item) => ({
-                    ...item,
-                    onClick: () => {
-                      item.onClick?.();
-                      dismissSidebarOverlay(c.closeSidebar);
-                    },
-                  }))}
-                />
-                {sidebar.accountSections.map((section) => (
+        sidebar={(c) => {
+          closeSidebarRef.current = c.closeSidebar;
+          return (
+            <AppSidebar
+              settingsAppId="mail"
+              appSwitchSubtitle={L.appName}
+              open={c.sidebarOpen}
+              onCloseMobile={c.closeSidebar}
+              footer={sidebarFooter}
+              primaryButton={newMenu}
+            >
+              {filteredOut ? null : (
+                <>
                   <SidebarSection
-                    key={section.account.id}
-                    title={
-                      section.account.kind === "personal" ? L.sectionPersonal : section.account.name
-                    }
-                    collapsed={section.collapsed}
-                    onToggleCollapsed={section.onToggleCollapsed}
-                    items={section.items.map((item) => ({
+                    items={sidebar.primaryItems.map((item) => ({
                       ...item,
                       onClick: () => {
                         item.onClick?.();
@@ -232,21 +267,36 @@ function MailWorkspaceScoped({
                       },
                     }))}
                   />
-                ))}
-                <TagSidebarSection
-                  title={L.sectionTags}
-                  tags={sidebar.tagEntries.map((entry) => ({
-                    ...entry,
-                    onSelect: () => {
-                      entry.onSelect();
-                      dismissSidebarOverlay(c.closeSidebar);
-                    },
-                  }))}
-                />
-              </>
-            )}
-          </AppSidebar>
-        )}
+                  {sidebar.accountSections.map((section) => (
+                    <SidebarSection
+                      key={section.account.id}
+                      title={mailAccountLabel(section.account, L)}
+                      collapsed={section.collapsed}
+                      onToggleCollapsed={section.onToggleCollapsed}
+                      items={section.items.map((item) => ({
+                        ...item,
+                        onClick: () => {
+                          item.onClick?.();
+                          dismissSidebarOverlay(c.closeSidebar);
+                        },
+                      }))}
+                    />
+                  ))}
+                  <TagSidebarSection
+                    title={L.sectionTags}
+                    tags={sidebar.tagEntries.map((entry) => ({
+                      ...entry,
+                      onSelect: () => {
+                        entry.onSelect();
+                        dismissSidebarOverlay(c.closeSidebar);
+                      },
+                    }))}
+                  />
+                </>
+              )}
+            </AppSidebar>
+          );
+        }}
         list={(c) =>
           filteredOut
             ? {
@@ -275,11 +325,12 @@ function MailWorkspaceScoped({
                 listLoading,
                 filters: shell.filters,
                 threaded: shell.threaded,
-                onToggleFilter: (key) =>
-                  shell.setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
+                onToggleFilter,
                 onSetThreaded: shell.setThreaded,
                 searchQuery: shell.searchQuery,
                 setSearchQuery: shell.setSearchQuery,
+                searchScope: shell.searchScope,
+                setSearchScope: shell.setSearchScope,
                 searchInputRef: shell.searchInputRef,
                 selectedIds,
                 selectionMode: list.selectionMode,
@@ -292,6 +343,7 @@ function MailWorkspaceScoped({
                 toggleStar: mutations.toggleStar,
                 archive: mutations.archive,
                 selectionBar: mutations.selectionBar,
+                loadOlder,
               })
         }
         actionBar={(c) =>
@@ -367,7 +419,9 @@ function MailWorkspaceScoped({
                     }
                   : undefined
               }
+              imageSenders={operations?.imageSenders}
               inlineImageUrl={operations?.inlineImageUrl}
+              attachmentMenu={saveToDrive.attachmentMenuFor?.(active.accountId)}
               availableTags={shell.allTags}
               onTagAdd={(tag) => {
                 if (!active.tags.includes(tag)) mutations.toggleTag([active.id], tag);
@@ -375,33 +429,12 @@ function MailWorkspaceScoped({
               onTagRemove={(tag) => {
                 if (active.tags.includes(tag)) mutations.toggleTag([active.id], tag);
               }}
-              replySlot={
-                inlineDraft ? (
-                  <MailInlineReply
-                    key={inlineDraft.sessionKey}
-                    draft={inlineDraft.draft}
-                    saveState={inlineDraft.saveState}
-                    saveError={inlineDraft.saveError}
-                    accounts={data.accounts}
-                    contacts={data.contacts}
-                    L={L}
-                    now={nowDate}
-                    onChange={composer.changeDraft}
-                    onDiscard={composer.discard}
-                    onPopOut={composer.popOut}
-                    onSend={composer.send}
-                  />
-                ) : undefined
-              }
             />
           );
         }}
       />
-      <MailComposeDialog
-        key={dialogDraft?.sessionKey ?? "closed"}
-        draft={dialogDraft?.draft ?? null}
-        saveState={dialogDraft?.saveState}
-        saveError={dialogDraft?.saveError}
+      <MailComposeWindow
+        store={composer.composeStore}
         accounts={data.accounts}
         contacts={data.contacts}
         L={L}
@@ -410,6 +443,7 @@ function MailWorkspaceScoped({
         onClose={composer.closeCompose}
         onDiscard={composer.discard}
         onSend={composer.send}
+        onSaveDraft={composer.saveDraftAndClose}
       />
       {moveThreads.length > 0 && moveCurrent ? (
         <MailMoveDialog
@@ -435,7 +469,20 @@ function MailWorkspaceScoped({
           }
         />
       ) : null}
+      <MailNewFolderDialog
+        open={newFolderOpen}
+        onOpenChange={setNewFolderOpen}
+        L={L}
+        accounts={data.accounts}
+        defaultAccountId={viewAccountId}
+        onCreate={async (accountId, name) => {
+          const created = await shell.createMailbox(accountId, null, name);
+          if (created) selectView(mailboxView(created.id));
+          return created;
+        }}
+      />
       {mutations.confirmDialog}
+      {saveToDrive.picker}
     </TooltipProvider>
   );
 }

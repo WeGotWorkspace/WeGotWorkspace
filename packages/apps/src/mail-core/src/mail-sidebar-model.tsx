@@ -6,6 +6,7 @@ import {
   FileText,
   Folder,
   Inbox,
+  Mail,
   OctagonAlert,
   Send,
   Star,
@@ -26,6 +27,8 @@ import {
   MAIL_VIEW_ALL_INBOXES,
   MAIL_VIEW_SNOOZED,
   MAIL_VIEW_STARRED,
+  MAIL_VIEW_UNREAD,
+  roleView,
   tagView,
   mailboxView,
   viewBadgeCount,
@@ -39,6 +42,11 @@ const ROLE_ICONS: Record<MailMailboxRole, ReactNode> = {
   spam: <OctagonAlert className="size-3.5" aria-hidden />,
   trash: <Trash2 className="size-3.5" aria-hidden />,
 };
+
+const MAIL_ICON = <Mail className="size-3.5" aria-hidden />;
+const STAR_ICON = <Star className="size-3.5" aria-hidden />;
+const CLOCK_ICON = <Clock className="size-3.5" aria-hidden />;
+const FOLDER_ICON = <Folder className="size-3.5" aria-hidden />;
 
 export type MailSidebarAccountSection = {
   account: MailAccount;
@@ -80,16 +88,25 @@ export function useMailSidebarModel({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const nowKey = now.getTime();
 
-  return useMemo(() => {
+  // The counts follow the mail, not the open view: choosing a row does not count them again.
+  const badges = useMemo(() => {
     const at = new Date(nowKey);
+    const counts = new Map<string, number | undefined>();
+    return (target: string) => {
+      if (!counts.has(target)) {
+        const count = viewBadgeCount(threads, mailboxes, target, at);
+        counts.set(target, count > 0 ? count : undefined);
+      }
+      return counts.get(target);
+    };
+  }, [threads, mailboxes, nowKey]);
+
+  return useMemo(() => {
     const choose = (next: string) => () => {
       selectView(next);
       onChosen?.();
     };
-    const badge = (target: string) => {
-      const count = viewBadgeCount(threads, mailboxes, target, at);
-      return count > 0 ? count : undefined;
-    };
+    const badge = badges;
     const row = (
       target: string,
       label: string,
@@ -103,10 +120,17 @@ export function useMailSidebarModel({
       onClick: choose(target),
     });
 
+    // Views across every mailbox; each mailbox's own folders stay in its section below.
     const primaryItems: MenuItemProps[] = [
-      row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, <Inbox className="size-3.5" aria-hidden />),
-      row(MAIL_VIEW_STARRED, L.viewStarred, <Star className="size-3.5" aria-hidden />, false),
-      row(MAIL_VIEW_SNOOZED, L.viewSnoozed, <Clock className="size-3.5" aria-hidden />, false),
+      row(MAIL_VIEW_UNREAD, L.viewUnread, MAIL_ICON),
+      row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, ROLE_ICONS.inbox),
+      row(roleView("drafts"), L.viewAllDrafts, ROLE_ICONS.drafts),
+      row(roleView("sent"), L.viewAllSent, ROLE_ICONS.sent),
+      row(roleView("archive"), L.viewAllArchive, ROLE_ICONS.archive),
+      row(MAIL_VIEW_STARRED, L.viewStarred, STAR_ICON, false),
+      row(MAIL_VIEW_SNOOZED, L.viewSnoozed, CLOCK_ICON, false),
+      row(roleView("spam"), L.viewAllSpam, ROLE_ICONS.spam),
+      row(roleView("trash"), L.viewAllTrash, ROLE_ICONS.trash),
     ];
 
     const accountSections: MailSidebarAccountSection[] = mailSidebarAccounts(accounts).map(
@@ -129,7 +153,7 @@ export function useMailSidebarModel({
             ...row(
               target,
               mailboxLabel(mailbox, L),
-              mailbox.role ? ROLE_ICONS[mailbox.role] : <Folder className="size-3.5" aria-hidden />,
+              mailbox.role ? ROLE_ICONS[mailbox.role] : FOLDER_ICON,
             ),
             ...(depth > 0
               ? {
@@ -155,9 +179,8 @@ export function useMailSidebarModel({
     accounts,
     mailboxes,
     tags,
-    threads,
+    badges,
     view,
-    nowKey,
     collapsed,
     selectView,
     dropZoneProps,

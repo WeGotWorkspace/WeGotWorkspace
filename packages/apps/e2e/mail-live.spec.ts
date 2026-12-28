@@ -110,8 +110,8 @@ async function find(user: string, text: string): Promise<Found[]> {
   return result<{ list: Found[] }>(responses, "g").list;
 }
 
-/** bob sends alice a message over SMTP (as the teammate, through JMAP). */
-async function bobSends(subject: string, text: string) {
+/** bob sends alice a message over SMTP (as the teammate, through JMAP); `html` adds that part. */
+async function bobSends(subject: string, text: string, html?: string) {
   const accountId = await personalAccount(TEAMMATE);
   const drafts = await roleMailbox(TEAMMATE, accountId, "drafts");
   const sent = await roleMailbox(TEAMMATE, accountId, "sent");
@@ -127,8 +127,9 @@ async function bobSends(subject: string, text: string) {
             from: [{ name: BOB.name, email: BOB.email }],
             to: [{ name: ALICE.name, email: ALICE.email }],
             subject,
-            bodyValues: { t: { value: text } },
+            bodyValues: { t: { value: text }, ...(html ? { h: { value: html } } : {}) },
             textBody: [{ partId: "t", type: "text/plain" }],
+            ...(html ? { htmlBody: [{ partId: "h", type: "text/html" }] } : {}),
           },
         },
       },
@@ -296,6 +297,22 @@ async function bodyOnDevice(page: Page, needle: string): Promise<boolean> {
   }, needle);
 }
 
+/** Removes a file this run saved in Drive (by path), so runs do not pile up copies. */
+async function destroyDriveFile(user: string, path: string) {
+  const located = await api(user, "GET", `/files/node?path=${encodeURIComponent(path)}`);
+  if (located.status !== 200) return;
+  const id = (located.json as { data: { id: string } }).data.id;
+  const session = (await api(user, "GET", "/jmap/session")).json as {
+    primaryAccounts: Record<string, string>;
+  };
+  const accountId = session.primaryAccounts["urn:ietf:params:jmap:filenode"];
+  if (!accountId) return;
+  await api(user, "POST", "/jmap", {
+    using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:filenode"],
+    methodCalls: [["FileNode/set", { accountId, destroy: [id] }, "d"]],
+  });
+}
+
 async function openMail(page: Page) {
   await page.goto("/mail");
   await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({ timeout: 45_000 });
@@ -347,6 +364,19 @@ async function expectComposerClosed(page: Page) {
   await expect(page.getByRole("heading", { name: /^(New message|Reply|Forward)/ })).toHaveCount(0, {
     timeout: 30_000,
   });
+}
+
+/**
+ * Reply, Reply all or Forward under the open conversation: the compose window. The prefilled
+ * subject is checked as soon as it opens, the moment a subject was sometimes lost.
+ */
+async function openAnswer(page: Page, name: "Reply" | "Reply all" | "Forward") {
+  await page.locator(".mail-thread").getByRole("button", { name, exact: true }).last().click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: name === "Forward" ? "Forward" : "Reply" }),
+  ).toBeVisible();
+  return dialog;
 }
 
 /** One recipient, typed at machine speed: type, Enter once, and see the chip. */
@@ -402,6 +432,35 @@ function row(page: Page, subject: string) {
   return page.getByRole("heading", { name: subject, exact: true }).first();
 }
 
+/**
+ * The three-step connect dialog (#401): sign in; a test domain publishes no servers, so their
+ * names are asked; the usual ports do not answer here, so the last step takes the ports.
+ */
+async function connectThroughDialog(
+  dialog: Locator,
+  account: { name: string; email: string; password: string },
+): Promise<void> {
+  await dialog.getByRole("textbox", { name: "Your name" }).fill(account.name);
+  await dialog.getByRole("textbox", { name: "Email address" }).fill(account.email);
+  await dialog.getByRole("textbox", { name: "Password" }).first().fill(account.password);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog.getByRole("heading", { name: "Mail servers" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await dialog.getByRole("textbox", { name: "Incoming mail server" }).fill(IMAP_HOST);
+  await dialog.getByRole("textbox", { name: "Outgoing mail server" }).fill(IMAP_HOST);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog.getByRole("heading", { name: "Server settings" })).toBeVisible({
+    timeout: 30_000,
+  });
+  // Filled in from the steps before.
+  await expect(dialog.getByRole("textbox", { name: "Mail server" }).nth(0)).toHaveValue(IMAP_HOST);
+  await expect(dialog.getByRole("textbox", { name: "Username" }).nth(0)).toHaveValue(account.email);
+  await dialog.getByPlaceholder("993").fill(IMAP_PORT);
+  await dialog.getByPlaceholder("465").fill(SMTP_PORT);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+}
+
 test.describe("Mail against Dovecot (#401)", () => {
   test.skip(!process.env.WGW_E2E_MAIL, "Set WGW_E2E_MAIL=1 with the dev Dovecot running.");
   test.describe.configure({ mode: "serial" });
@@ -435,23 +494,29 @@ test.describe("Mail against Dovecot (#401)", () => {
 
       await page.getByRole("button", { name: "Connect: Your mailbox" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox", { name: "Your name" }).fill(ALICE.name);
-      await dialog.getByRole("textbox", { name: "Email address" }).fill(ALICE.email);
-      const servers = dialog.getByRole("textbox", { name: "Mail server" });
-      const usernames = dialog.getByRole("textbox", { name: "Username" });
-      await servers.nth(0).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
-      await usernames.nth(0).fill(ALICE.email);
-      await dialog.getByRole("textbox", { name: "Password" }).first().fill(ALICE.password);
-      await servers.nth(1).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("465").fill(SMTP_PORT);
-      await usernames.nth(1).fill("");
-      await dialog.getByRole("button", { name: "Connect" }).click();
+      await connectThroughDialog(dialog, ALICE);
       await expect(dialog).toBeHidden({ timeout: 45_000 });
       await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
+      // The folder of each role, as the server's flags and names say; nothing is changed here.
+      await page.getByRole("button", { name: "More options: Your mailbox" }).click();
+      await page.getByRole("menuitem", { name: "Folders…" }).click();
+      const folders = page.getByRole("dialog", { name: "Folders: Your mailbox" });
+      for (const role of ["Sent", "Drafts", "Trash"]) {
+        await expect(folders.getByRole("combobox", { name: role })).toContainText(role, {
+          timeout: 20_000,
+        });
+      }
+      await folders.getByRole("button", { name: "Done" }).click();
+      await expect(folders).toBeHidden();
 
       await openMail(page);
+      // With the app rail docked, Mail's Settings is the sidebar header button.
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      const settings = page.getByRole("dialog");
+      await expect(settings.getByText("Your mailbox").first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
       // Folders from the server, a nested one included.
       for (const name of ["Inbox", "Archive", "Drafts", "Sent", "Trash", "Projects", "Clients"]) {
         await expect(folder(page, name)).toBeVisible();
@@ -493,7 +558,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     });
     try {
       await openMail(page);
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -544,6 +609,14 @@ test.describe("Mail against Dovecot (#401)", () => {
       expect(atAlice.filter((email) => email.mailboxIds[sentBox])).toHaveLength(1);
       await folder(page, "Sent").click();
       await expect(row(page, subject)).toBeVisible({ timeout: 20_000 });
+      // The same copy in the view across every mailbox, once; never under Unread.
+      await folder(page, "All sent").click();
+      await expect(page.getByRole("heading", { name: "All sent" })).toBeVisible();
+      await expect(row(page, subject)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("heading", { name: subject, exact: true })).toHaveCount(1);
+      await folder(page, "Unread").click();
+      await expect(page.getByRole("heading", { name: "Unread" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: subject, exact: true })).toHaveCount(0);
     } finally {
       await context.close();
     }
@@ -574,16 +647,16 @@ test.describe("Mail against Dovecot (#401)", () => {
         timeout: 45_000,
       });
 
-      // Reply inline.
-      await page
-        .locator(".mail-thread")
-        .getByRole("button", { name: "Reply", exact: true })
-        .last()
-        .click();
-      const reply = page.getByRole("textbox", { name: "Message" });
-      await reply.click();
+      // Reply: the compose window opens prefilled, the cursor in the text.
+      const replyDialog = await openAnswer(page, "Reply");
+      await expect(replyDialog.getByRole("textbox", { name: "Subject" })).toHaveValue(
+        `Re: ${subject}`,
+      );
+      await expect(replyDialog.getByRole("button", { name: /^Remove Bob/ })).toHaveCount(1);
+      await expect(replyDialog.getByRole("textbox", { name: "Message" })).toBeFocused();
       await page.keyboard.type("Yes, on it.");
-      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await replyDialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expectComposerClosed(page);
       await waitFor(
         () => find(TEAMMATE, `Re: ${subject}`),
         (list) => list.length > 0,
@@ -658,7 +731,9 @@ test.describe("Mail against Dovecot (#401)", () => {
         .toBe(4);
       expect(await image.getAttribute("src")).toMatch(/^blob:/);
       // Its own image, not remote content: no notice, and not listed as a file to download.
-      await expect(page.getByText("Images from the internet are not shown.")).toHaveCount(0);
+      await expect(
+        page.getByText("Images from the web are hidden to protect your privacy."),
+      ).toHaveCount(0);
       await expect(
         page.locator(".mail-thread").getByRole("button", { name: /Download/ }),
       ).toHaveCount(0);
@@ -714,6 +789,79 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("save as draft from the Send menu and with Cmd/Ctrl+S: the window closes, one draft on the server", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const subject = `${RUN} saved draft`;
+    const aliceAccount = await personalAccount(OWNER);
+    const drafts = await roleMailbox(OWNER, aliceAccount, "drafts");
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    const preview = async () => {
+      const list = await find(OWNER, subject);
+      if (list.length !== 1) return { count: list.length, inDrafts: false, preview: "" };
+      const got = result<{ list: Array<{ preview: string }> }>(
+        await jmap(OWNER, [
+          [
+            "Email/get",
+            { accountId: aliceAccount, ids: [list[0].id], properties: ["preview"] },
+            "g",
+          ],
+        ]),
+        "g",
+      );
+      return {
+        count: 1,
+        inDrafts: Boolean(list[0].mailboxIds[drafts] && list[0].keywords.$draft),
+        preview: got.list[0]?.preview ?? "",
+      };
+    };
+    try {
+      await openMail(page);
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await addRecipient(page, BOB.email);
+      await fillSubject(dialog, subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      // Saved right after typing: Save as draft does not wait for the autosave.
+      await page.keyboard.type("First version.");
+      await dialog.getByRole("button", { name: "More send options" }).click();
+      await page.getByRole("menuitem", { name: "Save as draft" }).click();
+      await expectComposerClosed(page);
+      await expect(page.getByText("Saved to Drafts")).toBeVisible();
+      await waitFor(
+        preview,
+        (state) => state.count === 1 && state.inDrafts && /First version/.test(state.preview),
+        "the draft is in Drafts on the server",
+        60_000,
+      );
+
+      // Open it again from Drafts, change it and save with the keyboard.
+      await folder(page, "Drafts").click();
+      await row(page, subject).click();
+      await page.getByRole("button", { name: "Edit draft" }).first().click();
+      await expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveValue(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" Second version.");
+      await page.keyboard.press("ControlOrMeta+s");
+      await expectComposerClosed(page);
+      // The first save's toast can still show: the newest one is this save's.
+      await expect(page.getByText("Saved to Drafts").last()).toBeVisible();
+      await waitFor(
+        preview,
+        (state) => state.count === 1 && state.inDrafts && /Second version/.test(state.preview),
+        "the saved draft replaces the first one",
+        60_000,
+      );
+      // Nothing was sent.
+      expect(await find(TEAMMATE, subject)).toHaveLength(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("an attachment downloads, the 1.2 MB message included", async ({ browser }) => {
     test.setTimeout(120_000);
     const context = await openUser(browser, OWNER);
@@ -745,6 +893,45 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("an attachment saves to Drive: the toast names it, the file is in Mail attachments", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    let savedPath: string | null = null;
+    try {
+      await openMail(page);
+      await row(page, "Large attachment").click();
+      const more = page
+        .locator(".mail-thread")
+        .getByRole("button", { name: /^More for / })
+        .first();
+      await expect(more).toBeVisible({ timeout: 30_000 });
+      await more.click();
+      await page.getByRole("menuitem", { name: "Save to Drive", exact: true }).click();
+
+      const toast = page.getByText(/^Saved to Drive: /);
+      await expect(toast).toBeVisible({ timeout: 30_000 });
+      const name = ((await toast.textContent()) ?? "").replace(/^Saved to Drive: /, "").trim();
+      expect(name).not.toBe("");
+      savedPath = `/users/${OWNER}/Mail attachments/${name}`;
+      const located = await api(OWNER, "GET", `/files/node?path=${encodeURIComponent(savedPath)}`);
+      expect(located.status, JSON.stringify(located.json)).toBe(200);
+
+      // Open in Drive shows the folder the file landed in, in a new tab.
+      const [drive] = await Promise.all([
+        context.waitForEvent("page"),
+        page.getByRole("button", { name: "Open in Drive" }).click(),
+      ]);
+      await expect(drive).toHaveURL(/\/drive\?view=folder&path=/, { timeout: 30_000 });
+      await expect(drive.getByText(name).first()).toBeVisible({ timeout: 45_000 });
+    } finally {
+      if (savedPath) await destroyDriveFile(OWNER, savedPath);
+      await context.close();
+    }
+  });
+
   test("a send whose tab closes inside the Undo window goes out once on the next load", async ({
     browser,
   }) => {
@@ -754,7 +941,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     try {
       const page = await context.newPage();
       await openMail(page);
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -811,7 +998,7 @@ test.describe("Mail against Dovecot (#401)", () => {
               timeout: 45_000,
             });
           }
-          await page.getByRole("button", { name: "Compose" }).click();
+          await page.getByRole("button", { name: "Compose", exact: true }).click();
           const dialog = page.getByRole("dialog");
           await addRecipient(page, BOB.email);
           await fillSubject(dialog, subject);
@@ -890,7 +1077,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await setTabOffline(page, true);
       await row(page, "Quarterly plan").click();
       await expect(page.locator(".mail-thread")).toBeVisible();
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -960,7 +1147,7 @@ test.describe("Mail against Dovecot (#401)", () => {
         await listRow(a, "Quarterly plan").getByRole("button", { name: "Star" }).click();
       }
       await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible();
-      await a.getByRole("button", { name: "Compose" }).click();
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
       await fillSubject(dialog, subject);
@@ -1179,7 +1366,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       });
       // A busy page draws late: the composer opens and the person types before the next frame.
       await frames.hold();
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       const to = dialog.getByRole("combobox", { name: "To" });
       await expect(to).toBeFocused();
@@ -1295,13 +1482,13 @@ test.describe("Mail against Dovecot (#401)", () => {
     const a = await context.newPage();
     try {
       await openMail(a);
-      await a.getByRole("button", { name: "Compose" }).click();
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
       await fillSubject(dialog, subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await a.keyboard.type("Sent while nobody had the app open.");
-      await dialog.getByRole("button", { name: "Send later" }).click();
+      await dialog.getByRole("button", { name: "More send options" }).click();
       await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
       await expect(dialog).toBeHidden();
       await waitFor(
@@ -1387,6 +1574,64 @@ test.describe("Mail against Dovecot (#401)", () => {
     expect(mine[0].mailboxIds[sent]).toBe(true);
   });
 
+  test("remote images wait behind the banner and load only through the image proxy", async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const subject = `${RUN} Remote image`;
+    const remoteHost = "images.remote-sender.invalid";
+    await bobSends(
+      subject,
+      "A newsletter with a picture.",
+      `<p>Newsletter</p><img src="https://${remoteHost}/header.png" alt="Header">`,
+    );
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    // Requests to the sender's host, and how each ended: only ever blocked by the frame's policy.
+    const senderHost: string[] = [];
+    const proxied: string[] = [];
+    const proxyStatus: number[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/api/v1/mail/images")) proxied.push(request.url());
+    });
+    page.on("requestfailed", (request) => {
+      if (new URL(request.url()).host === remoteHost) {
+        senderHost.push(request.failure()?.errorText ?? "failed");
+      }
+    });
+    page.on("requestfinished", (request) => {
+      if (new URL(request.url()).host === remoteHost) senderHost.push("sent");
+    });
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname.endsWith("/api/v1/mail/images")) {
+        proxyStatus.push(response.status());
+      }
+    });
+    try {
+      await openMail(page);
+      await fetchUntilVisible(page, subject);
+      await row(page, subject).click();
+      const banner = page.getByRole("status").filter({ hasText: "Images from the web are hidden" });
+      await expect(banner).toBeVisible({ timeout: 20_000 });
+      // Opening the message fetched no image at all.
+      expect(proxied).toEqual([]);
+      await banner.getByRole("button", { name: "Load images" }).click();
+      await expect(banner).toBeHidden();
+      await expect.poll(() => proxied.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(new URL(proxied[0]).searchParams.get("url")).toBe(`https://${remoteHost}/header.png`);
+      // The proxy answered a signed-in request: the app fetches it with the session (an <img>
+      // could not), so this is never 401. The test host does not exist, so it finds nothing.
+      await expect.poll(() => proxyStatus.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(proxyStatus.filter((status) => status === 401)).toEqual([]);
+      // Nothing ever left the browser for the sender's host: the frame's policy blocks it.
+      // Chromium names that end "csp" (net::ERR_BLOCKED_BY_CSP in other builds).
+      expect(senderHost.filter((end) => !/^csp$|BLOCKED_BY_CSP/.test(end))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a search on a shared device finds old mail through the server, one request per mailbox", async ({
     browser,
   }) => {
@@ -1460,6 +1705,137 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("production build, no network at all: the page and the list come from the device; a star, a move and a send go out once", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const moved = `${RUN} move me`;
+    const subject = `${RUN} sent offline`;
+    // A cold browser: a context of its own, nothing cached before this test.
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    const listRow = (page: Page, name: string) =>
+      page
+        .getByRole("button")
+        .filter({ has: page.getByRole("heading", { name, exact: true }) })
+        .first();
+    try {
+      await openMail(a);
+      const worker = await a.evaluate(async () => {
+        if (!("serviceWorker" in navigator)) return false;
+        const ready = await Promise.race([
+          navigator.serviceWorker.ready.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000)),
+        ]);
+        return ready;
+      });
+      test.skip(!worker, "Needs the production build with its service worker (vite preview).");
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      // An earlier test starred Quarterly plan: start this one without the star.
+      const aliceAccount = await personalAccount(OWNER);
+      const plan = (await find(OWNER, "Quarterly plan")).map((email) => email.id);
+      await jmap(OWNER, [
+        [
+          "Email/set",
+          {
+            accountId: aliceAccount,
+            update: Object.fromEntries(plan.map((id) => [id, { "keywords/$flagged": null }])),
+          },
+          "u",
+        ],
+      ]);
+      await bobSends(moved, "Move this one.");
+      await fetchUntilVisible(a, moved);
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeHidden({
+        timeout: 30_000,
+      });
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // No network: the service worker serves the page, the device the list and the body.
+      await context.setOffline(true);
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // Star it, move the other one to Projects, and write a message.
+      await a.getByRole("button", { name: "More actions" }).first().click();
+      const star = a.getByRole("menuitem", { name: "Star" });
+      if (await star.isVisible({ timeout: 2_000 }).catch(() => false)) {
+        await star.click();
+      } else {
+        await a.keyboard.press("Escape");
+        await listRow(a, "Quarterly plan").getByRole("button", { name: "Star" }).click();
+      }
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible();
+      await row(a, moved).click();
+      await a.getByRole("button", { name: "Move to…" }).click();
+      const move = a.getByRole("dialog");
+      await move
+        .getByRole("option", { name: /Projects/ })
+        .first()
+        .click();
+      await move.getByRole("button", { name: /^Move to/ }).click();
+      await expect(row(a, moved)).toBeHidden({ timeout: 15_000 });
+      await a.getByRole("button", { name: "Compose" }).click();
+      const dialog = a.getByRole("dialog");
+      await addRecipient(a, BOB.email);
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Written without a network.");
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(dialog).toBeHidden();
+
+      // Refresh mid-state, and a second tab, both still without a network: all three wait.
+      await a.reload();
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(row(a, moved)).toBeHidden();
+      const b = await context.newPage();
+      await b.goto("/mail");
+      await expect(listRow(b, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(row(b, moved)).toBeHidden();
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+
+      // The network comes back: everything goes out, once.
+      await context.setOffline(false);
+      await waitFor(
+        () => find(TEAMMATE, subject),
+        (list) => list.length > 0,
+        "bob receives the message written offline",
+      );
+      const projects = await roleMailbox(OWNER, aliceAccount, "Projects");
+      const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+      await waitFor(
+        () => find(OWNER, moved),
+        (list) => list.length === 1 && Boolean(list[0]?.mailboxIds[projects]),
+        "moved to Projects on the server",
+      );
+      await waitFor(
+        () => find(OWNER, "Quarterly plan"),
+        (list) => list.some((email) => email.keywords.$flagged),
+        "the star reaches the server",
+      );
+      // Give the other tab's flush time to do harm, then count.
+      await a.waitForTimeout(10_000);
+      expect(await find(TEAMMATE, subject)).toHaveLength(1);
+      const mine = await find(OWNER, subject);
+      expect(mine).toHaveLength(1);
+      expect(mine.filter((email) => email.mailboxIds[sent])).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {
     test.setTimeout(180_000);
     await api(OWNER, "DELETE", "/teams/team/mail/account");
@@ -1473,17 +1849,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(connectTeam).toBeVisible({ timeout: 30_000 });
       await connectTeam.click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox", { name: "Your name" }).fill("Team inbox");
-      await dialog.getByRole("textbox", { name: "Email address" }).fill(BOB.email);
-      const servers = dialog.getByRole("textbox", { name: "Mail server" });
-      await servers.nth(0).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
-      await dialog.getByRole("textbox", { name: "Username" }).nth(0).fill(BOB.email);
-      await dialog.getByRole("textbox", { name: "Password" }).first().fill(BOB.password);
-      await servers.nth(1).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("465").fill(SMTP_PORT);
-      await dialog.getByRole("textbox", { name: "Username" }).nth(1).fill("");
-      await dialog.getByRole("button", { name: "Connect" }).click();
+      await connectThroughDialog(dialog, { ...BOB, name: "Team inbox" });
       await expect(dialog).toBeHidden({ timeout: 45_000 });
     } finally {
       await context.close();

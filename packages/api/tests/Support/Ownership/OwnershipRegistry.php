@@ -114,6 +114,7 @@ final class OwnershipRegistry
             'GET /teams/{teamSlug}/mail/account',
             'PUT /teams/{teamSlug}/mail/account',
             'POST /teams/{teamSlug}/mail/account/test',
+            'POST /teams/{teamSlug}/mail/account/discover',
             'PUT /teams/{teamSlug}/mail/account/drive-folder',
             'DELETE /teams/{teamSlug}/mail/account',
         ] as $operation) {
@@ -210,6 +211,7 @@ final class OwnershipRegistry
             'POST /mail/image-senders' => "Adds only to the caller's own list (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
             'DELETE /mail/image-senders/{senderId}' => "Removes only the caller's own rows (username from the token); another user's id removes nothing and answers the same 204 (MailImageSendersTest::test_each_user_has_their_own_list).",
             'GET /mail/images' => 'Remote images in mail are public web content behind a per-user HMAC: only URLs the server signed for the caller in Email/get are fetched, and the shared cache holds public images only (MailImageProxyTest).',
+            'POST /mail/account/discover' => "Connects only the caller's own mail account; the rate limit is keyed by the caller (MailAccountDiscoveryTest).",
             'DELETE /mail/account' => "Deletes only the caller's own mail account and its index (MailAccountApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest); a mail accountId is served only to its owner or Team members (MailJmapReadContractTest).",
             'JMAP Mailbox/changes' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",

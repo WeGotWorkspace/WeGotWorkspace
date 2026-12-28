@@ -4,7 +4,8 @@ import { ListItem } from "@/list-item/src/list-item";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailAccount, MailThread } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
-import { CollectionColorDot } from "@/ui/collection-color-dot";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
 import { workspaceListRowPropsEqual } from "@/workspace-list/src/workspace-list-row-props";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import {
@@ -22,7 +23,7 @@ export type MailListRowProps = {
   thread: MailThread;
   L: MailUILabels;
   myEmails: ReadonlySet<string>;
-  /** Set when the list mixes accounts: the row shows which one it belongs to. */
+  /** Set when the list mixes accounts: the row's foot names the one it belongs to. */
   account: MailAccount | null;
   isTouch: boolean;
   dragging: boolean;
@@ -48,6 +49,7 @@ export const MailListRow = memo(function MailListRow({
 }: MailListRowProps) {
   const unread = threadUnread(thread);
   const draft = threadIsDraft(thread);
+  const narrow = useIsMobile();
   const correspondent = threadCorrespondent(thread, myEmails);
   const people = draft
     ? thread.messages[0].to.map(addressLabel).join(", ")
@@ -57,11 +59,6 @@ export const MailListRow = memo(function MailListRow({
   const icons = [
     unread ? (
       <span key="unread" className="mail-list__unread-dot" role="img" aria-label={L.unread} />
-    ) : null,
-    account ? (
-      <span key="account" className="mail-list__account" role="img" aria-label={account.name}>
-        <CollectionColorDot color={account.color} />
-      </span>
     ) : null,
     threadHasAttachments(thread) ? (
       <span key="attachment" className="mail-list__mark" role="img" aria-label={L.hasAttachment}>
@@ -96,7 +93,14 @@ export const MailListRow = memo(function MailListRow({
       date={formatListDateTime(threadDate(thread))}
       icons={icons}
       text={threadPreview(thread) || null}
-      leading={<UserAvatar displayName={addressLabel(correspondent)} compact size="md" />}
+      /* Suite list norm: where the item lives sits at its foot, as in Notes; named as the sidebar names it. */
+      footer={
+        account ? <span className="mail-list__mailbox">{mailAccountLabel(account, L)}</span> : null
+      }
+      // Sized so the row text starts on the line of the header title (after its sidebar toggle).
+      leading={
+        <UserAvatar displayName={addressLabel(correspondent)} compact size={narrow ? "xs" : "sm"} />
+      }
       isActive={false}
       isSelected={false}
       selectionMode={false}

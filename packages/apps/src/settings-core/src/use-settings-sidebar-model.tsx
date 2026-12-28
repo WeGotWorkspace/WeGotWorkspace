@@ -6,6 +6,7 @@ import {
   type SettingsPanel,
 } from "@/settings-core/src/settings-registry";
 import type { SettingsPanelGroup, SettingsPanelId } from "@/lib/models/settings-types";
+import { WORKSPACE_APP_IDS } from "@/lib/workspace-app-icons";
 
 const FALLBACK_PROFILE_PANEL: SettingsPanel = {
   id: "profile",
@@ -38,11 +39,19 @@ export function settingsSectionDescriptor(id: SettingsPanelId): SettingsPanel {
   return getSettingsPanel(id) ?? FALLBACK_PROFILE_PANEL;
 }
 
+/** Apps in the order of the app rail; anything the rail does not list goes last. */
+function railIndex(id: string): number {
+  const index = (WORKSPACE_APP_IDS as readonly string[]).indexOf(id);
+  return index === -1 ? WORKSPACE_APP_IDS.length : index;
+}
+
 export function useSettingsSidebarModel(mcpEnabled: boolean): SettingsSidebarGroups {
   return useMemo(() => {
     const nav = panelsForNav(reachabilityFromSettingsData({ mcpEnabled }));
-    return Object.fromEntries(
+    const groups = Object.fromEntries(
       SETTINGS_GROUP_ORDER.map((group) => [group, nav.filter((panel) => panel.group === group)]),
     ) as SettingsSidebarGroups;
+    groups.apps = [...groups.apps].sort((a, b) => railIndex(a.id) - railIndex(b.id));
+    return groups;
   }, [mcpEnabled]);
 }

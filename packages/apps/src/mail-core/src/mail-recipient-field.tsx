@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { MailAddress } from "@/lib/models/mail-types";
+import { Input } from "@/ui/input";
 import { Tag } from "@/tag/src/tag";
 import { parseRecipient } from "@/mail-core/src/mail-compose-model";
 import { addressLabel } from "@/mail-core/src/mail-thread-utils";
@@ -134,9 +135,11 @@ export function MailRecipientField({
             removeAriaLabel={removeLabel(addressLabel(address))}
           />
         ))}
-        <input
+        <Input
           ref={inputRef}
           id={inputId}
+          variant="ghost"
+          size="sm"
           className="mail-recipients__input"
           type="text"
           role="combobox"

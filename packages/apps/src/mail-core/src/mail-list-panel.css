@@ -8,12 +8,6 @@
   --list-item-intrinsic-block-size: 6.75rem;
 }
 
-/* Unread rows read heavier: the subject and the people, plus a dot before the date. */
-.mail-list-panel__list .list-item__button:has(.mail-list__unread-dot) .list-item__title,
-.mail-list-panel__list .list-item__button:has(.mail-list__unread-dot) .mail-list__people-names {
-  @apply font-semibold;
-}
-
 .mail-list__people {
   @apply inline-flex min-w-0 items-center gap-1.5;
 }
@@ -47,9 +41,13 @@
   color: var(--workspace-accent);
 }
 
-.mail-list__account,
 .mail-list__label {
   @apply inline-flex items-center;
+}
+
+/* Row foot in a mixed list: the mailbox's name, as the sidebar names it. */
+.mail-list__mailbox {
+  @apply block min-w-0 truncate;
 }
 
 /* The filter button: a dot while a quick filter is on. */

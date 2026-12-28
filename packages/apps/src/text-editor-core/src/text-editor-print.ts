@@ -36,6 +36,8 @@ const PRINT_IMAGE_POLL_MS = 100;
 
 function imagePending(img: HTMLImageElement): boolean {
   if (img.dataset.loading === "true") return true;
+  // A lazy image off screen does not load in the editor; the print copy loads it (eager).
+  if (img.getAttribute("loading") === "lazy") return false;
   return img.hasAttribute("src") && !img.complete;
 }
 
@@ -111,6 +113,8 @@ async function buildPrintFrame(
   // The sheet under copies of its ancestors, outermost first.
   const sheet = surface.cloneNode(true) as HTMLElement;
   sheet.classList.add(PRINT_SURFACE_CLASS);
+  // Every page prints: the copy loads its images now, not when they would scroll into view.
+  sheet.querySelectorAll("img").forEach((img) => img.setAttribute("loading", "eager"));
   const titleText = options?.title?.trim();
   if (titleText) {
     const titleEl = doc.createElement("h1");

@@ -1,3 +1,4 @@
+import type { MailSearchScope } from "@/mail-core/src/mail-search";
 import {
   workspaceDestructiveDialogLabels,
   type WorkspaceDestructiveDialogLabels,
@@ -11,17 +12,35 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   appName: string;
   compose: string;
   composeMenu: string;
+  newFolderMenu: string;
+  newFolderTitle: string;
+  newFolderName: string;
+  newFolderAccount: string;
+  newFolderCreate: string;
+  newFolderCancel: string;
   sectionTags: string;
   /** Sidebar title of your own mailbox; Team mailboxes are titled by their Team. */
   sectionPersonal: string;
   viewAllInboxes: string;
   viewStarred: string;
   viewSnoozed: string;
+  viewUnread: string;
+  viewAllDrafts: string;
+  viewAllSent: string;
+  viewAllArchive: string;
+  viewAllSpam: string;
+  viewAllTrash: string;
   mailboxNames: Record<MailMailboxRole, string>;
   teamInbox: string;
   // List
   searchPlaceholder: string;
   searchHint: string;
+  /** Name of the scope select at the search field's end. */
+  searchScope: string;
+  /** Each scope's name in the select. */
+  searchScopes: Record<MailSearchScope, string>;
+  /** The field's placeholder per scope ("all" is `searchPlaceholder`). */
+  searchScopePlaceholders: Record<Exclude<MailSearchScope, "all">, string>;
   listItems: (count: number) => string;
   listSelected: (count: number) => string;
   listLoading: string;
@@ -58,6 +77,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   snoozeUntil: string;
   snoozePresets: Record<MailSnoozeId, string>;
   snoozePick: string;
+  /** The Snooze menu item that ends a snooze (an action, not the toast). */
+  snoozeRemove: string;
   tags: string;
   newTag: string;
   newTagPlaceholder: string;
@@ -69,6 +90,7 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   moveDialogDescription: string;
   moveDialogConfirm: (mailbox: string) => string;
   moveLocation: string;
+  moveColumnName: string;
   moveNewFolder: string;
   moveNewFolderName: string;
   moveNewFolderDefault: string;
@@ -96,6 +118,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   toastMoved: (mailbox: string) => string;
   toastUndone: string;
   toastDraftSaved: string;
+  /** Save as draft closed the composer. */
+  toastSavedToDrafts: string;
   toastDiscarded: string;
   toastSent: string;
   toastScheduled: (when: string) => string;
@@ -118,6 +142,9 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   date: string;
   subject: string;
   showDetails: string;
+  /** The earlier conversation a message quotes, folded under it. */
+  showHistory: string;
+  hideHistory: string;
   hideDetails: string;
   draftBadge: string;
   editDraft: string;
@@ -125,15 +152,42 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   htmlBodyTitle: string;
   remoteImagesBlocked: string;
   loadRemoteImages: string;
+  alwaysFromSender: string;
+  alwaysFromSenderOffline: string;
+  alwaysFromSenderFailed: string;
   download: string;
-  quickReplyPlaceholder: string;
-  quickReplyTo: (who: string) => string;
-  openInWindow: string;
+  downloadAll: string;
+  /** The menu beside a file's Download (Save to Drive). */
+  attachmentMore: (name: string) => string;
+  attachmentsMore: string;
+  saveToDrive: string;
+  saveToDrivePick: string;
+  saveAllToDrive: string;
+  saveAllToDrivePick: string;
+  /** Shown under the Drive items while there is no connection. */
+  saveToDriveNeedsConnection: string;
+  savedToDrive: (name: string) => string;
+  savedManyToDrive: (count: number) => string;
+  openInDrive: string;
+  openInDriveFailed: string;
+  saveToDriveFull: string;
+  saveToDriveOffline: string;
+  saveToDriveTooLarge: string;
+  /** A folder outside the mailbox owner's Drive (`driveName`). */
+  saveToDriveWrongDrive: (driveName: string) => string;
+  saveToDriveFailed: string;
+  saveToDrivePickTitle: string;
+  saveToDrivePickDescription: (driveName: string) => string;
+  saveToDrivePickConfirm: string;
+  /** The personal Drive's name in the folder picker. */
+  saveToDrivePersonal: string;
   // Compose
   composeTitle: string;
   composeReplyTitle: string;
   composeForwardTitle: string;
   composeFrom: string;
+  composeSignature: string;
+  composeNoSignature: string;
   composeToPlaceholder: string;
   composeAddRecipient: string;
   composeRemoveRecipient: (who: string) => string;
@@ -147,6 +201,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   composeRemoveAttachment: (name: string) => string;
   composeSend: string;
   composeSendLater: string;
+  /** The menu beside Send: Save as draft and Send later. */
+  composeSendOptions: string;
   composeSendLaterPick: string;
   composeSaveDraft: string;
   composeDiscard: string;
@@ -189,17 +245,37 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 export const defaultMailLabels: MailUILabels = {
   ...workspaceDestructiveDialogLabels,
   appName: "Mail",
-  compose: "Compose",
+  compose: "New email",
   composeMenu: "More ways to compose",
+  newFolderMenu: "New folder…",
+  newFolderTitle: "New folder",
+  newFolderName: "Name",
+  newFolderAccount: "Mailbox",
+  newFolderCreate: "Create",
+  newFolderCancel: "Cancel",
   sectionTags: "Tags",
   sectionPersonal: "Personal",
   viewAllInboxes: "All inboxes",
   viewStarred: "Starred",
   viewSnoozed: "Snoozed",
+  viewUnread: "Unread",
+  viewAllDrafts: "All drafts",
+  viewAllSent: "All sent",
+  viewAllArchive: "All archived",
+  viewAllSpam: "All spam",
+  viewAllTrash: "All trash",
   mailboxNames,
   teamInbox: "Team inbox",
   searchPlaceholder: "Search mail",
   searchHint: "Try from:, subject:, tag:, is:unread, has:attachment",
+  searchScope: "Search in",
+  searchScopes: { all: "All", from: "From", to: "To", subject: "Subject", body: "Body" },
+  searchScopePlaceholders: {
+    from: "Search senders",
+    to: "Search recipients",
+    subject: "Search subjects",
+    body: "Search message text",
+  },
   listItems: (count) => `${count} ${plural(count, "conversation", "conversations")}`,
   listSelected: (count) => `${count} selected`,
   listLoading: "Loading mail",
@@ -240,6 +316,7 @@ export const defaultMailLabels: MailUILabels = {
     "next-week": "Next week",
   },
   snoozePick: "Pick date and time",
+  snoozeRemove: "Remove snooze",
   tags: "Tags",
   newTag: "New tag",
   newTagPlaceholder: "newsletters",
@@ -252,6 +329,7 @@ export const defaultMailLabels: MailUILabels = {
   moveDialogDescription: "Choose a folder in the same account, or make a new one.",
   moveDialogConfirm: (mailbox) => `Move to ${mailbox}`,
   moveLocation: "Location",
+  moveColumnName: "Name",
   moveNewFolder: "New folder",
   moveNewFolderName: "Folder name",
   moveNewFolderDefault: "New folder",
@@ -281,6 +359,7 @@ export const defaultMailLabels: MailUILabels = {
   toastMoved: (mailbox) => `Moved to ${mailbox}`,
   toastUndone: "Undone",
   toastDraftSaved: "Draft saved",
+  toastSavedToDrafts: "Saved to Drafts",
   toastDiscarded: "Draft discarded",
   toastSent: "Message sent",
   toastScheduled: (when) => `Scheduled for ${when}`,
@@ -301,21 +380,46 @@ export const defaultMailLabels: MailUILabels = {
   date: "Date",
   subject: "Subject",
   showDetails: "Show details",
+  showHistory: "Show history",
+  hideHistory: "Hide history",
   hideDetails: "Hide details",
   draftBadge: "Draft",
   editDraft: "Edit draft",
   attachments: (count) => `${count} ${plural(count, "attachment", "attachments")}`,
   download: "Download",
+  downloadAll: "Download all",
+  attachmentMore: (name) => `More for ${name}`,
+  attachmentsMore: "More for all attachments",
+  saveToDrive: "Save to Drive",
+  saveToDrivePick: "Save as…",
+  saveAllToDrive: "Save all to Drive",
+  saveAllToDrivePick: "Save all as…",
+  saveToDriveNeedsConnection: "Needs a connection",
+  savedToDrive: (name) => `Saved to Drive: ${name}`,
+  savedManyToDrive: (count) => `Saved ${count} files to Drive`,
+  openInDrive: "Open in Drive",
+  openInDriveFailed: "Could not open Drive",
+  saveToDriveFull: "Drive is full",
+  saveToDriveOffline: "You're offline; try again when connected",
+  saveToDriveTooLarge: "This file is too large for Drive",
+  saveToDriveWrongDrive: (driveName) => `This mailbox saves only into ${driveName}`,
+  saveToDriveFailed: "Could not save to Drive",
+  saveToDrivePickTitle: "Save to Drive",
+  saveToDrivePickDescription: (driveName) => `Choose a folder in ${driveName}.`,
+  saveToDrivePickConfirm: "Save here",
+  saveToDrivePersonal: "Personal",
   htmlBodyTitle: "Message content",
-  remoteImagesBlocked: "Images from the internet are not shown.",
-  loadRemoteImages: "Show images",
-  quickReplyPlaceholder: "Write a reply",
-  quickReplyTo: (who) => `Reply to ${who}`,
-  openInWindow: "Open in a window",
-  composeTitle: "New message",
+  remoteImagesBlocked: "Images from the web are hidden to protect your privacy.",
+  loadRemoteImages: "Load images",
+  alwaysFromSender: "Always from this sender",
+  alwaysFromSenderOffline: "Always from this sender needs a connection.",
+  alwaysFromSenderFailed: "Could not save this sender. Images load for this message only.",
+  composeTitle: "New email",
   composeReplyTitle: "Reply",
   composeForwardTitle: "Forward",
   composeFrom: "From",
+  composeSignature: "Signature",
+  composeNoSignature: "No signature",
   composeToPlaceholder: "Add people",
   composeAddRecipient: "Add recipient",
   composeRemoveRecipient: (who) => `Remove ${who}`,
@@ -328,8 +432,9 @@ export const defaultMailLabels: MailUILabels = {
   composeRemoveAttachment: (name) => `Remove ${name}`,
   composeSend: "Send",
   composeSendLater: "Send later",
+  composeSendOptions: "More send options",
   composeSendLaterPick: "Pick date and time",
-  composeSaveDraft: "Save draft",
+  composeSaveDraft: "Save as draft",
   composeDiscard: "Discard draft",
   composeDraftSaved: "Draft saved",
   composeSaving: "Saving",

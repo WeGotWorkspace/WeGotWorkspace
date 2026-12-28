@@ -3,6 +3,7 @@ import {
   groupThreads,
   mapBody,
   mapMailboxes,
+  mapMessage,
   mapThread,
   textParagraphs,
   type JmapEmailMeta,
@@ -45,6 +46,13 @@ function email(
 }
 
 describe("mail JMAP mapping", () => {
+  it("keeps the server's preview once the body is loaded, so the list row reads the same", () => {
+    const body = { body: ["Field Notes weekly", "Hi there"], attachments: [] };
+    const message = mapMessage(ACCOUNT, email("e1", "b1"), body);
+    expect(message.body).toEqual(["Field Notes weekly", "Hi there"]);
+    expect(message.preview).toBe("Hi there");
+  });
+
   it("names system mailboxes by role and keeps folders under their parent", () => {
     const mapped = mapMailboxes(ACCOUNT, mailboxes);
     expect(mapped.map((m) => [m.id, m.role, m.parentId])).toEqual([
@@ -116,6 +124,22 @@ describe("mail JMAP mapping", () => {
       },
     ]);
     expect(body.inlineImages).toEqual([{ cid: "logo@x", attachmentId: `${ACCOUNT}:mb-e1-4` }]);
+  });
+
+  it("points each signed remote image at the image proxy", () => {
+    const body = mapBody(ACCOUNT, {
+      id: "e2",
+      bodyValues: { "2": { value: '<img src="https://t.example/a.png">' } },
+      textBody: [],
+      htmlBody: [{ partId: "2", blobId: "mb-e2-2", size: 10, name: null, type: "text/html" }],
+      attachments: [],
+      remoteImages: [{ url: "https://t.example/a.png", sig: "s1" }],
+    });
+    expect(body.remoteImages).toHaveLength(1);
+    const proxy = new URL(body.remoteImages![0].proxyUrl, "http://localhost");
+    expect(proxy.pathname).toBe("/api/v1/mail/images");
+    expect(proxy.searchParams.get("url")).toBe("https://t.example/a.png");
+    expect(proxy.searchParams.get("sig")).toBe("s1");
   });
 
   it("keeps only raster images with a cid as inline images", () => {

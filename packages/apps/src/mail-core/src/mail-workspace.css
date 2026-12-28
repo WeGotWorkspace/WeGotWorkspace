@@ -57,8 +57,9 @@
   @apply flex flex-col;
 }
 
+/* Under the newest message, a breath above the earlier ones that follow. */
 .mail-thread__answer {
-  @apply flex flex-wrap gap-2 pt-2;
+  @apply flex flex-wrap gap-2 pt-2 pb-6;
 }
 
 .mail-message {
@@ -122,6 +123,12 @@
   @apply flex shrink-0 items-center gap-1;
 }
 
+/* Show details and the details line up with the name and To, past the avatar (lg) and its gap. */
+.mail-message__details-toggle,
+.mail-message__details {
+  margin-inline-start: calc(2.5rem + 0.75rem);
+}
+
 .mail-message__details-toggle {
   @apply inline-flex items-center gap-1 self-start text-xs;
   color: var(--mail-quiet-text);
@@ -159,6 +166,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Show / Hide history under a message: a quiet ghost button, set flush with the text. */
+.mail-body__history-toggle {
+  @apply -ms-3 self-start;
+  color: var(--mail-quiet-text);
+}
+
 .mail-body__quote {
   @apply ps-3 text-sm whitespace-pre-wrap;
   border-inline-start: 2px solid var(--mail-hairline);
@@ -169,42 +182,43 @@
 /* Attachments */
 
 .mail-attachment {
-  @apply inline-flex items-center gap-1 rounded-md pe-1 text-sm;
-  border: 1px solid var(--mail-hairline);
-  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
+  @apply relative inline-block;
+  width: min(100%, 20rem);
 }
 
-.mail-attachment__main {
-  @apply inline-flex min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5;
+/* The suite file tile (as in Meet chat); a click downloads the file. */
+.mail-attachment__tile {
+  @apply w-full text-start;
+  color: inherit;
 }
 
-button.mail-attachment__main:hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+/* Room for the corner button, so a long name ends before it. */
+.mail-attachment[data-corner="true"] .mail-attachment__tile {
+  padding-right: 2.75rem;
 }
 
-.mail-attachment__icon {
-  @apply size-4 shrink-0;
-  color: var(--mail-quiet-text);
+.mail-attachment__tile:focus-visible {
+  @apply outline-none ring-2 ring-ring;
 }
 
-.mail-attachment__name {
-  @apply truncate;
-  max-width: 14rem;
+/* The file's menu (a message) or its remove button (compose), in the tile's top right corner. */
+.mail-attachment__corner {
+  @apply absolute z-10;
+  top: 0.125rem;
+  right: 0.125rem;
 }
 
-.mail-attachment__size {
-  @apply text-xs;
-  color: var(--mail-quiet-text);
+/* Every file of a message at once: Download all, with Save all to Drive beside it. */
+.mail-attachments-all {
+  @apply inline-flex items-stretch;
 }
 
-.mail-attachment__remove {
-  @apply inline-flex size-6 items-center justify-center rounded-md;
-  color: var(--mail-quiet-text);
+.mail-attachments-all__main {
+  @apply rounded-e-none;
 }
 
-.mail-attachment__remove:hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
-  color: var(--workspace-foreground);
+.mail-attachments-all__menu {
+  @apply -ms-px rounded-s-none;
 }
 
 /* Compose */
@@ -253,19 +267,34 @@ button.mail-attachment__main:hover {
 }
 
 .mail-compose__subject {
-  @apply w-full min-w-0 flex-1 resize-none bg-transparent py-1.5 outline-none;
+  @apply min-w-0 flex-1;
 }
 
 .mail-compose__body {
   @apply w-full resize-none bg-transparent py-3 text-base leading-relaxed outline-none;
 }
 
-.mail-compose__attachments {
-  @apply flex flex-wrap gap-2 pb-2;
+/*
+ * The editor's shared floating bar, exactly as in Docs (text-editor.css,
+ * `.editor-floating-bar`, with its own defaults): the fields stay put and the message scrolls in
+ * its own sheet under the pill, fading out behind its buttons.
+ */
+.mail-compose .text-editor.mail-compose__body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-.mail-compose__tools {
-  @apply flex items-center gap-2 pt-1;
+.mail-compose .text-editor.mail-compose__body .text-editor-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  /* As the Docs canvas: room for the pill and its fade above the first line. */
+  padding-top: 7.75rem;
+}
+
+.mail-compose__attachments {
+  @apply flex flex-wrap gap-2 pb-2;
 }
 
 .mail-compose__error {
@@ -278,16 +307,55 @@ button.mail-attachment__main:hover {
   color: var(--mail-quiet-text);
 }
 
+/*
+ * Compose (new, reply, forward): wider than the 36rem norm and a fixed height, so the text
+ * has room from the start; the body scrolls inside. Full height on phones, as the event editor.
+ */
 .mail-compose-dialog {
-  max-width: 44rem;
+  --modal-max-width: 44rem;
+  --modal-max-height: 80vh;
+  height: 100dvh;
+}
+
+@media (max-width: 767px) {
+  .mail-compose-dialog {
+    --modal-max-height: 100dvh;
+  }
+}
+
+/* The window passes its height down to the message's sheet, which is the one that scrolls. */
+.mail-compose-dialog .ui-modal-body {
+  @apply flex flex-col;
+}
+
+.mail-compose-dialog .mail-compose {
+  @apply min-h-0 flex-1;
 }
 
 .mail-recipients {
   @apply relative flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
 }
 
-.mail-recipients__input {
-  @apply min-w-32 flex-1 bg-transparent py-1.5 outline-none;
+/* The suite ghost field, sized to share the row with the address tags. */
+.mail-recipients .mail-recipients__input {
+  @apply w-auto min-w-32 flex-1;
+}
+
+/* After a tag the field starts at the gap, not under the tag. */
+.mail-recipients > * + .mail-recipients__input {
+  margin-inline-start: 0;
+}
+
+/* From and Signature: the suite ghost dropdown, in ink (no collection colour). */
+.mail-compose .collection-ghost-select.mail-compose__choice {
+  @apply font-normal;
+  color: var(--workspace-foreground);
+}
+
+/* Compose fields are bare: no wash on hover or while typing (it would cover the address tags). */
+.mail-compose .input.input--ghost:hover:not(:disabled):not(:read-only),
+.mail-compose .input.input--ghost:focus:not(:read-only) {
+  background-color: transparent;
 }
 
 .mail-recipients__list {
@@ -311,19 +379,6 @@ button.mail-attachment__main:hover {
 .mail-recipients__email {
   @apply truncate text-xs;
   color: var(--mail-quiet-text);
-}
-
-.mail-inline-reply {
-  @apply mt-2 rounded-lg p-3;
-  border: 1px solid var(--mail-hairline);
-}
-
-.mail-inline-reply__footer {
-  @apply flex items-center gap-2 pt-2;
-}
-
-.mail-inline-reply__spacer {
-  @apply flex-1;
 }
 
 /* Send: the primary button with its menu attached. */
@@ -355,14 +410,70 @@ button.mail-attachment__main:hover {
 }
 
 /* An HTML message: a light sheet in its own sandboxed frame, whatever the theme. */
-.mail-html__frame {
-  @apply block w-full rounded-lg border-0 bg-white;
+/* The message's white card: there at once, so nothing jumps while the HTML loads. */
+.mail-html__box {
+  @apply relative overflow-hidden rounded-lg bg-white;
+  min-height: 120px;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
 
+.mail-html__frame {
+  @apply block w-full border-0 bg-white;
+  opacity: 0;
+  transition:
+    opacity 160ms ease-out,
+    height 160ms ease-out;
+}
+
+.mail-html__box[data-shown="true"] .mail-html__frame {
+  opacity: 1;
+}
+
+/* Three quiet lines while the message loads; no shimmer. */
+.mail-html__placeholder {
+  @apply absolute inset-0 flex flex-col gap-2.5 p-4;
+}
+
+.mail-html__placeholder > span {
+  @apply block h-2.5 rounded-full;
+  background: color-mix(in oklab, #1c1c1c 7%, transparent);
+}
+
+.mail-html__placeholder > span:nth-child(1) {
+  width: 72%;
+}
+
+.mail-html__placeholder > span:nth-child(2) {
+  width: 88%;
+}
+
+.mail-html__placeholder > span:nth-child(3) {
+  width: 46%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mail-html__frame {
+    transition: none;
+  }
+}
+
+/* Remote images held back: the suite's Callout, slim, above the message. */
+/* Remote images held back: one quiet line, no card; its choices as one segmented control. */
 .mail-html__notice {
-  @apply mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm;
-  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+  @apply mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-html__notice-icon {
+  @apply size-4 shrink-0;
+}
+
+.mail-html__notice-text {
+  @apply min-w-0 flex-1;
+}
+
+.mail-html__notice-actions {
+  @apply shrink-0;
 }
 
 .mail-tag-hint {

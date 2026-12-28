@@ -302,6 +302,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
     Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
     Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::post('mail/account/discover', [MailAccountController::class, 'discover'])->middleware('wgw.not-external');
     Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder'])->middleware('wgw.not-external');
     Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
     // Senders whose remote images this user always loads ("Always from this sender").
@@ -325,6 +326,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::get('mail/account', [MailAccountController::class, 'show']);
             Route::put('mail/account', [MailAccountController::class, 'update']);
             Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::post('mail/account/discover', [MailAccountController::class, 'discover']);
             Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
             Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });

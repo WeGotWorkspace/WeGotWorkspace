@@ -21,18 +21,24 @@ import { mergeMailLabels, type MailUILabels } from "@/mail-core/src/mail-labels"
 import {
   mailSearchIsEmpty,
   parseMailSearch,
+  type MailSearchScope,
   threadMatchesSearch,
   threadMatchesTags,
 } from "@/mail-core/src/mail-search";
 import { useMailServerSearch } from "@/mail-core/src/use-mail-server-search";
-import { compareThreadsDesc, mailTagsInUse } from "@/mail-core/src/mail-thread-utils";
+import { mailTagsInUse, sortThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-utils";
 import {
   applyMailFilters,
   messageRows,
   NO_MAIL_FILTERS,
   type MailListFilters,
 } from "@/mail-core/src/mail-list-model";
-import { MAIL_VIEW_ALL_INBOXES, threadsForView, viewTitle } from "@/mail-core/src/mail-views";
+import {
+  MAIL_VIEW_ALL_INBOXES,
+  MAIL_VIEW_UNREAD,
+  threadsForView,
+  viewTitle,
+} from "@/mail-core/src/mail-views";
 
 export type UseMailShellArgs = {
   data: MailUIData;
@@ -65,6 +71,7 @@ export function useMailShell({
   useEffect(() => setMailboxes(data.mailboxes), [data.mailboxes]);
   const [view, setViewState] = useState(initialView ?? MAIL_VIEW_ALL_INBOXES);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<MailSearchScope>("all");
   const [filters, setFilters] = useState<MailListFilters>(NO_MAIL_FILTERS);
   const [threaded, setThreaded] = useState(prefs.threaded);
   useEffect(() => setThreaded(prefs.threaded), [prefs.threaded]);
@@ -82,22 +89,46 @@ export function useMailShell({
     return emails;
   }, [data.accounts, session.user.email]);
 
+  // Unread keeps a thread that was read during this visit, so the open row stays put.
+  // Each id maps to the mailbox it was kept in; the map starts over on every view change.
+  const [keepUnread, setKeepUnread] = useState<ReadonlyMap<string, string>>(new Map());
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const setView = useCallback(
     (next: string) => {
+      // Selecting the view that is already open must not drop the thread being read.
+      if (next !== viewRef.current) setKeepUnread(new Map());
+      viewRef.current = next;
       setViewState(next);
       onViewChange?.(next);
     },
     [onViewChange],
   );
 
-  const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
+  const query = useMemo(
+    () => parseMailSearch(searchQuery, searchScope),
+    [searchQuery, searchScope],
+  );
   const searching = !mailSearchIsEmpty(query);
   const serverSearch = useMailServerSearch(operations, query);
   const nowKey = nowDate.getTime();
   const viewThreads = useMemo(
-    () => threadsForView(threads, mailboxes, view, new Date(nowKey)),
-    [threads, mailboxes, view, nowKey],
+    () => threadsForView(threads, mailboxes, view, new Date(nowKey), keepUnread),
+    [threads, mailboxes, view, nowKey, keepUnread],
   );
+  useEffect(() => {
+    if (view !== MAIL_VIEW_UNREAD) return;
+    // Also refreshes the mailbox of an unread thread that moved since it was first kept.
+    const unread = viewThreads
+      .filter(threadUnread)
+      .filter((thread) => keepUnread.get(thread.id) !== thread.mailboxId);
+    if (unread.length === 0) return;
+    setKeepUnread((prev) => {
+      const next = new Map(prev);
+      for (const thread of unread) next.set(thread.id, thread.mailboxId);
+      return next;
+    });
+  }, [view, viewThreads, keepUnread]);
   const visibleThreads = useMemo(() => {
     let rows = viewThreads;
     if (searching) {
@@ -108,14 +139,15 @@ export function useMailShell({
           .map((mailbox) => mailbox.id),
       );
       // What the server found counts too: a word deep in a body, or mail this device lacks.
-      rows = threads
-        .filter((thread) => !hidden.has(thread.mailboxId))
-        .filter(
-          (thread) =>
-            threadMatchesSearch(thread, query) ||
-            (serverSearch.hits.has(thread.id) && threadMatchesTags(thread, query)),
-        )
-        .sort(compareThreadsDesc);
+      rows = sortThreadsDesc(
+        threads
+          .filter((thread) => !hidden.has(thread.mailboxId))
+          .filter(
+            (thread) =>
+              threadMatchesSearch(thread, query) ||
+              (serverSearch.hits.has(thread.id) && threadMatchesTags(thread, query)),
+          ),
+      );
     }
     const filtered = applyMailFilters(rows, filters);
     return threaded ? filtered : messageRows(filtered);
@@ -131,6 +163,14 @@ export function useMailShell({
       allInboxes: L.viewAllInboxes,
       starred: L.viewStarred,
       snoozed: L.viewSnoozed,
+      unread: L.viewUnread,
+      roles: {
+        drafts: L.viewAllDrafts,
+        sent: L.viewAllSent,
+        archive: L.viewAllArchive,
+        spam: L.viewAllSpam,
+        trash: L.viewAllTrash,
+      },
     },
   );
 
@@ -186,6 +226,8 @@ export function useMailShell({
     serverSearch,
     searchQuery,
     setSearchQuery,
+    searchScope,
+    setSearchScope,
     filters,
     setFilters,
     threaded,

@@ -1,13 +1,14 @@
 import type {
-  MailAccount,
   MailAddress,
   MailAttachment,
   MailMailbox,
   MailMailboxRole,
   MailInlineImage,
   MailMessage,
+  MailRemoteImage,
   MailThread,
 } from "@/lib/models/mail-types";
+import { mailRemoteImages, type JmapRemoteImage } from "@/lib/api/wgw/mail-image-proxy";
 
 /**
  * JMAP Mail (RFC 8621) to the Mail UI model (#401). JMAP ids are per account, so every UI id
@@ -60,6 +61,8 @@ export type JmapEmailBody = {
   textBody: JmapBodyPart[];
   htmlBody: JmapBodyPart[];
   attachments: JmapBodyPart[];
+  /** WGW: the HTML's remote images, signed for the image proxy. */
+  remoteImages?: JmapRemoteImage[];
 };
 
 export type JmapMailboxRecord = {
@@ -76,6 +79,7 @@ export type JmapMailboxRecord = {
 export type MailBodyView = {
   body: string[];
   html?: string;
+  remoteImages?: MailRemoteImage[];
   attachments: MailAttachment[];
   /** Parts the HTML shows by `cid:` (a `multipart/related` image, with or without a name). */
   inlineImages?: MailInlineImage[];
@@ -179,6 +183,7 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
       .join("\n");
   const text = value(body.textBody, "text/plain");
   const html = value(body.htmlBody, "text/html");
+  const remoteImages = html ? mailRemoteImages(body.remoteImages) : [];
   const inlineImages = html
     ? body.attachments.flatMap((part) =>
         part.blobId && part.cid && /^image\//i.test(part.type) && !/^image\/svg/i.test(part.type)
@@ -189,6 +194,7 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
   return {
     body: textParagraphs(text),
     ...(html ? { html } : {}),
+    ...(remoteImages.length > 0 ? { remoteImages } : {}),
     ...(inlineImages.length > 0 ? { inlineImages } : {}),
     attachments: body.attachments
       .filter((part) => part.blobId && !(part.disposition === "inline" && part.cid))
@@ -215,8 +221,10 @@ export function mapMessage(
     // An HTML-only message has no text paragraphs: the server's preview stays its text, so
     // the list row keeps its line once the body is loaded.
     body: body && body.body.length > 0 ? body.body : email.preview ? [email.preview] : [],
+    ...(email.preview ? { preview: email.preview } : {}),
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
+    ...(body?.remoteImages ? { remoteImages: body.remoteImages } : {}),
     ...(body?.inlineImages ? { inlineImages: body.inlineImages } : {}),
     unread: !email.keywords.$seen,
     ...(email.keywords.$draft ? { draft: true } : {}),
@@ -309,33 +317,8 @@ export function mapThread(
   };
 }
 
-const ACCOUNT_COLORS = ["#0045ff", "#16853b", "#962fa8", "#d97706", "#0e7490", "#be123c"];
-
-export function accountColor(index: number): string {
-  return ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
-}
-
-export type MailSessionAccount = {
-  id: string;
-  kind: "personal" | "team";
-  teamSlug: string | null;
-  teamName: string | null;
-  email: string;
-  displayName: string;
-};
-
-export function mapAccount(account: MailSessionAccount, index: number): MailAccount {
-  const base = {
-    id: account.id,
-    address: account.email,
-    color: accountColor(index),
-  };
-  return account.kind === "team"
-    ? {
-        ...base,
-        kind: "team",
-        name: account.teamName || account.displayName,
-        teamId: account.teamSlug ?? "",
-      }
-    : { ...base, kind: "personal", name: account.displayName || account.email };
-}
+export {
+  accountColor,
+  mapAccount,
+  type MailSessionAccount,
+} from "@/lib/api/wgw/mail-session-accounts";

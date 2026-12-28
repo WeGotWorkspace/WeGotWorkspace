@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ListFilter } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -17,7 +18,7 @@ export type MailFilterMenuProps = {
  * without closing it, with a dot on the button while a filter is on. The second segment picks
  * conversations or single messages.
  */
-export function MailFilterMenu({
+export const MailFilterMenu = memo(function MailFilterMenu({
   L,
   filters,
   threaded,
@@ -85,4 +86,4 @@ export function MailFilterMenu({
       }
     />
   );
-}
+});

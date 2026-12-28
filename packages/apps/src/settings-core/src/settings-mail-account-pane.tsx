@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { EllipsisVertical } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useResetOnOpen } from "@/hooks/use-reset-on-open";
 import type { MailAccountOperations, MailAccountOwner } from "@/lib/api/wgw/mail-account";
+import type { MailFolderRoleOperations } from "@/lib/api/wgw/mail-folder-roles";
 import type { SettingsGroup } from "@/lib/models/settings-types";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
-import { SettingsInfoButton } from "@/settings-core/src/settings-info-button";
 import {
   mailAccountLabels as labels,
   mailAccountNeedsPasswordAgain,
@@ -16,6 +16,11 @@ import {
   type MailAccountFormValues,
   type MailServerFormValues,
 } from "@/settings-core/src/settings-mail-account-form";
+import { SettingsMailConnectDialog } from "@/settings-core/src/settings-mail-connect-dialog";
+import { SettingsMailDriveFolderDialog } from "@/settings-core/src/settings-mail-drive-folder-dialog";
+import { mailDriveFolderLabels } from "@/settings-core/src/settings-mail-drive-folder-labels";
+import { SettingsMailFoldersDialog } from "@/settings-core/src/settings-mail-folders-dialog";
+import { mailFolderLabels } from "@/settings-core/src/settings-mail-folders-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import {
   useSettingsMailAccount,
@@ -32,6 +37,7 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
 import { RecordDialog } from "@/ui/record-dialog";
+import { Switch } from "@/ui/switch";
 import { ServerConnectionFields } from "@/ui/server-connection-fields";
 import "./settings-incoming-email-pane.css";
 
@@ -55,20 +61,25 @@ export function SettingsMailAccountPane({
   groups,
   user,
   operationsFor,
+  foldersFor,
 }: {
   groups: readonly SettingsGroup[];
-  user: { displayName?: string; email?: string };
+  user: { displayName?: string; email?: string; username?: string };
   /** Stories and tests; the app uses the live REST resource (mock without an API). */
   operationsFor?: (owner: MailAccountOwner) => MailAccountOperations;
+  /** Stories and tests: the folders of a mailbox; the app talks JMAP. */
+  foldersFor?: (accountId: string) => MailFolderRoleOperations;
 }) {
   const adminTeams = groups.filter((group) => group.isTeamAdmin);
   return (
-    <SettingsPaneCard title={labels.title} action={<AboutMailboxes />}>
+    <SettingsPaneCard title={labels.title}>
       <MailAccountRow
         owner={{ kind: "personal" }}
         title={labels.personal}
         prefill={{ name: user.displayName, email: user.email }}
+        username={user.username ?? ""}
         operations={operationsFor?.({ kind: "personal" })}
+        foldersFor={foldersFor}
       />
       {adminTeams.map((group) => {
         const owner: MailAccountOwner = { kind: "team", teamSlug: teamSlug(group) };
@@ -79,20 +90,14 @@ export function SettingsMailAccountPane({
             title={labels.team(group.displayName)}
             hint={labels.teamHint}
             prefill={{ name: group.displayName }}
+            username={user.username ?? ""}
+            teamName={group.displayName}
             operations={operationsFor?.(owner)}
+            foldersFor={foldersFor}
           />
         );
       })}
     </SettingsPaneCard>
-  );
-}
-
-function AboutMailboxes() {
-  return (
-    <SettingsInfoButton label={labels.about}>
-      <p>{labels.aboutBody}</p>
-      <p>{labels.providers}</p>
-    </SettingsInfoButton>
   );
 }
 
@@ -110,17 +115,31 @@ function MailAccountRow({
   title,
   hint,
   prefill,
+  username,
+  teamName,
   operations,
+  foldersFor,
 }: {
   owner: MailAccountOwner;
   title: string;
   hint?: string;
   prefill: { name?: string; email?: string };
+  /** For the Drive folder picker. */
+  username: string;
+  teamName?: string;
   operations?: MailAccountOperations;
+  foldersFor?: (accountId: string) => MailFolderRoleOperations;
 }) {
   const controller = useSettingsMailAccount(owner, operations);
   const { phase, account, busy, failure } = controller;
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // Kept from the click that opened it: connecting sets `account` before the dialog closes.
+  const [dialog, setDialog] = useState<{ mode: "edit" | "connect"; open: boolean }>({
+    mode: "connect",
+    open: false,
+  });
+  const setDialogOpen = (open: boolean) => setDialog((current) => ({ ...current, open }));
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [driveFolderOpen, setDriveFolderOpen] = useState(false);
   const { confirmDialog, requestConfirm } = useConfirmDialog();
 
   if (phase !== "ready") {
@@ -193,7 +212,7 @@ function MailAccountRow({
             label={account ? labels.edit : labels.connect}
             aria-label={`${account ? labels.edit : labels.connect}: ${title}`}
             disabled={busy !== null}
-            onClick={() => setDialogOpen(true)}
+            onClick={() => setDialog({ mode: account ? "edit" : "connect", open: true })}
           />
           {account ? (
             <DropdownMenu>
@@ -208,6 +227,12 @@ function MailAccountRow({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={controller.check}>{labels.check}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setFoldersOpen(true)}>
+                  {mailFolderLabels.menuItem}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDriveFolderOpen(true)}>
+                  {mailDriveFolderLabels.menuItem}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="menu-item--severity-danger menu-item--interactive"
                   onSelect={() =>
@@ -233,13 +258,43 @@ function MailAccountRow({
           {failure}
         </p>
       ) : null}
-      <MailAccountDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title={title}
-        controller={controller}
-        prefill={prefill}
-      />
+      {dialog.mode === "edit" ? (
+        <MailAccountDialog
+          open={dialog.open}
+          onOpenChange={setDialogOpen}
+          title={title}
+          controller={controller}
+          prefill={prefill}
+        />
+      ) : (
+        <SettingsMailConnectDialog
+          open={dialog.open}
+          onOpenChange={setDialogOpen}
+          title={title}
+          controller={controller}
+          prefill={prefill}
+        />
+      )}
+      {account ? (
+        <SettingsMailFoldersDialog
+          open={foldersOpen}
+          onOpenChange={setFoldersOpen}
+          title={title}
+          accountId={account.accountId}
+          operations={foldersFor?.(account.accountId)}
+        />
+      ) : null}
+      {account ? (
+        <SettingsMailDriveFolderDialog
+          open={driveFolderOpen}
+          onOpenChange={setDriveFolderOpen}
+          title={title}
+          account={account}
+          teamName={teamName}
+          username={username}
+          controller={controller}
+        />
+      ) : null}
       {confirmDialog}
     </>
   );
@@ -264,7 +319,23 @@ function MailAccountDialog({
   );
   const [replacing, setReplacing] = useState({ imap: true, smtp: true });
   const [failure, setFailure] = useState<string | null>(null);
+  const sameLoginId = useId();
+  // Empty outgoing username and password: the outgoing server signs in with the incoming login.
+  const [ownLogin, setOwnLogin] = useState(false);
+  const sameLogin = !ownLogin && values.smtp.username === "" && values.smtp.password === "";
+  const setSameLogin = (same: boolean) => {
+    setOwnLogin(!same);
+    if (same) {
+      setValues((current) => ({
+        ...current,
+        smtp: { ...current.smtp, username: "", password: "" },
+      }));
+    } else {
+      setReplacing((current) => ({ ...current, smtp: true }));
+    }
+  };
   useResetOnOpen(open, () => {
+    setOwnLogin(false);
     setValues(mailAccountToForm(account, prefill));
     setReplacing({ imap: !account, smtp: !account });
     setFailure(null);
@@ -293,10 +364,18 @@ function MailAccountDialog({
       }
       securityOptions={SECURITY_OPTIONS}
       hostLabel={labels.host}
-      hostHint={kind === "imap" ? labels.imapHostHint : labels.smtpHostHint}
+      hostPlaceholder={kind === "imap" ? labels.imapHostPlaceholder : labels.smtpHostPlaceholder}
       portPlaceholder={String(usualMailPort(kind, values[kind].security))}
-      portHint={labels.portHint}
-      usernameHint={kind === "imap" ? labels.usernameHint : labels.smtpUsernameHint}
+      // Outgoing with its own login: the incoming username shows until one is typed.
+      usernamePlaceholder={kind === "smtp" ? values.imap.username : undefined}
+      showLogin={kind === "imap" || !sameLogin}
+      afterServer={
+        kind === "smtp" ? (
+          <FieldLabelRow layout="inline" label={labels.useIncomingLogin} htmlFor={sameLoginId}>
+            <Switch id={sameLoginId} checked={sameLogin} onCheckedChange={setSameLogin} />
+          </FieldLabelRow>
+        ) : null
+      }
       passwordStored={account !== null}
       replacingPassword={replacing[kind]}
       onReplacePassword={() => setReplacing((current) => ({ ...current, [kind]: true }))}
@@ -305,17 +384,17 @@ function MailAccountDialog({
 
   return (
     <RecordDialog
+      className="settings-mail-account__dialog"
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      description={labels.dialogDescription}
       failure={failure}
       busy={busy === "save"}
       saveLabel={account ? labels.save : labels.connect}
       busyLabel={account ? labels.saving : labels.connecting}
       onSave={submit}
     >
-      <FieldLabelRow layout="inline" fill label={labels.name} description={labels.nameHint}>
+      <FieldLabelRow layout="inline" fill label={labels.name}>
         <Input
           aria-label={labels.name}
           {...NO_AUTOFILL}
@@ -326,7 +405,7 @@ function MailAccountDialog({
           }}
         />
       </FieldLabelRow>
-      <FieldLabelRow layout="inline" fill label={labels.email} description={labels.emailHint}>
+      <FieldLabelRow layout="inline" fill label={labels.email}>
         <Input
           aria-label={labels.email}
           type="email"

@@ -1,19 +1,15 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Cloud } from "lucide-react";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import {
   buildDriveFolderPickerBreadcrumbs,
   DRIVE_FOLDER_PICKER_ROOT,
 } from "@/drive-core/src/drive-breadcrumbs";
-import { DriveListView } from "@/drive-core/src/drive-list-view";
+import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
+import { DriveShareIndicators } from "@/drive-core/src/drive-browser-indicators";
+import { driveFileKey } from "@/drive-core/src/drive-list-rows";
+import { DestinationPickerList } from "@/destination-picker/src/destination-picker-list";
+import { drivePickerListColumns } from "@/drive-core/src/drive-picker-list-columns";
 import { driveFileFromEntry, optimisticDriveFolder } from "@/drive-core/src/drive-file-utils";
 import { DrivePickerNewFolderRow } from "@/drive-core/src/drive-picker-new-folder";
 import {
@@ -55,24 +51,6 @@ import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive
 import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
 import { DestinationPickerFrame } from "@/destination-picker/src/destination-picker-frame";
 import "@/drive-core/src/drive-folder-picker.css";
-
-const PICKER_NOOP = () => {};
-const PICKER_DRAG_HANDLERS = {
-  onDragStart: PICKER_NOOP as (event: DragEvent) => void,
-  onDragEnd: PICKER_NOOP,
-};
-
-function pickerItemDragHandlers() {
-  return PICKER_DRAG_HANDLERS;
-}
-
-function pickerIsItemDragging(): boolean {
-  return false;
-}
-
-function pickerFolderDropZoneProps(): Record<string, never> {
-  return {};
-}
 
 function isTrashPath(path: string) {
   return path === DRIVE_TRASH_UI_PATH || path.startsWith(`${DRIVE_TRASH_UI_PATH}/`);
@@ -152,15 +130,20 @@ function rowsAtBrowsePath(
   labels: DriveUILabels,
   moveIds: string[],
   rootLabels?: Readonly<Record<string, string>>,
+  hidePersonalRoot = false,
 ): PickerRow[] {
   if (browsePath === DRIVE_FOLDER_PICKER_ROOT) {
     const roots: PickerRow[] = [
-      {
-        kind: "root",
-        path: "My Drive",
-        title: resolvePickerRootTitle("My Drive", labels, rootLabels),
-        selectable: canPickDriveFolderDestination(moveContextFiles, moveIds, "My Drive"),
-      },
+      ...(hidePersonalRoot
+        ? []
+        : [
+            {
+              kind: "root" as const,
+              path: "My Drive",
+              title: resolvePickerRootTitle("My Drive", labels, rootLabels),
+              selectable: canPickDriveFolderDestination(moveContextFiles, moveIds, "My Drive"),
+            },
+          ]),
       ...groupPaths.map((path) => ({
         kind: "root" as const,
         path,
@@ -221,6 +204,7 @@ export function DriveFolderPicker({
   currentUsername,
   groupRootNames,
   rootLabels,
+  hidePersonalRoot = false,
   listingTheme,
   mode = "folder-destination",
   fileKinds = "images",
@@ -249,6 +233,8 @@ export function DriveFolderPicker({
   groupRootNames: Set<string>;
   /** Optional UI-path → display label for drive roots (Docs: Personal / principal names). */
   rootLabels?: Readonly<Record<string, string>>;
+  /** Leave "My Drive" off the top level: only `groupPaths` can be picked (Mail's Team mailbox). */
+  hidePersonalRoot?: boolean;
   /** Docs dialogs: Docs chrome on the Drive list. Omit for Drive's own picker. */
   listingTheme?: "docs";
   /** `file-select` picks a file (list); the default picks a folder (list). */
@@ -447,8 +433,17 @@ export function DriveFolderPicker({
 
   const rows = useMemo(
     () =>
-      rowsAtBrowsePath(files, listingFiles, browsePath, groupPaths, labels, moveIds, rootLabels),
-    [browsePath, files, listingFiles, groupPaths, labels, moveIds, rootLabels],
+      rowsAtBrowsePath(
+        files,
+        listingFiles,
+        browsePath,
+        groupPaths,
+        labels,
+        moveIds,
+        rootLabels,
+        hidePersonalRoot,
+      ),
+    [browsePath, files, listingFiles, groupPaths, labels, moveIds, rootLabels, hidePersonalRoot],
   );
 
   // Same column sort as Drive, for this dialog only (not remembered).
@@ -690,6 +685,14 @@ export function DriveFolderPicker({
     />
   );
 
+  const pickerColumns = drivePickerListColumns({
+    labels,
+    sortable: !atPickerRoots,
+    sort: listSort,
+    onSort: toggleListSort,
+    fileSelect,
+  });
+
   return (
     <DestinationPickerFrame
       label={labels.pickerLocationLabel}
@@ -723,23 +726,22 @@ export function DriveFolderPicker({
           {fileSelect ? labels.fileSelectEmpty : labels.emptyFolder}
         </CollectionState>
       ) : listItems.length === 0 || (showEmpty && naming) ? null : (
-        <DriveListView
+        <DestinationPickerList<DriveFile>
           items={listItems}
-          sort={atPickerRoots ? undefined : listSort}
-          onSort={toggleListSort}
+          getId={driveFileKey}
+          icon={(file) => <DriveFileAvatar file={file} size="sm" />}
+          name={(file) => (
+            <>
+              <span>{file.title}</span>
+              <DriveShareIndicators file={file} labels={labels} />
+            </>
+          )}
+          nameHead={pickerColumns.nameHead}
+          nameAriaSort={pickerColumns.nameAriaSort}
+          columns={pickerColumns.columns}
           activeId={fileSelect ? (selectedFile?.id ?? null) : null}
           selectedIds={fileSelect && selectedFile ? [selectedFile.id] : selectedDestinationIds}
-          showKindColumn={fileSelect}
-          showSizeColumn={fileSelect}
-          starred={{}}
-          labels={labels}
-          inTrash={false}
-          selectionMode={false}
-          isTouch={false}
-          isItemDragging={pickerIsItemDragging}
-          itemDragHandlers={pickerItemDragHandlers}
-          folderDropZoneProps={pickerFolderDropZoneProps}
-          isItemDisabled={
+          isDisabled={
             fileSelect
               ? undefined
               : (file) => {
@@ -763,13 +765,8 @@ export function DriveFolderPicker({
             const row = rowById.get(file.id);
             if (row && row.kind !== "file") openRow(row.path);
           }}
-          onLongPress={PICKER_NOOP}
-          onStar={PICKER_NOOP}
-          onDownload={PICKER_NOOP}
-          onRename={PICKER_NOOP}
-          onMove={PICKER_NOOP}
-          onTrash={PICKER_NOOP}
-          itemChrome="picker"
+          canOpen={(file) => file.kind === "folder"}
+          openLabel={(file) => labels.pickerOpenFolder(file.title)}
         />
       )}
     </DestinationPickerFrame>

@@ -18,7 +18,10 @@ final class ImapSocketTransport implements ImapTransport
 
     private float $deadline = 0.0;
 
-    public function __construct(private readonly float $commandSeconds = self::READ_TIMEOUT_SECONDS) {}
+    public function __construct(
+        private readonly float $commandSeconds = self::READ_TIMEOUT_SECONDS,
+        private readonly float $connectSeconds = self::CONNECT_TIMEOUT_SECONDS,
+    ) {}
 
     /** @var resource|null */
     private $stream = null;
@@ -35,7 +38,7 @@ final class ImapSocketTransport implements ImapTransport
             'tcp://'.$address.':'.$endpoint->port,
             $errno,
             $errstr,
-            self::CONNECT_TIMEOUT_SECONDS,
+            $this->connectSeconds,
             STREAM_CLIENT_CONNECT,
             $context,
         );
@@ -51,7 +54,7 @@ final class ImapSocketTransport implements ImapTransport
 
     public function startTls(): void
     {
-        $stream = $this->requireStream();
+        $stream = $this->armTimeout();
         $ok = @stream_socket_enable_crypto(
             $stream,
             true,

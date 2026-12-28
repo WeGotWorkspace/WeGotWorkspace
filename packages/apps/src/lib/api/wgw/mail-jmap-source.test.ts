@@ -231,3 +231,68 @@ describe("mail source: a held send", () => {
     await vi.waitFor(() => expect(server.submissions).toHaveLength(1));
   });
 });
+
+describe("mail source: remote images", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  it("asks Email/get for the signed remote images with every body", async () => {
+    const server = new FakeMailServer();
+    const stored = server.add(new Date().toISOString(), { subject: "Newsletter" });
+    const client = clientFor(server);
+    const bodyCalls: string[][] = [];
+    const request = client.request.bind(client);
+    client.request = (async (calls: [string, Record<string, unknown>, string][]) => {
+      for (const [name, args] of calls) {
+        const properties = args.properties as string[] | undefined;
+        if (name === "Email/get" && properties?.includes("bodyValues")) bodyCalls.push(properties);
+      }
+      return request(calls as never);
+    }) as typeof client.request;
+    const source = createMailJmapSource(client);
+    await source.load();
+    await source.operations.loadThread?.(uiThreadId(server.accountId, stored.threadId, "inbox"));
+    expect(bodyCalls.length).toBeGreaterThan(0);
+    for (const properties of bodyCalls) expect(properties).toContain("remoteImages");
+  });
+});
+
+describe("mail source: a warm start", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  /** A mirror from an earlier visit, then a client whose connect waits until released. */
+  async function warmDevice() {
+    setDeviceProfile("own");
+    const server = new FakeMailServer();
+    server.add(new Date(Date.now() - 60_000).toISOString(), { subject: "Kept" });
+    await createMailJmapSource(clientFor(server), { signedInUsername: () => username }).load();
+    server.add(new Date().toISOString(), { subject: "New on the server" });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const client = { ...clientFor(server), connect: () => gate } as unknown as JmapClient;
+    return { client, release };
+  }
+
+  it("shows the signed-in user's mirror at once, then the server's mail", async () => {
+    const { client, release } = await warmDevice();
+    const source = createMailJmapSource(client, { signedInUsername: () => username });
+    const updates: string[][] = [];
+    source.subscribe((data) => updates.push(data.threads.map((thread) => thread.subject)));
+    const first = await source.load();
+    expect(first.threads.map((thread) => thread.subject)).toEqual(["Kept"]);
+    release();
+    await vi.waitFor(() => expect(updates.at(-1)?.sort()).toEqual(["Kept", "New on the server"]));
+  });
+
+  it("waits for the server when the mirror is someone else's", async () => {
+    const { client, release } = await warmDevice();
+    const source = createMailJmapSource(client, { signedInUsername: () => "someone-else" });
+    let answered = false;
+    const loading = source.load().then(() => (answered = true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(answered).toBe(false);
+    release();
+    await loading;
+  });
+});

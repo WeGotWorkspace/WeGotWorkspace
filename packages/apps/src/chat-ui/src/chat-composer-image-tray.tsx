@@ -25,6 +25,8 @@ export function ChatComposerImageTray({ images, onRemove, onRetry }: ChatCompose
             className="chat-composer-images__thumb"
             src={image.previewUrl}
             alt={image.file.name}
+            loading="lazy"
+            decoding="async"
             // A file the browser cannot draw would show its name as broken-image text.
             onError={(event) => {
               event.currentTarget.hidden = true;

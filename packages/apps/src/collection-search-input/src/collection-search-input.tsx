@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { Input } from "@/ui/input";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,8 @@ type CollectionSearchInputProps = {
   className?: string;
   /** When false, Escape is left for a parent dialog/popover to dismiss. Default true. */
   clearOnEscape?: boolean;
+  /** A control at the field's end, such as a scope select (Mail). */
+  end?: ReactNode;
 };
 
 export function CollectionSearchInput({
@@ -22,6 +24,7 @@ export function CollectionSearchInput({
   inputRef,
   className,
   clearOnEscape = true,
+  end,
 }: CollectionSearchInputProps) {
   return (
     <Input
@@ -33,6 +36,7 @@ export function CollectionSearchInput({
       placeholder={placeholder}
       aria-label={placeholder}
       className={cn("collection-search-input", className)}
+      searchEnd={end}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !clearOnEscape) return;
         event.preventDefault();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
 import type { MailAPIOperations, MailUIData } from "@/lib/models/mail-types";
+import { withLoadedBodies } from "@/mail-core/src/mail-thread-utils";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { useMailCompose } from "@/mail-core/src/use-mail-compose";
@@ -101,7 +102,7 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
         if (cancelled || !loaded) return;
         setThreads((prev) =>
           prev.map((thread) =>
-            thread.id === loaded.id ? { ...loaded, snoozedUntil: thread.snoozedUntil } : thread,
+            thread.id === loaded.id ? withLoadedBodies(thread, loaded) : thread,
           ),
         );
       })

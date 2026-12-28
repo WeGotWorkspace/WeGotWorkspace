@@ -36,7 +36,8 @@ function iconWidget(preview: ChatLinkPreview): HTMLElement {
     img.className = "chat-inline-link__icon";
     img.src = preview.iconSrc;
     img.alt = "";
-    img.decoding = "async";
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("decoding", "async");
     // A broken icon falls back to the neutral glyph, never the browser's broken-image box.
     img.addEventListener("error", () => {
       img.replaceWith(glyph());

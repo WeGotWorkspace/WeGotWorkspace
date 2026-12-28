@@ -3,11 +3,6 @@ import type { MailAccountRecord, MailAccountUpdate } from "@/lib/api/wgw/mail-ac
 /** Copy of Settings → Mail → Mailboxes (#401). */
 export const mailAccountLabels = {
   title: "Mailboxes",
-  about: "About mailboxes",
-  aboutBody:
-    "Mail reads your mailbox over IMAP and sends with SMTP. Your mail stays on your mail server; this server keeps only a small list to show it fast.",
-  providers:
-    "Gmail needs an app password (turn on 2-Step Verification first). Outlook.com, Hotmail and Microsoft 365 cannot connect yet.",
   personal: "Your mailbox",
   team: (name: string) => `${name} mailbox`,
   teamHint: "Everyone in the Team reads and sends from it. Only Team admins can change it.",
@@ -29,21 +24,14 @@ export const mailAccountLabels = {
   saved: "Mailbox saved",
   moreOptions: (name: string) => `More options: ${name}`,
   dialogTitle: "Mailbox",
-  dialogDescription:
-    "Saving signs in to the incoming and the outgoing mail server first. Nothing is saved if that fails.",
-  name: "Your name",
-  nameHint: "Shown as the sender",
-  email: "Email address",
-  emailHint: "The address you send from",
-  incoming: "Incoming mail (IMAP)",
-  outgoing: "Outgoing mail (SMTP)",
+  name: "Name",
+  email: "Email",
+  incoming: "Incoming · IMAP",
+  outgoing: "Outgoing · SMTP",
+  useIncomingLogin: "Use incoming login",
   host: "Mail server",
-  imapHostHint: "For example imap.example.com",
-  smtpHostHint: "For example smtp.example.com",
-  portHint: "Empty for the usual port",
-  usernameHint: "Usually your email address",
-  smtpUsernameHint: "Empty uses the incoming username",
-  smtpPasswordHint: "Empty uses the incoming password",
+  imapHostPlaceholder: "imap.example.com",
+  smtpHostPlaceholder: "smtp.example.com",
   securitySsl: "SSL/TLS",
   securityStarttls: "STARTTLS",
   tag: {
@@ -185,9 +173,13 @@ export function mailAccountUpdateFromForm(
       security: values.smtp.security,
       port: portOf("smtp", values.smtp),
       username: smtpUser || null,
-      // Absent keeps a separately stored SMTP password (or uses the IMAP one); null would
-      // drop the stored one.
-      ...(values.smtp.password ? { password: values.smtp.password } : {}),
+      // A typed one replaces it. With its own username, absent keeps the stored one; without,
+      // null drops it so the incoming login signs in ("Use incoming login").
+      ...(values.smtp.password
+        ? { password: values.smtp.password }
+        : smtpUser
+          ? {}
+          : { password: null }),
     },
   };
 }

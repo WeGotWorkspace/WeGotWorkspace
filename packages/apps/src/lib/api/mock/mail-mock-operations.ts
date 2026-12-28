@@ -1,3 +1,4 @@
+import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
 import type { MailAPIOperations } from "@/lib/models/mail-types";
 
 /**
@@ -16,10 +17,16 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     downloadAttachment: async () => {},
     inlineImageUrl: async () =>
       "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=",
+    saveAttachmentToDrive: async ({ attachmentId, folderId }) => ({
+      fileNodeId: `node-${attachmentId}`,
+      name: attachmentId,
+      parentId: folderId ?? "node-mail-attachments",
+    }),
     loadOlder: async () => false,
     // Storybook holds all its mail: the search on this device finds everything.
     searchMail: async () => ({ threadIds: [], cursor: null, incomplete: false, offline: false }),
     subscribeNotices: () => () => {},
+    imageSenders: createMemoryMailImageSenders(),
     createMailbox: async ({ accountId, parentId, name }) => ({
       id: `${accountId}:f-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
       accountId,

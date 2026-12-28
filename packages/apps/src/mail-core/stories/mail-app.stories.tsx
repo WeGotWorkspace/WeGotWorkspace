@@ -25,7 +25,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Q1 planning: agenda and pre-reads")).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Compose" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "New email" })).toBeInTheDocument();
   },
 };
 
@@ -64,7 +64,7 @@ export const ComposeAndSend: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Compose" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
     await userEvent.type(
       within(dialog).getByRole("combobox", { name: "To" }),
@@ -73,6 +73,25 @@ export const ComposeAndSend: Story = {
     // A known address becomes a chip with the contact's name.
     await within(dialog).findByText("Sam de Boer");
     await expect(within(dialog).getByRole("button", { name: "Send" })).toBeInTheDocument();
+  },
+};
+
+/** The create menu makes a folder at the top of the chosen mailbox and opens it. */
+export const NewFolderFromTheCreateMenu: Story = {
+  tags: ["vitest-ci"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "More ways to compose" }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "New folder…" }),
+    );
+    const dialog = await within(document.body).findByRole("dialog", { name: "New folder" });
+    const create = within(dialog).getByRole("button", { name: "Create" });
+    await expect(create).toBeDisabled();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trip planning");
+    await userEvent.click(create);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(await canvas.findByRole("heading", { name: "Trip planning" })).toBeInTheDocument();
   },
 };
 

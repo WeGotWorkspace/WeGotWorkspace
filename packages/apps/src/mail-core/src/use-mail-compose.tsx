@@ -1,21 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
-import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import { signatureBlock } from "@/lib/mail-prefs";
-import type { MailAccount, MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
+import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import {
-  buildReplyDraft,
   draftFromSendInput,
   draftHasContent,
-  emptyMailDraft,
   nextMailLocalId,
-  paragraphsToHtml,
-  withSignatureBlock,
   type MailComposeDraft,
-  type MailComposeMode,
 } from "@/mail-core/src/mail-compose-model";
-import { addressLabel, lastMessage } from "@/mail-core/src/mail-thread-utils";
-import { viewMailboxId } from "@/mail-core/src/mail-views";
+import {
+  useMailComposeSession,
+  useMailComposeStoreInstance,
+} from "@/mail-core/src/mail-compose-store";
+import { addressLabel } from "@/mail-core/src/mail-thread-utils";
+import { useMailComposeOpeners } from "@/mail-core/src/use-mail-compose-openers";
 import { useMailDraftAutosave } from "@/mail-core/src/use-mail-draft-autosave";
 import type { MailListState } from "@/mail-core/src/use-mail-list";
 import { useMailSend } from "@/mail-core/src/use-mail-send";
@@ -44,12 +41,10 @@ async function saveUntilSettled(
   }
 }
 
-export type MailComposePlacement = "inline" | "dialog";
 export type MailDraftSaveState = "idle" | "saving" | "saved" | "failed";
 
 export type MailComposeState = {
   draft: MailComposeDraft;
-  placement: MailComposePlacement;
   /** The Drafts thread that stores this draft, once it has been saved. */
   draftThreadId: string | null;
   saveState: MailDraftSaveState;
@@ -80,25 +75,22 @@ function useKeptAccounts(accounts: readonly MailAccount[]): readonly MailAccount
 
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
-  const { L, prefs, data, mailboxes, session, setThreads, myEmails, show, view, operations } =
-    shell;
-  const [compose, setCompose] = useState<MailComposeState | null>(null);
-  const composeRef = useRef(compose);
-  composeRef.current = compose;
-  /** Opens a draft in the inline reply box or the compose window. */
-  const startCompose = useCallback(
-    (draft: MailComposeDraft, placement: MailComposePlacement, draftThreadId: string | null) => {
-      setCompose({
-        draft,
-        placement,
-        draftThreadId,
-        saveState: "idle",
-        saveError: null,
-        sessionKey: nextMailLocalId(),
-      });
-    },
-    [],
-  );
+  const { L, data, session, setThreads, show, operations } = shell;
+  // The draft is kept in a store, not in state: typing re-renders the compose window only.
+  const composeStore = useMailComposeStoreInstance();
+  const composeRef = composeStore;
+  const setCompose = composeStore.set;
+  const compose = useMailComposeSession(composeStore);
+  /** Opens a draft in the compose window: new mail, replies and forwards alike. */
+  const startCompose = useCallback((draft: MailComposeDraft, draftThreadId: string | null) => {
+    setCompose({
+      draft,
+      draftThreadId,
+      saveState: "idle",
+      saveError: null,
+      sessionKey: nextMailLocalId(),
+    });
+  }, []);
   const endCompose = useCallback(() => setCompose(null), []);
 
   const fromAccounts = useKeptAccounts(data.accounts);
@@ -107,107 +99,18 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     [fromAccounts, session.user.displayName],
   );
 
-  const quoteLabels = {
-    quoteHeader: L.quoteHeader,
-    forwardedHeader: L.forwardedHeader,
-    fromLine: L.quoteFrom,
-    dateLine: L.quoteDate,
-    subjectLine: L.quoteSubject,
-    toLine: L.quoteTo,
-  };
-
-  /** New mail starts from the account of the mailbox you are looking at. */
-  const defaultAccountId = useCallback(() => {
-    const mailboxId = viewMailboxId(view);
-    const mailbox = mailboxId ? mailboxes.find((item) => item.id === mailboxId) : null;
-    return (
-      mailbox?.accountId ??
-      data.accounts.find((account) => account.kind === "personal")?.id ??
-      data.accounts[0]?.id ??
-      null
-    );
-  }, [view, mailboxes, data.accounts]);
-
-  const { clearSaveTimer, persistDraft, changeDraft } = useMailDraftAutosave({
+  const { clearSaveTimer, persistDraft, changeDraft, lastSaveErrorRef } = useMailDraftAutosave({
     shell,
-    compose,
     composeRef,
     setCompose,
     accountAddress,
   });
 
-  /** The account's signature goes under what you write; above the quoted text in replies. */
-  const withSignature = useCallback(
-    (draft: MailComposeDraft, enabled: boolean): MailComposeDraft =>
-      withSignatureBlock(draft, enabled ? signatureBlock(prefs, draft.accountId) : ""),
-    [prefs],
-  );
-
-  const openNew = useCallback(
-    (accountId?: string) => {
-      // No account is kept (the Team/Project filter keeps no mailbox): nothing to write from.
-      const from = accountId ?? defaultAccountId();
-      if (!from) return;
-      clearSaveTimer();
-      startCompose(withSignature(emptyMailDraft(from), true), "dialog", null);
-    },
-    [clearSaveTimer, defaultAccountId, startCompose, withSignature],
-  );
-
-  const openAnswer = useCallback(
-    (mode: Exclude<MailComposeMode, "new">, thread: MailThread, message?: MailMessage) => {
-      const target =
-        message ??
-        [...thread.messages].reverse().find((item) => !item.draft) ??
-        lastMessage(thread);
-      clearSaveTimer();
-      startCompose(
-        withSignature(
-          buildReplyDraft({
-            thread,
-            message: target,
-            mode,
-            myEmails,
-            labels: quoteLabels,
-            formatDate: formatListDateTime,
-          }),
-          prefs.signReplies,
-        ),
-        mode === "forward" ? "dialog" : "inline",
-        null,
-      );
-    },
-    // `quoteLabels` is rebuilt from `L` each render; `L` is the real dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clearSaveTimer, myEmails, L, prefs.signReplies, startCompose, withSignature],
-  );
-
-  /** Opens a stored draft for editing. */
-  const editDraft = useCallback(
-    (thread: MailThread) => {
-      const message = lastMessage(thread);
-      clearSaveTimer();
-      startCompose(
-        {
-          ...emptyMailDraft(thread.accountId),
-          to: message.to,
-          cc: message.cc,
-          subject: thread.subject,
-          html: message.html ?? paragraphsToHtml(message.body),
-          text: message.body.join("\n\n"),
-          attachments: message.attachments,
-        },
-        "dialog",
-        thread.id,
-      );
-    },
-    [clearSaveTimer, startCompose],
-  );
-
-  const popOut = useCallback(
-    () => setCompose((prev) => (prev ? { ...prev, placement: "dialog" } : prev)),
-    [],
-  );
+  const { openNew, openAnswer, editDraft } = useMailComposeOpeners({
+    shell,
+    clearSaveTimer,
+    startCompose,
+  });
 
   /** Closing keeps what was typed as a draft; a failed save keeps the window open with why. */
   const closeCompose = useCallback(async () => {
@@ -216,6 +119,40 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     if (saved && draftHasContent(saved.draft)) show(L.toastDraftSaved);
     endCompose();
   }, [L.toastDraftSaved, clearSaveTimer, endCompose, persistDraft, show]);
+
+  /**
+   * Save as draft: the window closes at once and the draft is kept behind it (on the device when
+   * there is no connection). A save that cannot be kept opens the window again with why.
+   */
+  const saveDraftAndClose = useCallback(async (): Promise<boolean> => {
+    const state = composeRef.current;
+    if (!state) return false;
+    clearSaveTimer();
+    // `persistDraft` reads the open draft before it returns, so it can close right after.
+    const stored = persistDraft();
+    endCompose();
+    if (await stored) {
+      if (draftHasContent(state.draft)) show(L.toastSavedToDrafts);
+      return true;
+    }
+    setCompose(
+      (prev) =>
+        prev ?? {
+          ...state,
+          saveState: "failed",
+          saveError: lastSaveErrorRef.current ?? L.composeSaveFailed,
+        },
+    );
+    return true;
+  }, [
+    L.composeSaveFailed,
+    L.toastSavedToDrafts,
+    clearSaveTimer,
+    endCompose,
+    lastSaveErrorRef,
+    persistDraft,
+    show,
+  ]);
 
   const discard = useCallback(() => {
     clearSaveTimer();
@@ -243,7 +180,7 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
           }
           showMutationError();
           if (notice.kind === "notSent" && notice.input) {
-            startCompose(draftFromSendInput(notice.input), "dialog", null);
+            startCompose(draftFromSendInput(notice.input), null);
           }
         }
       }),
@@ -261,13 +198,15 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   });
 
   return {
+    /** The open draft's session (null when closed); the draft itself is in `composeStore`. */
     compose,
+    composeStore,
     openNew,
     openAnswer,
     editDraft,
     changeDraft,
-    popOut,
     closeCompose,
+    saveDraftAndClose,
     discard,
     send,
     accountAddress,

@@ -9,6 +9,9 @@ import {
   type MailJmapSource,
   type MailLiveData,
 } from "@/lib/api/wgw/mail-jmap-source";
+import type { MailDriveAccess } from "@/lib/models/mail-types";
+import { openTabAt } from "@/lib/files/open-tab-at";
+import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -45,11 +48,44 @@ function writeLocation(patch: { view?: string; thread?: string }) {
 }
 
 /**
+ * Drive for "Save to Drive…": its listings and path lookup load on first use (own chunks), so
+ * Mail's route stays small. A saved file opens in its Drive folder.
+ */
+function createMailDriveAccess(username: string): MailDriveAccess {
+  let operations: ReturnType<MailDriveAccess["loadOperations"]> | null = null;
+  return {
+    loadOperations: () => {
+      operations ??= import("@/lib/api/wgw/drive").then((m) => m.createWgwDriveOperations("/"));
+      // A failed load (offline) is tried again next time.
+      operations.catch(() => {
+        operations = null;
+      });
+      return operations;
+    },
+    folderId: (apiPath) =>
+      import("@/lib/api/wgw/drive-folder-node").then((m) =>
+        m.fetchDriveFolderNodeId(apiPath, username),
+      ),
+    openFile: (fileNodeId) =>
+      openTabAt(() =>
+        import("@/lib/files/chat-file-open").then((m) =>
+          m.driveFolderHrefForNode(fileNodeId, username),
+        ),
+      ),
+  };
+}
+
+/**
  * Mail with the live JMAP source (#401). Loads every mailbox the user may use, rings in new
  * mail from the doorbell, and shows where to connect a mailbox when there is none.
  */
 export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
   const source = useMemo(() => given ?? createMailJmapSource(), [given]);
+  // The list behind Always from this sender: one copy, shared with Settings → Mail.
+  const operations = useMemo(
+    () => ({ ...source.operations, imageSenders: defaultMailImageSenders() }),
+    [source],
+  );
   const navigate = useNavigate();
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<unknown>(null);
@@ -95,6 +131,8 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
   const onViewChange = useCallback((view: string) => writeLocation({ view, thread: "" }), []);
   const onThreadChange = useCallback((thread: string) => writeLocation({ thread }), []);
   const onLogout = useCallback(() => window.location.assign("/logout"), []);
+  const username = data.session.user.username ?? "";
+  const drive = useMemo(() => createMailDriveAccess(username), [username]);
 
   useLivePull(
     "Mail",
@@ -145,7 +183,8 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
           <MailWorkspace
             data={data}
             session={data.session}
-            operations={source.operations}
+            operations={operations}
+            drive={drive}
             listLoading={phase === "loading"}
             initialView={initial.view}
             initialThreadId={initial.thread}
