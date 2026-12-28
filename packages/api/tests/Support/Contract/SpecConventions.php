@@ -82,9 +82,6 @@ final class SpecConventions
     ];
 
     /**
-     * create* POSTs that answer without 201 on purpose, with the reason (#3143).
-     */
-    /**
      * Answers whose "ok" is a result that can be false, not a repeat of the status code.
      */
     private const OK_AS_RESULT = [
@@ -93,6 +90,9 @@ final class SpecConventions
         'POST /installer/action', // a wizard step's outcome, shown next to its error
     ];
 
+    /**
+     * create* POSTs that answer without 201 on purpose, with the reason (#3143).
+     */
     private const CREATE_WITHOUT_201 = [
         'createAuthToken', 'createNativeToken', 'createAuthGuestSession', 'createFilesShareSession', // issue tokens: an OAuth token answer is 200 (RFC 6749 §5.1)
         'createFilesRoom', // resolves the existing collab room of a document
