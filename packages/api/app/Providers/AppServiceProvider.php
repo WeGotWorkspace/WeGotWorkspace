@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Database\WgwSqliteConnection;
 use App\Database\WgwSqliteConnector;
 use App\Dav\Server\SubscriptionCalendars;
+use App\Dav\Storage\DavPayloadCodec;
+use App\Dav\Storage\PlainDavPayloadCodec;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
 use App\Events\ProjectCollaboratorRemoved;
@@ -20,6 +22,7 @@ use App\Services\Mcp\McpRedirectUris;
 use App\Services\Mcp\McpScopes;
 use App\Services\Mcp\PassportKeyStore;
 use App\Services\Notify\MinishlinkWebPushSender;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\WebPushSender;
 use App\Services\Principal\PrincipalSignalingService;
@@ -52,6 +55,9 @@ class AppServiceProvider extends ServiceProvider
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
+        // Notification sources and the views that read them (#3034).
+        NotificationViews::register($this->app);
+        $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(CspFormActions::class);
         $this->app->singleton(EventDispatch::class, function ($app): EventDispatch {

@@ -15,6 +15,7 @@ use App\Services\Auth\Mfa\TotpService;
 use App\Services\Auth\Mfa\UserMfaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 
 /**
@@ -48,7 +49,9 @@ final class TotpController
 
         return response()->json([
             'secret' => $secret,
-            'otpauth_uri' => $this->totp->provisioningUri($request->getHost(), $username, $secret),
+            'otpauthUri' => $uri = $this->totp->provisioningUri($request->getHost(), $username, $secret),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'otpauth_uri' => $uri,
             'davPasswordUsedAt' => $usedAt === null ? null : Carbon::parse($usedAt)->toIso8601String(),
         ]);
     }
@@ -73,16 +76,16 @@ final class TotpController
             $this->wrongCode($username, $request);
         }
 
-        return response()->json(['recovery_codes' => $this->mfa->enable($username, $step)]);
+        return self::recoveryCodesResponse($this->mfa->enable($username, $step));
     }
 
-    public function disable(Request $request): JsonResponse
+    public function disable(Request $request): Response
     {
         $username = $this->username($request);
         $this->assertCurrentCode($username, $request);
         $this->mfa->disable($username);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     public function recoveryCodes(Request $request): JsonResponse
@@ -90,7 +93,7 @@ final class TotpController
         $username = $this->username($request);
         $this->assertCurrentCode($username, $request);
 
-        return response()->json(['recovery_codes' => $this->mfa->newRecoveryCodes($username)]);
+        return self::recoveryCodesResponse($this->mfa->newRecoveryCodes($username));
     }
 
     private function assertCurrentCode(string $username, Request $request): void
@@ -138,5 +141,14 @@ final class TotpController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
         return $principal['username'];
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    private static function recoveryCodesResponse(array $codes): JsonResponse
+    {
+        // recovery_codes: old name, kept one release (#3139); #3146 removes it.
+        return response()->json(['recoveryCodes' => $codes, 'recovery_codes' => $codes]);
     }
 }

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "mx2qxe-1-mesh-h264-cb-rvp8-360p-10v-t180p20-release",
+    "kind": "call",
+    "warm": 10,
+    "secs": 30,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "h264-cb",
+    "recvCodec": "vp8",
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 9,
+        "speaker": -1,
+        "cameraOff": [],
+        "scrollEveryS": 0,
+        "prefetch": true
+      }
+    }
+  },
+  {
+    "id": "mx2qxe-2-mesh-av1-rav1-360p-10v-t180p20-release",
+    "kind": "call",
+    "warm": 10,
+    "secs": 30,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "av1",
+    "recvCodec": "av1",
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 9,
+        "speaker": -1,
+        "cameraOff": [],
+        "scrollEveryS": 0,
+        "prefetch": true
+      }
+    }
+  }
+]

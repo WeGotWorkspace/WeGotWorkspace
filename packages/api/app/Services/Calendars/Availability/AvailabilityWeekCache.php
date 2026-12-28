@@ -10,13 +10,19 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * One entry per (owner, UTC week, fingerprint) in the dedicated
- * `availability` cache store, holding the week's unredacted occurrences and
- * its `complete` flag. Viewer-independent: include, dedupe, exclusion and
- * detail are applied after the read.
+ * `availability` cache store, holding the week's occurrences and its
+ * `complete` flag. Viewer-independent: include, dedupe, exclusion and detail
+ * are applied after the read.
+ *
+ * An entry holds a title or location only where some audience may see it
+ * (#3038): {@see withoutHiddenDetails()} empties them on every other
+ * occurrence before the put. Which calendars show details is part of the
+ * fingerprint, so turning `details` on is a miss that reads the titles again.
  *
  * The fingerprint is every eligible source calendar id with its synctoken
- * (Sabre bumps it on every write path) plus a short hash of the app key, so a
- * write or a key rotation is a miss, never a stale hit.
+ * (Sabre bumps it on every write path), the calendars that show details, and
+ * a short hash of the app key, so a write, a detail change or a key rotation
+ * is a miss, never a stale hit.
  *
  * @phpstan-import-type Occurrence from AvailabilityOccurrenceReader
  *
@@ -30,16 +36,65 @@ final class AvailabilityWeekCache
 
     /**
      * @param  list<CalendarInstance>  $sources
+     * @param  list<int>  $detailCalendars  from {@see detailCalendars()}
      */
-    public function fingerprint(array $sources): string
+    public function fingerprint(array $sources, array $detailCalendars): string
     {
         $tokens = [];
         foreach ($sources as $instance) {
             $tokens[(int) $instance->calendarid] = (int) ($instance->calendar->synctoken ?? 0);
         }
         ksort($tokens);
+        sort($detailCalendars);
+        $parts = [$tokens, $detailCalendars];
 
-        return substr(hash('sha256', json_encode($tokens, JSON_THROW_ON_ERROR).'|'.$this->appKeyId()), 0, 32);
+        return substr(hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR).'|'.$this->appKeyId()), 0, 32);
+    }
+
+    /**
+     * The personal source calendars whose titles and locations some audience
+     * may see: included and set to `details`. Team calendars are always busy.
+     *
+     * @param  list<CalendarInstance>  $personal
+     * @param  array<int, array{include: bool, detail: string}>  $prefs
+     * @return list<int>
+     */
+    public static function detailCalendars(array $personal, array $prefs): array
+    {
+        $ids = [];
+        foreach ($personal as $instance) {
+            $id = (int) $instance->calendarid;
+            if (AvailabilitySettings::includes($prefs, $id)
+                && AvailabilitySettings::detail($prefs, $id) === AvailabilitySettings::DETAIL_DETAILS) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * The entry as it may be stored: title and location only on a personal,
+     * non-private occurrence of a calendar in $detailCalendars, the title
+     * already cut and a URL location already dropped as the filter would.
+     *
+     * @param  WeekEntry  $entry
+     * @param  list<int>  $detailCalendars
+     * @return WeekEntry
+     */
+    public static function withoutHiddenDetails(array $entry, array $detailCalendars): array
+    {
+        $occurrences = [];
+        foreach ($entry['occurrences'] as $occurrence) {
+            $shown = $occurrence['kind'] === AvailabilityOccurrenceReader::KIND_PERSONAL
+                && ! $occurrence['private']
+                && in_array($occurrence['calendarId'], $detailCalendars, true);
+            $occurrence['title'] = $shown ? AvailabilityPeriodFilter::shownTitle($occurrence['title']) : null;
+            $occurrence['location'] = $shown ? AvailabilityPeriodFilter::shownLocation($occurrence['location']) : null;
+            $occurrences[] = $occurrence;
+        }
+
+        return ['occurrences' => $occurrences, 'complete' => $entry['complete']];
     }
 
     /**
@@ -119,7 +174,7 @@ final class AvailabilityWeekCache
 
     private function key(string $owner, int $weekStart, string $fingerprint): string
     {
-        return 'availability:v2:'.hash('sha256', $owner).':'.$weekStart.':'.$fingerprint;
+        return 'availability:v3:'.hash('sha256', $owner).':'.$weekStart.':'.$fingerprint;
     }
 
     private function appKeyId(): string

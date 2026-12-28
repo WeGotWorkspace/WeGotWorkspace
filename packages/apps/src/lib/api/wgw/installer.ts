@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwApiBaseUrl, wgwReadJson } from "@/lib/api/wgw/http";
 import type {
@@ -9,47 +10,47 @@ import type {
 type RequestOptions = { signal?: AbortSignal };
 
 export type InstallerRequirementsPayload = {
-  db_driver: WgwInstallerDbDriver;
+  dbDriver: WgwInstallerDbDriver;
 };
 
 export type InstallerDatabasePayload = {
-  db_driver: WgwInstallerDbDriver;
-  sqlite_path: string;
-  data_dir?: string;
-  mysql_host: string;
-  mysql_port: number;
-  mysql_db: string;
-  mysql_user: string;
-  mysql_password: string;
+  dbDriver: WgwInstallerDbDriver;
+  sqlitePath: string;
+  dataDir?: string;
+  mysqlHost: string;
+  mysqlPort: number;
+  mysqlDb: string;
+  mysqlUser: string;
+  mysqlPassword: string;
 };
 
 export type InstallerSitePayload = {
-  base_uri_override: string;
+  baseUriOverride: string;
   timezone: string;
-  enable_files: boolean;
-  enable_calendars: boolean;
-  enable_contacts: boolean;
-  show_browser_ui: boolean;
+  enableFiles: boolean;
+  enableCalendars: boolean;
+  enableContacts: boolean;
+  showBrowserUi: boolean;
 };
 
 export type InstallerInstallPayload = {
   username: string;
-  display_name: string;
+  displayName: string;
   email: string;
   password: string;
-  password_confirm: string;
-  mail_enabled: boolean;
-  mail_imap_host: string;
-  mail_imap_port: string;
-  mail_imap_security: string;
-  mail_smtp_host: string;
-  mail_smtp_port: string;
-  mail_smtp_security: string;
-  meet_enabled: boolean;
-  rtc_stun_url: string;
-  rtc_turn_url: string;
-  rtc_turn_secret: string;
-  app_url?: string;
+  passwordConfirm: string;
+  mailEnabled: boolean;
+  mailImapHost: string;
+  mailImapPort: string;
+  mailImapSecurity: string;
+  mailSmtpHost: string;
+  mailSmtpPort: string;
+  mailSmtpSecurity: string;
+  meetEnabled: boolean;
+  rtcStunUrl: string;
+  rtcTurnUrl: string;
+  rtcTurnSecret: string;
+  appUrl?: string;
 };
 
 function installerApiBaseUrl(): string {
@@ -66,9 +67,8 @@ async function installerRequest(path: string, init?: RequestInit): Promise<Respo
 
 async function readInstallerError(res: Response, fallback: string): Promise<string> {
   try {
-    const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
-    const detail = payload.error ?? payload.message;
-    if (typeof detail === "string" && detail.trim() !== "") {
+    const detail = apiErrorText(await wgwReadJson(res));
+    if (detail !== null) {
       return detail;
     }
   } catch {

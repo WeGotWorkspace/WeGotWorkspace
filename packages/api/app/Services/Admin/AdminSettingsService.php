@@ -25,7 +25,7 @@ final class AdminSettingsService
 
     /**
      * @param  array<string, mixed>  $values
-     * @return array{ok: true, saved: list<string>}
+     * @return array{saved: list<string>}
      */
     public function save(array $values, bool $clearSmtpPassword = false, bool $clearTurnSecret = false): array
     {
@@ -76,7 +76,7 @@ final class AdminSettingsService
             $this->mcpAudit->log(McpAuditLogger::KILL_SWITCH, 'ok', access: 'write', target: ['enabled' => true]);
         }
 
-        return ['ok' => true, 'saved' => $saved];
+        return ['saved' => $saved];
     }
 
     /**

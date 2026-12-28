@@ -29,6 +29,7 @@ use App\Http\Middleware\WgwSecurityHeaders;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Http\Support\ApiProblem;
 use App\Http\Support\WgwOversizedPost;
 use App\Services\Auth\RefreshCookie;
 use App\Services\Mcp\McpPublicOrigin;
@@ -75,8 +76,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:notify:due-alarms')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:notify:vapid-sweep')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:calendar:imip-poll')->everyMinute()->withoutOverlapping();
-        $schedule->command('wgw:rtc:prune')->hourly()->withoutOverlapping();
+        $schedule->command('wgw:rtc:prune')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
+        $schedule->command('wgw:cache:prune-expired')->hourly()->withoutOverlapping();
         $schedule->command('wgw:auth:prune-challenges')->hourly()->withoutOverlapping();
         $schedule->command('wgw:link-previews:prune')->daily()->withoutOverlapping();
         $schedule->command('wgw:notify:prune')->daily()->withoutOverlapping();
@@ -153,18 +155,13 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // The one render hook for API errors (#1646): ApiHttpException and
         // RealtimeApiException. Contract: .agents/skills/api/rest-design.md.
         $exceptions->render(function (RendersApiError $e) {
-            return response()->json($e->apiErrorBody(), $e->apiErrorStatus(), $e->apiErrorHeaders());
+            return ApiProblem::json($e->apiErrorBody(), $e->apiErrorStatus(), $e->apiErrorHeaders());
         });
         $exceptions->render(function (ValidationException $e) {
-            $message = $e->validator->errors()->first();
-
-            return response()->json([
-                'error' => $message,
-                'code' => 'bad_request',
-            ], 400);
+            return ApiProblem::response(400, $e->validator->errors()->first(), 'bad_request');
         });
         $exceptions->render(function (PostTooLargeException $e) {
-            return response()->json(WgwOversizedPost::payload(), 413);
+            return ApiProblem::json(WgwOversizedPost::payload(), 413);
         });
         $exceptions->render(function (AuthenticationException $e, Request $request) {
             if (! $request->is('mcp') && ! $request->is('mcp/*')) {
@@ -178,10 +175,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
-            return response()->json([
-                'error' => 'Method not allowed.',
-                'code' => 'method_not_allowed',
-            ], 405, $e->getHeaders());
+            return ApiProblem::response(405, 'Method not allowed.', 'method_not_allowed', headers: $e->getHeaders());
         });
         $exceptions->render(function (Throwable $e, Request $request) {
             if (! $request->is('api/*')) {
@@ -217,10 +211,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     default => 'Internal server error.',
                 };
 
-            return response()->json([
-                'error' => $message,
-                'code' => $code,
-            ], $status, $e instanceof HttpExceptionInterface ? $e->getHeaders() : []);
+            return ApiProblem::response($status, $message, $code, headers: $e instanceof HttpExceptionInterface ? $e->getHeaders() : []);
         });
     })
     ->booted(function (): void {

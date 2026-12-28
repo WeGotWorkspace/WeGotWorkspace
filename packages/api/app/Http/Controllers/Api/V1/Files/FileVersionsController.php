@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Api\V1\Files;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
+use App\Http\Support\ApiProblem;
+use App\Http\Support\ListResponse;
+use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabActorResolver;
 use App\Services\Versions\CheckpointBatch;
 use App\Services\Versions\CheckpointRebase;
@@ -43,17 +46,21 @@ final class FileVersionsController
         if ($limit !== null && (! is_string($limit) || preg_match('/^[1-9][0-9]{0,5}$/', $limit) !== 1)) {
             throw new ApiHttpException(400, 'limit must be a positive integer.', 'bad_request');
         }
-        $before = $request->query('before');
+        // before: the old name of cursor, accepted one release (#3141).
+        $before = $request->query('cursor', $request->query('before'));
         if ($before !== null && (! is_string($before) || $before === '')) {
-            throw new ApiHttpException(400, 'before is not a cursor from this list.', 'bad_request');
+            throw new ApiHttpException(400, 'cursor is not a cursor from this list.', 'bad_request');
         }
         $node = $this->access->nodeFor($nodeId, $this->actors->requirePrincipal($request));
         $page = $this->history->page($node, $before, min((int) ($limit ?? VersionHistory::PAGE_DEFAULT), VersionHistory::PAGE_MAX));
 
-        return response()->json(['data' => [
-            'versions' => $this->presenter->many($page['versions']),
-            'nextBefore' => $page['nextBefore'],
-        ]]);
+        $versions = $this->presenter->many($page['versions']);
+
+        return ListResponse::json(
+            $versions,
+            extra: ['nextCursor' => $page['nextBefore'], 'nextBefore' => $page['nextBefore']],
+            legacy: ['data' => ['versions' => $versions, 'nextBefore' => $page['nextBefore']]],
+        );
     }
 
     public function store(Request $request): JsonResponse
@@ -65,7 +72,7 @@ final class FileVersionsController
         }
         $node = $this->access->nodeFor($this->nodeIdFrom($body['nodeId'] ?? null), $this->actors->requirePrincipal($request));
 
-        return response()->json(['data' => $this->presenter->one($this->history->name($node, $name))]);
+        return ResourceResponse::withLegacyData($this->presenter->one($this->history->name($node, $name)), 201);
     }
 
     public function update(Request $request, string $versionId): JsonResponse
@@ -77,7 +84,7 @@ final class FileVersionsController
         $name = CheckpointBatch::name($body['name']);
         [$version] = $this->access->versionFor($versionId, $this->actors->requirePrincipal($request));
 
-        return response()->json(['data' => $this->presenter->one($this->history->rename($version, $name))]);
+        return ResourceResponse::withLegacyData($this->presenter->one($this->history->rename($version, $name)));
     }
 
     public function content(Request $request, string $versionId): Response
@@ -100,10 +107,10 @@ final class FileVersionsController
         [$version, $node] = $this->access->versionFor($versionId, $principal);
         $result = $this->history->restore($version, $node, $principal['username']);
 
-        return response()->json(['data' => [
+        return ResourceResponse::withLegacyData([
             'restored' => $this->presenter->one($result['restored']),
             'beforeRestoreVersionId' => $result['beforeRestoreVersionId'],
-        ]]);
+        ]);
     }
 
     public function storeCheckpoints(Request $request): JsonResponse
@@ -114,10 +121,10 @@ final class FileVersionsController
         try {
             $ids = $this->checkpoints->upload($node, $principal['username'], $batch);
         } catch (CheckpointRebase $e) {
-            return response()->json($e->body(), 409);
+            return ApiProblem::json($e->body(), 409);
         }
 
-        return response()->json(['data' => ['versionIds' => $ids]]);
+        return ResourceResponse::withLegacyData(['versionIds' => $ids]);
     }
 
     private function nodeIdFrom(mixed $nodeId): string

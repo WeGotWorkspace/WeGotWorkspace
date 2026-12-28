@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Support\ApiProblem;
 use App\Services\Api\OpenApiDocumentService;
 use App\Services\Installer\InstallerWebBase;
 use Illuminate\Http\JsonResponse;
@@ -73,21 +74,42 @@ HTML;
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    public function openApi(Request $request): JsonResponse
+    /**
+     * The API description, with an entity tag so a client (the CLI) revalidates
+     * with one conditional GET instead of downloading it again (#3082).
+     */
+    public function openApi(Request $request): Response
     {
-        $webBase = InstallerWebBase::detect();
+        $body = json_encode(
+            $this->openApiDocument->build(InstallerWebBase::detect()),
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+        );
+        $etag = '"'.hash('sha256', $body).'"';
+        $headers = ['ETag' => $etag, 'Cache-Control' => 'no-cache'];
+        if ($this->etagMatches((string) $request->headers->get('If-None-Match', ''), $etag)) {
+            return response('', 304, $headers);
+        }
 
-        return response()->json($this->openApiDocument->build($webBase));
+        return response($body, 200, ['Content-Type' => 'application/json', ...$headers]);
+    }
+
+    private function etagMatches(string $ifNoneMatch, string $etag): bool
+    {
+        foreach (explode(',', $ifNoneMatch) as $candidate) {
+            $candidate = trim($candidate);
+            if ($candidate === '*' || $candidate === $etag || $candidate === 'W/'.$etag) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function asset(string $asset): JsonResponse|Response
     {
         $path = $this->resolveSwaggerAssetPath($asset);
         if (! is_readable($path)) {
-            return response()->json([
-                'error' => 'Swagger UI asset is missing.',
-                'code' => 'docs_unavailable',
-            ], 503);
+            return ApiProblem::response(503, 'Swagger UI asset is missing.', 'docs_unavailable');
         }
 
         return response(File::get($path), 200, [

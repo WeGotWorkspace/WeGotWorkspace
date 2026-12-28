@@ -53,7 +53,7 @@ final class MeetConditionalPollTest extends WgwDatabaseTestCase
         $poll = $this->getJson($this->pollUrl($guest['peerId'], $guest['sessionKey']));
 
         $poll->assertOk();
-        $poll->assertJsonStructure(['peers', 'messages', 'rosterSig']);
+        $poll->assertJsonStructure(['peers', 'messages', 'rosterSig', 'hasMoreChanges']);
         $this->assertIsString($poll->json('rosterSig'));
         $this->assertNotSame('', $poll->json('rosterSig'));
     }
@@ -77,7 +77,8 @@ final class MeetConditionalPollTest extends WgwDatabaseTestCase
         $poll = $this->getJson($this->pollUrl($guest['peerId'], $guest['sessionKey'], 'deadbeef'));
 
         $poll->assertOk();
-        $poll->assertJsonStructure(['peers', 'messages', 'rosterSig']);
+        $poll->assertJsonStructure(['peers', 'messages', 'rosterSig', 'hasMoreChanges']);
+        $poll->assertJson(['hasMoreChanges' => false]);
     }
 
     public function test_roster_change_invalidates_sig(): void
@@ -109,7 +110,7 @@ final class MeetConditionalPollTest extends WgwDatabaseTestCase
             'from' => $guest['peerId'],
             'text' => 'Hello host',
             'sessionKey' => $guest['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         // Same sig, but a message is pending: full payload with the chat line.
         $withMessage = $this->getJson($this->pollUrl($host['peerId'], $host['sessionKey'], $sig));

@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   api-mysql-full:
-    name: API tests (full MySQL suite, shard ${{ matrix.shard }}/3)
+    name: API tests (full MySQL suite)
     if: >-
       github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):')

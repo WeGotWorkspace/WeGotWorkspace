@@ -18,7 +18,7 @@ import type {
  * comes back once, from create; the list never carries it. Creating one asks for the account
  * password: a wrong one is 403 `current_password_invalid`, too many tries are 429 `throttled`
  * (with `Retry-After`), more than 50 active ones are 422 `app_password_limit`. A bad name is 400.
- * Delete answers 200 `{ ok: true }`.
+ * Delete answers 204 with no body.
  */
 const PATH = "/settings/app-passwords";
 
@@ -89,7 +89,7 @@ export function createWgwAppPasswordOperations(): AppPasswordOperations {
       const res = await wgwFetch(PATH);
       if (!res.ok) throw await settingsRequestFailure(res, "GET", PATH);
       const body = (await wgwReadJson(res)) as Partial<SettingsAppPasswordList>;
-      return Array.isArray(body.appPasswords) ? body.appPasswords : [];
+      return Array.isArray(body.list) ? body.list : [];
     },
     create: async (input) => {
       const res = await wgwFetch(PATH, {

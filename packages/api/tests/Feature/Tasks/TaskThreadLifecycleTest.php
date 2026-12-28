@@ -98,11 +98,11 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $this->comment('alice', $taskId, 'Hidden after the delete')->assertCreated();
         $etag = $this->asUser('bob')->getJson('/api/v1/tasks/items/'.$taskId)->headers->get('ETag');
-        $this->asUser('bob')->withHeader('If-Match', (string) $etag)->deleteJson('/api/v1/tasks/items/'.$taskId)->assertOk();
+        $this->asUser('bob')->withHeader('If-Match', (string) $etag)->deleteJson('/api/v1/tasks/items/'.$taskId)->assertNoContent();
 
         $this->assertSame(1, $this->entryCount());
 
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$this->listId)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$this->listId)->assertNoContent();
         $this->assertSame(0, $this->entryCount());
     }
 
@@ -213,7 +213,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $this->comment('alice', $taskId, 'Kept')->assertCreated();
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$this->listIdFor('alice', 'Groceries'))->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$this->listIdFor('alice', 'Groceries'))->assertNoContent();
 
         $this->assertSame(1, $this->entryCount());
         $this->assertSame(['Kept'], array_column($this->entries('bob', $taskId), 'body'));

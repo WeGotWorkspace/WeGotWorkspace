@@ -300,7 +300,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
             'path' => $path,
             'kind' => $kind,
             'defaultAccess' => 'view',
-        ] + ($shareWith === null ? [] : ['shareWith' => $shareWith]))->assertOk()->json('data');
+        ] + ($shareWith === null ? [] : ['shareWith' => $shareWith]))->assertCreated()->json('data');
     }
 
     /**

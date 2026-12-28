@@ -165,7 +165,11 @@ export WGW_E2E_ADMIN_USER="${WGW_E2E_ADMIN_USER:-admin}"
 export WGW_E2E_ADMIN_PASS="${WGW_E2E_ADMIN_PASS:-longpassword99}"
 export WGW_E2E_ADMIN_EMAIL="${WGW_E2E_ADMIN_EMAIL:-admin@e2e.test}"
 cd "$ROOT/tools/api-e2e"
+if [[ "$MODE" == "release" ]]; then
+  export WGW_E2E_INSTALL_RELEASE=1
+fi
 pnpm exec playwright test e2e/install.fresh.spec.ts --retries=0
+unset WGW_E2E_INSTALL_RELEASE
 
 # Point the installed site at the test feed. The installer put .env outside
 # the document root; packages/api/.env.path names it.
@@ -176,11 +180,22 @@ docker exec -u www-data "$CID" sh -euc '
 # PHP can reach the feed over the throwaway CA.
 docker exec "$CID" php -r 'exit(file_get_contents("https://updates.test/manifest.json") === false ? 1 : 0);'
 
+# An install with calendars, contacts, notes, tasks and files: the old
+# updater runs the new migrations' backfills over that data (#3189).
+if [[ "$MODE" == "release" ]]; then
+  WGW_UPGRADE_BASE_URL="$BASE" WGW_UPGRADE_MANIFEST="$WORK/integrity.json" \
+    node "$ROOT/tools/upgrade-e2e/integrity.mjs" seed
+fi
+
 export WGW_ZIP_UPDATE_E2E=1
 export WGW_ZIP_UPDATE_TARGET="$TARGET_VERSION"
 export WGW_ZIP_UPDATE_CANDIDATE_ROOT="$WORK/candidate"
 export WGW_ZIP_UPDATE_CHECK_SW="$CHECK_SW"
 pnpm exec playwright test e2e/zip-update.spec.ts --retries=0
+if [[ "$MODE" == "release" ]]; then
+  WGW_UPGRADE_BASE_URL="$BASE" WGW_UPGRADE_MANIFEST="$WORK/integrity.json" \
+    node "$ROOT/tools/upgrade-e2e/integrity.mjs" verify
+fi
 
 # Files on disk match the candidate; a custom root .htaccess survives.
 docker exec "$CID" sh -euc "test \"\$(cat /var/www/html/VERSION)\" = '${TARGET_VERSION}'"

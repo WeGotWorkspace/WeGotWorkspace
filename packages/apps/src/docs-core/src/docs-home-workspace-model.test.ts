@@ -94,9 +94,35 @@ describe("docs home chrome", () => {
 describe("docs home offline badges", () => {
   const rows = [file({ id: "1", title: "One" }), file({ id: "2", title: "Two" })];
 
-  it("marks only files that are not already available while body sync runs", () => {
-    expect([...docsHomeOfflineSyncingIds(rows, false, new Set(["1"]))]).toEqual([]);
-    expect([...docsHomeOfflineSyncingIds(rows, true, new Set(["1"]))]).toEqual(["2"]);
+  const syncing = (
+    listed: readonly DriveFile[],
+    overrides: Partial<Parameters<typeof docsHomeOfflineSyncingIds>[1]> = {},
+  ) =>
+    [
+      ...docsHomeOfflineSyncingIds(listed, {
+        isQueued: () => true,
+        offlineAvailableIds: new Set(),
+        availabilityResolved: true,
+        online: true,
+        ...overrides,
+      }),
+    ].sort();
+
+  it("marks only queued files that are not already on the device", () => {
+    expect(syncing(rows, { offlineAvailableIds: new Set(["1"]) })).toEqual(["2"]);
+    expect(syncing(rows, { isQueued: () => false })).toEqual([]);
+  });
+
+  it("never marks a Doc the run will not fetch (outside the lean window, too large)", () => {
+    expect(syncing(rows, { isQueued: (f) => f.id === "1" })).toEqual(["1"]);
+  });
+
+  it("marks nothing before the first availability pass: a cold start badged every row", () => {
+    expect(syncing(rows, { availabilityResolved: false })).toEqual([]);
+  });
+
+  it("marks nothing offline, where the body sync fetches nothing", () => {
+    expect(syncing(rows, { online: false })).toEqual([]);
   });
 
   it("never marks Word files or Google links, which do not sync offline (#1983)", () => {
@@ -105,7 +131,7 @@ describe("docs home offline badges", () => {
       file({ id: "g", title: "Plan.gdoc" }),
       file({ id: "m", title: "Plan.md" }),
     ];
-    expect([...docsHomeOfflineSyncingIds(listed, true, new Set())]).toEqual(["m"]);
+    expect(syncing(listed)).toEqual(["m"]);
   });
 
   it("returns the pending set unchanged when nothing is hydrating", () => {

@@ -119,7 +119,7 @@ final class OAuthSessionController
             $id,
             AuthChallenge::CLIENT_OAUTH,
             $this->stringInput($request, 'code'),
-            $this->stringInput($request, 'recovery_code'),
+            $this->stringInput($request, 'recoveryCode') ?? $this->stringInput($request, 'recovery_code'),
             $ip,
             $request->getHost(),
         );
@@ -166,6 +166,8 @@ final class OAuthSessionController
         if ($request->expectsJson()) {
             $body = ['ok' => true, 'status' => 'ok', 'redirect' => $target];
             if ($recoveryCodes !== null) {
+                $body['recoveryCodes'] = $recoveryCodes;
+                // Old name, kept one release (#3139); #3146 removes it.
                 $body['recovery_codes'] = $recoveryCodes;
             }
 

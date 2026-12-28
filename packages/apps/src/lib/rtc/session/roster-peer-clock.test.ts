@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LANE_DIAL_MS, RosterPeerClock, UNLINKED_PEER_FAST_WINDOW_MS } from "./roster-peer-clock";
 
 describe("RosterPeerClock", () => {
@@ -48,6 +48,20 @@ describe("RosterPeerClock", () => {
     expect(clock.isDialing("bea", false)).toBe(true);
   });
 
+  it("tells a listener about failed and successful dials as it records them (#2985)", () => {
+    const clock = new RosterPeerClock(() => 0);
+    const onDialFailed = vi.fn();
+    const onDialOk = vi.fn();
+    const port = clock.withListener({ onDialFailed, onDialOk });
+    clock.noteRoster(["gone"]);
+    port.noteFailedDial("gone", 2);
+    expect(onDialFailed).toHaveBeenCalledWith("gone", 2);
+    expect(clock.isDialing("gone", false)).toBe(false);
+    port.noteDialOk("gone");
+    expect(onDialOk).toHaveBeenCalledWith("gone");
+    expect(clock.isDialing("gone", false)).toBe(true);
+  });
+
   describe("isFreshDial (#2460)", () => {
     it("ends the lane for a failed dial, but keeps the fast window", () => {
       let now = 0;
@@ -93,6 +107,41 @@ describe("RosterPeerClock", () => {
       expect(clock.isFreshDial("bea", true, "connected")).toBe(false);
       now = 90_000;
       expect(clock.isFreshDial("bea", false, "disconnected")).toBe(true);
+    });
+  });
+
+  describe("a peer that vanished (#2985)", () => {
+    it("stops holding the fast poll and the lane after the second failed dial", () => {
+      let now = 0;
+      const clock = new RosterPeerClock(() => now);
+      clock.noteRoster(["gone"]);
+      expect(clock.isDialing("gone", true)).toBe(false);
+      now = 1_000;
+      // The lid closed: the link drops (a fresh wait), the first dial fails.
+      expect(clock.isDialing("gone", false)).toBe(true);
+      clock.noteFailedDial("gone", 1);
+      expect(clock.isDialing("gone", false)).toBe(true);
+      expect(clock.isFreshDial("gone", false, "disconnected")).toBe(true);
+      clock.noteFailedDial("gone", 2);
+      expect(clock.isDialing("gone", false)).toBe(false);
+      expect(clock.isFreshDial("gone", false, "disconnected")).toBe(false);
+      // A redial later (the presence retry) does not bring the fast poll back.
+      now = 30_000;
+      expect(clock.isDialing("gone", false)).toBe(false);
+    });
+
+    it("forgets the failed dials once the peer connects or leaves", () => {
+      let now = 0;
+      const clock = new RosterPeerClock(() => now);
+      clock.noteRoster(["bea", "cy"]);
+      clock.noteFailedDial("bea", 2);
+      clock.noteFailedDial("cy", 2);
+      clock.noteDialOk("bea");
+      now = 1_000;
+      expect(clock.isDialing("bea", false)).toBe(true);
+      clock.noteRoster(["bea"]);
+      clock.noteRoster(["bea", "cy"]);
+      expect(clock.isDialing("cy", false)).toBe(true);
     });
   });
 });

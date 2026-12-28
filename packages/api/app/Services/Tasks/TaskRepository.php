@@ -15,7 +15,10 @@ use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
+use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
+use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\VObject\ICalendarInPlacePatcher;
+use App\Services\VObject\ICalendarRecurrence;
 use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Database\Eloquent\Model;
@@ -304,6 +307,7 @@ final class TaskRepository
 
     /**
      * @param  array<string, mixed>  $patch
+     * @param  string|null  $targetListId  Moves the task to this list (JMAP `taskListIds`); REST never moves on PATCH.
      * @return array<string, mixed>
      */
     public function patch(
@@ -313,6 +317,7 @@ final class TaskRepository
         ?string $ifMatch = null,
         ?string $ifUnmodifiedSince = null,
         bool $requirePrecondition = true,
+        ?string $targetListId = null,
     ): array {
         $this->assignees->assertPatchUsesStableIds($patch);
 
@@ -324,6 +329,7 @@ final class TaskRepository
             $ifUnmodifiedSince,
             $requirePrecondition,
             'Could not load patched task.',
+            $targetListId,
         );
     }
 
@@ -409,9 +415,18 @@ final class TaskRepository
                 }
 
                 $target = $this->resolveMoveTarget($username, $targetListId, $instance, $objectUri, $vtodoUid);
+                $builtPayload = $buildPayload($existingTask);
+                // The stored UID is known only here: a PATCH, or a PUT without `uid`, cannot be checked earlier (#1415).
+                $relatedError = TaskRelatedTo::validationError(
+                    $builtPayload['relatedTo'] ?? null,
+                    is_string($existingTask['uid'] ?? null) ? $existingTask['uid'] : null,
+                );
+                if ($relatedError !== null) {
+                    throw new ApiHttpException(400, $relatedError, 'bad_request');
+                }
                 $taskPayload = $this->assignees->prepare(
                     $existingTask,
-                    $this->normalizeTaskPayload($buildPayload($existingTask), $existingTask),
+                    $this->normalizeTaskPayload($builtPayload, $existingTask),
                     $target,
                     $username,
                     $instance,
@@ -607,6 +622,22 @@ final class TaskRepository
     {
         $task = $payload;
         unset($task['id'], $task['taskListId'], $task['taskListIds'], $task['@type']);
+        // #3145: rules are stored and compared in the RFC 8984 form; the legacy
+        // copy a client may echo back is read-only.
+        unset($task[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES]);
+        if (isset($task['recurrenceRules']) && is_array($task['recurrenceRules'])) {
+            $toRfc = static fn (array $rules): array => array_map(
+                static fn (mixed $rule): mixed => is_array($rule) ? ICalendarRecurrence::toRfc8984Rule($rule) : $rule,
+                $rules,
+            );
+            $task['recurrenceRules'] = $toRfc($task['recurrenceRules']);
+            $legacy = $existingTask !== null ? ($existingTask[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES] ?? null) : null;
+            if (is_array($legacy) && isset($existingTask['recurrenceRules']) && $task['recurrenceRules'] == $toRfc($legacy)) {
+                // The legacy form lacks byHour and the like; echoing it back, in either
+                // form, is no change.
+                $task['recurrenceRules'] = $existingTask['recurrenceRules'];
+            }
+        }
 
         if (! isset($task['uid']) || ! is_string($task['uid']) || trim($task['uid']) === '') {
             $task['uid'] = $existingTask['uid'] ?? 'urn:uuid:'.Str::uuid()->toString();
@@ -655,6 +686,7 @@ final class TaskRepository
                 $to,
                 $taskListId,
                 $owners,
+                $actor,
             ),
         );
     }
@@ -716,6 +748,10 @@ final class TaskRepository
         $baseline['id'] = $taskPayload['id'];
         $baseline['taskListId'] = $taskPayload['taskListId'];
         $baseline['uid'] = $taskPayload['uid'];
+        // A payload without `relatedTo` keeps the stored links; `null` or `{}` clears them.
+        if (! array_key_exists('relatedTo', $taskPayload) && isset($existingTask['relatedTo'])) {
+            $taskPayload['relatedTo'] = $existingTask['relatedTo'];
+        }
         $taskPayload = self::withSequenceBump($baseline, $taskPayload);
 
         return ICalendarInPlacePatcher::patch(

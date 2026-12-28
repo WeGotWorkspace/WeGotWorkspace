@@ -76,7 +76,7 @@ final class UpdateRunner
             'updateChannel' => $this->channels->current(),
             'installedVersion' => $installedVersion,
             'schemaVersion' => $this->schemaMigrator->currentVersion(),
-            'latest' => $latest,
+            'latest' => ReleasePresenter::present($latest),
             'updateAvailable' => $hasRequiredMetadata && self::isUpdateAvailable($installedVersion, $latest),
             'compatible' => $compatible,
             'backups' => $this->backups->listBackups(),
@@ -320,6 +320,7 @@ final class UpdateRunner
         $backupBaseName = $this->backups->buildBackupBaseName($beforeVersion, $targetVersion);
         $backupDir = $this->store->absolutePath($this->store->backupDir()).'/'.$backupBaseName;
         $backupArchivePath = $this->store->absolutePath($this->store->backupDir()).'/'.$backupBaseName.'.zip';
+        $envCopyPath = $this->backups->envCopyPath($backupBaseName);
         // VERSION is written only after applyPaths() succeeds. Copying it here
         // would publish the new version while a later path can still fail, and
         // check() would then report that no update is available.
@@ -371,7 +372,7 @@ final class UpdateRunner
             self::writeStatus('backing_up', $beforeVersion, $targetVersion);
             @mkdir($backupDir, 0775, true);
             $this->packages->backupDatabase($backupDir, $beforeVersion, $targetVersion);
-            $this->packages->backupApiEnvFile($backupDir);
+            $this->packages->backupApiEnvFile($envCopyPath);
             self::throwIfCancelRequested();
             $this->files->assertApplyCapacity($releaseRoot, $this->install->installRoot(), $replacePaths);
 
@@ -401,7 +402,7 @@ final class UpdateRunner
                 // Intentional. Paths are replaced in order and not restored.
                 // A later path can fail after earlier paths already match the
                 // new release. Recovery is the database backup taken before
-                // the swap, plus packages/api/.env inside that archive.
+                // the swap, plus the packages/api/.env copy kept beside it.
                 $this->store->appendLog(
                     'Automatic file rollback skipped: updater is configured for database-only backups.'
                 );
@@ -426,6 +427,7 @@ final class UpdateRunner
                     $this->store->appendLog('Backup archive creation failed: '.$archiveError->getMessage());
                 }
             }
+            $this->backups->afterUpdate($envCopyPath, $result['ok'] === true, self::didStartApplyingFiles());
             $result['finishedAt'] = date('c');
             $state = $this->store->read();
             $state['last_result'] = $result;
@@ -496,6 +498,7 @@ final class UpdateRunner
         } elseif (! @unlink($path)) {
             throw new \RuntimeException('Could not delete backup.');
         }
+        $this->backups->removeEnvCopy($name);
 
         return $this->getState();
     }

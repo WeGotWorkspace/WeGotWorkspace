@@ -74,6 +74,7 @@ final class TaskConversionSupport
         'alerts',
         'participants',
         'icsProps',
+        'relatedTo',
     ];
 
     /**
@@ -88,7 +89,7 @@ final class TaskConversionSupport
         'UID', 'SUMMARY', 'DESCRIPTION', 'DTSTART', 'DUE', 'COMPLETED', 'STATUS',
         'PERCENT-COMPLETE', 'PRIORITY', 'CATEGORIES', 'CLASS', 'CREATED', 'LAST-MODIFIED',
         'RRULE', 'EXDATE', 'RECURRENCE-ID', 'ORGANIZER', 'ATTENDEE', 'DTSTAMP', 'SEQUENCE',
-        self::SORT_ORDER_PROPERTY,
+        TaskRelatedTo::PROPERTY, self::SORT_ORDER_PROPERTY,
     ];
 
     /** The stored place of a VTODO: a non-negative whole number, else 0 (none). */

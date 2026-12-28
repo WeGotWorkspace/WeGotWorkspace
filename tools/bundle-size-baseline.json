@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 642426,
-    "brotli": 529724,
-    "reason": "Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 650411,
+    "brotli": 538677,
+    "reason": "Tasks data layer over JMAP (#3170 chunk D, 2026-12-27): the JMAP tasks client, adapter and the Task/get properties list now ship with the Tasks API source that the entry reaches (+7.8 KiB gzip over the old baseline of 642426). Measured in the CI build of #3192 (run 52160723554). Earlier: Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:admin": {
     "gzip": 33437,
@@ -55,8 +55,8 @@
     "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.5 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2932014,
-    "brotli": 2368800,
-    "reason": "Raised with product-lead (code owner) approval, 2026-12-19: earlier merges grew main ~28.6 KiB gzip over the previous baseline (2902909), leaving ~0.4 KiB of margin; the shared-device team availability fix (#2952) adds 495 B (in-memory fetched weeks in the calendar route)."
+    "gzip": 2962275,
+    "brotli": 2421807,
+    "reason": "Tasks data layer over JMAP (#3170 chunk D, 2026-12-27): the new JMAP tasks client and adapter land in the entry (+7.8 KiB gzip) and the Tasks route (+29.6 KiB gzip in total over the old baseline, measured in the CI build of #3192, run 52160723554). Needs code-owner review. Earlier: Raised with product-lead (code owner) approval, 2026-12-19: earlier merges grew main ~28.6 KiB gzip over the previous baseline (2902909), leaving ~0.4 KiB of margin; the shared-device team availability fix (#2952) adds 495 B (in-memory fetched weeks in the calendar route)."
   }
 }

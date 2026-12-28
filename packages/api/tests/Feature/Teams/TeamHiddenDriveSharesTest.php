@@ -292,7 +292,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             'path' => self::FOLDER,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->leave('carol', 't1');
 
@@ -318,7 +318,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     private function assertSharedWithCarol(string $shareId): void

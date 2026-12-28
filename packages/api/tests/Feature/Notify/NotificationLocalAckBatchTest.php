@@ -44,8 +44,7 @@ final class NotificationLocalAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => $ids])
-            ->assertOk()
-            ->assertExactJson(['ok' => true]);
+            ->assertNoContent();
 
         foreach ($ids as $id) {
             $this->assertNotNull($this->localDelivery($id)->acked_at);
@@ -61,8 +60,7 @@ final class NotificationLocalAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => [$own, $bobs, '01UNKNOWNNOTIFICATIONID000']])
-            ->assertOk()
-            ->assertExactJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertNotNull($this->localDelivery($own)->acked_at);
         $this->assertNull($this->localDelivery($bobs)->acked_at);
@@ -74,8 +72,7 @@ final class NotificationLocalAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => [$bobs]])
-            ->assertOk()
-            ->assertExactJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertNull($this->localDelivery($bobs)->acked_at);
     }
@@ -86,12 +83,12 @@ final class NotificationLocalAckBatchTest extends WgwDatabaseTestCase
         $id = $this->seedNotification('alice', 'one');
         $token = $this->issueBearerTokenFor('alice');
 
-        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertOk();
+        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertNoContent();
         $first = $this->localDelivery($id)->acked_at;
         $this->assertNotNull($first);
 
         Carbon::setTestNow(Carbon::parse('2026-11-03T01:00:05Z'));
-        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertOk();
+        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertNoContent();
 
         $this->assertTrue($first->equalTo($this->localDelivery($id)->acked_at));
         Carbon::setTestNow();
@@ -131,7 +128,7 @@ final class NotificationLocalAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => $ids])
-            ->assertOk();
+            ->assertNoContent();
     }
 
     public function test_single_row_local_ack_still_answers_404_for_a_foreign_row(): void

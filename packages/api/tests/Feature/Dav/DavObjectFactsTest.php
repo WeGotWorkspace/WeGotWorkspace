@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Dav;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
+use App\Dav\Storage\DavPayloadCodec;
 use App\Models\Addressbook;
 use App\Models\CalendarObject;
 use App\Models\Notification;
@@ -15,7 +17,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\TasksTestFixtures;
@@ -107,7 +108,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $facts->refresh();
         $object = CalendarObject::query()->where('uri', 'gone.ics')->firstOrFail();
 
-        (new CalPDO(DB::connection('wgw')->getPdo()))->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'gone.ics');
+        (app(WgwCalendarBackendFactory::class)->calBackend())->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'gone.ics');
         $facts->prune();
 
         $this->assertSame(0, DB::connection('wgw')->table('calendarobject_facts')->where('calendarobject_id', $object->id)->count());
@@ -319,6 +320,32 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame(0, app(CardKindIndex::class)->refresh());
     }
 
+    public function test_the_previous_releases_updater_process_can_run_the_backfills(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $this->seedEventViaPdo('bob', 'before.ics', $this->eventIcs($now, alarm: true));
+        $this->seedCardViaPdo('bob', 'team.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:team\r\nKIND:group\r\nFN:Team\r\nEND:VCARD\r\n");
+        $db = DB::connection('wgw');
+        foreach (['calendarobject_facts', 'calendarobject_fact_state', 'card_kinds', 'calendarobject_alarm_checks', 'card_search_text'] as $table) {
+            $db->table($table)->delete();
+        }
+
+        // The old updater migrates in its own process, which booted 0.1.138's
+        // providers: the payload codec is not bound there (#3189). Each
+        // migration is run with the codec unbound, so each guards itself.
+        foreach (['2026_12_23_001100_wgw_create_dav_object_facts', '2026_12_24_001100_wgw_create_calendarobject_alarm_checks', '2026_12_25_001100_wgw_create_card_search_text'] as $name) {
+            unset($this->app[DavPayloadCodec::class]);
+            $this->assertFalse($this->app->bound(DavPayloadCodec::class));
+            $migration = require base_path('database/migrations/wgw/'.$name.'.php');
+            $migration->up();
+        }
+
+        $id = (int) CalendarObject::query()->where('uri', 'before.ics')->value('id');
+        $this->assertSame([$id], $this->ids(app(CalendarObjectFacts::class), CalendarObjectFacts::ALARM));
+        $this->assertSame('group', $db->table('card_kinds')->value('kind'));
+        $this->assertSame(1, $db->table('card_search_text')->count());
+    }
+
     private function eventIcs(DateTimeImmutable $now, bool $alarm): string
     {
         $start = $now->modify('+15 minutes')->format('Ymd\THis\Z');
@@ -330,7 +357,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
 
     private function updateEventViaPdo(string $username, string $eventUri, string $ics): void
     {
-        (new CalPDO(DB::connection('wgw')->getPdo()))->updateCalendarObject(
+        (app(WgwCalendarBackendFactory::class)->calBackend())->updateCalendarObject(
             $this->resolveCalendarBackendId($username, 'default'),
             $eventUri,
             $ics,

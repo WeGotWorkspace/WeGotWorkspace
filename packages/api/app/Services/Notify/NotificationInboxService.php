@@ -15,6 +15,7 @@ final class NotificationInboxService
     public function __construct(
         private readonly NotificationInboxMarkers $markers,
         private readonly ExternalNotifications $external,
+        private readonly NotificationViews $views,
     ) {}
 
     /**
@@ -29,6 +30,7 @@ final class NotificationInboxService
             $query->whereNull('read_at');
         }
         $rows = $query->limit(100)->get();
+        $this->views->prime($rows);
         $unreadCount = Notification::query()
             ->where('principal', strtolower($username))
             ->whereNull('read_at')
@@ -63,7 +65,10 @@ final class NotificationInboxService
             ->whereNull('acked_at')
             ->update(['acked_at' => $now]);
 
-        return $this->serialize($row->fresh() ?? $row);
+        $row = $row->fresh() ?? $row;
+        $this->views->prime([$row]);
+
+        return $this->serialize($row);
     }
 
     /**
@@ -156,17 +161,16 @@ final class NotificationInboxService
      */
     public function serialize(Notification $row): array
     {
-        $copy = NotificationCopyFormatter::forNotification($row);
-        $data = $this->external->facts($row);
+        $view = $this->views->of($row);
 
         return [
             'id' => (string) $row->id,
             'eventId' => (string) $row->event_id,
             'domain' => (string) $row->domain,
             'action' => (string) $row->action,
-            'data' => $data,
-            'title' => $copy['title'],
-            'body' => $copy['body'],
+            'data' => $view->data,
+            'title' => $view->title,
+            'body' => $view->body,
             'navigate' => (string) $row->navigate,
             'tag' => $row->tag !== null ? (string) $row->tag : null,
             'projectId' => $this->external->scope($row, $row->project_id !== null ? (string) $row->project_id : null),

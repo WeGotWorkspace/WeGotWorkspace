@@ -283,7 +283,7 @@ test("five apps, the user switches tab every 15 s", async ({ browser }) => {
 
 /**
  * The host's log named these two referers: Calendar week (the task overlay's
- * `GET /tasks/items`) and Contacts (the push stream). Calendar and Contacts in
+ * Tasks reads, JMAP since #3170) and Contacts (the push stream). Calendar and Contacts in
  * two tabs, the user switching between them every 15 s.
  */
 test("Calendar week and Contacts, the user switches between them every 15 s", async ({

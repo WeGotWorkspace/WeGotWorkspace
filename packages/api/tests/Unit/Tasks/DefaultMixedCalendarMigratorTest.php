@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Tasks;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Calendar;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
-use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\TasksTestFixtures;
@@ -30,7 +29,7 @@ final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
         $this->seedWgwUser('mixed-user');
         $principalUri = 'principals/mixed-user';
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VTODO', 'VJOURNAL']),
@@ -66,7 +65,7 @@ final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
         $this->seedWgwUser('clean-user');
         app(InboxTaskListProvisioner::class)->ensureForPrincipal('principals/clean-user');
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar('principals/clean-user', 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VJOURNAL']),
@@ -82,7 +81,7 @@ final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
         $this->seedWgwUser('legacy-mixed');
         $principalUri = 'principals/legacy-mixed';
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, 'default', [
             '{DAV:}displayname' => 'Mixed default',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VTODO']),

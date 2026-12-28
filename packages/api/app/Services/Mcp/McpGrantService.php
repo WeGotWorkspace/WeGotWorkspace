@@ -6,7 +6,7 @@ namespace App\Services\Mcp;
 
 use App\Models\McpAuditEvent;
 use App\Models\User;
-use Illuminate\Support\Carbon;
+use App\Support\IsoTime;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Token;
@@ -143,11 +143,10 @@ final class McpGrantService
             ->where('client_id', $clientId)
             ->where('event_type', McpAuditLogger::GRANT_CREATED)
             ->min('created_at');
-        if (is_string($at) && $at !== '') {
-            return Carbon::parse($at)->toIso8601String();
-        }
 
-        return optional($token->getAttribute('created_at'))?->toIso8601String() ?? now()->toIso8601String();
+        return IsoTime::fromValue($at)
+            ?? IsoTime::fromValue($token->getAttribute('created_at'))
+            ?? IsoTime::fromDate(now());
     }
 
     private function lastUsedAt(string $username, string $clientId): ?string
@@ -158,7 +157,7 @@ final class McpGrantService
             ->where('event_type', McpAuditLogger::TOOL_CALL)
             ->max('created_at');
 
-        return is_string($at) && $at !== '' ? Carbon::parse($at)->toIso8601String() : null;
+        return IsoTime::fromValue($at);
     }
 
     private function originFromRedirects(Client $client): string

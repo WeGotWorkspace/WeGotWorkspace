@@ -109,7 +109,7 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
         $carolsId = collect($this->withBearer($this->issueBearerTokenFor('carol'))->getJson('/api/v1/tasks/tasklists')->json('list'))
             ->firstWhere('name', 'Dismissed')['id'] ?? null;
         $this->assertIsString($carolsId);
-        $this->withBearer($this->issueBearerTokenFor('carol'))->deleteJson('/api/v1/tasks/tasklists/'.$carolsId)->assertOk();
+        $this->withBearer($this->issueBearerTokenFor('carol'))->deleteJson('/api/v1/tasks/tasklists/'.$carolsId)->assertNoContent();
 
         $this->assertForbidden($this->join('carol', $room));
     }

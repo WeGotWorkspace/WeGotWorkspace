@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mcp;
 
 use App\Models\McpConsent;
-use Illuminate\Support\Carbon;
+use App\Support\IsoTime;
 
 /**
  * Remembers where and when a user approved an assistant: the consent browser's
@@ -36,7 +36,7 @@ final class McpConsentRecorder
         foreach (McpConsent::query()->where('username', $username)->get() as $row) {
             $byClient[$row->client_id] = [
                 'userAgent' => $row->user_agent,
-                'approvedAt' => Carbon::parse((string) $row->approved_at)->toIso8601String(),
+                'approvedAt' => IsoTime::fromUtcString((string) $row->approved_at),
             ];
         }
 

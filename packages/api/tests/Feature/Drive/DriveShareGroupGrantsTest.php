@@ -41,7 +41,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'groups/team' => ['access' => 'view'],
             ],
-        ])->assertOk()
+        ])->assertCreated()
             ->assertJsonPath('data.shareWith.groups/team.access', 'view');
 
         $aliceToken = $this->adminBearerToken();
@@ -75,7 +75,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'groups/team' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $shareId = (string) $create->json('data.id');
         $updatedAt = (string) $create->json('data.updatedAt');
@@ -107,7 +107,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'full'],
                 'groups/team' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->adminBearerToken())->getJson('/api/v1/files/shared-with-me');
         $response->assertOk()
@@ -126,7 +126,7 @@ final class DriveShareGroupGrantsTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'groups/team' => ['access' => 'edit'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shared-with-me');
         $response->assertOk()

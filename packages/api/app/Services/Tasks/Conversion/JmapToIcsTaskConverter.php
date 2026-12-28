@@ -103,6 +103,7 @@ final class JmapToIcsTaskConverter
             // checks the top-level map, so an override never writes participants.
             unset(
                 $overrideTask['participants'],
+                $overrideTask['relatedTo'],
                 $overrideTask['recurrenceRules'],
                 $overrideTask['recurrenceOverrides'],
                 $overrideTask['excludedRecurrenceDates'],
@@ -197,6 +198,7 @@ final class JmapToIcsTaskConverter
 
         TaskConversionSupport::writeSortOrderToVtodo($todo, $task);
         TaskConversionSupport::writeParticipantsToVtodo($todo, $task);
+        TaskRelatedTo::writeToVtodo($todo, $task);
         TaskConversionSupport::writeIcsPropsToVtodo($todo, $task);
 
         return $todo;

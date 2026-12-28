@@ -54,6 +54,52 @@ final class AvailabilityCacheTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_the_cache_holds_no_title_or_location_nobody_may_see(): void
+    {
+        $this->seedNamedCalendarFor('bob', 'work', 'Work');
+        $this->seedEventViaPdo('bob', 'busy.ics', $this->eventIcs('busy', ':20300107T100000Z', ':20300107T110000Z', ['SUMMARY:Salary talk', 'LOCATION:HR office']));
+        $this->seedEventViaPdo('bob', 'shown.ics', $this->eventIcs('shown', ':20300107T120000Z', ':20300107T130000Z', ['SUMMARY:Roadmap review', 'LOCATION:Room 7']), 'work');
+        $this->seedEventViaPdo('bob', 'private.ics', $this->eventIcs('private', ':20300107T140000Z', ':20300107T150000Z', ['SUMMARY:Doctor visit', 'CLASS:PRIVATE']), 'work');
+        $this->seedEventViaPdo('bob', 'call.ics', $this->eventIcs('call', ':20300107T160000Z', ':20300107T170000Z', ['SUMMARY:Call', 'LOCATION:https://meet.example.test/secret-room']), 'work');
+        $this->seedEventViaPdo('groups/eng', 'team.ics', $this->eventIcs('team', ':20300108T100000Z', ':20300108T110000Z', ['SUMMARY:Team offsite', 'LOCATION:Castle']), 'eng');
+        app(AvailabilitySettings::class)->setPref('bob', $this->calendarId('principals/bob', 'work'), null, AvailabilitySettings::DETAIL_DETAILS);
+
+        $titles = array_column($this->busy()->periods(), 'title');
+
+        $this->assertSame(['Roadmap review', 'Call'], $titles);
+        $stored = implode('', array_map(static fn (string $file): string => (string) File::get($file), $this->cacheFiles()));
+        $this->assertStringContainsString('Roadmap review', $stored);
+        $this->assertStringContainsString('Room 7', $stored);
+        foreach (['Salary talk', 'HR office', 'Doctor visit', 'secret-room', 'Team offsite', 'Castle'] as $hidden) {
+            $this->assertStringNotContainsString($hidden, $stored);
+        }
+    }
+
+    public function test_turning_details_on_misses_the_cache_and_shows_the_title(): void
+    {
+        $this->seedEventViaPdo('bob', 'a.ics', $this->eventIcs('a', ':20300107T100000Z', ':20300107T110000Z', ['SUMMARY:Planning', 'LOCATION:Room 2']));
+        $this->assertArrayNotHasKey('title', $this->busy()->periods()[0]);
+        $this->assertCount(1, $this->cacheFiles());
+
+        app(AvailabilitySettings::class)->setPref('bob', $this->calendarId('principals/bob', 'default'), null, AvailabilitySettings::DETAIL_DETAILS);
+        $period = $this->busy()->periods()[0];
+
+        $this->assertSame('Planning', $period['title'] ?? null);
+        $this->assertSame('Room 2', $period['location'] ?? null);
+        $this->assertCount(2, $this->cacheFiles());
+    }
+
+    public function test_a_cache_hit_shows_the_same_details_as_the_read(): void
+    {
+        $this->seedEventViaPdo('bob', 'a.ics', $this->eventIcs('a', ':20300107T100000Z', ':20300107T110000Z', ['SUMMARY:'.str_repeat('y', 250), 'LOCATION:Room 2']));
+        app(AvailabilitySettings::class)->setPref('bob', $this->calendarId('principals/bob', 'default'), null, AvailabilitySettings::DETAIL_DETAILS);
+        $read = $this->busy()->periods();
+        $this->silentlyDropObjects();
+
+        $this->assertSame($read, $this->busy()->periods());
+        $this->assertSame(200, mb_strlen((string) ($read[0]['title'] ?? '')));
+    }
+
     public function test_a_one_week_call_and_a_multi_week_call_share_the_week(): void
     {
         $this->seedEventViaPdo('bob', 'a.ics', $this->eventIcs('a', ':20300107T100000Z', ':20300107T110000Z'));
@@ -194,7 +240,7 @@ final class AvailabilityCacheTest extends WgwDatabaseTestCase
             return [];
         }
 
-        return array_map(static fn ($file): string => $file->getPathname(), File::allFiles($this->availabilityCacheDir));
+        return array_values(array_map(static fn ($file): string => $file->getPathname(), File::allFiles($this->availabilityCacheDir)));
     }
 
     private function calendarId(string $principalUri, string $uri): int

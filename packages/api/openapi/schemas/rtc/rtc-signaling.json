@@ -198,8 +198,7 @@
         }
       },
       "sessionKey": {
-        "type": "string",
-        "nullable": true,
+        "type": ["string", "null"],
         "pattern": "^[a-f0-9]{64}$",
         "description": "Server-issued guest session key for meeting rooms. 64 hex characters: 16 random bytes plus the leading HMAC-SHA256 under APP_KEY. Null for an authenticated member."
       },
@@ -250,7 +249,7 @@
   },
   "RtcPollResponse": {
     "type": "object",
-    "required": ["peers", "messages", "rosterSig"],
+    "required": ["peers", "messages", "rosterSig", "hasMoreChanges"],
     "properties": {
       "peers": {
         "type": "array",
@@ -268,18 +267,15 @@
         "type": "string",
         "description": "Roster signature to echo as `?sig=` on the next poll."
       },
+      "hasMoreChanges": {
+        "type": "boolean",
+        "description": "True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today."
+      },
       "ticket": {
         "type": "string",
         "description": "Signed collaboration ticket, refreshed on every poll."
       }
     }
-  },
-  "RtcSendEventResponse": {
-    "description": "The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll.",
-    "allOf": [
-      { "$ref": "#/components/schemas/OkResponse" },
-      { "$ref": "#/components/schemas/RtcPollResponse" }
-    ]
   },
   "RtcSendEventRequest": {
     "type": "object",

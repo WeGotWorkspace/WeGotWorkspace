@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Exceptions\ApiHttpException;
+use App\Http\Support\ListResponse;
 use App\Services\Federation\Provider\ManualClients;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use InvalidArgumentException;
 
 /**
@@ -20,7 +22,9 @@ final class FederationClientsController
 
     public function index(): JsonResponse
     {
-        return response()->json(['clients' => $this->clients->all()]);
+        $clients = $this->clients->all();
+
+        return ListResponse::json($clients, legacy: ['clients' => $clients]);
     }
 
     public function store(Request $request): JsonResponse
@@ -34,12 +38,12 @@ final class FederationClientsController
         return response()->json($body, 201)->withHeaders(['Cache-Control' => 'no-store']);
     }
 
-    public function destroy(string $clientId): JsonResponse
+    public function destroy(string $clientId): Response
     {
         if (! $this->clients->delete($clientId)) {
             throw new ApiHttpException(404, 'No such client.', 'not_found');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

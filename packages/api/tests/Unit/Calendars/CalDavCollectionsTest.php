@@ -186,7 +186,7 @@ final class CalDavCollectionsTest extends WgwDatabaseTestCase
 
         foreach ([null, '', '0'] as $since) {
             $this->assertSame(
-                ['oldState' => '0', 'newState' => '2:a:3,b:1', 'created' => ['a', 'b'], 'updated' => [], 'destroyed' => []],
+                ['oldState' => '0', 'newState' => '2:a:3,b:1', 'created' => ['a', 'b'], 'updated' => [], 'destroyed' => [], 'hasMoreChanges' => false],
                 $this->collections->changes($instances, $since, self::uri(...)),
             );
         }
@@ -213,7 +213,7 @@ final class CalDavCollectionsTest extends WgwDatabaseTestCase
         $instances = [$this->stubInstance('a', 3)];
 
         $this->assertSame(
-            ['oldState' => '1:a:3', 'newState' => '1:a:3', 'created' => [], 'updated' => [], 'destroyed' => []],
+            ['oldState' => '1:a:3', 'newState' => '1:a:3', 'created' => [], 'updated' => [], 'destroyed' => [], 'hasMoreChanges' => false],
             $this->collections->changes($instances, '1:a:3', self::uri(...)),
         );
     }
@@ -223,7 +223,7 @@ final class CalDavCollectionsTest extends WgwDatabaseTestCase
         $instances = [$this->stubInstance('a', 4), $this->stubInstance('c', 1), $this->stubInstance('b', 2)];
 
         $this->assertSame(
-            ['oldState' => '3:a:3,b:2,gone:5', 'newState' => '3:a:4,c:1,b:2', 'created' => ['c'], 'updated' => ['a'], 'destroyed' => ['gone']],
+            ['oldState' => '3:a:3,b:2,gone:5', 'newState' => '3:a:4,c:1,b:2', 'created' => ['c'], 'updated' => ['a'], 'destroyed' => ['gone'], 'hasMoreChanges' => false],
             $this->collections->changes($instances, '3:a:3,b:2,gone:5', self::uri(...)),
         );
     }
@@ -231,7 +231,7 @@ final class CalDavCollectionsTest extends WgwDatabaseTestCase
     public function test_changes_since_the_empty_state(): void
     {
         $this->assertSame(
-            ['oldState' => '0:', 'newState' => '0:', 'created' => [], 'updated' => [], 'destroyed' => []],
+            ['oldState' => '0:', 'newState' => '0:', 'created' => [], 'updated' => [], 'destroyed' => [], 'hasMoreChanges' => false],
             $this->collections->changes([], '0:', self::uri(...)),
         );
         $this->assertSame(['a'], $this->collections->changes([$this->stubInstance('a', 1)], '0:', self::uri(...))['created']);

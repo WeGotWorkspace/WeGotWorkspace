@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Dav\Storage\DavPayload;
 use App\Models\Concerns\UsesWgwConnection;
 use App\Services\Contacts\CardUid;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +41,18 @@ final class Card extends Model
         'size',
         'uid',
     ];
+
+    /**
+     * Storage seam (#3037): the data column passes through DavPayloadCodec.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'carddata' => DavPayload::class,
+        ];
+    }
 
     /** @return BelongsTo<Addressbook, $this> */
     public function addressbook(): BelongsTo

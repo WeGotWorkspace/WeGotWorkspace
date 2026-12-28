@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\ApiProblem;
 use App\Http\Support\JmapUploadContentType;
 use App\Services\Versions\VersionLimits;
 use Closure;
@@ -67,9 +68,6 @@ final class VersionCheckpointBodyLimit
 
     private static function tooLarge(): JsonResponse
     {
-        return response()->json([
-            'error' => 'The checkpoint upload is larger than '.VersionLimits::CHECKPOINT_MAX_BODY_BYTES.' bytes. Send smaller batches.',
-            'code' => 'payload_too_large',
-        ], 413);
+        return ApiProblem::response(413, 'The checkpoint upload is larger than '.VersionLimits::CHECKPOINT_MAX_BODY_BYTES.' bytes. Send smaller batches.', 'payload_too_large');
     }
 }

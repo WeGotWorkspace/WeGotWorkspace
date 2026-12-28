@@ -7,6 +7,7 @@ namespace Tests\Feature\Tasks;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Notification;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\TaskAssignedNotify;
 use App\Services\Notify\TaskAssignedRateLimiter;
 use Illuminate\Testing\TestResponse;
@@ -69,7 +70,13 @@ final class TaskChangeObserverPluginTest extends WgwDatabaseTestCase
         $rows = Notification::query()->where('action', TaskAssignedNotify::ACTION)->get();
         $this->assertCount(1, $rows);
         $this->assertSame('alice', $rows->first()?->principal);
-        $this->assertSame('Bob assigned you Buy milk', $rows->first()?->title);
+        // Rows keep references; the bell resolves the text (#3034).
+        $row = $rows->first();
+        $this->assertNotNull($row);
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+        // The later edit renamed the task; the bell shows its current title.
+        $this->assertSame('Bob assigned you Buy milk now', $views->of($row)->title);
     }
 
     public function test_a_caldav_put_cannot_replace_or_drop_the_organizer(): void

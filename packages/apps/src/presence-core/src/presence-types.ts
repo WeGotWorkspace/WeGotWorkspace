@@ -188,4 +188,9 @@ export type PresenceMeshSession = {
   sendToRoom?(room: string, envelope: PresenceEnvelope, selfUsername: string): void;
   /** Whether `username` has a peer in `room` (collaborator relay, #2980 Decision 5). */
   hasPeerInRoom?(room: string, username: string): boolean;
+  /**
+   * A room is at the server's peer cap, or refused this browser with `room_full` (#2523 section 8):
+   * a colleague may be missing from the roster, so the mesh is not complete.
+   */
+  roomFull?(): boolean;
 };

@@ -210,7 +210,7 @@ final class ChatMessagePreviewsTest extends WgwDatabaseTestCase
         $a = $this->issue('alice', 'https://site.test/a');
         $id = $this->send('alice', 'AA', 'https://site.test/a', [$a['id']])->json('id');
 
-        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
 
         $this->assertSame([], $this->asUser('bob')->getJson($this->messagesPath())->json('list.0.previews'));
     }

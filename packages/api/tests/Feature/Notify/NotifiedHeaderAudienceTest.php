@@ -99,7 +99,7 @@ final class NotifiedHeaderAudienceTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => [$username => ['access' => 'comment']],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     /** @return TestResponse<Response> */

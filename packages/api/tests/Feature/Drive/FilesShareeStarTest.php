@@ -85,7 +85,7 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
                 'carol' => ['access' => 'view'],
                 'alice' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->carolBearerToken())
             ->postJson('/api/v1/files/star?path='.self::SHARED_FILE)
@@ -163,7 +163,7 @@ final class FilesShareeStarTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'carol' => ['access' => $access],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         return (string) $response->json('data.id');
     }

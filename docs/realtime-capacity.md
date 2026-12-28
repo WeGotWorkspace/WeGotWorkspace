@@ -192,6 +192,20 @@ A browser reconnects every 5 s instead of 3 s while its presence mesh has held a
 
 **Still to do:** run the push scenario on a host with `pm.max_children = 5`, MySQL and a realistic data set, and record push p95, write p95 and busy children here.
 
+### 15 s slow class on `shared` (#2984)
+
+On the `shared` profile the server announces a 15 s slow class (`X-WGW-Bell-Cadence`), which a browser uses once its presence mesh reaches every colleague in its rooms ([architecture/jmap-push.md](architecture/jmap-push.md#interval-by-mesh-state)). Measured on 2026-12-25 on a developer laptop (Apple Silicon) with `e2e/bell-slow-class.spec.ts` against a production preview build (`APP_ENV=production`), MariaDB, PHP-FPM; every API request of every browser counted together, as a shared host counts one address (`WGW_BELL_MEASURE=1` for the two office rows).
+
+| Scenario                        | Bell reads per person per minute | All requests in one minute, together |
+| ------------------------------- | -------------------------------- | ------------------------------------ |
+| One linked member, quiet minute | 4 (12 at 5 s)                    | n/a                                  |
+| Office of 10 idle Team members  | 4 (one browser 3)                | 39 (all bell reads)                  |
+| 8-person audio call             | 4                                | 32 (all bell reads)                  |
+
+- A change made outside the UI (written through the API, no wake) showed at p50 4.8 s, p95 8.0 s (n=8; 14.4 s max in an earlier run), inside one slow interval plus a pull.
+- A lost link returns the browser to `retry` at once (live cell in the same spec); a colleague online but not linked does too (unit tests: `presence-store.test.ts`, `mesh-check-now.test.ts`).
+- Both office rows stay under the 60 a minute a shared host allows one address, with no allowlist.
+
 ## Urgent Web Push (after-response send)
 
 A meeting start (`meet.started`, #1670) sends its Web Push right after the response, on the PHP worker that served the write: at most 20 subscriptions per event, all at once over curl multi, within 1.5 s ([architecture/notifications.md](architecture/notifications.md), "Urgent active news"). That worker serves nothing else until the send is done.
@@ -236,18 +250,18 @@ Browsers add up. Two people with five tabs each can reach 60 a minute on the act
 
 Local stack on one Mac (PHP built-in server, SQLite, Vite dev with the service worker on, one run at a time), fresh browser context, 3-minute window per scenario, every `/api` request of the pages and of the service worker counted. One run per row unless stated. "Before" is `main` on 2026-11-19 (`6aa30fc55`, an earlier version of the same scenarios on the small dev data set). "After" is `main` on 2026-11-25 (`4033aa291`) on a book with 2000 contacts and 40 docs in the Team folder, so the first minutes of every "after" row include those offline downloads (paced to 20 a minute). Compare the last minute to judge the steady state, and treat the 3-minute window as too short to show it for the downloads.
 
-| Scenario                                                 | Before: per minute (busiest 10 s)       | After: per minute (busiest 10 s)                                            |
-| -------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------- |
-| One Docs tab, idle                                       | 80 / 80 / 81 (16)                       | 37 / 25 / 10 (8)                                                            |
-| One Docs tab, clicking every 20 s                        | not measured                            | 40 / 32 / 20 (10)                                                           |
-| One Calendar tab, untouched (5 min, #2516)               | 21 / 16 / 12 / 12 / 13 (5)              | 21 / 14 / 10 / 10 / 11 (6)                                                  |
-| Calendar, three colleagues ticked, 2 min (#2520; requests a minute)  | active 24 (2 `TeamMember/get`, 4 `getAvailability`), writing 23.5, idle 10, hidden 2 | active 19.5 (0, 0), writing 23 (2, 4), idle 10, hidden 2 |
-| Five tabs, Docs in front, idle                           | 82 / 69 / 69 (18)                       | 43 / 34 / 32 (10); in an 8-minute run 43 / 35 / 32 / 24 / 10 / 11 / 11 / 11 |
-| Five tabs, switching every 15 s                          | 83 / 75 / 75 (34)                       | 55 / 50 / 48 (16)                                                           |
-| Calendar and Contacts, switching every 15 s              | 73 / 74 / 74 (28)                       | 53 / 31 / 28 (14)                                                           |
-| Five tabs, connection drops for 60 s, returns            | 83 / 88 / 85 (20)                       | 59 / 98 / 31 (44; 79 attempts failed while blocked)                         |
-| Cold start, five apps                                    | 397 / 48 / 48 (264; small address book) | 215 / 42 / 32, 204 / 42 / 33, 224 / 41 / 34 (126 to 146)                    |
-| One push request with every type (16 types), median, p95 | 14 ms for 13 types                      | 16–17 ms, 19–20 ms (three runs of 200)                                      |
+| Scenario                                                            | Before: per minute (busiest 10 s)                                                    | After: per minute (busiest 10 s)                                            |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| One Docs tab, idle                                                  | 80 / 80 / 81 (16)                                                                    | 37 / 25 / 10 (8)                                                            |
+| One Docs tab, clicking every 20 s                                   | not measured                                                                         | 40 / 32 / 20 (10)                                                           |
+| One Calendar tab, untouched (5 min, #2516)                          | 21 / 16 / 12 / 12 / 13 (5)                                                           | 21 / 14 / 10 / 10 / 11 (6)                                                  |
+| Calendar, three colleagues ticked, 2 min (#2520; requests a minute) | active 24 (2 `TeamMember/get`, 4 `getAvailability`), writing 23.5, idle 10, hidden 2 | active 19.5 (0, 0), writing 23 (2, 4), idle 10, hidden 2                    |
+| Five tabs, Docs in front, idle                                      | 82 / 69 / 69 (18)                                                                    | 43 / 34 / 32 (10); in an 8-minute run 43 / 35 / 32 / 24 / 10 / 11 / 11 / 11 |
+| Five tabs, switching every 15 s                                     | 83 / 75 / 75 (34)                                                                    | 55 / 50 / 48 (16)                                                           |
+| Calendar and Contacts, switching every 15 s                         | 73 / 74 / 74 (28)                                                                    | 53 / 31 / 28 (14)                                                           |
+| Five tabs, connection drops for 60 s, returns                       | 83 / 88 / 85 (20)                                                                    | 59 / 98 / 31 (44; 79 attempts failed while blocked)                         |
+| Cold start, five apps                                               | 397 / 48 / 48 (264; small address book)                                              | 215 / 42 / 32, 204 / 42 / 33, 224 / 41 / 34 (126 to 146)                    |
+| One push request with every type (16 types), median, p95            | 14 ms for 13 types                                                                   | 16–17 ms, 19–20 ms (three runs of 200)                                      |
 
 What this meets and does not meet:
 

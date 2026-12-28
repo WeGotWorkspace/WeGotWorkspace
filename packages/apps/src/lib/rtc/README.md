@@ -76,8 +76,8 @@ clients send no tags and are handled as before.
 - Meet only, offering side: a link still not `connected` 12 s after its offer, ICE restart or
   relay apply is rebuilt (new connection, new offer), backing off to 60 s; a `failed` one after 3 s.
   No rebuild while the link's last offer is still being sent. When a poll gets through after failed
-  ones, broken links (`failed`, or their offer could not be sent) are rebuilt at once and every other
-  link still down gets 6 s instead of its backed-off deadline.
+  ones, broken links (`failed`, or their offer could not be sent) are rebuilt after the heal wait
+  below, if still down, and every other link still down gets 6 s instead of its backed-off deadline.
 - Of several offers from one sender in one poll, only the newest (by tags) is answered.
 - A signal send that gets through after failed polls polls at once, and drops a poll that has hung
   since the outage (its late result is ignored).
@@ -87,6 +87,26 @@ clients send no tags and are handled as before.
 The ladder for one link: ICE restart after 2 s `disconnected`, a relay request (when TURN is
 configured), then a rebuild. e2e: `e2e/meet-reconnect-after-stall.spec.ts` (live tier with 3 people; cuts one
 person's network for about 70 s; modes `network`, `browser`).
+
+## Calm reconnects (#2985)
+
+Every mesh has an offer gate (`session/offer-gate.ts`). A recovery step for a pair (ICE restart,
+relay ask, rebuild) runs only once signaling has answered (a poll or a send got a response) after
+that pair went down. When signaling was down (a poll failed, the answer took 2 s or more, or the
+network changed), the step also waits 2.5 s after the answer and runs only if the link is still
+down: links usually heal by themselves right after a resume, so most pairs then send nothing. A
+network change (`online`, a new connection type) restarts every pair 2.5 s after signaling answers.
+A pair that never linked is not gated, even while signaling is down: a first dial keeps the join
+fast, and at worst sends one offer into an outage.
+
+`IceRecovery` counts failed dials per peer while signaling works: the drop, `failed`, and the
+rebuild of a connection that never linked, each once per connection. Failures of a pair that broke
+during an outage do not count until its first rebuild. After the second failed dial the peer has
+likely vanished: `RosterPeerClock` stops holding the room at the fast poll and on the signaling
+lane for it, until it connects again or leaves the roster. Redials keep their own cadence. A
+caller with its own poll clock (the presence session) hears the same through `onDialFailed` and
+`onDialOk`. A peer that leaves the room and rejoins with the same id starts afresh.
+e2e: `e2e/calm-reconnect.spec.ts`.
 
 ## Meet invariants
 

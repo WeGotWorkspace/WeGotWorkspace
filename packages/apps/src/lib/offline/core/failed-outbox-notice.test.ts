@@ -52,7 +52,7 @@ describe("domain failed outbox notices", () => {
       404,
     );
     await failRow("notes-book", NOTES_DOMAIN, "Notebook not found", 404);
-    await failRow("tasks-item", TASKS_DOMAIN, "GET /tasks/items/missing failed (404)", 404);
+    await failRow("tasks-item", TASKS_DOMAIN, "Task/get missing failed (404)", 404);
     await failRow("chat-send", MEET_CHAT_DOMAIN, "This channel is read-only", 403);
 
     expect((await listFailedContactOutbox(username)).map((row) => row.id)).toEqual([

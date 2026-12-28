@@ -25,7 +25,7 @@ describe("useInstallerController database step", () => {
     const { result } = controllerWith(async () => ({
       ok: false,
       error: message,
-      error_code: "data_dir_owned",
+      errorCode: "data_dir_owned",
     }));
 
     await act(async () => {

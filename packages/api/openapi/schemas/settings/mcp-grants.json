@@ -29,10 +29,12 @@
       },
       "connectedAt": {
         "type": "string",
+        "format": "date-time",
         "description": "When the user connected this client: the recorded approval, else the first token issued for it."
       },
       "approvedAt": {
         "type": ["string", "null"],
+        "format": "date-time",
         "description": "When the user approved this client on the consent page. Null for grants approved before approvals were recorded."
       },
       "approvedUserAgent": {
@@ -46,7 +48,8 @@
         }
       },
       "lastUsedAt": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "shareCalls": {
         "type": "array",
@@ -68,7 +71,8 @@
         "type": "string"
       },
       "createdAt": {
-        "type": "string"
+        "type": "string",
+        "format": "date-time"
       },
       "target": {
         "type": ["string", "null"]
@@ -77,13 +81,21 @@
   },
   "SettingsMcpGrantList": {
     "type": "object",
-    "required": ["grants"],
+    "required": ["list"],
     "properties": {
-      "grants": {
+      "list": {
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/SettingsMcpGrant"
         }
+      },
+      "grants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SettingsMcpGrant"
+        },
+        "deprecated": true,
+        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }
     }
   }
