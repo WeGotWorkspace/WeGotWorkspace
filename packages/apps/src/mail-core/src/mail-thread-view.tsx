@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Clock, Forward, Reply, ReplyAll } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
@@ -38,7 +38,7 @@ function initiallyOpen(thread: MailThread): Set<string> {
   return open;
 }
 
-/** An open conversation: subject, labels, every message, and the answer buttons. Remount per thread (`key`). */
+/** An open conversation: subject, labels, the newest message and the answer buttons, then the earlier messages. Remount per thread (`key`). */
 export function MailThreadView({
   thread,
   L,
@@ -65,6 +65,33 @@ export function MailThreadView({
       return next;
     });
   const answerable = thread.messages.some((message) => !message.draft);
+  // Newest first: the latest mail opens on top, the earlier ones fold below it.
+  const newestFirst = useMemo(() => [...thread.messages].reverse(), [thread.messages]);
+  const answerRow = answerable ? (
+    <div className="mail-thread__answer">
+      <Button
+        type="button"
+        variant="outline"
+        label={L.reply}
+        icon={<Reply />}
+        onClick={() => onReply()}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        label={L.replyAll}
+        icon={<ReplyAll />}
+        onClick={() => onReplyAll()}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        label={L.forward}
+        icon={<Forward />}
+        onClick={() => onForward()}
+      />
+    </div>
+  ) : null;
 
   return (
     <article className="mail-thread" aria-label={thread.subject || L.noSubject}>
@@ -94,48 +121,25 @@ export function MailThreadView({
       </header>
 
       <div className="mail-thread__messages">
-        {thread.messages.map((message) => (
-          <MailMessageCard
-            key={message.id}
-            message={message}
-            L={L}
-            myEmails={myEmails}
-            expanded={open.has(message.id)}
-            onToggle={() => toggle(message.id)}
-            onEditDraft={onEditDraft}
-            onDownload={onDownload}
-            imageSenders={imageSenders}
-            inlineImageUrl={inlineImageUrl}
-            attachmentMenu={attachmentMenu}
-          />
+        {newestFirst.map((message, index) => (
+          <Fragment key={message.id}>
+            <MailMessageCard
+              message={message}
+              L={L}
+              myEmails={myEmails}
+              expanded={open.has(message.id)}
+              onToggle={() => toggle(message.id)}
+              onEditDraft={onEditDraft}
+              onDownload={onDownload}
+              imageSenders={imageSenders}
+              inlineImageUrl={inlineImageUrl}
+              attachmentMenu={attachmentMenu}
+            />
+            {/* The answer sits under the newest message; the history follows below it. */}
+            {index === 0 ? answerRow : null}
+          </Fragment>
         ))}
       </div>
-
-      {answerable ? (
-        <div className="mail-thread__answer">
-          <Button
-            type="button"
-            variant="outline"
-            label={L.reply}
-            icon={<Reply />}
-            onClick={() => onReply()}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            label={L.replyAll}
-            icon={<ReplyAll />}
-            onClick={() => onReplyAll()}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            label={L.forward}
-            icon={<Forward />}
-            onClick={() => onForward()}
-          />
-        </div>
-      ) : null}
     </article>
   );
 }

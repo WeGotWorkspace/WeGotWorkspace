@@ -141,6 +141,9 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   date: string;
   subject: string;
   showDetails: string;
+  /** The earlier conversation a message quotes, folded under it. */
+  showHistory: string;
+  hideHistory: string;
   hideDetails: string;
   draftBadge: string;
   editDraft: string;
@@ -375,6 +378,8 @@ export const defaultMailLabels: MailUILabels = {
   date: "Date",
   subject: "Subject",
   showDetails: "Show details",
+  showHistory: "Show history",
+  hideHistory: "Hide history",
   hideDetails: "Hide details",
   draftBadge: "Draft",
   editDraft: "Edit draft",

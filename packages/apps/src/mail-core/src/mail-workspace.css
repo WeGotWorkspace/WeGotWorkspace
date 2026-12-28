@@ -57,8 +57,9 @@
   @apply flex flex-col;
 }
 
+/* Under the newest message, a breath above the earlier ones that follow. */
 .mail-thread__answer {
-  @apply flex flex-wrap gap-2 pt-2;
+  @apply flex flex-wrap gap-2 pt-2 pb-6;
 }
 
 .mail-message {
@@ -163,6 +164,12 @@
 .mail-body__paragraph {
   @apply whitespace-pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Show / Hide history under a message: a quiet ghost button, set flush with the text. */
+.mail-body__history-toggle {
+  @apply -ms-3 self-start;
+  color: var(--mail-quiet-text);
 }
 
 .mail-body__quote {

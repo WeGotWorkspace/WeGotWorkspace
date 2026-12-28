@@ -1,4 +1,7 @@
-import { Fragment } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "@/button/src/button";
+import { splitMailHtmlQuote, splitMailTextQuote } from "@/mail-core/src/mail-quote";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailHtmlFrame, type MailHtmlFrameProps } from "@/mail-core/src/mail-html-frame";
@@ -18,7 +21,10 @@ function blocks(paragraph: string): Block[] {
   return result;
 }
 
-/** The text of a message: paragraphs, with quoted earlier text set apart. */
+/**
+ * The text of a message. The earlier conversation it quotes folds away behind a small button:
+ * the thread shows those messages itself.
+ */
 export function MailMessageBody({
   paragraphs,
   html,
@@ -40,12 +46,47 @@ export function MailMessageBody({
     "messageId" | "images" | "sender" | "imageSenders" | "inlineImages" | "inlineImageUrl"
   >;
 }) {
-  if (html && L) {
-    return <MailHtmlFrame html={html} remoteImages={remoteImages} L={L} {...images} />;
+  const split = useMemo(
+    () =>
+      html && L
+        ? { html: splitMailHtmlQuote(html), text: null }
+        : { html: null, text: splitMailTextQuote(paragraphs) },
+    [html, L, paragraphs],
+  );
+  const [showQuoted, setShowQuoted] = useState(false);
+  const folded = (split.html ?? split.text)?.folded ?? false;
+  // The earlier conversation: Show history / Hide history, a real button, big enough to tap.
+  const toggle =
+    folded && L ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="md"
+        className="mail-body__history-toggle"
+        aria-expanded={showQuoted}
+        label={showQuoted ? L.hideHistory : L.showHistory}
+        trailingIcon={showQuoted ? <ChevronUp /> : <ChevronDown />}
+        onClick={() => setShowQuoted((shown) => !shown)}
+      />
+    ) : null;
+
+  if (split.html && html && L) {
+    return (
+      <>
+        <MailHtmlFrame
+          html={showQuoted ? html : split.html.main}
+          remoteImages={remoteImages}
+          L={L}
+          {...images}
+        />
+        {toggle}
+      </>
+    );
   }
+  const shown = showQuoted || !split.text ? paragraphs : split.text.main;
   return (
     <div className="mail-body">
-      {paragraphs.map((paragraph, index) => (
+      {shown.map((paragraph, index) => (
         <Fragment key={index}>
           {blocks(paragraph).map((block, blockIndex) =>
             block.quote ? (
@@ -60,6 +101,7 @@ export function MailMessageBody({
           )}
         </Fragment>
       ))}
+      {toggle}
     </div>
   );
 }
