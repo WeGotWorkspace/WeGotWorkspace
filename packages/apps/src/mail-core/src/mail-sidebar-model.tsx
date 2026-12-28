@@ -126,6 +126,7 @@ export function useMailSidebarModel({
       row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, ROLE_ICONS.inbox),
       row(roleView("drafts"), L.viewAllDrafts, ROLE_ICONS.drafts),
       row(roleView("sent"), L.viewAllSent, ROLE_ICONS.sent),
+      row(roleView("archive"), L.viewAllArchive, ROLE_ICONS.archive),
       row(MAIL_VIEW_STARRED, L.viewStarred, STAR_ICON, false),
       row(MAIL_VIEW_SNOOZED, L.viewSnoozed, CLOCK_ICON, false),
       row(roleView("spam"), L.viewAllSpam, ROLE_ICONS.spam),

@@ -97,7 +97,13 @@ describe("views across every mailbox", () => {
       starred: "Starred",
       snoozed: "Snoozed",
       unread: "Unread",
-      roles: { drafts: "All drafts", sent: "All sent", spam: "All spam", trash: "All trash" },
+      roles: {
+        drafts: "All drafts",
+        sent: "All sent",
+        archive: "All archived",
+        spam: "All spam",
+        trash: "All trash",
+      },
     };
     const data = { accounts: [], mailboxes };
     expect(viewTitle(MAIL_VIEW_UNREAD, data, titles)).toBe("Unread");

@@ -84,7 +84,13 @@ describe("views", () => {
       starred: "Starred",
       snoozed: "Snoozed",
       unread: "Unread",
-      roles: { drafts: "All drafts", sent: "All sent", spam: "All spam", trash: "All trash" },
+      roles: {
+        drafts: "All drafts",
+        sent: "All sent",
+        archive: "All archived",
+        spam: "All spam",
+        trash: "All trash",
+      },
     };
     expect(viewTitle(mailboxView("support:inbox"), data, titles)).toBe("Support · Inbox");
     expect(viewTitle(mailboxView("me:inbox"), data, titles)).toBe("Inbox");

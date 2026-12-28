@@ -167,6 +167,7 @@ export function useMailShell({
       roles: {
         drafts: L.viewAllDrafts,
         sent: L.viewAllSent,
+        archive: L.viewAllArchive,
         spam: L.viewAllSpam,
         trash: L.viewAllTrash,
       },

@@ -10,7 +10,7 @@ export const MAIL_VIEW_SNOOZED = "snoozed";
 export const MAIL_VIEW_UNREAD = "unread";
 
 /** The folders that get a view across every mailbox, next to All inboxes. */
-export const MAIL_UNIFIED_ROLES = ["drafts", "sent", "spam", "trash"] as const;
+export const MAIL_UNIFIED_ROLES = ["drafts", "sent", "archive", "spam", "trash"] as const;
 export type MailUnifiedRole = (typeof MAIL_UNIFIED_ROLES)[number];
 /** Every mailbox's folder with this role in one list, e.g. `all:sent`. */
 export const roleView = (role: MailUnifiedRole) => `all:${role}`;
