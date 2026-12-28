@@ -3,10 +3,10 @@ import { createRtcSignalingClient } from "@/lib/rtc/signaling/create-client";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 
 describe("createRtcSignalingClient caps", () => {
-  it("advertises bin and ice-batch on principal join and the docs caps on collab", async () => {
+  it("advertises bin and ice_batch on principal join and the docs caps on collab", async () => {
     const expected = {
-      collab: ["bin", "ice-batch", "yjs-http", "relay-jit"],
-      principal: ["bin", "ice-batch"],
+      collab: ["bin", "ice_batch", "yjs_http", "relay_jit"],
+      principal: ["bin", "ice_batch"],
     } as const;
     for (const channel of ["collab", "principal"] as const) {
       const fetchImpl = vi.fn<HttpSignalingFetch>(
@@ -26,7 +26,7 @@ describe("createRtcSignalingClient caps", () => {
     }
   });
 
-  it("advertises meet-dc on meet join", async () => {
+  it("advertises meet_dc on meet join", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
       async () => new Response(JSON.stringify({ peerId: "p1", peers: [] }), { status: 200 }),
     );
@@ -37,8 +37,8 @@ describe("createRtcSignalingClient caps", () => {
     });
     await client.join({ room: "room-1", name: "Ada" });
     const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as { caps: string[] };
-    expect(body.caps).toContain("meet-dc");
-    expect(body.caps).toEqual(["since-ack", "ice-batch", "relay-jit", "meet-dc"]);
+    expect(body.caps).toContain("meet_dc");
+    expect(body.caps).toEqual(["since_ack", "ice_batch", "relay_jit", "meet_dc"]);
   });
 
   it("sends the stored browser id on collab join", async () => {
