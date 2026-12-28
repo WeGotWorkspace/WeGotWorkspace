@@ -8,6 +8,9 @@ use App\Models\MailAccount;
 use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
+use App\Services\Mail\Index\MailChangeLog;
+use App\Services\Mail\Index\MailMessageIndexer;
+use App\Services\Mail\Index\MailThreading;
 use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Mail\Sync\MailSyncer;
 use Illuminate\Support\Facades\Artisan;
@@ -102,21 +105,35 @@ final class MailFetchTest extends WgwDatabaseTestCase
     public function test_an_account_that_crashes_is_rescheduled_and_does_not_stop_the_run(): void
     {
         $this->connectMailAccount('bob', 'bob');
-        $this->mock(MailSyncer::class)->shouldReceive('syncFolders')->andThrow(new \RuntimeException('index insert failed'));
+        $this->connectMailAccount('alice', 'alice');
+        $this->app->instance(MailSyncer::class, new class(app(MailChangeLog::class), app(MailMessageIndexer::class), app(MailThreading::class)) extends MailSyncer
+        {
+            public function syncFolders(MailAccount $account, ImapClient $client): bool
+            {
+                throw new \RuntimeException('index insert failed');
+            }
+        });
         MailAccount::query()->update(['next_fetch_at' => time() - 1, 'last_fetched_at' => null]);
 
         $this->assertSame(0, app(MailFetcher::class)->fetchDue());
-        $this->assertGreaterThan(time(), (int) MailAccount::query()->value('next_fetch_at'));
+        $this->assertSame(2, MailAccount::query()->where('next_fetch_at', '>', time())->count());
     }
 
     public function test_a_crash_while_filling_the_index_reschedules_the_account(): void
     {
         $this->connectMailAccount('bob', 'bob');
-        $this->partialMock(MailSyncer::class)->shouldReceive('backfill')->andThrow(new \RuntimeException('index insert failed'));
+        $this->connectMailAccount('alice', 'alice');
+        $this->app->instance(MailSyncer::class, new class(app(MailChangeLog::class), app(MailMessageIndexer::class), app(MailThreading::class)) extends MailSyncer
+        {
+            public function backfill(MailAccount $account, ImapClient $client, float $deadline): bool
+            {
+                throw new \RuntimeException('index insert failed');
+            }
+        });
         MailAccount::query()->update(['next_fetch_at' => time() - 1, 'last_fetched_at' => null]);
 
-        $this->assertSame(1, app(MailFetcher::class)->fetchDue());
-        $this->assertGreaterThan(time(), (int) MailAccount::query()->value('next_fetch_at'));
+        $this->assertSame(2, app(MailFetcher::class)->fetchDue());
+        $this->assertSame(2, MailAccount::query()->where('next_fetch_at', '>', time())->count());
     }
 
     public function test_an_account_that_needs_attention_is_skipped(): void
