@@ -54,6 +54,47 @@ function recordDisclosedMedia(
   room.refreshPeersRef.current();
 }
 
+// Media posts go out one at a time, so the mailbox order is the call order, and
+// the pause flag is read when a post goes out, not when it was queued.
+function useAnnounceMediaPresence(
+  room: MeetRoomState,
+  operationsRef: MutableRefObject<MeetAPIOperations | undefined>,
+  meetRtc: ReturnType<typeof useMeetRtc>,
+) {
+  const mediaPostTailRef = useRef<Promise<void>>(Promise.resolve());
+  return useCallback(
+    (mic: boolean, camera: boolean, screen?: boolean): Promise<void> => {
+      const post = async (): Promise<void> => {
+        if (!operationsRef.current || !room.roomCodeRef.current || !room.selfIdRef.current) return;
+        if (room.statusRef.current !== "in-call") return;
+        const screenOnNow = screen ?? room.screenOnRef.current;
+        try {
+          await operationsRef.current.chat({
+            room: room.roomCodeRef.current,
+            from: room.selfIdRef.current,
+            text: buildMeetControlMessage({
+              kind: "media",
+              mic,
+              camera,
+              screen: screenOnNow,
+              ...(screenOnNow && room.screenPausedRef.current ? { screenPaused: true } : {}),
+            }),
+            sessionKey: meetRtc.getSessionKey() ?? undefined,
+          });
+        } catch {
+          // Best-effort; peers may still infer from tracks or RTP stats.
+        }
+      };
+      const next = mediaPostTailRef.current.then(post);
+      mediaPostTailRef.current = next;
+      return next;
+    },
+    // Room fields are read via refs; omit the room object to keep this callback stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [meetRtc],
+  );
+}
+
 export function useMeetCallSession({
   room,
   rtc,
@@ -251,39 +292,7 @@ export function useMeetCallSession({
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
 
-  // Media posts go out one at a time, so the mailbox order is the call order, and
-  // the pause flag is read when a post goes out, not when it was queued.
-  const mediaPostTailRef = useRef<Promise<void>>(Promise.resolve());
-  const announceMediaPresence = useCallback(
-    (mic: boolean, camera: boolean, screen?: boolean): Promise<void> => {
-      const post = async (): Promise<void> => {
-        if (!operationsRef.current || !room.roomCodeRef.current || !room.selfIdRef.current) return;
-        if (room.statusRef.current !== "in-call") return;
-        const screenOnNow = screen ?? room.screenOnRef.current;
-        try {
-          await operationsRef.current.chat({
-            room: room.roomCodeRef.current,
-            from: room.selfIdRef.current,
-            text: buildMeetControlMessage({
-              kind: "media",
-              mic,
-              camera,
-              screen: screenOnNow,
-              ...(screenOnNow && room.screenPausedRef.current ? { screenPaused: true } : {}),
-            }),
-            sessionKey: meetRtc.getSessionKey() ?? undefined,
-          });
-        } catch {
-          // Best-effort; peers may still infer from tracks or RTP stats.
-        }
-      };
-      const next = mediaPostTailRef.current.then(post);
-      mediaPostTailRef.current = next;
-      return next;
-    },
-    // Room fields are read via refs; omit the room object to keep this callback stable.
-    [meetRtc],
-  );
+  const announceMediaPresence = useAnnounceMediaPresence(room, operationsRef, meetRtc);
 
   const {
     localVideoRef,
