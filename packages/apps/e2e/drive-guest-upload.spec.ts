@@ -36,6 +36,7 @@ test.describe("Drive guest upload (live app)", () => {
     page,
     browser,
   }) => {
+    test.setTimeout(180_000);
     const folder = `e2e-guest-drop-${Date.now()}`;
     const fileName = "guest-note.txt";
     const content = `guest upload ${Date.now()}`;
@@ -66,7 +67,8 @@ test.describe("Drive guest upload (live app)", () => {
       await guest.goto(`/share/${token}`);
       await expect(guest.getByText("Can view and add files")).toBeVisible({ timeout: 30_000 });
       await expect(uploadInput(guest)).toBeAttached();
-      await expect(guest.getByRole("button", { name: "Upload files" })).toBeVisible();
+      // The sidebar and the folder pane each carry an Upload files button.
+      await expect(guest.getByRole("button", { name: "Upload files" }).first()).toBeVisible();
       await expect(guest.getByRole("button", { name: "New folder" })).toHaveCount(0);
 
       // Hold the part upload so the file is still in flight when the guest reloads.
@@ -95,15 +97,23 @@ test.describe("Drive guest upload (live app)", () => {
       await expect(guest.getByText(fileName).first()).toBeVisible({ timeout: 30_000 });
 
       // The member sees the file in the folder, with the picked bytes.
-      const folderUrl = `/drive?path=${encodeURIComponent(`My Drive/${folder}`)}`;
+      const folderUrl = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${folder}`)}`;
       await expect
         .poll(
           async () => {
             await page.goto(folderUrl);
-            await expect(page.getByText("Loading folder…")).toHaveCount(0, { timeout: 30_000 });
-            return page.getByText(fileName, { exact: true }).count();
+            // Give each visit time to finish: the folder first paints what the device
+            // has, and the listing from the server follows. A poll that navigates
+            // again every 2 s would only ever see the first paint.
+            return page
+              .getByText(fileName, { exact: true })
+              .waitFor({ timeout: 15_000 })
+              .then(
+                () => 1,
+                () => 0,
+              );
           },
-          { timeout: 70_000, intervals: [2_000] },
+          { timeout: 80_000, intervals: [1_000] },
         )
         .toBeGreaterThan(0);
       const row = page

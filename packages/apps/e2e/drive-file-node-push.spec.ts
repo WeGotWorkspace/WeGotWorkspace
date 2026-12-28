@@ -18,6 +18,13 @@ const RUN = Date.now().toString(36);
 const FOLDER = `Push ${RUN}`;
 const FOLDER_URL = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${FOLDER}`)}`;
 const PUSH_BOUND_MS = 8_000;
+// Names carry the run id: the Docs home lists every Markdown file of the account,
+// and other specs leave an "a.md" of their own there.
+const A_MD = `${FOLDER} a.md`;
+const B_TXT = `${FOLDER} b.txt`;
+const C_MD = `${FOLDER} c.md`;
+const A_RENAMED = `${FOLDER} a-renamed.md`;
+const C_RENAMED = `${FOLDER} c-renamed.md`;
 
 const basicAuth = `Basic ${Buffer.from(`${E2E_USERNAME}:${E2E_PASSWORD}`).toString("base64")}`;
 const davUrl = (path: string) => `${API}/files/users/${E2E_USERNAME}/${path}`;
@@ -88,8 +95,8 @@ test("a WebDAV write reaches an open Drive folder and the Docs home on push", as
   test.setTimeout(180_000);
   const folder = encodeURIComponent(FOLDER);
   await dav("MKCOL", `${folder}/`);
-  await put("a.md");
-  await put("b.txt");
+  await put(A_MD);
+  await put(B_TXT);
 
   const context = page.context();
   const tabA = page;
@@ -98,10 +105,10 @@ test("a WebDAV write reaches an open Drive folder and the Docs home on push", as
   const streamTab = trackStreamTab([tabA, tabB]);
 
   await Promise.all([pushConnected(context), tabA.goto(FOLDER_URL)]);
-  await expect(listed(tabA, "a.md")).toBeVisible({ timeout: 30_000 });
-  await expect(listed(tabA, "b.txt")).toBeVisible();
+  await expect(listed(tabA, A_MD)).toBeVisible({ timeout: 30_000 });
+  await expect(listed(tabA, B_TXT)).toBeVisible();
   await tabB.goto("/docs");
-  await expect(docsHomeRow(tabB, "a.md")).toBeVisible({ timeout: 30_000 });
+  await expect(docsHomeRow(tabB, A_MD)).toBeVisible({ timeout: 30_000 });
   // Let the first syncs settle so they do not count as a push.
   await tabA.waitForTimeout(3_000);
 
@@ -118,43 +125,41 @@ test("a WebDAV write reaches an open Drive folder and the Docs home on push", as
   const within = { timeout: PUSH_BOUND_MS };
 
   await wave(
-    () => put("c.md"),
+    () => put(C_MD),
     () =>
       Promise.all([
-        expect(listed(tabA, "c.md")).toBeVisible(within),
-        expect(docsHomeRow(tabB, "c.md")).toBeVisible(within),
+        expect(listed(tabA, C_MD)).toBeVisible(within),
+        expect(docsHomeRow(tabB, C_MD)).toBeVisible(within),
       ]),
   );
   await wave(
-    () =>
-      dav("MOVE", inFolder("a.md"), undefined, { Destination: davUrl(inFolder("a-renamed.md")) }),
+    () => dav("MOVE", inFolder(A_MD), undefined, { Destination: davUrl(inFolder(A_RENAMED)) }),
     () =>
       Promise.all([
-        expect(listed(tabA, "a-renamed.md")).toBeVisible(within),
-        expect(listed(tabA, "a.md")).toHaveCount(0, within),
-        expect(docsHomeRow(tabB, "a-renamed.md")).toBeVisible(within),
+        expect(listed(tabA, A_RENAMED)).toBeVisible(within),
+        expect(listed(tabA, A_MD)).toHaveCount(0, within),
+        expect(docsHomeRow(tabB, A_RENAMED)).toBeVisible(within),
       ]),
   );
   await wave(
-    () => dav("DELETE", inFolder("b.txt")),
-    () => expect(listed(tabA, "b.txt")).toHaveCount(0, within),
+    () => dav("DELETE", inFolder(B_TXT)),
+    () => expect(listed(tabA, B_TXT)).toHaveCount(0, within),
   );
 
   // Reload the tab that holds the stream; the other tab takes it over.
   const leader = streamTab() ?? tabA;
   await Promise.all([pushConnected(context), leader.reload()]);
-  await expect(leader === tabA ? listed(tabA, "c.md") : docsHomeRow(tabB, "c.md")).toBeVisible({
+  await expect(leader === tabA ? listed(tabA, C_MD) : docsHomeRow(tabB, C_MD)).toBeVisible({
     timeout: 30_000,
   });
   await tabA.waitForTimeout(3_000);
 
   await wave(
-    () =>
-      dav("MOVE", inFolder("c.md"), undefined, { Destination: davUrl(inFolder("c-renamed.md")) }),
+    () => dav("MOVE", inFolder(C_MD), undefined, { Destination: davUrl(inFolder(C_RENAMED)) }),
     () =>
       Promise.all([
-        expect(listed(tabA, "c-renamed.md")).toBeVisible(within),
-        expect(docsHomeRow(tabB, "c-renamed.md")).toBeVisible(within),
+        expect(listed(tabA, C_RENAMED)).toBeVisible(within),
+        expect(docsHomeRow(tabB, C_RENAMED)).toBeVisible(within),
       ]),
   );
 });

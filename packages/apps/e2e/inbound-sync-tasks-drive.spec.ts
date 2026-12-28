@@ -17,8 +17,8 @@ import {
  * the syncing tab closes, and a visible tab takes over from a hidden one, so
  * changes still arrive with push down.
  *
- * Drive: tabs that show the same folder fetch its listing once between them
- * after a change. A tab on another folder fetches its own.
+ * Drive: every tab repaints its folder from the cache of one `FileNode/changes`
+ * pull per change, made by one tab of the browser, whichever folder the tabs show.
  *
  * Every write comes over the API or WebDAV, like another device, so no tab
  * sees it first.
@@ -105,7 +105,7 @@ test("Tasks: one of three tabs syncs, and another takes over when it closes or i
   }
 });
 
-test("Drive: tabs on the same folder share one listing fetch per change", async ({ browser }) => {
+test("Drive: tabs on the same folder share one pull per change", async ({ browser }) => {
   test.setTimeout(300_000);
   const run = `onetab${Date.now().toString(36)}`;
   const folder = `Shared fetch ${run}`;
@@ -123,8 +123,8 @@ test("Drive: tabs on the same folder share one listing fetch per change", async 
     const connected = pushConnected(context);
     const same = [await context.newPage(), await context.newPage(), await context.newPage()];
     const other = await context.newPage();
-    const calls = same.map((tab) => countRequests(tab, isFolderListing));
-    const otherCalls = countRequests(other, isFolderListing);
+    const calls = same.map((tab) => countRequests(tab, isFileNodePull));
+    const otherCalls = countRequests(other, isFileNodePull);
     for (const tab of same) {
       await tab.goto(folderUrl(folder));
       await shows(tab, "seed.txt", 30_000);
@@ -136,40 +136,53 @@ test("Drive: tabs on the same folder share one listing fetch per change", async 
     // FileNode pull; count only once every tab has gone quiet.
     await quiet([...calls, otherCalls]);
 
-    // Three tabs on the folder: all show the file, one fetched the listing.
+    // Three tabs on the folder and one on its sub folder: all of them get the
+    // change from one pull, made by one tab of the whole browser.
     let before = calls.map((count) => count());
-    const otherBefore = otherCalls();
+    let otherBefore = otherCalls();
     await put(folder, "three-tabs.txt");
     await Promise.all(same.map((tab) => shows(tab, "three-tabs.txt", PUSH_BOUND_MS)));
     await same[0]!.waitForTimeout(1_000);
     let made = calls.map((count, index) => count() - before[index]!);
-    const fetching = made.findIndex((count) => count > 0);
+    let otherMade = otherCalls() - otherBefore;
     expect(
-      made.filter((count) => count > 0),
-      `one tab fetched the folder: ${made}`,
-    ).toHaveLength(1);
-    // A tab on another folder needs its own listing, as before.
-    expect(otherCalls() - otherBefore, "the tab on the sub folder").toBeGreaterThan(0);
+      made.reduce((sum, count) => sum + count, 0) + otherMade,
+      `one pull across all four tabs: ${made},${otherMade}`,
+    ).toBe(1);
 
-    // A change in the sub folder shows in the tab that has it open.
+    // A change in the sub folder shows in the tab that has it open, again from one pull.
+    before = calls.map((count) => count());
+    otherBefore = otherCalls();
     await put(sub, "in-sub.txt");
     await shows(other, "in-sub.txt", PUSH_BOUND_MS);
+    await same[0]!.waitForTimeout(1_000);
+    made = calls.map((count, index) => count() - before[index]!);
+    otherMade = otherCalls() - otherBefore;
+    expect(
+      made.reduce((sum, count) => sum + count, 0) + otherMade,
+      `one pull for the sub folder change: ${made},${otherMade}`,
+    ).toBe(1);
 
-    // The tab that fetched closes: the other two still get the next change, with one fetch.
-    await same[fetching]!.close();
-    const open = same.filter((_, index) => index !== fetching);
-    const openCalls = calls.filter((_, index) => index !== fetching);
+    // The tab that pulled closes, whichever of the four it was: the others still
+    // get the next change, from one pull made by a tab that is still open.
+    const tabs = [...same, other];
+    const counters = [...calls, otherCalls];
+    const closing = [...made, otherMade].findIndex((count) => count > 0);
+    expect(closing, "the tab that made the sub folder pull").toBeGreaterThanOrEqual(0);
+    await tabs[closing]!.close();
+    const openCalls = counters.filter((_, index) => index !== closing);
+    const open = same.filter((tab) => tab !== tabs[closing]);
     before = openCalls.map((count) => count());
     await put(folder, "after-close.txt");
     await Promise.all(open.map((tab) => shows(tab, "after-close.txt", PUSH_BOUND_MS)));
     await open[0]!.waitForTimeout(1_000);
     made = openCalls.map((count, index) => count() - before[index]!);
     expect(
-      made.filter((count) => count > 0),
-      `one tab fetched after the close: ${made}`,
-    ).toHaveLength(1);
+      made.reduce((sum, count) => sum + count, 0),
+      `one pull after the close, from the open tabs: ${made}`,
+    ).toBe(1);
 
-    // A delete reaches both tabs too.
+    // A delete reaches the folder tabs too.
     await dav("DELETE", `${enc(folder)}/${enc("seed.txt")}`);
     await Promise.all(
       open.map((tab) =>
@@ -289,8 +302,15 @@ const put = (folder: string, name: string) =>
 /** A Tasks changes pull: one JMAP request with `Task/changes` (#3170). */
 const isTasksChanges = (request: Request) =>
   request.url().endsWith("/api/v1/jmap") && (request.postData() ?? "").includes('"Task/changes"');
-/** The folder listing: `GET files/context` starts every `changeDir`. */
-const isFolderListing = (request: Request) => request.url().includes("/api/v1/files/context");
+/**
+ * Drive's pull of what changed: `FileNode/changes` over JMAP, followed by a
+ * `FileNode/get` of the new and changed nodes. Every tab repaints its folder
+ * from the cache that pull fills, so this is the one fetch a change costs.
+ */
+const isFileNodePull = (request: Request) =>
+  request.method() === "POST" &&
+  request.url().endsWith("/api/v1/jmap") &&
+  (request.postData() ?? "").includes("FileNode/changes");
 
 /** Resolves once none of the counters moved for 4 s (longer than the 3 s push interval). */
 async function quiet(counters: Array<() => number>): Promise<void> {
