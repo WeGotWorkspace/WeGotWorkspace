@@ -573,9 +573,7 @@ final class TaskRepository
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
-                        // The file stays, so its cascade does not take this task's log (#2446).
                         $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
-
                         return;
                     }
                 }
