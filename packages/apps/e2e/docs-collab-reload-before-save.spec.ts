@@ -180,3 +180,49 @@ test("a viewer never saves the line an editor left unsaved", async ({ browser })
     await closeSessions(...sessions);
   }
 });
+
+/** Past the quiet spell and a second tab's stagger (8 s + 3 s), with a margin. */
+const PAST_QUIET_MS = 14_000;
+
+async function typeAndLetAuthorSave(
+  author: Client,
+  other: Client,
+  apiPath: string,
+  token: string,
+): Promise<void> {
+  await typeLineAtEnd(author.page, token);
+  await expectEditorContains(other.page, token);
+  await expect.poll(() => author.puts.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect
+    .poll(() => docTokenOnServer(other.page, apiPath, token), { timeout: 15_000 })
+    .toBe(true);
+}
+
+test("no extra save: the author saved, then closed a second later", async ({ browser }) => {
+  const { apiPath, stamp } = await freshDoc("saved-closed");
+  const author = await openClient(browser);
+  const other = await openClient(browser);
+  await openDoc(author.page, apiPath);
+  await openDoc(other.page, apiPath);
+
+  await typeAndLetAuthorSave(author, other, apiPath, `SAVED-CLOSED-${stamp}`);
+  await other.page.waitForTimeout(1_000);
+  await author.context.close();
+  await other.page.waitForTimeout(PAST_QUIET_MS);
+  expect(other.puts).toEqual([]);
+  await other.context.close();
+});
+
+test("no extra save: the author saved and stays open", async ({ browser }) => {
+  const { apiPath, stamp } = await freshDoc("saved-open");
+  const author = await openClient(browser);
+  const other = await openClient(browser);
+  await openDoc(author.page, apiPath);
+  await openDoc(other.page, apiPath);
+
+  await typeAndLetAuthorSave(author, other, apiPath, `SAVED-OPEN-${stamp}`);
+  await other.page.waitForTimeout(PAST_QUIET_MS);
+  expect(other.puts).toEqual([]);
+  await author.context.close();
+  await other.context.close();
+});

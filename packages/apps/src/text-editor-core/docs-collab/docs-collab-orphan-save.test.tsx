@@ -161,6 +161,16 @@ describe("useDocsCollabOrphanSave", () => {
     expect(orphanSaveVerdict(serverBaseOf(ydoc)!, Y.snapshot(ydoc), [])).toBe("covered");
   });
 
+  it("sends nothing when the peer that saved this state has already left", async () => {
+    const { server, ydoc, awareness, persistToServer } = setup();
+    noteServerStateRead(ydoc, Y.encodeStateAsUpdate(server));
+    receiveFromPeer(ydoc, " saved, then closed");
+    addPeerState(awareness, 900, { [SAVED_TAG_FIELD]: snapshotTag(Y.snapshot(ydoc)) });
+    awarenessProtocol.removeAwarenessStates(awareness, [900], MESH_ORIGIN);
+    await advance(ORPHAN_SAVE_QUIET_MS * 2);
+    expect(persistToServer).not.toHaveBeenCalled();
+  });
+
   it("sends nothing for content the server already holds", async () => {
     const { server, ydoc, persistToServer } = setup();
     receiveFromPeer(server, " on the server", 902);

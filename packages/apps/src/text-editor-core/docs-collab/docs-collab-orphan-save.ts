@@ -99,6 +99,18 @@ export function useDocsCollabOrphanSave({
     if (!session) return undefined;
     const { ydoc, awareness } = session;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // The last tag each peer published, kept after it leaves: it still means the server held that state.
+    const peerTags = new Map<number, string>();
+    const noteTags = (ids: number[]) => {
+      for (const id of ids) {
+        if (id === awareness.clientID) continue;
+        const tag = (awareness.getStates().get(id) as Record<string, unknown> | undefined)?.[
+          SAVED_TAG_FIELD
+        ];
+        if (typeof tag === "string") peerTags.set(id, tag);
+      }
+    };
+    noteTags([...awareness.getStates().keys()]);
 
     const check = () => {
       timer = null;
@@ -114,7 +126,7 @@ export function useDocsCollabOrphanSave({
       const base = serverBaseOf(ydoc);
       if (!base) return;
       const local = Y.snapshot(ydoc);
-      const verdict = orphanSaveVerdict(base, local, peerSavedTags(awareness));
+      const verdict = orphanSaveVerdict(base, local, [...peerTags.values()]);
       if (verdict === "peer-saved") noteServerHolds(ydoc, local);
       if (verdict !== "save") return;
       refs.localDirtySinceLastSaveRef.current = true;
@@ -131,7 +143,16 @@ export function useDocsCollabOrphanSave({
       if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) arm();
     };
     // A peer that left can no longer save what it typed.
-    const onAwarenessChange = ({ removed }: { removed: number[] }) => {
+    const onAwarenessChange = ({
+      added,
+      updated,
+      removed,
+    }: {
+      added: number[];
+      updated: number[];
+      removed: number[];
+    }) => {
+      noteTags([...added, ...updated]);
       if (removed.length > 0) arm();
     };
     ydoc.on("update", onUpdate);
@@ -152,14 +173,4 @@ export function useDocsCollabOrphanSave({
       offRead();
     };
   }, [persistToServer, refs, scheduleSave, session]);
-}
-
-function peerSavedTags(awareness: awarenessProtocol.Awareness): string[] {
-  const tags: string[] = [];
-  for (const [clientId, state] of awareness.getStates()) {
-    if (clientId === awareness.clientID) continue;
-    const tag = (state as Record<string, unknown>)[SAVED_TAG_FIELD];
-    if (typeof tag === "string") tags.push(tag);
-  }
-  return tags;
 }
