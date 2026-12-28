@@ -1,4 +1,4 @@
-import { USING, jmap1 } from "../client/jmap.mjs";
+import { USING, getTask, jmap1 } from "../client/jmap.mjs";
 import { oracleResult } from "./result.mjs";
 
 /**
@@ -64,7 +64,7 @@ export function createVisibilityProbes({ client }) {
         c(p).request("GET", "/api/v1/calendars/scheduling/invitees"),
         c(p).request("GET", "/api/v1/files/shares/principals?query="),
         c(p).request("GET", "/api/v1/chat/channels"),
-        c(p).request("GET", "/api/v1/tasks/tasklists"),
+        jmap1(c(p), USING.tasks, "TaskList/get", { accountId: p, ids: null, properties: ["id", "wgw:groupSlug"] }),
         c(p).request("GET", "/api/v1/notes/notebooks"),
       ]);
       const top = await jmap1(c(p), USING.files, "FileNode/query", { accountId: p, filter: { isTopLevel: true } });
@@ -83,7 +83,7 @@ export function createVisibilityProbes({ client }) {
         inviteesShared: invList.filter((u) => u.sharesTeam && u.username !== p).map((u) => u.username),
         sharePrincipals: (princ.json?.data ?? []).map((x) => x.principal),
         channels: chans.json?.list ?? [],
-        groupTaskLists: (lists.json?.list ?? []).map((l) => l.groupSlug).filter(Boolean),
+        groupTaskLists: (lists.list ?? []).map((l) => l["wgw:groupSlug"]).filter(Boolean),
         groupNotebooks: (books.json?.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),
         groupFolders: (nodes.list ?? []).map((n) => n.name).filter((n) => n !== p),
         groupCalendars: (cals.list ?? []).map((x) => (x.id?.startsWith("group-") ? x.id.slice(6) : null)).filter(Boolean),
@@ -112,7 +112,8 @@ export function createVisibilityProbes({ client }) {
       const cp = c(p);
       switch (o.type) {
         case "task":
-          return (await cp.request("GET", `/api/v1/tasks/items/${encodeURIComponent(o.ids.taskId)}`)).status;
+          // JMAP has no per-object status: a task the persona cannot see is in notFound.
+          return (await getTask(cp, p, o.ids.taskId, ["id"])) ? 200 : 404;
         case "doc":
         case "file":
           return (await cp.request("GET", `/api/v1/files/content?path=${encodeURIComponent(o.ids.path)}`, { headers: { accept: "*/*", range: "bytes=0-0" } })).status;
