@@ -517,7 +517,10 @@ export interface paths {
         };
         /** Load collaboration document */
         get: operations["getFilesCollaboration"];
-        /** Save collaboration document */
+        /**
+         * Save collaboration document
+         * @description With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
+         */
         put: operations["updateFilesCollaboration"];
         post?: never;
         delete?: never;
@@ -1572,7 +1575,7 @@ export interface paths {
         get: operations["getNotesItem"];
         /**
          * Save a note's collaborative state
-         * @description Writes DESCRIPTION from the markdown block and the Yjs block in one transaction. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header, then the markdown bytes, then the Yjs bytes. The header is NoteCollaborativePut. Guarded by the state ETag from GET ?format=yjs, not the VJOURNAL ETag. Optional title in the header updates SUMMARY when the document has adopted a title.
+         * @description Writes DESCRIPTION from the markdown block and the Yjs block in one transaction. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header, then the markdown bytes, then the Yjs bytes. The header is NoteCollaborativePut. Guarded by the state ETag from GET ?format=yjs, not the VJOURNAL ETag. Optional title in the header updates SUMMARY when the document has adopted a title. With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
          */
         put: operations["replaceNotesItem"];
         post?: never;
@@ -2329,7 +2332,7 @@ export interface paths {
         get: operations["getTasksItemText"];
         /**
          * Save a task's live text
-         * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag.
+         * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag. With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
          */
         put: operations["updateTasksItemText"];
         post?: never;
@@ -3911,6 +3914,126 @@ export interface paths {
         put?: never;
         /** Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push) */
         post: operations["ackNotificationLocally"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/collaboration/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendFilesCollaborationUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/collaboration/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getFilesCollaborationArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/items/{taskId}/text/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a task text collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`, plus `title` for the task title; the text part is the description. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendTasksItemTextUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/items/{taskId}/text/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived task text collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getTasksItemTextArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/items/{noteId}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a note collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`, plus `title` for the note title. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendNotesItemUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/items/{noteId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived note collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getNotesItemArchive"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9889,6 +10012,48 @@ export interface components {
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
         };
+        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
+        CollabLogProblem: components["schemas"]["ProblemDetails"] & {
+            /** @description `epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save. */
+            code: string;
+            /**
+             * @deprecated
+             * @description Deprecated: the same value as `code`.
+             */
+            error: string;
+            epoch?: string;
+            archived?: boolean;
+        };
+        /** @description Body of a stored append (#2446). */
+        CollabLogAppendResponse: {
+            epoch: string;
+            /** @description The sequence number this update got. It is also the document's new `lastSeq`. */
+            seq: number;
+            /** @description The new document tag `"<base sha1>.<epoch>.<lastSeq>"`. */
+            etag: string;
+            /** @description Only with a text part: false when `textMatch` no longer named the stored text, so the text was skipped and the update kept. */
+            textWritten?: boolean;
+            /** @description Only with a text part: the content tag of the stored text after this request. */
+            contentTag?: string;
+            /** @description Version history (Epic #2399), Docs and Sheets only, when the text was written. */
+            versionId?: string | null;
+            contentSha256?: string | null;
+        };
+        /** @description Body of a fold or compaction (#2446): a `PUT` that sent `X-Wgw-Collab-Epoch`. */
+        CollabLogFoldResponse: {
+            /** @description The current epoch: the new one after a compaction. */
+            epoch: string;
+            /** @description Unchanged by a fold; 0 after a compaction. */
+            lastSeq: number;
+            /** @description The new document tag `"<base sha1>.<epoch>.<lastSeq>"`. */
+            etag: string;
+            /** @description The tag of the new base (sha1 of its bytes, quoted): the next fold's `If-Match`. */
+            baseEtag: string;
+            textWritten?: boolean;
+            contentTag?: string;
+            versionId?: string | null;
+            contentSha256?: string | null;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -11023,13 +11188,16 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
-                format?: "markdown" | "yjs";
+                /** @description `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "markdown" | "yjs" | "yjs_log";
                 /** @description Only with `format=yjs`. `markdown`: when there is no Yjs sidecar, answer 200 with the markdown and `X-Wgw-Collab-Fallback: markdown` instead of 204, so a client needs one request per document. Without it, no sidecar is still 204. */
                 fallback?: "markdown";
             };
             header?: {
                 /** @description Entity tag from an earlier load of this same representation. The markdown tag is sha1 of the markdown bytes. The `?format=yjs` tag is sha1 of the Yjs sidecar. Those tags are not interchangeable. The server answers 304 when that representation still matches. A `?format=yjs` read whose markdown changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11094,6 +11262,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     updateFilesCollaboration: {
@@ -11116,6 +11294,8 @@ export interface operations {
                 "X-Wgw-Editors"?: string;
                 /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
                 "X-Wgw-Merges-Checkpoint"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11130,16 +11310,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
+                    "application/json": components["schemas"]["FileVersionCollabSaveResponse"] | components["schemas"]["CollabLogFoldResponse"];
                 };
             };
-            /** @description Malformed body or `node` */
+            /** @description Malformed body or `node` Malformed log frame (`invalid_body`) or `invalid_fold`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11149,7 +11329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description Unknown path, a path the caller may not read (the answer is the same for both), or the file named by `node` is no longer at `path` */
@@ -11158,34 +11338,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. */
+            /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description The stored document moved on — reload and merge */
+            /** @description The stored document moved on — reload and merge Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
             412: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description `payload_too_large` */
+            /** @description `payload_too_large` `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description `version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written. */
@@ -11194,16 +11374,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match */
+            /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             503: components["responses"]["ServiceUnavailable"];
@@ -14062,12 +14242,14 @@ export interface operations {
     getNotesItem: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. */
-                format?: "yjs";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description State entity tag from an earlier GET ?format=yjs (sha1 of the Yjs bytes). The JSON note's VJOURNAL ETag is a different representation and does not match here. The server answers 304 when the state tag still matches and the stored state is still an ancestor of the journal. A journal whose SUMMARY or DESCRIPTION changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. A 204 (no stored state) carries no tag. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 noteId: string;
@@ -14109,6 +14291,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
         };
     };
     replaceNotesItem: {
@@ -14121,6 +14312,8 @@ export interface operations {
                 "If-None-Match"?: string;
                 /** @description The note's `contentEtag` from `GET /notes/items/{noteId}`, after the person saw an outside edit. Required to save while SUMMARY or DESCRIPTION is not the text the stored state was written from; without it, with a tag for older content, or with a wildcard `*`, the save is refused with 409 `external_write`. */
                 "X-Wgw-External-Write"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 noteId: string;
@@ -14134,6 +14327,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogFoldResponse"];
+                };
+            };
             /** @description Saved. ETag is the sha1 of the stored Yjs state. */
             204: {
                 headers: {
@@ -14143,28 +14345,68 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["JmapBadRequest"];
+            /** @description Invalid request Malformed log frame (`invalid_body`) or `invalid_fold`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. */
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match */
+            /** @description Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Payload too large `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
         };
@@ -14221,6 +14463,8 @@ export interface operations {
             /** @description Updated note */
             200: {
                 headers: {
+                    /** @description Sent when the request carried the JSON `yjs` array (#2446): use the framed body of `PUT /notes/items/{noteId}` instead. Accepted for one more release. */
+                    Deprecation?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14231,13 +14475,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
-            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. */
+            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             412: components["responses"]["JmapPreconditionFailed"];
@@ -16082,12 +16326,14 @@ export interface operations {
     getTasksItemText: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. */
-                format?: "yjs";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
@@ -16137,6 +16383,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
         };
     };
     updateTasksItemText: {
@@ -16149,6 +16404,8 @@ export interface operations {
                 "If-None-Match"?: string;
                 /** @description A content tag from GET /tasks/items/{taskId}/text. Required on a save with no stored state (the tag the room seeded from; 428 without it), and on a save while the text changed outside the room since the state was written. A tag for older text, or `*`, is refused with 409 `external_write`. */
                 "X-Wgw-External-Write"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
@@ -16163,6 +16420,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogFoldResponse"];
+                };
+            };
             /** @description Saved. */
             204: {
                 headers: {
@@ -16172,27 +16438,59 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["JmapBadRequest"];
+            /** @description Invalid request Malformed log frame (`invalid_body`) or `invalid_fold`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. */
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            412: components["responses"]["JmapPreconditionFailed"];
-            /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). */
+            /** @description Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description `title_required`: the title is blank. */
@@ -16201,16 +16499,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. */
+            /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
         };
@@ -20286,6 +20584,462 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+        };
+    };
+    appendFilesCollaborationUpdate: {
+        parameters: {
+            query: {
+                path: string;
+                /** @description FileNode id of the document the client opened (#1751). When that file is no longer at `path` (renamed or moved elsewhere, or another file took the path) the save is refused with 404 and nothing is written. Without it a save may create the file. */
+                node?: string;
+            };
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getFilesCollaborationArchive: {
+        parameters: {
+            query: {
+                path: string;
+                epoch: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    appendTasksItemTextUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getTasksItemTextArchive: {
+        parameters: {
+            query: {
+                epoch: string;
+            };
+            header?: never;
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    appendNotesItemUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getNotesItemArchive: {
+        parameters: {
+            query: {
+                epoch: string;
+            };
+            header?: never;
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
 }

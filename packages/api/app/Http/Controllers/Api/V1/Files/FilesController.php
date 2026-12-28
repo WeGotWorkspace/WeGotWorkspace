@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Files;
 use App\Exceptions\ApiHttpException;
 use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\CollabLogHttp;
 use App\Http\Support\ListResponse;
 use App\Http\Support\OffsetCursor;
 use App\Http\Support\ResourceResponse;
@@ -36,6 +37,7 @@ final class FilesController
         private StoragePaths $paths,
         private CollabRoomPolicy $collabRooms,
         private CollabJoinAuthorizer $collabJoins,
+        private FilesCollabLogController $collabLog,
     ) {}
 
     public function context(Request $request): JsonResponse
@@ -166,6 +168,9 @@ final class FilesController
 
     public function showCollaboration(Request $request): Response
     {
+        if ($request->query('format') === 'yjs_log') {
+            return $this->collabLog->load($request);
+        }
         $path = $this->requirePath($request);
         $request->query->set('room', $path);
 
@@ -266,6 +271,10 @@ final class FilesController
 
     public function updateCollaboration(Request $request): JsonResponse
     {
+        // #2446: a client that names its epoch folds or compacts; without it, today's full save.
+        if (CollabLogHttp::isLogClient($request)) {
+            return $this->collabLog->fold($request);
+        }
         $path = $this->requirePath($request);
         $result = $this->collabDocuments->put($request, $this->collaborationPayload($request, $path));
         $etag = $result['etag'];

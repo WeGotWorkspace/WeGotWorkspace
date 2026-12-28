@@ -9,9 +9,13 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\NoteCollaborativePutRequest;
 use App\Http\Requests\Api\V1\NoteCreateRequest;
 use App\Http\Requests\Api\V1\NotePatchRequest;
+use App\Http\Support\CollabLogHttp;
 use App\Http\Support\CollabStateResponse;
 use App\Http\Support\JmapResourceResponse;
+use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
+use App\Services\Collab\Log\CollabTextLog;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Notes\NoteArchivedField;
 use App\Services\Notes\NoteCollaborativeWrite;
 use App\Services\Notes\NoteRepository;
@@ -62,7 +66,16 @@ final class NotesController
     public function show(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        if ($request->query('format') === 'yjs_log') {
+            return CollabLogHttp::run(function () use ($request, $principal, $noteId): Response {
+                $loaded = $this->collaboration->logLoad($principal['username'], $noteId);
+
+                return CollabLogHttp::frame($request, $loaded['body'], $loaded['etag'], $loaded['externalWrite']);
+            });
+        }
         if ($request->query('format') === 'yjs') {
+            $this->collaboration->assertLegacyClientAllowed($principal['username'], $noteId);
+
             return $this->yjsState($request, $principal['username'], $noteId);
         }
 
@@ -98,9 +111,19 @@ final class NotesController
         }
     }
 
-    public function putCollaboration(NoteCollaborativePutRequest $request, string $noteId): Response
+    /**
+     * A client that names its epoch (#2446) folds or compacts; without it,
+     * today's full save. The framed body differs, so the form request is
+     * resolved only for the full save.
+     */
+    public function putCollaboration(Request $http, string $noteId): Response
     {
+        if (CollabLogHttp::isLogClient($http)) {
+            return $this->logWrite($http, $noteId, true);
+        }
+        $request = app(NoteCollaborativePutRequest::class);
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        $this->collaboration->assertLegacyClientAllowed($principal['username'], $noteId);
         $validated = $request->validated();
         $body = [
             'markdown' => $validated['markdown'],
@@ -129,10 +152,11 @@ final class NotesController
         $patch = $request->validated();
         $yjs = $request->attributes->get(NotePatchRequest::YJS_BYTES);
         if (is_string($yjs)) {
+            $this->collaboration->assertLegacyClientAllowed($principal['username'], $noteId);
             $patch['yjs'] = $yjs;
         }
 
-        return JmapResourceResponse::json(
+        $response = JmapResourceResponse::json(
             $this->notes->patch(
                 $principal['username'],
                 $noteId,
@@ -141,6 +165,9 @@ final class NotesController
                 $this->header($request, 'If-Unmodified-Since'),
             )
         );
+
+        // #2446: the JSON `number[]` state body is deprecated for the framed body; accepted one more release.
+        return is_string($yjs) ? ResourceResponse::deprecated($response) : $response;
     }
 
     public function destroy(Request $request, string $noteId): Response
@@ -191,6 +218,47 @@ final class NotesController
             $notebookId,
             is_string($since) ? $since : null,
         ));
+    }
+
+    /** #2446: append one Yjs update to the note's log. */
+    public function appendUpdate(Request $request, string $noteId): JsonResponse
+    {
+        return $this->logWrite($request, $noteId, false);
+    }
+
+    /** #2446: an archived epoch of the note's state. */
+    public function archive(Request $request, string $noteId): Response
+    {
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+
+        return CollabLogHttp::run(fn (): Response => CollabLogHttp::archive(
+            $this->collaboration->logArchive($principal['username'], $noteId, CollabLogHttp::epochQuery($request)),
+        ));
+    }
+
+    private function logWrite(Request $request, string $noteId, bool $fold): JsonResponse
+    {
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+
+        return CollabLogHttp::run(function () use ($request, $principal, $noteId, $fold): JsonResponse {
+            CollabLogHttp::assertDeclaredLength(
+                $request,
+                ($fold ? CollabTextLog::MAX_BASE_BYTES : CollabUpdateLog::MAX_UPDATE_BYTES) + CollabTextLog::MAX_TEXT_BYTES,
+                $fold ? 'collab_base_too_large' : 'collab_update_too_large',
+            );
+            $frame = $fold ? CollabTextLog::parseFold($request->getContent()) : CollabTextLog::parseAppend($request->getContent());
+            $result = $this->collaboration->logWrite(
+                $principal['username'],
+                $noteId,
+                $frame,
+                $fold,
+                $this->header($request, 'If-Match'),
+                $this->header($request, 'If-None-Match'),
+                $this->header($request, CollabExternalWrite::HEADER),
+            );
+
+            return response()->json($result, $fold ? 200 : 201)->header('ETag', (string) $result['etag']);
+        });
     }
 
     private function yjsState(Request $request, string $username, string $noteId): Response
