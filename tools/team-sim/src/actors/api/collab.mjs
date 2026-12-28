@@ -1,5 +1,5 @@
 import { ulid, uuid } from "../../client/ids.mjs";
-import { USING, jmap1, setOk, updateTask } from "../../client/jmap.mjs";
+import { USING, jmap1, postThreadEntry, setOk, threadEntries, updateTask } from "../../client/jmap.mjs";
 
 /**
  * Chat, Tasks and Notes executors. Each gets (action, ctx) and returns
@@ -93,18 +93,10 @@ export const collabExecutors = {
   async "task.comment"(a, ctx) {
     const t = need(ctx, a.params.task);
     const c = ctx.client(a.persona);
-    const base = `/api/v1/threads/task/${encodeURIComponent(t.ids.taskId)}/entries`;
-    const id = ulid();
-    const entry = await c.post(base, { id, body: a.params.text });
-    let found = false;
-    for (let page = 0, cursor = null; page < 10 && !found; page += 1) {
-      const res = (await c.get(cursor ? `${base}?cursor=${encodeURIComponent(cursor)}` : base)) ?? {};
-      found = (res.list ?? []).some((e) => e.id === (entry?.id ?? id));
-      cursor = res.nextCursor;
-      if (!cursor) break;
-    }
+    const entryId = await postThreadEntry(c, a.persona, "task", t.ids.taskId, { body: a.params.text }, ulid());
+    const found = ((await threadEntries(c, a.persona, "task", t.ids.taskId)) ?? []).some((e) => e.id === entryId);
     if (!found) throw new Error("task comment posted but not in the task thread");
-    return { note: "commented in the task thread", extra: { entry: entry?.id ?? id } };
+    return { note: "commented in the task thread", extra: { entry: entryId } };
   },
 
   async "task.complete"(a, ctx) {
