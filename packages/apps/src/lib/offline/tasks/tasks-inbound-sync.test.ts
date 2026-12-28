@@ -18,24 +18,33 @@ import {
 import { syncTasksInbound } from "@/lib/offline/tasks/tasks-inbound-sync";
 
 /**
- * In-memory Tasks server. `changes` follows TaskListRepository::changes: the
- * state maps each list to its sync token, and any task change bumps the token
- * of its list. Another tab, phone or CalDAV client edits through this object.
+ * In-memory Tasks server. The state maps each list to its sync token, and any
+ * task change bumps the token of its list, as the JMAP account state does.
+ * `pull` follows Task/changes: per task, since the tokens of a state. Another
+ * tab, phone or CalDAV client edits through this object.
  */
 class FakeTasksServer {
   lists = new Map<string, TaskList>();
   tasks = new Map<string, Task>();
   private tokens = new Map<string, number>();
+  /** Per task: its list and the list token of its last change (also deletes). */
+  private changed = new Map<string, { listId: string; token: number; gone: boolean }>();
+  private listChanged = new Map<string, number>();
   private etags = 0;
 
   addList(list: TaskList) {
     this.lists.set(list.id, list);
     this.tokens.set(list.id, 1);
+    this.listChanged.set(list.id, 1);
   }
 
   putTask(task: Task) {
     this.tasks.set(task.id, { ...task, etag: `"e${++this.etags}"` } as Task);
-    this.bump(task.taskListId);
+    this.changed.set(task.id, {
+      listId: task.taskListId,
+      token: this.bump(task.taskListId),
+      gone: false,
+    });
   }
 
   renameTask(taskId: string, title: string) {
@@ -45,7 +54,11 @@ class FakeTasksServer {
   deleteTask(taskId: string) {
     const task = this.tasks.get(taskId)!;
     this.tasks.delete(taskId);
-    this.bump(task.taskListId);
+    this.changed.set(taskId, {
+      listId: task.taskListId,
+      token: this.bump(task.taskListId),
+      gone: true,
+    });
   }
 
   deleteList(listId: string) {
@@ -56,47 +69,46 @@ class FakeTasksServer {
     }
   }
 
-  private bump(listId: string) {
-    this.tokens.set(listId, (this.tokens.get(listId) ?? 0) + 1);
+  private bump(listId: string): number {
+    const token = (this.tokens.get(listId) ?? 0) + 1;
+    this.tokens.set(listId, token);
+    return token;
   }
 
   state(): string {
     return JSON.stringify(Object.fromEntries([...this.tokens].sort()));
   }
 
-  changes(since?: string | null) {
-    const newState = this.state();
-    if (!since) {
-      return {
-        oldState: "0",
-        newState,
-        created: [...this.tokens.keys()],
-        updated: [],
-        destroyed: [],
-      };
-    }
+  pull(since: string): TasksChanges {
     let previous: Record<string, number>;
     try {
       previous = JSON.parse(since) as Record<string, number>;
     } catch {
-      throw new TasksRequestError(
-        "GET /tasks/tasklists/changes failed (400)",
-        400,
-        "cannotCalculateChanges",
-      );
+      throw new TasksRequestError("Task/changes failed", 400, "cannotCalculateChanges");
     }
-    const created: string[] = [];
-    const updated: string[] = [];
+    const listRecords: TaskList[] = [];
+    const records: Task[] = [];
+    const destroyed: string[] = [];
     for (const [id, token] of this.tokens) {
-      if (!(id in previous)) created.push(id);
-      else if (previous[id] !== token) updated.push(id);
+      const from = previous[id];
+      if (from === token) continue;
+      listRecords.push(this.lists.get(id)!);
+      for (const [taskId, change] of this.changed) {
+        if (change.listId !== id || (from !== undefined && change.token <= from)) continue;
+        if (change.gone) {
+          if (from !== undefined) destroyed.push(taskId);
+        } else records.push(this.tasks.get(taskId)!);
+      }
     }
-    const destroyed = Object.keys(previous).filter((id) => !this.tokens.has(id));
-    return { oldState: since, newState, created, updated, destroyed };
-  }
-
-  listTasks(taskListId: string): Task[] {
-    return [...this.tasks.values()].filter((task) => task.taskListId === taskListId);
+    const goneLists = Object.keys(previous).filter((id) => !this.tokens.has(id));
+    for (const [taskId, change] of this.changed) {
+      if (goneLists.includes(change.listId)) destroyed.push(taskId);
+    }
+    return {
+      newState: this.state(),
+      lists: { records: listRecords, destroyed: goneLists },
+      tasks: { records, destroyed },
+    };
   }
 }
 
@@ -141,17 +153,18 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
   return {
     ...real,
     fetchTasksAccountPart: vi.fn(async () => ({ session: bootstrapSession, groups: undefined })),
-    listTaskListChanges: vi.fn(async (since?: string | null) => server.changes(since)),
+    readTasksState: vi.fn(async () => server.state()),
+    pullTasksChanges: vi.fn(async (since: string) => server.pull(since)),
     listTaskLists: vi.fn(async () => [...server.lists.values()]),
-    listTasks: vi.fn(async ({ taskListId }: { taskListId: string }) =>
-      server.listTasks(taskListId),
-    ),
-    fetchTasksLiveBootstrap: vi.fn(async () => ({
-      session: bootstrapSession,
-      data: {
-        taskLists: [...server.lists.values()],
-        tasks: [...server.tasks.values()],
-        groups: [],
+    fetchTasksLiveBootstrapWithState: vi.fn(async () => ({
+      state: server.state(),
+      bootstrap: {
+        session: bootstrapSession,
+        data: {
+          taskLists: [...server.lists.values()],
+          tasks: [...server.tasks.values()],
+          groups: [],
+        },
       },
     })),
     createTask: vi.fn(async () => {
@@ -170,10 +183,10 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
 import {
   fetchTasksAccountPart,
   createTask,
-  fetchTasksLiveBootstrap,
-  listTaskListChanges,
-  listTasks,
+  fetchTasksLiveBootstrapWithState,
+  pullTasksChanges,
   TasksRequestError,
+  type TasksChanges,
 } from "@/lib/api/wgw/tasks";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 
@@ -256,7 +269,8 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
 
     // Tab A loads the page: snapshot plus the changes state it reflects.
     await fetchTasksHybridBootstrap();
-    vi.mocked(listTasks).mockClear();
+    vi.mocked(pullTasksChanges).mockClear();
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockClear();
   });
 
   it("the page load stores the changes state with the snapshot", async () => {
@@ -275,8 +289,11 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
       "t-keep": "Water plants",
       "t-work": "Write report",
     });
-    // Only the list that changed is re-listed.
-    expect(vi.mocked(listTasks).mock.calls.map(([opts]) => opts.taskListId)).toEqual(["inbox"]);
+    // One pull, and only the changed tasks travel: no list is read again in full.
+    expect(pullTasksChanges).toHaveBeenCalledTimes(1);
+    const pulled = await vi.mocked(pullTasksChanges).mock.results[0].value;
+    expect(pulled.tasks.records.map((entry: Task) => entry.id)).toEqual(["t-rename"]);
+    expect(pulled.tasks.destroyed).toEqual(["t-delete"]);
     expect(await readTasksChangesState(username)).toBe(server.state());
     expect(conflicts).toEqual([]);
   });
@@ -287,12 +304,12 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
     expect((await cachedTitles())["t-new"]).toBe("Book flights");
   });
 
-  it("nothing changed: no re-list and no cache write", async () => {
+  it("nothing changed: no snapshot and no cache write", async () => {
     await expect(syncTasksInbound(username)).resolves.toEqual({
       changed: false,
       usedFullResync: false,
     });
-    expect(listTasks).not.toHaveBeenCalled();
+    expect(fetchTasksLiveBootstrapWithState).not.toHaveBeenCalled();
   });
 
   it("a queued change survives reconciliation", async () => {
@@ -351,13 +368,10 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
       },
     };
     // The pull lands after the bootstrap read the stored token, before it writes.
-    vi.mocked(fetchTasksLiveBootstrap).mockImplementationOnce(async () => {
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockImplementationOnce(async () => {
       await syncTasksInbound(username);
-      return staleSnapshot;
+      return { bootstrap: staleSnapshot, state: "older-token" };
     });
-    vi.mocked(listTaskListChanges).mockResolvedValueOnce({
-      newState: "older-token",
-    } as Awaited<ReturnType<typeof listTaskListChanges>>);
 
     const bootstrap = await fetchTasksHybridBootstrap();
 
@@ -371,12 +385,15 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
   it("a snapshot newer than the stored token is written when no pull ran", async () => {
     server.renameTask("t-rename", "Buy oat milk");
     server.deleteTask("t-delete");
-    vi.mocked(fetchTasksLiveBootstrap).mockResolvedValueOnce({
-      session: bootstrapSession,
-      data: {
-        taskLists: [...server.lists.values()],
-        tasks: [...server.tasks.values()],
-        groups: [],
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockResolvedValueOnce({
+      state: server.state(),
+      bootstrap: {
+        session: bootstrapSession,
+        data: {
+          taskLists: [...server.lists.values()],
+          tasks: [...server.tasks.values()],
+          groups: [],
+        },
       },
     });
 
@@ -403,13 +420,11 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
   });
 
   it("a page load whose stored state is still the server's state asks for no list and no task (#2284)", async () => {
-    vi.mocked(fetchTasksLiveBootstrap).mockClear();
-    vi.mocked(listTasks).mockClear();
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockClear();
 
     const bootstrap = await fetchTasksHybridBootstrap();
 
-    expect(fetchTasksLiveBootstrap).not.toHaveBeenCalled();
-    expect(listTasks).not.toHaveBeenCalled();
+    expect(fetchTasksLiveBootstrapWithState).not.toHaveBeenCalled();
     expect(fetchTasksAccountPart).toHaveBeenCalled();
     expect(bootstrap.data.tasks.map((entry) => entry.id).sort()).toEqual(
       ["t-delete", "t-keep", "t-rename", "t-work"].sort(),
@@ -426,8 +441,7 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
       ...task("srv-1", "Queued task"),
       etag: '"srv-etag"',
     }));
-    vi.mocked(fetchTasksLiveBootstrap).mockClear();
-    vi.mocked(listTasks).mockClear();
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockClear();
 
     const bootstrap = await fetchTasksHybridBootstrap();
 
@@ -435,17 +449,16 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
     expect(queued.id).not.toBe("srv-1");
     expect(ids).toContain("srv-1");
     expect(ids).not.toContain(queued.id);
-    expect(fetchTasksLiveBootstrap).not.toHaveBeenCalled();
-    expect(listTasks).not.toHaveBeenCalled();
+    expect(fetchTasksLiveBootstrapWithState).not.toHaveBeenCalled();
   });
 
   it("a page load after a change elsewhere reads everything again", async () => {
     server.renameTask("t-rename", "Buy oat milk");
-    vi.mocked(fetchTasksLiveBootstrap).mockClear();
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockClear();
 
     await fetchTasksHybridBootstrap();
 
-    expect(fetchTasksLiveBootstrap).toHaveBeenCalledTimes(1);
+    expect(fetchTasksLiveBootstrapWithState).toHaveBeenCalledTimes(1);
   });
 
   it("a lock timeout writes neither the snapshot nor the state", async () => {
@@ -454,12 +467,15 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
     const stored = await readTasksChangesState(username);
     // Another change since: the server's state is no longer the stored one.
     server.renameTask("t-keep", "Water the plants");
-    vi.mocked(fetchTasksLiveBootstrap).mockResolvedValueOnce({
-      session: bootstrapSession,
-      data: {
-        taskLists: [...server.lists.values()],
-        tasks: [task("t-rename", "Buy milk")],
-        groups: [],
+    vi.mocked(fetchTasksLiveBootstrapWithState).mockResolvedValueOnce({
+      state: server.state(),
+      bootstrap: {
+        session: bootstrapSession,
+        data: {
+          taskLists: [...server.lists.values()],
+          tasks: [task("t-rename", "Buy milk")],
+          groups: [],
+        },
       },
     });
     lockBusy = true;
@@ -480,7 +496,7 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
   it("a failed pull leaves the cache and the state as they are", async () => {
     const before = await readTasksChangesState(username);
     server.deleteTask("t-delete");
-    vi.mocked(listTasks).mockRejectedValueOnce(new TypeError("network down"));
+    vi.mocked(pullTasksChanges).mockRejectedValueOnce(new TypeError("network down"));
 
     await expect(syncTasksInbound(username)).rejects.toThrow("network down");
 

@@ -11,6 +11,7 @@ use App\Http\Requests\Api\V1\TaskListPatchRequest;
 use App\Services\Tasks\TaskListRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class TaskCalendarsController
 {
@@ -44,11 +45,13 @@ final class TaskCalendarsController
         return response()->json($this->taskLists->update($principal['username'], $taskListId, $request->validated()));
     }
 
-    public function destroy(TaskListDeleteRequest $request, string $taskListId): JsonResponse
+    public function destroy(TaskListDeleteRequest $request, string $taskListId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->taskLists->delete($principal['username'], $taskListId, $request->validated()));
+        $this->taskLists->delete($principal['username'], $taskListId, $request->validated());
+
+        return response()->noContent();
     }
 
     public function changes(Request $request): JsonResponse

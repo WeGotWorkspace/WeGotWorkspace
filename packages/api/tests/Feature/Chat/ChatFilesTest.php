@@ -517,7 +517,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
         $this->assertSame([], $plain['files']);
         $id = $this->send('bob', $dm, [['nodeId' => $nodeId]])->assertCreated()->json('id');
 
-        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
 
         $this->assertSame([], $this->messageFor('bob', $dm, $id)['files']);
         $this->assertSame(['id', 'channelId', 'authorId', 'authorName', 'body', 'createdAt', 'editedAt', 'deletedAt', 'parentId', 'replyCount', 'reactions', 'mentions', 'attachments', 'files', 'previews'], array_keys($plain));
@@ -613,7 +613,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
             ...$extra,
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     /**

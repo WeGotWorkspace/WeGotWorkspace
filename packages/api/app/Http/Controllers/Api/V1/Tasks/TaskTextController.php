@@ -9,7 +9,6 @@ use App\Http\Requests\Api\V1\TaskTextPutRequest;
 use App\Http\Support\CollabStateResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Tasks\TaskTextCollaboration;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -36,7 +35,7 @@ final class TaskTextController
         ])->header('ETag', $text['contentTag']);
     }
 
-    public function update(TaskTextPutRequest $request, string $taskId): JsonResponse
+    public function update(TaskTextPutRequest $request, string $taskId): Response
     {
         /** @var array{username: string, role: string} $principal */
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
@@ -51,7 +50,7 @@ final class TaskTextController
             self::header($request, CollabExternalWrite::HEADER),
         );
 
-        return response()->json(['ok' => true])->header('ETag', $etag);
+        return response()->noContent()->header('ETag', $etag);
     }
 
     private static function header(Request $request, string $name): ?string

@@ -34,7 +34,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     {
         [$listId, $sharedId, $taskId] = $this->sharedListWithTask('Dismiss Me');
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
 
         $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId));
         $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['name' => 'Renamed']));
@@ -58,7 +58,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     public function test_restoring_a_dismissed_task_list_brings_access_back(): void
     {
         [, $sharedId, $taskId] = $this->sharedListWithTask('Come Back');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
 
         $this->asUser('alice')
             ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true])
@@ -77,7 +77,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     public function test_restore_and_rename_in_one_patch(): void
     {
         [, $sharedId] = $this->sharedListWithTask('Old Name');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
 
         $this->asUser('alice')
             ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true, 'name' => 'My Copy'])
@@ -90,7 +90,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     public function test_a_rejected_restore_leaves_the_list_dismissed(): void
     {
         [, $sharedId, $taskId] = $this->sharedListWithTask('Stay Gone');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
         $patch = fn (array $body): TestResponse => $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, $body);
 
         $patch(['isSubscribed' => true, 'description' => 'Not mine to change'])->assertForbidden();
@@ -117,7 +117,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     public function test_a_revoked_share_cannot_be_restored(): void
     {
         [$listId, $sharedId] = $this->sharedListWithTask('Revoked');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
         $this->asUser('bob')
             ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['alice' => null]])
             ->assertOk();
@@ -152,7 +152,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
             ->assertOk();
         $sharedId = (string) $this->listNamed('alice', 'Team Share')['id'];
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertNoContent();
 
         $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId));
         $this->asUser('carol')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();

@@ -10,6 +10,7 @@ use App\Http\Resources\Api\V1\NotificationResource;
 use App\Services\Notify\NotificationInboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class NotificationsController
 {
@@ -38,27 +39,27 @@ final class NotificationsController
     }
 
     /** Mark many rows read in one request (#2154); see {@see NotificationInboxService::ackMany}. */
-    public function ackBatch(NotificationIdBatchRequest $request): JsonResponse
+    public function ackBatch(NotificationIdBatchRequest $request): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $this->inbox->ackMany($principal['username'], $request->ids());
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function ackLocal(Request $request, string $id): JsonResponse
+    public function ackLocal(Request $request, string $id): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $this->inbox->ackLocalDelivery($principal['username'], $id);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function ackLocalBatch(NotificationIdBatchRequest $request): JsonResponse
+    public function ackLocalBatch(NotificationIdBatchRequest $request): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $this->inbox->ackLocalDeliveries($principal['username'], $request->ids());
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

@@ -6368,7 +6368,7 @@ export interface components {
          * @description UTC date-time (ISO 8601).
          */
         JmapUTCDateTime: string;
-        /** @description Local or UTC date-time without required Z suffix. */
+        /** @description A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead. */
         JmapLocalDateTime: string;
         TasksCapabilitiesResponse: {
             enabled: boolean;
@@ -6450,8 +6450,8 @@ export interface components {
         TaskRecurrenceOverride: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6489,8 +6489,8 @@ export interface components {
             uid: string | null;
             title?: string | null;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6555,8 +6555,8 @@ export interface components {
             uid?: string;
             title: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6592,8 +6592,8 @@ export interface components {
         TaskPatch: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -7490,8 +7490,15 @@ export interface components {
             title: string;
             organizerEmail: string | null;
             organizerName?: string | null;
-            /** @description UTC start instant when DTSTART is a date-time. */
+            /**
+             * Format: date-time
+             * @description The event's DTSTART as a UTC moment, for the notification copy; the event itself keeps its local time and timeZone.
+             */
             start?: string | null;
+            /**
+             * Format: date-time
+             * @description The event's DTEND as a UTC moment.
+             */
             end?: string | null;
             location?: string | null;
             /**
@@ -8409,7 +8416,7 @@ export interface components {
         };
         /** @description One busy occurrence, close to the standard Principal/getAvailability BusyPeriod. Time fields are read like the same fields of a CalendarEvent: `start` is a UTC date-time with `Z` (timeZone null), a local date-time with an IANA `timeZone`, a floating local date-time (timeZone null), or a bare date when `showWithoutTime`. `title` and `location` appear only for an event on a personal calendar the owner shares with `details` that is not private or confidential; a location holding a URL is dropped and the title is cut at 200 characters. */
         CalendarAvailabilityBusyPeriod: {
-            start: string;
+            start: components["schemas"]["JmapLocalDateTime"];
             timeZone: string | null;
             /** @description ISO 8601 duration, e.g. PT1H or P1D. */
             duration: string;
@@ -10229,13 +10236,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revocation result */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -10693,13 +10698,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Group created */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -10733,7 +10736,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The reindex job started or is already running. */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10852,13 +10855,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User created */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -10893,13 +10894,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -10935,13 +10934,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -12270,15 +12267,11 @@ export interface operations {
         };
         responses: {
             /** @description Task list deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -12517,13 +12510,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Task deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -12747,7 +12738,7 @@ export interface operations {
         };
         responses: {
             /** @description Share created */
-            200: {
+            201: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
                     Deprecation: components["headers"]["Deprecation"];
@@ -12960,7 +12951,7 @@ export interface operations {
         };
         responses: {
             /** @description Invite created */
-            200: {
+            201: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
                     Deprecation: components["headers"]["Deprecation"];
@@ -13508,13 +13499,11 @@ export interface operations {
         };
         responses: {
             /** @description Generic acknowledgement (no user/email enumeration) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -13554,13 +13543,11 @@ export interface operations {
         };
         responses: {
             /** @description Password updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid or expired token, or password too short */
             400: {
@@ -14016,13 +14003,11 @@ export interface operations {
         };
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14166,17 +14151,13 @@ export interface operations {
         };
         responses: {
             /** @description Saved. ETag is the sha1 of the stored Yjs state. */
-            200: {
+            204: {
                 headers: {
                     /** @description State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14221,13 +14202,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14294,13 +14273,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Starred */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14319,13 +14296,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Unstarred */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14445,13 +14420,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14578,13 +14551,11 @@ export interface operations {
         };
         responses: {
             /** @description Read marker stored */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14633,13 +14604,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14780,13 +14749,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Grant revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -15469,13 +15436,11 @@ export interface operations {
         };
         responses: {
             /** @description Local deliveries acknowledged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -16094,13 +16059,11 @@ export interface operations {
         };
         responses: {
             /** @description Notifications marked read */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -16217,17 +16180,13 @@ export interface operations {
         };
         responses: {
             /** @description Saved. */
-            200: {
+            204: {
                 headers: {
                     /** @description State tag (sha1 of the Yjs bytes) for the next If-Match. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -16620,13 +16579,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description All app passwords revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -16644,13 +16601,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description App password revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -16731,13 +16686,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Reset */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
@@ -16835,13 +16788,11 @@ export interface operations {
         };
         responses: {
             /** @description Two-factor is off */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Code missing */
             400: {
@@ -17301,7 +17252,7 @@ export interface operations {
         };
         responses: {
             /** @description The named version */
-            200: {
+            201: {
                 headers: {
                     Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
@@ -17918,13 +17869,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18213,13 +18162,11 @@ export interface operations {
         };
         responses: {
             /** @description Generic acknowledgement (no enumeration) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -18589,13 +18536,11 @@ export interface operations {
         };
         responses: {
             /** @description Signed out; the answer is the same for an unknown token */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description `refresh_token` is missing */
             400: {
@@ -18651,13 +18596,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Device signed out */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18809,15 +18752,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Purged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
@@ -19035,14 +18974,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -19106,13 +19043,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Group updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -19287,15 +19222,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             /** @description Missing or invalid token */
             401: {
@@ -19596,15 +19527,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             /** @description Missing or invalid token */
             401: {
@@ -19755,13 +19682,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Membership added */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -19781,13 +19706,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Membership removed */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20146,14 +20069,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20172,14 +20093,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20207,14 +20126,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20242,14 +20159,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20378,13 +20293,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Local delivery acknowledged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];

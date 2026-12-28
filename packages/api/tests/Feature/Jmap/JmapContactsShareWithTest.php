@@ -424,7 +424,7 @@ final class JmapContactsShareWithTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->deleteJson('/api/v1/admin/groups/'.self::TEAM.'/members/alice')
-            ->assertOk();
+            ->assertNoContent();
 
         $aliceNames = array_column($this->jmapAs('alice', [
             ['AddressBook/get', ['accountId' => 'alice', 'ids' => null], 'c0'],
@@ -444,10 +444,10 @@ final class JmapContactsShareWithTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
         $this->withBearer($this->adminBearerToken())
             ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $groupBookId = AddressBookCollectionUris::groupApiId('studio');
         $this->jmapAs('bob', [

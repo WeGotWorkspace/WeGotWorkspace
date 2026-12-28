@@ -164,7 +164,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => $access,
             'shareWith' => ['carol' => ['access' => $access]],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function storedAccessFor(string $username): string

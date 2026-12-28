@@ -52,8 +52,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         $local = $this->requestLink('dave@example.test');
 
         foreach ([$known, $unknown, $local] as $response) {
-            $response->assertOk();
-            $this->assertSame(['ok' => true], $response->json());
+            $response->assertNoContent();
         }
         // Only the guest got a link: local accounts are never looked up.
         $this->assertSame(1, GuestSignInLink::query()->count());
@@ -64,7 +63,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
     public function test_the_link_is_sent_in_the_fragment_and_stored_hashed(): void
     {
         $this->seedGuest();
-        $this->requestLink('gina@outside.example')->assertOk();
+        $this->requestLink('gina@outside.example')->assertNoContent();
 
         $sent = null;
         Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$sent): bool {
@@ -121,7 +120,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         $this->app->make(GuestIdentities::class)->block($guest->username);
 
         $this->postJson('/api/v1/auth/guest-sessions', ['token' => $token])->assertStatus(400);
-        $this->requestLink('gina@outside.example')->assertOk();
+        $this->requestLink('gina@outside.example')->assertNoContent();
         Mail::assertNothingSent();
     }
 
@@ -130,7 +129,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         $guest = $this->seedGuest();
         User::query()->where('username', $guest->username)->update(['enabled' => false]);
 
-        $this->requestLink('gina@outside.example')->assertOk();
+        $this->requestLink('gina@outside.example')->assertNoContent();
 
         Mail::assertNothingSent();
         $this->assertSame(0, GuestSignInLink::query()->count());
@@ -141,7 +140,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         $guest = $this->seedGuest();
         $earlier = $this->app->make(GuestSignInLinks::class)->issue($guest->username);
 
-        $this->requestLink('gina@outside.example', '203.0.113.50')->assertOk();
+        $this->requestLink('gina@outside.example', '203.0.113.50')->assertNoContent();
 
         $this->postJson('/api/v1/auth/guest-sessions', ['token' => $earlier])->assertStatus(400);
         $this->assertSame(1, GuestSignInLink::query()->count());
@@ -151,13 +150,13 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
     {
         $this->seedGuest();
         for ($i = 0; $i < GuestSignInRateLimiter::EMAIL_LIMIT; $i++) {
-            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10))->assertOk();
+            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10))->assertNoContent();
         }
 
         $this->requestLink('GINA@outside.example', '203.0.113.99')->assertStatus(429);
         // An unknown address is limited the same way, so the limit tells nothing either.
         for ($i = 0; $i < GuestSignInRateLimiter::EMAIL_LIMIT; $i++) {
-            $this->requestLink('nobody@outside.example', '203.0.113.'.($i + 10))->assertOk();
+            $this->requestLink('nobody@outside.example', '203.0.113.'.($i + 10))->assertNoContent();
         }
         $this->requestLink('nobody@outside.example', '203.0.113.99')->assertStatus(429);
     }
@@ -170,13 +169,13 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
             $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10));
         }
 
-        $this->requestLink('gina@outside.example', '198.51.100.7')->assertOk();
+        $this->requestLink('gina@outside.example', '198.51.100.7')->assertNoContent();
     }
 
     public function test_requests_are_limited_per_client_address(): void
     {
         for ($i = 0; $i < GuestSignInRateLimiter::IP_LIMIT; $i++) {
-            $this->requestLink('person'.$i.'@outside.example', '203.0.113.5')->assertOk();
+            $this->requestLink('person'.$i.'@outside.example', '203.0.113.5')->assertNoContent();
         }
 
         $this->requestLink('another@outside.example', '203.0.113.5')->assertStatus(429);
@@ -186,7 +185,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
     {
         $guest = $this->seedGuest();
         for ($i = 0; $i < GuestSignInRateLimiter::EMAIL_LIMIT; $i++) {
-            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10))->assertOk();
+            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10))->assertNoContent();
         }
         $this->requestLink('gina@outside.example', '203.0.113.99')->assertStatus(429);
         // The address is at its limit; a link issued now (a new one replaces the earlier ones) still signs in.
@@ -202,7 +201,7 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
             $keys[] = $event->key;
         });
 
-        $this->requestLink('gina@outside.example', '203.0.113.5')->assertOk();
+        $this->requestLink('gina@outside.example', '203.0.113.5')->assertNoContent();
 
         $this->assertNotEmpty($keys);
         foreach ($keys as $key) {

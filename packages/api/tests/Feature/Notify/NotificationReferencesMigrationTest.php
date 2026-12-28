@@ -559,7 +559,7 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function docComment(string $path, string $suffix, string $as, string $body): void

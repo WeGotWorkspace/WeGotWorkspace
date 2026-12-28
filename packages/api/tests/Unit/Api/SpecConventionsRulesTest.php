@@ -68,7 +68,35 @@ final class SpecConventionsRulesTest extends TestCase
             'data-wrapper' => [],
             'camel-case' => [],
             'paging' => [],
+            'status-code' => [],
         ], $violations);
+    }
+
+    public function test_a_status_code_says_what_happened(): void
+    {
+        $ok = ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/OkResponse']]]];
+
+        $violations = $this->check([
+            '/tasks/items' => ['post' => ['operationId' => 'createTask', 'responses' => ['200' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/items/{taskId}' => [
+                'delete' => ['operationId' => 'deleteTask', 'responses' => ['200' => $ok]],
+                'put' => ['operationId' => 'replaceTask', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean']]])]],
+            ],
+            '/tasks/lists' => ['post' => ['operationId' => 'createTaskList', 'responses' => ['201' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/lists/{taskListId}' => ['delete' => ['operationId' => 'deleteTaskList', 'responses' => ['204' => ['description' => 'Gone']]]],
+            '/auth/token' => ['post' => ['operationId' => 'createAuthToken', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/things' => ['post' => ['operationId' => 'createAdminThing', 'responses' => ['204' => ['description' => 'Done']]]],
+            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/update-jobs' => ['post' => ['operationId' => 'startUpdateJob', 'responses' => ['202' => $this->json(['type' => 'object'])]]],
+        ]);
+
+        $this->assertSame([
+            'DELETE /tasks/items/{taskId} 200 OkResponse',
+            'POST /admin/search/jobs job start without 202',
+            'POST /admin/things create without 201',
+            'POST /tasks/items create without 201',
+            'PUT /tasks/items/{taskId} 200 ok-only body',
+        ], $violations['status-code']);
     }
 
     public function test_a_single_resource_comes_back_without_a_data_wrapper(): void
@@ -220,6 +248,29 @@ final class SpecConventionsRulesTest extends TestCase
         ];
 
         $this->assertSame(['Entry.editedAt', 'Entry.modifiedAt', 'Entry.updated'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
+    public function test_a_start_end_or_due_says_which_kind_of_time_it_is(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Event' => ['type' => 'object', 'properties' => [
+                    'start' => ['$ref' => '#/components/schemas/JmapLocalDateTime'],
+                    'end' => ['type' => 'string'],
+                    'due' => ['anyOf' => [['$ref' => '#/components/schemas/JmapLocalDateTime'], ['type' => 'null']]],
+                ]],
+                'Notice' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => ['string', 'null'], 'format' => 'date-time'],
+                    'due' => ['type' => ['string', 'null']],
+                ]],
+                'Day' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Event.end', 'Notice.due'], (new SpecConventions($doc))->violations()['date-time']);
     }
 
     public function test_a_path_parameter_is_named_after_its_thing(): void

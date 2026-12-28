@@ -265,8 +265,7 @@ final class TasksTasksTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->userBearerToken())
             ->deleteJson($url, [], $this->withIfMatch($this->fetchEtagFromGet($url)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/tasks/items/'.$taskId)

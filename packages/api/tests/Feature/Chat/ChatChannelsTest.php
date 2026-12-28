@@ -55,7 +55,7 @@ final class ChatChannelsTest extends WgwDatabaseTestCase
             ->assertJsonPath('topic', null);
 
         $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$created['id'])
-            ->assertOk()->assertJsonPath('ok', true);
+            ->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$created['id'])->assertNotFound();
         $this->assertSame([], $this->asUser('alice')->getJson('/api/v1/chat/channels')->json('list'));
     }
@@ -302,7 +302,7 @@ final class ChatChannelsTest extends WgwDatabaseTestCase
         ])->assertOk();
 
         $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)
-            ->assertOk()->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         // Dismissal hides it from the sharee everywhere…
         $this->asUser('bob')->getJson('/api/v1/chat/channels/'.$channelId)->assertNotFound();
@@ -375,7 +375,7 @@ final class ChatChannelsTest extends WgwDatabaseTestCase
             ->assertOk()->json();
         $this->assertSame([$channelId], $afterCreate['created']);
 
-        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $afterDelete = $this->asUser('alice')->getJson('/api/v1/chat/channels/changes?since='.urlencode($afterCreate['newState']))
             ->assertOk()->json();
         $this->assertSame([$channelId], $afterDelete['destroyed']);

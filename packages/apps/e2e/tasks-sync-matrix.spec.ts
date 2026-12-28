@@ -34,6 +34,7 @@ import {
   type Browser,
   type BrowserContext,
   type Locator,
+  type Request,
   type Route,
 } from "@playwright/test";
 import {
@@ -473,10 +474,11 @@ const ACTIONS = {
     nets: { one: ["on", "off"] },
     async run(tab, f) {
       const detail = await openTask(tab, f.task);
-      const url = `**/api/v1/tasks/items/${f.taskId}`;
+      const url = "**/api/v1/jmap";
       let sent = () => {};
       const inFlight = new Promise<void>((resolve) => (sent = resolve));
       const slow = async (route: Route) => {
+        if (!carries(jmapCalls(route.request()), { update: f.taskId })) return route.fallback();
         sent();
         await sleep(3_000);
         await route.fallback();
@@ -859,18 +861,48 @@ async function runCase(browser: Browser, action: Action, tabs: Tabs, net: Net, i
 
 // --- inbound helpers ---------------------------------------------------------------------------
 
-/** Fail the matching requests at the network, so the app queues the write. */
+/** The method calls of one JMAP request the app sent (#3170); empty for any other request. */
+function jmapCalls(request: Request): JmapCall[] {
+  if (request.method() !== "POST" || !new URL(request.url()).pathname.endsWith("/api/v1/jmap")) {
+    return [];
+  }
+  try {
+    return (
+      (JSON.parse(request.postData() ?? "{}") as { methodCalls?: JmapCall[] }).methodCalls ?? []
+    );
+  } catch {
+    return [];
+  }
+}
+type JmapCall = [string, Record<string, unknown>, string];
+
+/** Which Tasks write a held request carries: any create, an update of one task, a list destroy. */
+type HeldWrite = { create: true } | { update: string } | { destroyList: string };
+
+function carries(calls: JmapCall[], write: HeldWrite): boolean {
+  return calls.some(([name, args]) => {
+    if ("create" in write) return name === "Task/set" && Object.keys(args.create ?? {}).length > 0;
+    if ("update" in write) {
+      return name === "Task/set" && write.update in ((args.update as object | undefined) ?? {});
+    }
+    return (
+      name === "TaskList/set" &&
+      ((args.destroy as string[] | undefined) ?? []).includes(write.destroyList)
+    );
+  });
+}
+
+/**
+ * Drops every JMAP request that carries `write`, as a lost connection would, until released.
+ * Other JMAP requests (pulls, other writes) pass.
+ */
 async function holdRequests(
   tab: Pick<BrowserContext, "route" | "unroute">,
-  method: string,
-  path: string,
+  write: HeldWrite,
 ): Promise<() => Promise<void>> {
-  const url = `**/api/v1${path}`;
+  const url = "**/api/v1/jmap";
   const handler = async (route: Route) => {
-    // The app tunnels PATCH, PUT and DELETE through POST (`X-HTTP-Method-Override`).
-    const request = route.request();
-    const sent = (await request.headerValue("x-http-method-override")) ?? request.method();
-    if (sent === method) await route.abort("internetdisconnected");
+    if (carries(jmapCalls(route.request()), write)) await route.abort("internetdisconnected");
     else await route.fallback();
   };
   await tab.route(url, handler);
@@ -884,40 +916,71 @@ async function reconnect(tab: Tab) {
   await setTabOffline(tab, false);
 }
 
+/** A Tasks pull: a changes round (`Task/changes`) or a full snapshot (`Task/query`). */
+const isPull = (calls: JmapCall[]) =>
+  calls.some(
+    ([name, args]) =>
+      name === "Task/changes" ||
+      name === "TaskList/changes" ||
+      // A create's read-back is a `Task/query` with a filter; a snapshot has none.
+      (name === "Task/query" && args.filter === undefined),
+  );
+
 /**
- * Fails every `GET tasks/tasklists/changes` until released, so no pull can write a token back over
- * one injected meanwhile. Requests already in flight get a moment to settle first. The next pull
- * after the release reads whatever token is stored then.
+ * Fails every Tasks pull (changes round or full snapshot) until released, so no pull can write a
+ * token back over one injected meanwhile. Requests already in flight get a moment to settle first.
+ * The next pull after the release reads whatever token is stored then.
  */
 async function blockChanges(tab: Tab) {
-  const url = /\/tasks\/tasklists\/changes/;
-  const handler = (route: Route) => route.abort("failed");
+  const url = "**/api/v1/jmap";
+  const handler = async (route: Route) => {
+    if (isPull(jmapCalls(route.request()))) await route.abort("failed");
+    else await route.fallback();
+  };
   await tab.route(url, handler);
   await sleep(3_000);
   return () => tab.unroute(url, handler);
 }
 
-/** `GET tasks/tasklists/changes` calls since now, split into token pulls and full lists. */
+/** Tasks pulls since now, split into token pulls (`Task/changes`) and full snapshots (`Task/query`). */
 function watchChanges(tabs: Tab[]) {
   const calls = {
     since: 0,
     full: 0,
-    /** The `since` of each finished changes request, in order; `null` for a full list. */
+    /** The `sinceState` of each finished pull, in order; `null` for a full snapshot. */
     sinces: [] as (string | null)[],
+    /** Lists a finished token pull brought changes for (the list itself or tasks on it). */
     relisted: new Set<string>(),
   };
   for (const tab of tabs) {
     // `requestfinished`, not `request`: a request `blockChanges` aborts never finishes and applies nothing.
-    tab.on("requestfinished", (request) => {
-      const url = new URL(request.url());
-      if (url.pathname.endsWith("/tasks/tasklists/changes")) {
-        const full = !url.searchParams.has("since");
-        calls.sinces.push(url.searchParams.get("since"));
-        if (full) calls.full += 1;
-        else calls.since += 1;
+    tab.on("requestfinished", async (request) => {
+      const sent = jmapCalls(request);
+      const changes = sent.find(([name]) => name === "Task/changes");
+      const snapshot = sent.some(
+        ([name, args]) => name === "Task/query" && !args.filter && !args.position,
+      );
+      if (changes) {
+        calls.sinces.push(String(changes[1].sinceState));
+        calls.since += 1;
+      } else if (snapshot) {
+        calls.sinces.push(null);
+        calls.full += 1;
       }
-      if (url.pathname.endsWith("/tasks/items") && url.searchParams.has("taskListId")) {
-        calls.relisted.add(url.searchParams.get("taskListId")!);
+      if (!changes) return;
+      const answer = (await request
+        .response()
+        .then((response) => response?.json())
+        .catch(() => null)) as { methodResponses?: JmapCall[] } | null;
+      for (const [name, args] of answer?.methodResponses ?? []) {
+        if (name === "TaskList/changes") {
+          for (const id of (args.updated as string[] | undefined) ?? []) calls.relisted.add(id);
+        }
+        if (name === "Task/get") {
+          for (const task of (args.list as { taskListIds?: Record<string, boolean> }[]) ?? []) {
+            for (const id of Object.keys(task.taskListIds ?? {})) calls.relisted.add(id);
+          }
+        }
       }
     });
   }
@@ -1394,15 +1457,14 @@ test.describe("a refused offline write is rescued", () => {
       await b.getByRole("menuitem", { name: f.listB, exact: true }).click();
 
       // The create never gets an answer: the tab dies with the write in flight.
-      const itemsUrl = (url: URL) => url.pathname.endsWith("/api/v1/tasks/items");
+      const itemsUrl = "**/api/v1/jmap";
+      const creates = (request: Request) => carries(jmapCalls(request), { create: true });
       const handler = async (route: Route) => {
-        if (route.request().method() === "POST") return;
+        if (creates(route.request())) return;
         await route.fallback();
       };
       await b.route(itemsUrl, handler);
-      const sent = b.waitForRequest(
-        (request) => request.method() === "POST" && itemsUrl(new URL(request.url())),
-      );
+      const sent = b.waitForRequest(creates);
       await dialog.getByRole("button", { name: /^Move (task|\d+ tasks)$/ }).click();
       await sent;
       await hardRefresh([b]);
@@ -1519,7 +1581,7 @@ test.describe("inbound", () => {
       await createTask(listCId, `T5 ${id}`);
       expect(await converge([c.tab], id, MIRROR_MS), "the tab loads list C").toEqual({});
 
-      const release = await holdRequests(c.tab, "POST", "/tasks/items");
+      const release = await holdRequests(c.tab, { create: true });
       await ACTIONS.create.run(c.tab, c.f);
       const unblock = await blockChanges(c.tab);
       await setStoredToken(c.tab, "expired-token");
@@ -1592,7 +1654,7 @@ test.describe("inbound", () => {
     try {
       const c = await inboundCase(browser, id, 1);
       session = c.session;
-      const release = await holdRequests(c.tab, "POST", "/tasks/items");
+      const release = await holdRequests(c.tab, { create: true });
       await ACTIONS.create.run(c.tab, c.f);
       const calls = watchChanges([c.tab]);
       await deleteTask(c.tasks[0]!);
@@ -1624,7 +1686,7 @@ test.describe("inbound", () => {
     try {
       const c = await inboundCase(browser, id, 1);
       session = c.session;
-      const release = await holdRequests(c.tab, "PATCH", `/tasks/items/${c.tasks[0]}`);
+      const release = await holdRequests(c.tab, { update: c.tasks[0]! });
       await editTask(c.tab, `T1 ${id}`, { title: `T1 ${id} mine` });
       expect((await tabCache(c.tab, id)).outbox, "the edit is queued").toEqual(["update"]);
       await patchTask(c.tasks[0]!, { title: `T1 ${id} theirs` });
@@ -1660,7 +1722,7 @@ test.describe("inbound", () => {
     try {
       const c = await inboundCase(browser, id, 2);
       session = c.session;
-      const release = await holdRequests(c.tab, "PATCH", `/tasks/items/${c.tasks[0]}`);
+      const release = await holdRequests(c.tab, { update: c.tasks[0]! });
       await editTask(c.tab, `T1 ${id}`, { title: `T1 ${id} mine` });
       // Another task on the same list changes, so the list is re-listed.
       await patchTask(c.tasks[1]!, { title: `T2 ${id} v2` });
@@ -1723,7 +1785,7 @@ test.describe("inbound", () => {
     try {
       const c = await inboundCase(browser, id, 2);
       session = c.session;
-      const release = await holdRequests(c.tab, "PATCH", `/tasks/items/${c.tasks[0]}`);
+      const release = await holdRequests(c.tab, { update: c.tasks[0]! });
       await editTask(c.tab, `T1 ${id}`, { title: `T1 ${id} mine` });
       await deleteList(c.f.listAId);
 
@@ -1754,7 +1816,7 @@ test.describe("inbound", () => {
     try {
       const c = await inboundCase(browser, id, 1);
       session = c.session;
-      const release = await holdRequests(c.tab, "DELETE", `/tasks/tasklists/${c.f.listAId}`);
+      const release = await holdRequests(c.tab, { destroyList: c.f.listAId });
       await ACTIONS.listDelete.run(c.tab, c.f);
       expect((await tabCache(c.tab, id)).outbox, "the delete is queued").toEqual(["listDelete"]);
       const calls = watchChanges([c.tab]);
@@ -1815,7 +1877,7 @@ test("sync notice · a held edit shows Retry in every tab and clears once it lan
     const a = c.tab;
     const title = `T1 ${id}`;
     // Hold on the whole context, so a second tab cannot land the write either.
-    const release = await holdRequests(session.contexts[0]!, "PATCH", `/tasks/items/${c.tasks[0]}`);
+    const release = await holdRequests(session.contexts[0]!, { update: c.tasks[0]! });
     await editTask(a, title, { title: `${title} v2` });
     // The reconnect flush hits the held request and marks the queued row failed.
     await reconnect(a);

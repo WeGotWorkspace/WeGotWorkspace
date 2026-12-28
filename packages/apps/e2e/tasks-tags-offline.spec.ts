@@ -68,13 +68,17 @@ test("a tag added while the write is held survives a reload, lands, and reaches 
     const a = await openTasksTab(contextA, "A", events);
     const b = await openTasksTab(contextB, "B", events);
 
-    // Tab A: the task's writes fail at the network, so the tag stays queued.
-    const held = /\/api\/v1\/tasks\/items\/[^/?]+$/;
-    // The app tunnels PATCH through POST (`X-HTTP-Method-Override`).
+    // Tab A: the task's writes (a JMAP `Task/set` update of it) fail at the network,
+    // so the tag stays queued.
+    const held = "**/api/v1/jmap";
     await contextA.route(held, async (route) => {
-      const request = route.request();
-      const sent = (await request.headerValue("x-http-method-override")) ?? request.method();
-      if (sent === "PATCH") await route.abort("internetdisconnected");
+      const sent = JSON.parse(route.request().postData() ?? "{}") as {
+        methodCalls?: [string, { update?: Record<string, unknown> }, string][];
+      };
+      const updates = (sent.methodCalls ?? []).some(
+        ([name, args]) => name === "Task/set" && task.id in (args.update ?? {}),
+      );
+      if (updates) await route.abort("internetdisconnected");
       else await route.fallback();
     });
     const detail = await openTask(a, listId, title);

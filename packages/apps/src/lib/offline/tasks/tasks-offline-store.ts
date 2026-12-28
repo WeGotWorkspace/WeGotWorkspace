@@ -34,7 +34,7 @@ export {
 
 const META_SESSION = "tasks:session";
 const META_GROUPS = "tasks:groups";
-/** `GET tasks/tasklists/changes` state that the cached lists and tasks reflect. */
+/** The JMAP Tasks state (`TaskList`/`Task` share one) that the cached lists and tasks reflect. */
 const META_CHANGES_STATE = "tasks:changes-state";
 
 function taskRow(task: Task, pendingSync: boolean): OfflineTaskRow {

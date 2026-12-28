@@ -91,8 +91,8 @@ final class ChatImageFailuresTest extends WgwDatabaseTestCase
         $this->failingDisk(throw: true, fails: static fn (string $op): bool => in_array($op, ['delete', 'deleteDirectory'], true));
         $this->recordSidecarFailures();
 
-        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertNoContent();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
 
         $this->assertContains('delete_file', $this->failedOps);
         $this->assertContains('destroy', $this->failedOps);

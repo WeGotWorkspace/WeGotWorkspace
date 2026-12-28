@@ -72,7 +72,7 @@ final class FileVersionsController
         }
         $node = $this->access->nodeFor($this->nodeIdFrom($body['nodeId'] ?? null), $this->actors->requirePrincipal($request));
 
-        return ResourceResponse::withLegacyData($this->presenter->one($this->history->name($node, $name)));
+        return ResourceResponse::withLegacyData($this->presenter->one($this->history->name($node, $name)), 201);
     }
 
     public function update(Request $request, string $versionId): JsonResponse

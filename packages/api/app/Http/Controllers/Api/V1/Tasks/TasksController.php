@@ -13,6 +13,7 @@ use App\Http\Support\JmapResourceResponse;
 use App\Services\Tasks\TaskRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class TasksController
 {
@@ -125,19 +126,19 @@ final class TasksController
         );
     }
 
-    public function destroy(Request $request, string $taskId): JsonResponse
+    public function destroy(Request $request, string $taskId): Response
     {
         /** @var array{username: string, role: string} $principal */
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json(
-            $this->tasks->delete(
-                $principal['username'],
-                $taskId,
-                $this->ifMatch($request),
-                $this->ifUnmodifiedSince($request),
-            )
+        $this->tasks->delete(
+            $principal['username'],
+            $taskId,
+            $this->ifMatch($request),
+            $this->ifUnmodifiedSince($request),
         );
+
+        return response()->noContent();
     }
 
     private function ifMatch(Request $request): ?string

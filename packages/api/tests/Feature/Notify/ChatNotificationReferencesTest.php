@@ -124,7 +124,7 @@ final class ChatNotificationReferencesTest extends WgwDatabaseTestCase
 
         $this->assertSame('after', $this->asUser('carol')->getJson('/api/v1/notifications')->json('list.0.body'));
         $id = (string) $this->asUser('carol')->getJson('/api/v1/notifications')->json('list.0.id');
-        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertNoContent();
         $this->assertNull($this->asUser('carol')->postJson('/api/v1/notifications/'.$id.'/ack')->assertOk()->json('body'));
     }
 
@@ -132,7 +132,7 @@ final class ChatNotificationReferencesTest extends WgwDatabaseTestCase
     {
         $channelId = $this->channel('General');
         $messageId = $this->postMessage($channelId, 'AF', 'oops');
-        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertNoContent();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('New chat message', $item['title']);

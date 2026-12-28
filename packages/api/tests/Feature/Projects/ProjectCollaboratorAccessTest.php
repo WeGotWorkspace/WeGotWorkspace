@@ -206,7 +206,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $ids = $this->resources();
         $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertOk();
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertNoContent();
 
         $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertNotFound();
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages')->assertNotFound();

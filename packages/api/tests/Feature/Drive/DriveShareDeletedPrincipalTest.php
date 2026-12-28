@@ -43,7 +43,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
         $aliceShareId = $this->memberShare(
             $this->adminBearerToken(),
             $this->seedPrivateFile('alice', 'hers.md', 'her body'),
@@ -101,7 +101,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
     public function test_deleting_a_group_removes_what_was_shared_with_it(): void
     {
         $admin = $this->adminBearerToken();
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertOk();
+        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertNoContent();
         // Epic #1915: carol may only share with Teams she is in.
         $this->seedSharedTeam('crew', 'carol');
         $this->seedSharedTeam('team', 'carol');
@@ -118,9 +118,9 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             DriveShareGrant::query()->where('share_id', $carolShareId)->pluck('grantee_group')->all(),
         );
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertOk();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/crew/members/bob')->assertOk();
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team/members/bob')->assertOk();
+        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'crew'])->assertNoContent();
+        $this->withBearer($admin)->putJson('/api/v1/admin/groups/crew/members/bob')->assertNoContent();
+        $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team/members/bob')->assertNoContent();
 
         $this->assertAccessDenied(
             $this->withBearer($this->userBearerToken())->get('/api/v1/files/content?path='.urlencode($carolPath))
@@ -138,12 +138,12 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     private function deleteUser(string $username): void
     {
-        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/'.$username)->assertOk();
+        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/'.$username)->assertNoContent();
     }
 
     /**
@@ -156,7 +156,7 @@ final class DriveShareDeletedPrincipalTest extends WgwDatabaseTestCase
             'password' => 'secret-for-new-bob',
             'displayName' => 'New Bob',
             'groups' => $groups,
-        ])->assertOk();
+        ])->assertNoContent();
     }
 
     /**
