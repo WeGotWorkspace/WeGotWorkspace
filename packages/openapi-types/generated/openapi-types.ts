@@ -9775,7 +9775,7 @@ export interface components {
             minCandidateTextLength: number;
             /**
              * @description The push type that rings when a Team the user is in changes.
-             * @enum {string}
+             * @constant
              */
             pushType: "Team";
         };

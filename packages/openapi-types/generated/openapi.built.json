@@ -17952,9 +17952,7 @@
                     },
                     "pushType": {
                         "type": "string",
-                        "enum": [
-                            "Team"
-                        ],
+                        "const": "Team",
                         "description": "The push type that rings when a Team the user is in changes."
                     }
                 },
