@@ -232,7 +232,6 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $this->assertSame('2026-10-05T12:00:00Z', $list->json('list.0.lastUsedAt'));
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', (string) $list->json('list.0.connectedAt'));
         $this->assertSame('cal-19', $calls[0]['target']);
-        $this->assertSame('2026-10-05T12:00:00+00:00', $list->json('grants.0.lastUsedAt'));
         $tools = array_column($calls, 'tool');
         $this->assertNotContains('drive_write', $tools);
         $this->assertNotContains('docs_share', $tools);

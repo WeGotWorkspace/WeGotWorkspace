@@ -64,9 +64,9 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants.0.approvedUserAgent', self::SAFARI_MAC)
-            ->assertJsonPath('grants.0.approvedAt', now()->toIso8601String())
-            ->assertJsonPath('grants.0.connectedAt', now()->toIso8601String());
+            ->assertJsonPath('list.0.approvedUserAgent', self::SAFARI_MAC)
+            ->assertJsonPath('list.0.approvedAt', now()->utc()->format('Y-m-d\TH:i:s\Z'))
+            ->assertJsonPath('list.0.connectedAt', now()->utc()->format('Y-m-d\TH:i:s\Z'));
     }
 
     public function test_deny_records_nothing(): void
@@ -154,9 +154,9 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants.0.connectedAt', $first->toIso8601String())
-            ->assertJsonPath('grants.0.approvedAt', null)
-            ->assertJsonPath('grants.0.approvedUserAgent', null);
+            ->assertJsonPath('list.0.connectedAt', $first->utc()->format('Y-m-d\TH:i:s\Z'))
+            ->assertJsonPath('list.0.approvedAt', null)
+            ->assertJsonPath('list.0.approvedUserAgent', null);
     }
 
     public function test_revoke_forgets_the_consent(): void
@@ -168,7 +168,7 @@ final class McpConsentRecordingTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->userBearerToken())
             ->deleteJson('/api/v1/settings/mcp-grants/'.$client->getKey())
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame(0, McpConsent::query()->count());
     }
