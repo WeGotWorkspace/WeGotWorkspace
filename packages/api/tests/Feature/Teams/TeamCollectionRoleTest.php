@@ -106,7 +106,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
             $this->assertTeamAdminOnly($this->asUser($notTeamAdmin)->deleteJson($path.'/'.$id), self::DELETE);
         }
         $this->asUser('dave')->getJson($path.'/'.$id)->assertOk();
-        $this->asUser('bob')->deleteJson($path.'/'.$id)->assertOk();
+        $this->asUser('bob')->deleteJson($path.'/'.$id)->assertNoContent();
         $this->asUser('dave')->getJson($path.'/'.$id)->assertNotFound();
     }
 
@@ -137,7 +137,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         // A plain member creates, renames and deletes their own collections as before.
         $id = (string) $this->asUser('dave')->postJson($path, ['name' => 'Mine', ...$extra])->assertCreated()->json('id');
         $this->asUser('dave')->patchJson($path.'/'.$id, ['name' => 'Still mine'])->assertOk();
-        $this->asUser('dave')->deleteJson($path.'/'.$id)->assertOk();
+        $this->asUser('dave')->deleteJson($path.'/'.$id)->assertNoContent();
 
         // A meeting room started with the Team is not a Team collection.
         $this->asUser('dave')->postJson('/api/v1/chat/channels', [
@@ -156,7 +156,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         $other = (string) $this->asUser('dave')->postJson('/api/v1/chat/channels', [
             'name' => 'Stand-up 3', 'kind' => 'meeting', 'groupSlug' => self::TEAM,
         ])->assertCreated()->json('id');
-        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$other)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$other)->assertNoContent();
 
         // A member moves their own meeting room into their Team.
         $mine = (string) $this->asUser('dave')->postJson('/api/v1/chat/channels', [

@@ -47,8 +47,7 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
         $this->deleteJson($this->meetRoomPath('/participants/peer-alpha'), [
             'sessionKey' => $join['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
     }
 
     public function test_guest_leave_answers_ok_for_peer_already_gone(): void
@@ -59,8 +58,7 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
             $this->deleteJson($this->meetRoomPath('/participants/'.$peerId), [
                 'sessionKey' => $sessionKey,
             ])
-                ->assertOk()
-                ->assertJson(['ok' => true]);
+                ->assertNoContent();
         }
     }
 
@@ -71,7 +69,7 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
 
         $this->deleteJson($this->meetRoomPath('/participants/peer-one'), [
             'sessionKey' => $sessionKey,
-        ])->assertOk();
+        ])->assertNoContent();
 
         $second = $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'peer-two',

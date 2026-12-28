@@ -439,10 +439,6 @@ const ALLOWED = {
     "local-ui",
     "retries focusing a list row after render",
   ],
-  "lib/offline/core/use-offline-body-sync-running.ts::loop(tick)": [
-    "no-network",
-    "reads the local body sync progress",
-  ],
   "lib/rtc/session/mesh-poll-loop.ts::loop(schedule)": [
     "mailbox",
     "the room mailbox poll loop of a WebRTC peer (cadence in poll-cadence.ts)",

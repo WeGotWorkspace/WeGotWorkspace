@@ -226,7 +226,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
             'path' => self::WORKSPACE,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => $public->json('data.publicToken'),
         ])->assertOk()->json('access_token');

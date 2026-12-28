@@ -1676,6 +1676,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private function assertIdenticalAnswer(TestResponse $existing, TestResponse $unknown, OwnershipCase $case): void
     {
         $this->assertSame($existing->getStatusCode(), $unknown->getStatusCode(), $case->key().': existing and unknown targets differ.');
-        $this->assertSame($existing->json(), $unknown->json(), $case->key().': existing and unknown targets differ.');
+        // A 204 has no body to compare (#3143), so compare the raw content.
+        $this->assertSame($existing->getContent(), $unknown->getContent(), $case->key().': existing and unknown targets differ.');
     }
 }

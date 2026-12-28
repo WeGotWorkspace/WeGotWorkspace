@@ -229,7 +229,7 @@ describe("HttpSignalingClient", () => {
 
   it("includes session key on meet guest sends", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
-      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async () => new Response(JSON.stringify({ peers: [], messages: [] }), { status: 200 }),
     );
     const client = new HttpSignalingClient({
       channel: "meet",
@@ -310,15 +310,33 @@ describe("HttpSignalingClient", () => {
   });
 
   it("sends leave with keepalive so a pagehide leave can finish", async () => {
+    const fetchImpl = vi.fn<HttpSignalingFetch>(async () => new Response(null, { status: 204 }));
+    const client = new HttpSignalingClient({
+      channel: "collab",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+    });
+    await expect(
+      client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" }),
+    ).resolves.toBeUndefined();
+    expect(fetchImpl.mock.calls[0]?.[1]?.keepalive).toBe(true);
+  });
+
+  it("still reads the error of a refused leave", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
-      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async () =>
+        new Response(JSON.stringify({ title: "Forbidden", code: "forbidden" }), { status: 403 }),
     );
     const client = new HttpSignalingClient({
       channel: "collab",
       apiBase: "/api/v1/rooms",
       fetchImpl,
     });
-    await client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" });
-    expect(fetchImpl.mock.calls[0]?.[1]?.keepalive).toBe(true);
+    await expect(
+      client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "forbidden",
+    });
   });
 });

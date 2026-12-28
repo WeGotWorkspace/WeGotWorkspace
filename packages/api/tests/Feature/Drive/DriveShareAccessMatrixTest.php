@@ -107,7 +107,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'carol' => ['access' => $access],
             ],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function createPublicShare(string $access): string
@@ -117,7 +117,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => $access,
         ]);
-        $response->assertOk();
+        $response->assertCreated();
 
         return (string) $response->json('data.publicToken');
     }
@@ -129,11 +129,11 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
      */
     public static function publicLinkLevelProvider(): iterable
     {
-        yield 'view on a folder' => [self::SHARE_ROOT, 'view', 200];
-        yield 'edit on a folder' => [self::SHARE_ROOT, 'edit', 200];
+        yield 'view on a folder' => [self::SHARE_ROOT, 'view', 201];
+        yield 'edit on a folder' => [self::SHARE_ROOT, 'edit', 201];
         yield 'full on a folder' => [self::SHARE_ROOT, 'full', 400];
         yield 'comment on a folder' => [self::SHARE_ROOT, 'comment', 400];
-        yield 'view on a file' => [self::SHARE_ROOT.'/plan.md', 'view', 200];
+        yield 'view on a file' => [self::SHARE_ROOT.'/plan.md', 'view', 201];
         yield 'edit on a file' => [self::SHARE_ROOT.'/plan.md', 'edit', 400];
     }
 
@@ -151,14 +151,14 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
     {
         $folder = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => self::SHARE_ROOT, 'kind' => 'public', 'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$folder->json('data.id'), [
             'defaultAccess' => 'edit', 'updatedAt' => $folder->json('data.updatedAt'),
         ])->assertOk()->assertJsonPath('data.defaultAccess', 'edit');
 
         $file = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => self::SHARE_ROOT.'/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $this->withBearer($this->ownerToken)->patchJson('/api/v1/files/shares/'.$file->json('data.id'), [
             'defaultAccess' => 'edit', 'updatedAt' => $file->json('data.updatedAt'),
         ])->assertStatus(400);
@@ -182,7 +182,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $memberToken = $this->carolBearerToken();
 
@@ -271,7 +271,7 @@ final class DriveShareAccessMatrixTest extends WgwDatabaseTestCase
             'path' => $vcfPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [

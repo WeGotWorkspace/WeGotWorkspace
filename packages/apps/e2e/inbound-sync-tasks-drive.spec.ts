@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
 import { openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import {
   cleanUpCase,
@@ -12,7 +12,7 @@ import {
 /**
  * #2261: Tasks and Drive in several tabs of one browser.
  *
- * Tasks: one tab polls and pulls `tasks/tasklists/changes`; the other tabs
+ * Tasks: one tab polls and pulls `Task/changes` over JMAP; the other tabs
  * repaint from the shared cache and send none. The next tab takes over when
  * the syncing tab closes, and a visible tab takes over from a hidden one, so
  * changes still arrive with push down.
@@ -286,9 +286,11 @@ async function dav(method: string, path: string, body?: string): Promise<void> {
 const put = (folder: string, name: string) =>
   dav("PUT", `${enc(folder)}/${enc(name)}`, `${name}\n`);
 
-const isTasksChanges = (url: string) => url.includes("/api/v1/tasks/tasklists/changes");
+/** A Tasks changes pull: one JMAP request with `Task/changes` (#3170). */
+const isTasksChanges = (request: Request) =>
+  request.url().endsWith("/api/v1/jmap") && (request.postData() ?? "").includes('"Task/changes"');
 /** The folder listing: `GET files/context` starts every `changeDir`. */
-const isFolderListing = (url: string) => url.includes("/api/v1/files/context");
+const isFolderListing = (request: Request) => request.url().includes("/api/v1/files/context");
 
 /** Resolves once none of the counters moved for 4 s (longer than the 3 s push interval). */
 async function quiet(counters: Array<() => number>): Promise<void> {
@@ -310,10 +312,10 @@ async function quiet(counters: Array<() => number>): Promise<void> {
     .toBeGreaterThanOrEqual(4_000);
 }
 
-function countRequests(tab: Page, matches: (url: string) => boolean): () => number {
+function countRequests(tab: Page, matches: (request: Request) => boolean): () => number {
   let count = 0;
   tab.on("request", (request) => {
-    if (matches(request.url())) count += 1;
+    if (matches(request)) count += 1;
   });
   return () => count;
 }

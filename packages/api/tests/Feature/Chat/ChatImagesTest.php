@@ -260,7 +260,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $id = $this->postWithImages('carol', $channelId, [$gone]);
         $goneKey = (string) $this->node($gone)?->storage_key;
 
-        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
 
         $this->assertNull($this->node($gone));
         $this->assertFalse($this->files()->fileExists($goneKey));
@@ -270,7 +270,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $shared = $this->uploadImage('carol', $channelId, self::pngBytes(), 'shared.png')->json('nodeId');
         $this->postWithImages('carol', $channelId, [$shared]);
         $second = $this->postWithImages('carol', $channelId, [$shared]);
-        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$second)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$second)->assertNoContent();
         $this->assertNotNull($this->node($shared));
         $list = $this->asUser('bob')->getJson($this->messagesPath($channelId))->assertOk()->json('list');
         $tombstone = array_values(array_filter($list, static fn (array $message): bool => $message['id'] === $id))[0];
@@ -284,11 +284,11 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $nodeId = $this->uploadImage('carol', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
         $folderKey = 'users/bob/.attachments/'.$channelId;
 
-        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->assertTrue($this->files()->directoryExists($folderKey));
         $this->assertNotNull($this->node($nodeId));
 
-        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->assertFalse($this->files()->directoryExists($folderKey));
         $this->assertNull($this->node($nodeId));
     }

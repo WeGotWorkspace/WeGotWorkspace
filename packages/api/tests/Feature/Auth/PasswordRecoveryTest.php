@@ -41,11 +41,10 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $known = $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice']);
         $unknown = $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'nobody']);
 
-        $known->assertOk();
-        $unknown->assertOk();
+        $known->assertNoContent();
+        $unknown->assertNoContent();
         $this->assertSame($known->status(), $unknown->status());
-        $this->assertSame($known->json(), $unknown->json());
-        $this->assertSame(['ok' => true], $known->json());
+        $this->assertSame($known->getContent(), $unknown->getContent());
         $this->assertSame(1, $this->tokenCountFor('alice'));
         $this->assertSame(0, $this->tokenCountFor('nobody'));
         Mail::assertSent(OutboundMessageMail::class, 1);
@@ -75,8 +74,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->enableMailDelivery();
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'nobody'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }
@@ -88,8 +86,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         Principal::query()->where('uri', 'principals/bob')->update(['email' => null]);
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'bob'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }
@@ -103,8 +100,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }
@@ -120,8 +116,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->assertTrue($this->getJson('/api/v1/capabilities')->json('auth.passwordRecovery'));
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(1, $this->tokenCountFor('alice'));
         $config = $this->app->make(MailDeliveryService::class)->loadConfig();
@@ -138,8 +133,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'Alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(1, $this->tokenCountFor('alice'));
         $row = ApiPasswordResetToken::query()->where('username', 'alice')->first();
@@ -155,8 +149,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('carol', email: 'carol@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'Carol@Example.TEST'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(1, $this->tokenCountFor('carol'));
     }
@@ -166,9 +159,9 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->enableMailDelivery();
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
-        $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertOk();
+        $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertNoContent();
         $firstHash = $this->latestTokenHash();
-        $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertOk();
+        $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertNoContent();
 
         $this->assertSame(1, $this->tokenCountFor('alice'));
         $this->assertNotSame($firstHash, $this->latestTokenHash());
@@ -181,8 +174,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $token = $this->storeResetToken('alice');
 
         $this->postJson('/api/v1/auth/password-resets/'.$token, ['password' => 'newpassword12'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
         $this->assertTrue(password_verify('newpassword12', (string) User::query()->where('username', 'alice')->value('digest')));
@@ -221,8 +213,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         Principal::query()->where('uri', 'principals/alice')->update(['email' => 'not-an-email']);
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }
@@ -234,7 +225,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->enableMailDelivery();
 
         for ($i = 0; $i < 8; $i++) {
-            $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertOk();
+            $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])->assertNoContent();
         }
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
@@ -252,8 +243,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }
@@ -273,13 +263,11 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'nobody'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         Principal::query()->where('uri', 'principals/alice')->update(['email' => null]);
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         Principal::query()->where('uri', 'principals/alice')->update(['email' => 'alice@example.test']);
         $this->setAppSettings([
@@ -287,14 +275,12 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
             SettingKeys::MAIL_DELIVERY_SMTP_HOST => '',
         ]);
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->enableMailDelivery();
         config(['app.url' => 'http://localhost']);
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame([
             ['level' => 'warning', 'context' => ['reason' => 'unknown_identifier']],
@@ -344,8 +330,7 @@ final class PasswordRecoveryTest extends WgwDatabaseTestCase
         $this->seedWgwUser('alice', email: 'alice@example.test');
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'alice'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, $this->tokenCount());
     }

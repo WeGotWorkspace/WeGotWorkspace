@@ -139,14 +139,6 @@
                 "type": "string",
                 "format": "binary"
             },
-            "OkResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                }
-            },
             "HealthResponse": {
                 "type": "object",
                 "required": [
@@ -1575,13 +1567,9 @@
             "AdminSettingsSaveResponse": {
                 "type": "object",
                 "required": [
-                    "ok",
                     "saved"
                 ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
                     "saved": {
                         "type": "array",
                         "items": {
@@ -2751,43 +2739,6 @@
                 "required": [
                     "peers",
                     "messages"
-                ]
-            },
-            "MeetSendResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
-                ]
-            },
-            "MeetLeaveResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
-                ]
-            },
-            "MeetChatResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
-                    "delivered": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "ok",
-                    "delivered"
                 ]
             },
             "HomeStateResponse": {
@@ -6178,7 +6129,7 @@
             },
             "JmapLocalDateTime": {
                 "type": "string",
-                "description": "Local or UTC date-time without required Z suffix."
+                "description": "A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead."
             },
             "TasksCapabilitiesResponse": {
                 "type": "object",
@@ -6458,22 +6409,32 @@
                         ]
                     },
                     "start": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "due": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "completed": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6605,22 +6566,32 @@
                         ]
                     },
                     "start": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "due": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "completed": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6818,22 +6789,32 @@
                         ]
                     },
                     "start": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "due": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "completed": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6961,22 +6942,32 @@
                         ]
                     },
                     "start": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "due": {
-                        "type": [
-                            "string",
-                            "null"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JmapLocalDateTime"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     },
                     "completed": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -10029,13 +10020,16 @@
                             "string",
                             "null"
                         ],
-                        "description": "UTC start instant when DTSTART is a date-time."
+                        "format": "date-time",
+                        "description": "The event's DTSTART as a UTC moment, for the notification copy; the event itself keeps its local time and timeZone."
                     },
                     "end": {
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "The event's DTEND as a UTC moment."
                     },
                     "location": {
                         "type": [
@@ -12058,19 +12052,6 @@
                     }
                 }
             },
-            "NotificationOkResponse": {
-                "type": "object",
-                "required": [
-                    "ok"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                    "ok": {
-                        "type": "boolean",
-                        "const": true
-                    }
-                }
-            },
             "VapidPublicKeyResponse": {
                 "type": "object",
                 "required": [
@@ -12599,17 +12580,6 @@
                     }
                 }
             },
-            "RtcSendEventResponse": {
-                "description": "The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll.",
-                "allOf": [
-                    {
-                        "$ref": "#/components/schemas/OkResponse"
-                    },
-                    {
-                        "$ref": "#/components/schemas/RtcPollResponse"
-                    }
-                ]
-            },
             "AdminAppUrlSaveRequest": {
                 "type": "object",
                 "additionalProperties": false,
@@ -13123,7 +13093,7 @@
                 "description": "One busy occurrence, close to the standard Principal/getAvailability BusyPeriod. Time fields are read like the same fields of a CalendarEvent: `start` is a UTC date-time with `Z` (timeZone null), a local date-time with an IANA `timeZone`, a floating local date-time (timeZone null), or a bare date when `showWithoutTime`. `title` and `location` appear only for an event on a personal calendar the owner shares with `details` that is not private or confidential; a location holding a URL is dropped and the title is cut at 200 characters.",
                 "properties": {
                     "start": {
-                        "type": "string"
+                        "$ref": "#/components/schemas/JmapLocalDateTime"
                     },
                     "timeZone": {
                         "type": [
@@ -14152,17 +14122,6 @@
                 },
                 "required": [
                     "list"
-                ]
-            },
-            "TeamWriteResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
                 ]
             },
             "ProjectResources": {
@@ -15303,13 +15262,7 @@
             "FileVersionCollabSaveResponse": {
                 "type": "object",
                 "description": "Body of a successful `PUT /files/collaboration`.",
-                "required": [
-                    "ok"
-                ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
                     "versionId": {
                         "type": [
                             "string",
@@ -17560,10 +17513,6 @@
                     "lines"
                 ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean",
-                        "description": "Present after clearing the log."
-                    },
                     "lines": {
                         "type": "array",
                         "items": {
@@ -18570,15 +18519,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Revocation result",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Revocation result"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -18704,15 +18646,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Log cleared",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateLog"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Log cleared"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -19311,15 +19246,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Group created",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Group created"
                     },
                     "400": {
                         "description": "Invalid request",
@@ -19364,7 +19292,7 @@
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "202": {
                         "description": "The reindex job started or is already running.",
                         "content": {
                             "application/json": {
@@ -19571,15 +19499,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "User created",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "User created"
                     },
                     "400": {
                         "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
@@ -19631,15 +19552,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "User updated",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "User updated"
                     },
                     "400": {
                         "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
@@ -19699,15 +19613,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "User deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "User deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/BadRequest"
@@ -21111,7 +21018,7 @@
                 "x-wgw-cli": false
             },
             "post": {
-                "operationId": "createRoomEvent",
+                "operationId": "sendRoomEvent",
                 "tags": [
                     "Rooms"
                 ],
@@ -21132,7 +21039,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RtcSendEventResponse"
+                                    "$ref": "#/components/schemas/RtcPollResponse"
                                 }
                             }
                         }
@@ -21214,7 +21121,7 @@
         },
         "/rooms/{roomId}/messages": {
             "post": {
-                "operationId": "createRoomMessage",
+                "operationId": "sendRoomMessage",
                 "tags": [
                     "Rooms"
                 ],
@@ -21230,15 +21137,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Delivered",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Delivered to everyone in the room who may read chat"
                     },
                     "400": {
                         "description": "`empty_text` or `invalid_peer`",
@@ -21307,7 +21207,7 @@
         },
         "/rooms/{roomId}/participants": {
             "post": {
-                "operationId": "createRoomParticipant",
+                "operationId": "joinRoom",
                 "tags": [
                     "Rooms"
                 ],
@@ -21416,7 +21316,7 @@
         },
         "/rooms/{roomId}/participants/{participantId}": {
             "delete": {
-                "operationId": "deleteRoomParticipant",
+                "operationId": "leaveRoom",
                 "tags": [
                     "Rooms"
                 ],
@@ -21440,15 +21340,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Left, or the peer was already gone (a second leave, or after a timeout)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Left, or the peer was already gone (a second leave, or after a timeout)"
                     },
                     "401": {
                         "description": "Authentication required (`auth_required`)",
@@ -22038,23 +21931,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Task list deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        }
-                                    },
-                                    "required": [
-                                        "ok"
-                                    ]
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Task list deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -22575,15 +22453,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Task deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Task deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -22856,7 +22727,7 @@
                     }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
@@ -23203,7 +23074,7 @@
                     }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "headers": {
                             "X-Wgw-Notified": {
                                 "$ref": "#/components/headers/X-Wgw-Notified"
@@ -24215,15 +24086,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Generic acknowledgement (no user/email enumeration)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Generic acknowledgement (no user/email enumeration)"
                     },
                     "400": {
                         "description": "Invalid request",
@@ -24287,15 +24151,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Password updated",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Password updated"
                     },
                     "400": {
                         "description": "Invalid or expired token, or password too short",
@@ -25144,15 +25001,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -25424,31 +25274,22 @@
                 },
                 "responses": {
                     "200": {
+                        "description": "Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CollabLogFoldResponse"
+                                }
+                            }
+                        }
+                    },
+                    "204": {
                         "description": "Saved. ETag is the sha1 of the stored Yjs state.",
                         "headers": {
                             "ETag": {
                                 "description": "State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save.",
                                 "schema": {
                                     "type": "string"
-                                }
-                            }
-                        },
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "ok": {
-                                                    "type": "boolean"
-                                                }
-                                            }
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/CollabLogFoldResponse"
-                                        }
-                                    ]
                                 }
                             }
                         }
@@ -25671,15 +25512,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Deleted"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -25723,15 +25557,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Starred",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Starred"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -25770,15 +25597,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Unstarred",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Unstarred"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -26046,15 +25866,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -26266,15 +26079,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Read marker stored",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Read marker stored"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -26434,15 +26240,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Deleted"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -26632,15 +26431,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Grant revoked",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Grant revoked"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -27225,7 +27017,7 @@
         },
         "/rooms/{roomId}/relay": {
             "post": {
-                "operationId": "createRoomRelay",
+                "operationId": "requestRoomRelay",
                 "tags": [
                     "Rooms"
                 ],
@@ -27829,15 +27621,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Local deliveries acknowledged",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/NotificationOkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Local deliveries acknowledged"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -28853,15 +28638,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Notifications marked read",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/NotificationOkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Notifications marked read"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"
@@ -29144,31 +28922,22 @@
                 },
                 "responses": {
                     "200": {
+                        "description": "Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CollabLogFoldResponse"
+                                }
+                            }
+                        }
+                    },
+                    "204": {
                         "description": "Saved.",
                         "headers": {
                             "ETag": {
                                 "description": "State tag (sha1 of the Yjs bytes) for the next If-Match.",
                                 "schema": {
                                     "type": "string"
-                                }
-                            }
-                        },
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "ok": {
-                                                    "type": "boolean"
-                                                }
-                                            }
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/CollabLogFoldResponse"
-                                        }
-                                    ]
                                 }
                             }
                         }
@@ -29903,15 +29672,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "All app passwords revoked",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "All app passwords revoked"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -29946,15 +29708,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "App password revoked",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "App password revoked"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -30100,15 +29855,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Reset",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Reset"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -30243,15 +29991,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Two-factor is off",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Two-factor is off"
                     },
                     "400": {
                         "description": "Code missing",
@@ -30918,7 +30659,7 @@
                     }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "headers": {
                             "Deprecation": {
                                 "$ref": "#/components/headers/Deprecation"
@@ -31918,15 +31659,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Deleted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Deleted"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -32385,15 +32119,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Generic acknowledgement (no enumeration)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Generic acknowledgement (no enumeration)"
                     },
                     "400": {
                         "description": "Invalid request",
@@ -32927,15 +32654,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Signed out; the answer is the same for an unknown token",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Signed out; the answer is the same for an unknown token"
                     },
                     "400": {
                         "description": "`refresh_token` is missing",
@@ -33019,15 +32739,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Device signed out",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Device signed out"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -33353,23 +33066,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Purged",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ok"
-                                    ],
-                                    "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Purged"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -33714,15 +33412,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -33759,15 +33450,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Group updated",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Group updated"
                     },
                     "400": {
                         "description": "Invalid request",
@@ -33834,13 +33518,9 @@
                                 "schema": {
                                     "type": "object",
                                     "required": [
-                                        "ok",
                                         "deletedProjects"
                                     ],
                                     "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        },
                                         "deletedProjects": {
                                             "type": "integer",
                                             "minimum": 0
@@ -34088,20 +33768,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Done",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "description": "Missing or invalid token",
@@ -34533,20 +34201,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Done",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "description": "Missing or invalid token",
@@ -34759,15 +34415,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Membership added",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Membership added"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -34811,15 +34460,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Membership removed",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Membership removed"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -35376,15 +35018,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamWriteResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -35431,15 +35066,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamWriteResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -35498,15 +35126,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamWriteResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -35563,15 +35184,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamWriteResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Done"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -35803,15 +35417,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Local delivery acknowledged",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/NotificationOkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Local delivery acknowledged"
                     },
                     "400": {
                         "$ref": "#/components/responses/JmapBadRequest"

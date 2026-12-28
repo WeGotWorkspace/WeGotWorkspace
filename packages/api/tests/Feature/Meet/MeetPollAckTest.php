@@ -39,14 +39,14 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $host = $this->authenticatedHost(caps: self::SINCE_ACK);
         $guest = $this->guestJoin('knock-peer', self::KNOCK_PREFIX.'Visitor', caps: self::SINCE_ACK);
 
-        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertOk();
+        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertNoContent();
         // Admitted: dropping the knock prefix opens the media path again.
         $this->guestJoin('knock-peer', 'Visitor', $guest['sessionKey'], self::SINCE_ACK);
         $this->sendAs($host, 'host-peer', 'knock-peer', 'offer');
         $this->withBearer($host)->postJson($this->meetRoomPath('/messages'), [
             'from' => 'host-peer',
             'text' => 'starting now',
-        ])->assertOk();
+        ])->assertNoContent();
         $this->withoutBearer();
 
         // The response that carried all three never arrives, so the cursor stays at 0.
@@ -76,8 +76,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $guest = $this->guestJoin('knock-peer', self::KNOCK_PREFIX.'Visitor', caps: self::SINCE_ACK);
 
         $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])
-            ->assertOk()
-            ->assertJson(['delivered' => 1]);
+            ->assertNoContent();
 
         // A waiting guest polls with `since` too, so a lost response does not strand it.
         $first = $this->messages($this->poll('knock-peer', $guest['sessionKey']));
@@ -105,7 +104,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
                 'from' => 'host-peer',
                 'text' => $text,
                 'sessionKey' => $host['sessionKey'],
-            ])->assertOk();
+            ])->assertNoContent();
         }
 
         $first = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
@@ -118,7 +117,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
             'from' => 'host-peer',
             'text' => 'three',
             'sessionKey' => $host['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         $next = $this->messages($this->poll('guest-peer', $guest['sessionKey'], since: $cursor));
         $this->assertSame(['three'], array_column(array_column($next, 'payload'), 'text'));
@@ -134,7 +133,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
             'from' => 'host-peer',
             'text' => 'hello room',
             'sessionKey' => $host['sessionKey'],
-        ])->assertOk()->assertJson(['delivered' => 2]);
+        ])->assertNoContent();
 
         // The old client is drained on read and gets no row id to ack with.
         $oldFirst = $this->messages($this->poll('old-peer', $old['sessionKey']));

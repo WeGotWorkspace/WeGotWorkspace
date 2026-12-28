@@ -60,7 +60,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
         $response = $this->invite('bob', $shareId, ' Gina@Outside.Example ', 'edit');
 
-        $response->assertOk()
+        $response->assertCreated()
             ->assertJsonPath('data.email', 'gina@outside.example')
             ->assertJsonPath('data.access', 'edit')
             ->assertJsonPath('data.mailed', true)
@@ -84,7 +84,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
 
         $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')
-            ->assertOk()
+            ->assertCreated()
             ->assertJsonPath('data.mailed', false)
             ->json('data.inviteLink');
 
@@ -103,7 +103,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $response = $this->asUser('alice')->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'Gina@Outside.Example',
             'access' => 'view',
-        ])->assertOk()
+        ])->assertCreated()
             ->assertJsonPath('data.mailed', false)
             ->assertJsonPath('data.inviteLink', null)
             ->assertJsonPath('data.existingAccount', true);
@@ -121,10 +121,10 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     {
         // Pending while mail worked; the address became a guest through another invitation.
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $pendingId = (string) DriveShareGrant::query()->where('share_id', $shareId)->sole()->id;
         $other = $this->shareOf('alice', '/groups/team/budget.md');
-        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->json('username');
         $this->mailOff();
 
@@ -148,7 +148,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         // Gina joins through someone else's mailed invitation first.
         $this->mailOn();
         $other = $this->shareOf('alice', '/groups/team/budget.md');
-        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk()->json('username');
 
         $this->accept($m[1], null)
@@ -178,12 +178,12 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_the_migration_marks_legacy_pending_invitations_as_handed(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
         DriveShareGrant::query()->where('share_id', $shareId)->update(['invite_link_handed' => false]);
         Mail::fake();
         $other = $this->shareOf('alice', '/groups/team/budget.md');
-        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertCreated();
         $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk();
 
         $migration = require base_path('database/migrations/wgw/2026_12_14_001100_wgw_drive_share_grants_invite_link_handed.php');
@@ -198,7 +198,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->guestGina();
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
         $this->invite('alice', $shareId, 'gina@outside.example', 'view')
-            ->assertOk()
+            ->assertCreated()
             ->assertJsonPath('data.existingAccount', false);
 
         $this->accept($this->mailedToken('gina@outside.example', 'Alice'), null)->assertOk();
@@ -224,13 +224,13 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->assertSame(0, DriveShareGrant::query()->count());
 
         $aliceShare = $this->shareOf('alice', '/groups/team/budget.md');
-        $this->invite('alice', $aliceShare, 'gina@outside.example', 'comment')->assertOk();
+        $this->invite('alice', $aliceShare, 'gina@outside.example', 'comment')->assertCreated();
     }
 
     public function test_accepting_creates_the_guest_turns_the_invite_into_a_grant_and_signs_in(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'edit')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'edit')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
 
         $accepted = $this->accept($token, '  Gina Outside ');
@@ -272,8 +272,8 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('bob', 'other.md', '# Other');
         $planShare = $this->shareOf('bob', '/users/bob/plan.md');
         $otherShare = $this->shareOf('bob', '/users/bob/other.md');
-        $this->invite('bob', $planShare, 'first@outside.example', 'view')->assertOk();
-        $this->invite('bob', $otherShare, 'second@outside.example', 'view')->assertOk();
+        $this->invite('bob', $planShare, 'first@outside.example', 'view')->assertCreated();
+        $this->invite('bob', $otherShare, 'second@outside.example', 'view')->assertCreated();
 
         $accepted = $this->accept($this->mailedToken('second@outside.example', 'Bob'), 'Second')
             ->assertOk()
@@ -292,7 +292,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_a_new_guest_must_choose_a_display_name(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
 
         $this->accept($token, '')->assertStatus(400)->assertJsonPath('code', 'display_name_required');
@@ -309,10 +309,10 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $bobShare = $this->shareOf('bob', '/users/bob/plan.md');
         $aliceShare = $this->shareOf('alice', '/users/alice/notes.md');
 
-        $this->invite('bob', $bobShare, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $bobShare, 'gina@outside.example', 'view')->assertCreated();
         $first = $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->assertOk();
         Mail::fake();
-        $this->invite('alice', $aliceShare, 'GINA@outside.example', 'edit')->assertOk();
+        $this->invite('alice', $aliceShare, 'GINA@outside.example', 'edit')->assertCreated();
         // The guest already has a name: the second accept needs none and keeps the first one.
         $second = $this->accept($this->mailedToken('gina@outside.example', 'Alice'), null)->assertOk();
 
@@ -324,13 +324,13 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_an_invitation_works_once_and_not_after_it_expires(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
         $this->accept($token, 'Gina')->assertOk();
         $this->accept($token, 'Gina')->assertNotFound();
 
         Mail::fake();
-        $this->invite('bob', $shareId, 'hugo@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'hugo@outside.example', 'view')->assertCreated();
         $late = $this->mailedToken('hugo@outside.example', 'Bob');
         Carbon::setTestNow(Carbon::now()->addDays(15));
         try {
@@ -344,7 +344,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_a_signed_in_member_accepting_gets_a_guest_not_their_own_account(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'carol@example.com', 'edit')->assertOk();
+        $this->invite('bob', $shareId, 'carol@example.com', 'edit')->assertCreated();
         $token = $this->mailedToken('carol@example.com', 'Bob');
 
         $accepted = $this->withBearer($this->carolBearerToken())
@@ -358,7 +358,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_a_member_cannot_claim_a_mailed_invitation_through_the_member_route(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'edit')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'edit')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
 
         $this->withBearer($this->carolBearerToken())
@@ -378,7 +378,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $guest = $this->seedGuest();
         $this->app->make(GuestIdentities::class)->block($guest->username);
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
 
         $this->accept($this->mailedToken('gina@outside.example', 'Bob'), null)->assertNotFound();
         $this->assertSame('pending', DriveShareGrant::query()->sole()->status);
@@ -387,7 +387,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_pending_invitations_are_listed_resent_and_revoked(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $inviteId = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk()->json('data.id');
+        $inviteId = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated()->json('data.id');
         $old = $this->mailedToken('gina@outside.example', 'Bob');
 
         $this->asUser('bob')->getJson('/api/v1/files/shares/'.$shareId.'/invites')
@@ -425,7 +425,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_revoking_the_share_revokes_its_pending_invitation(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $token = $this->mailedToken('gina@outside.example', 'Bob');
 
         $this->asUser('bob')->deleteJson('/api/v1/files/shares/'.$shareId)->assertOk();
@@ -439,10 +439,10 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('bob', 'other.md');
         $first = $this->shareOf('bob', '/users/bob/plan.md');
         $second = $this->shareOf('bob', '/users/bob/other.md');
-        $this->invite('bob', $first, 'gina@outside.example', 'edit')->assertOk();
+        $this->invite('bob', $first, 'gina@outside.example', 'edit')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->json('username');
         Mail::fake();
-        $this->invite('bob', $second, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $second, 'gina@outside.example', 'view')->assertCreated();
         $this->accept($this->mailedToken('gina@outside.example', 'Bob'), null)->assertOk();
         $live = fn (): int => ApiRefreshToken::query()->where('username', $username)->where('revoked', 0)->count();
         $this->assertSame(2, $live());
@@ -459,7 +459,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_the_owner_changes_a_guests_access_but_never_to_full(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->json('username');
 
         $this->patchShare('bob', $shareId, [$username => ['access' => 'edit']])
@@ -481,7 +481,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     public function test_a_former_team_admin_cannot_change_a_guests_access_on_a_team_item(): void
     {
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
-        $this->invite('alice', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('alice', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->json('username');
         $this->flushHeaders();
 
@@ -496,7 +496,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
     private function guestGina(): string
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
-        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertCreated();
         $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->assertOk()->json('username');
         Mail::fake();
 
@@ -546,7 +546,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         return (string) $this->asUser($owner)->postJson('/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     private function invite(string $caller, string $shareId, string $email, string $access): TestResponse

@@ -33,7 +33,7 @@ trait InteractsWithGuestUploads
             'path' => $path,
             'kind' => 'public',
             'defaultAccess' => $access,
-        ])->assertOk();
+        ])->assertCreated();
 
         return ['id' => (string) $response->json('data.id'), 'token' => (string) $response->json('data.publicToken')];
     }

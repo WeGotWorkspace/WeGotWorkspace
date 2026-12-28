@@ -86,7 +86,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'comment'],
                 'carol' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $rootId = $this->ulid('AC');
         $this->asAlice()->postJson($this->threadsPath(), [
@@ -405,7 +405,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'comment'],
                 'carol' => ['access' => 'review'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
         $rootId = $this->ulid('AW');
         $this->asAlice()->postJson($this->threadsPath(), [
             'id' => $rootId,
@@ -485,7 +485,7 @@ final class DocsThreadsTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'comment'],
                 'carol' => ['access' => 'edit'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function threadsPath(): string

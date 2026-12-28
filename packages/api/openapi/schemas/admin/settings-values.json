@@ -59,11 +59,8 @@
   },
   "AdminSettingsSaveResponse": {
     "type": "object",
-    "required": ["ok", "saved"],
+    "required": ["saved"],
     "properties": {
-      "ok": {
-        "type": "boolean"
-      },
       "saved": {
         "type": "array",
         "items": {

@@ -36,13 +36,13 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
         $source = $this->createNotebook('bob', 'Source');
         $dest = $this->createNotebook('bob', 'Dest');
         $starred = $this->createNote('bob', $source, 'Starred');
-        $this->asUser('bob')->postJson('/api/v1/notes/items/'.$starred.'/star')->assertOk();
+        $this->asUser('bob')->postJson('/api/v1/notes/items/'.$starred.'/star')->assertNoContent();
         $archived = $this->createNote('bob', $source, 'Archived');
         $this->archiveNote('bob', $archived);
 
         $this->asUser('bob')
             ->deleteJson('/api/v1/notes/notebooks/'.$source.'?moveNotesTo='.$dest)
-            ->assertOk();
+            ->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$source)->assertNotFound();
         $moved = collect($this->noteList('bob', $dest))->keyBy('id');
@@ -57,7 +57,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
         $source = $this->createNotebook('bob', 'Source');
         $dest = $this->createNotebook('bob', 'Dest');
         $noteId = $this->createNote('bob', $source, 'Keep me', 'keep');
-        $this->asUser('bob')->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertOk();
+        $this->asUser('bob')->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertNoContent();
 
         $object = CalendarObject::query()->where('uid', $noteId)->first();
         $this->assertNotNull($object);
@@ -69,7 +69,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')
             ->deleteJson('/api/v1/notes/notebooks/'.$source.'?moveNotesTo='.$dest)
-            ->assertOk();
+            ->assertNoContent();
 
         $object->refresh();
         $this->assertSame($objectId, (int) $object->id);
@@ -109,7 +109,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')
             ->deleteJson('/api/v1/notes/notebooks/'.$source.'?moveNotesTo='.$dest)
-            ->assertOk();
+            ->assertNoContent();
 
         $moved = collect($this->noteList('bob', $dest))->firstWhere('id', $archived);
         $this->assertIsArray($moved);
@@ -233,7 +233,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
 
         $this->asUser('alice')
             ->deleteJson('/api/v1/notes/notebooks/'.$sharedId.'?moveNotesTo='.$dest)
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertNull($this->notebookRowOrNull('alice', 'Shared Notes'));
         $this->assertContains($noteId, array_column($this->noteList('bob', $source), 'id'));
@@ -252,7 +252,7 @@ final class NotebookDeleteWithMoveTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')
             ->deleteJson('/api/v1/notes/notebooks/'.$source.'?moveNotesTo='.$dest)
-            ->assertOk();
+            ->assertNoContent();
 
         $newDestToken = (int) DB::connection('wgw')->table('calendars')->where('id', $destCalendarId)->value('synctoken');
         $this->assertSame($destToken + 1, $newDestToken);

@@ -10,12 +10,10 @@ export type MeetPaths = {
 export type MeetByePayload = components["schemas"]["MeetByePayload"];
 export type MeetChatPayload = components["schemas"]["MeetChatPayload"];
 export type MeetChatRequest = components["schemas"]["MeetChatRequest"];
-export type MeetChatResponse = components["schemas"]["MeetChatResponse"];
 export type MeetIcePayload = components["schemas"]["MeetIcePayload"];
 export type MeetJoinRequest = components["schemas"]["MeetJoinRequest"];
 export type MeetJoinResponse = components["schemas"]["MeetJoinResponse"];
 export type MeetLeaveRequest = components["schemas"]["MeetLeaveRequest"];
-export type MeetLeaveResponse = components["schemas"]["MeetLeaveResponse"];
 export type MeetMessageType = components["schemas"]["MeetMessageType"];
 export type MeetOwnerPrincipal = components["schemas"]["MeetOwnerPrincipal"];
 export type MeetPatchRoomRequest = components["schemas"]["MeetPatchRoomRequest"];
@@ -30,12 +28,10 @@ export type MeetRoomGuestStatus = components["schemas"]["MeetRoomGuestStatus"];
 export type MeetRoomOwnerStatus = components["schemas"]["MeetRoomOwnerStatus"];
 export type MeetSdpPayload = components["schemas"]["MeetSdpPayload"];
 export type MeetSendRequest = components["schemas"]["MeetSendRequest"];
-export type MeetSendResponse = components["schemas"]["MeetSendResponse"];
 export type MeetSendType = components["schemas"]["MeetSendType"];
 export type MeetSessionKey = components["schemas"]["MeetSessionKey"];
 export type MeetSignalEnvelope = components["schemas"]["MeetSignalEnvelope"];
 export type MeetSignalEnvelopeList = components["schemas"]["MeetSignalEnvelopeList"];
 export type MeetSignalPayload = components["schemas"]["MeetSignalPayload"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

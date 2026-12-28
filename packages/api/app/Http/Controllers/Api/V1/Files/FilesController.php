@@ -279,7 +279,8 @@ final class FilesController
         $result = $this->collabDocuments->put($request, $this->collaborationPayload($request, $path));
         $etag = $result['etag'];
         unset($result['etag']);
-        $response = response()->json($result);
+        // An object even when there is no version to report: a Yjs-only save of an unversioned file.
+        $response = response()->json((object) $result);
 
         return $etag === null ? $response : $response->header('ETag', $etag);
     }

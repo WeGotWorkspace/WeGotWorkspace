@@ -13,11 +13,9 @@ import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
 import type {
   WgwMeetChatRequest,
-  WgwMeetChatResponse,
   WgwMeetJoinRequest,
   WgwMeetJoinResponse,
   WgwMeetLeaveRequest,
-  WgwMeetLeaveResponse,
   WgwMeetPollRequest,
   WgwMeetPollResponse,
   WgwMeetPatchRoomRequest,
@@ -268,8 +266,8 @@ export type MeetAPIOperations = {
   join: (input: WgwMeetJoinRequest, opts?: MeetRequestOptions) => Promise<WgwMeetJoinResponse>;
   poll: (input: WgwMeetPollRequest, opts?: MeetRequestOptions) => Promise<WgwMeetPollResponse>;
   send: (input: WgwMeetSendRequest, opts?: MeetRequestOptions) => Promise<WgwMeetSendResponse>;
-  leave: (input: WgwMeetLeaveRequest, opts?: MeetRequestOptions) => Promise<WgwMeetLeaveResponse>;
-  chat: (input: WgwMeetChatRequest, opts?: MeetRequestOptions) => Promise<WgwMeetChatResponse>;
+  leave: (input: WgwMeetLeaveRequest, opts?: MeetRequestOptions) => Promise<void>;
+  chat: (input: WgwMeetChatRequest, opts?: MeetRequestOptions) => Promise<void>;
   /** Guest RTC signaling when the session has no auth token (wired in meet-api-source). */
   guestSignalingFetch?: () => HttpSignalingFetch;
   /**

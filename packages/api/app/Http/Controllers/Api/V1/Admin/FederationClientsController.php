@@ -9,6 +9,7 @@ use App\Http\Support\ListResponse;
 use App\Services\Federation\Provider\ManualClients;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use InvalidArgumentException;
 
 /**
@@ -37,12 +38,12 @@ final class FederationClientsController
         return response()->json($body, 201)->withHeaders(['Cache-Control' => 'no-store']);
     }
 
-    public function destroy(string $clientId): JsonResponse
+    public function destroy(string $clientId): Response
     {
         if (! $this->clients->delete($clientId)) {
             throw new ApiHttpException(404, 'No such client.', 'not_found');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

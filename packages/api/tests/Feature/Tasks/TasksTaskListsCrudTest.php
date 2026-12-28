@@ -48,8 +48,7 @@ final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->getJson('/api/v1/tasks/tasklists/'.$listId)

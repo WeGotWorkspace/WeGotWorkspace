@@ -93,12 +93,12 @@ final class DriveShareShareeManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertOk();
+        ])->assertCreated();
         $id = (string) $created->json('data.id');
         $invite = $this->withBearer($owner)->postJson('/api/v1/files/shares/'.$id.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         return [
             'id' => $id,

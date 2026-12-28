@@ -46,11 +46,21 @@ test.describe("Calendar on shared caches (live app)", () => {
       // Focus the Calendar tab again: no full Tasks bootstrap.
       const bootstraps: string[] = [];
       const onRequest = (request: Request) => {
-        if (request.method() !== "GET") return;
-        const url = new URL(request.url());
-        const isLists = url.pathname.endsWith("/tasks/tasklists");
-        const isItems = url.pathname.endsWith("/tasks/items") && url.searchParams.has("taskListId");
-        if (isLists || isItems) bootstraps.push(`${url.pathname}${url.search}`);
+        // A full Tasks bootstrap is a Task/query snapshot (#3170); a changes pull is not.
+        if (request.method() !== "POST" || !new URL(request.url()).pathname.endsWith("/jmap")) {
+          return;
+        }
+        const body = request.postData() ?? "";
+        try {
+          const calls = (JSON.parse(body) as { methodCalls?: [string, { filter?: unknown }][] })
+            .methodCalls;
+          // A create's read-back filters by uid; the bootstrap's query has no filter.
+          if (calls?.some(([name, args]) => name === "Task/query" && args.filter === undefined)) {
+            bootstraps.push(body.slice(0, 200));
+          }
+        } catch {
+          // Not JSON: not a JMAP request.
+        }
       };
       calendarTab.on("request", onRequest);
       await tasksTab.bringToFront();

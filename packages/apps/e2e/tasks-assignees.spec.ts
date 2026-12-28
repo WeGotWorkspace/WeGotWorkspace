@@ -138,6 +138,44 @@ test("assignments made offline merge per person and land once online", async ({ 
   }
 });
 
+test("assigning a second person online keeps the first", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const id = `asg2${Date.now().toString(36)}`;
+  const title = `T ${id}`;
+  const owner = await openUser(browser, OWNER);
+  try {
+    const listId = await createList(`L ${id}`);
+    await shareList(listId, TEAMMATE, "write");
+    const task = await createTask(listId, title);
+    const names = await audience(listId);
+    const a = await openTasksTab(owner, "A", []);
+    await openList(a, listId);
+
+    await openTask(a, title);
+    await openPicker(a);
+    await toggle(a, names.get(OWNER)!);
+    await a.keyboard.press("Escape");
+    await expect.poll(() => assigneeIds(task.id), { timeout: 30_000 }).toEqual([`u:${OWNER}`]);
+
+    // A second patch names only the new person: the first must stay.
+    await openPicker(a);
+    await toggle(a, names.get(TEAMMATE)!);
+    await a.keyboard.press("Escape");
+    await expect
+      .poll(() => assigneeIds(task.id), { timeout: 30_000 })
+      .toEqual([`u:${OWNER}`, `u:${TEAMMATE}`].sort());
+    await a.reload();
+    await waitForTasks(a);
+    await openList(a, listId);
+    await expect(row(a, title).locator(".tasks-assignee-avatars__item")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+  } finally {
+    await owner.close().catch(() => undefined);
+    await cleanUpCase(id).catch(() => undefined);
+  }
+});
+
 test("the picker offline with no cached audience assigns no one", async ({ browser }) => {
   test.setTimeout(120_000);
   const id = `asn${Date.now().toString(36)}`;

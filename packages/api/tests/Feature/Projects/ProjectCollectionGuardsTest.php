@@ -84,7 +84,7 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
 
         // A collection in no Project behaves as before.
         $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$loose['id'], ['name' => 'Loose 2'])->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$loose['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$loose['id'])->assertNoContent();
     }
 
     public function test_jmap_calendar_and_notebook_set_are_refused(): void

@@ -49,13 +49,13 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'groups/team' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $directMember = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
@@ -65,20 +65,20 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'full'],
                 'carol@example.com' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $directPublic = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $nested = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -123,7 +123,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'expiresAt' => Carbon::now()->subHour()->toISOString(),
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
@@ -146,7 +146,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'view'],
                 'pending@example.com' => ['access' => 'view'],
             ],
-        ])->assertOk()
+        ])->assertCreated()
             ->assertJsonMissingPath('data.shareWith.pending@example.com');
 
         $response = $this->withBearer($this->ownerToken)->getJson(
@@ -171,7 +171,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->carolBearerToken())->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
@@ -200,14 +200,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'full']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -229,14 +229,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'full']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -260,14 +260,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -289,7 +289,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -315,7 +315,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'full'],
                 'groups/team' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -338,7 +338,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -371,14 +371,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/staff' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/staff' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         DB::connection('wgw')->flushQueryLog();
         DB::connection('wgw')->enableQueryLog();
@@ -420,7 +420,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['pending@example.com' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'pending@example.com')
@@ -449,7 +449,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['guest@example.com' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'guest@example.com')
@@ -481,7 +481,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -511,7 +511,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'expiresAt' => Carbon::now()->subHour()->toISOString(),
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects',
@@ -519,7 +519,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'expiresAt' => Carbon::now()->subHour()->toISOString(),
             'shareWith' => ['carol' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -546,7 +546,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
             'expiresAt' => Carbon::now()->subHour()->toISOString(),
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
@@ -567,7 +567,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['pending@example.com' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')

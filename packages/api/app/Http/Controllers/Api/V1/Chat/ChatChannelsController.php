@@ -12,6 +12,7 @@ use App\Services\Chat\ChatChannelRepository;
 use App\Services\Projects\ProjectDirectMessages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class ChatChannelsController
 {
@@ -66,11 +67,13 @@ final class ChatChannelsController
         return response()->json($this->channels->update($principal['username'], $channelId, $request->validated()));
     }
 
-    public function destroy(Request $request, string $channelId): JsonResponse
+    public function destroy(Request $request, string $channelId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->channels->delete($principal['username'], $channelId));
+        $this->channels->delete($principal['username'], $channelId);
+
+        return response()->noContent();
     }
 
     public function changes(Request $request): JsonResponse

@@ -14,6 +14,7 @@ use App\Services\Chat\ChatMessageRepository;
 use App\Services\Notify\NotificationInboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class ChatMessagesController
 {
@@ -56,11 +57,13 @@ final class ChatMessagesController
         ));
     }
 
-    public function destroy(Request $request, string $messageId): JsonResponse
+    public function destroy(Request $request, string $messageId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->messages->delete($principal['username'], $messageId));
+        $this->messages->delete($principal['username'], $messageId);
+
+        return response()->noContent();
     }
 
     public function toggleReaction(ChatReactionToggleRequest $request, string $messageId): JsonResponse
@@ -100,12 +103,12 @@ final class ChatMessagesController
         ChatReadMarkerPutRequest $request,
         string $channelId,
         NotificationInboxService $inbox,
-    ): JsonResponse {
+    ): Response {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $validated = $request->validated();
         $username = (string) $principal['username'];
 
-        $result = $this->messages->putReadMarker(
+        $this->messages->putReadMarker(
             $username,
             $channelId,
             (string) $validated['lastReadTs'],
@@ -116,6 +119,6 @@ final class ChatMessagesController
             $inbox->ackMany($username, $ids);
         }
 
-        return response()->json($result);
+        return response()->noContent();
     }
 }

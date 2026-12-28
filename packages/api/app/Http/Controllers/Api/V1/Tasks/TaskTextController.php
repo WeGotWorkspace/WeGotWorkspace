@@ -52,7 +52,7 @@ final class TaskTextController
      * A client that names its epoch (#2446) folds or compacts; without it,
      * today's full save, whose form request is resolved only then.
      */
-    public function update(Request $http, string $taskId): JsonResponse
+    public function update(Request $http, string $taskId): Response
     {
         if (CollabLogHttp::isLogClient($http)) {
             return $this->logWrite($http, $taskId, true);
@@ -71,7 +71,7 @@ final class TaskTextController
             self::header($request, CollabExternalWrite::HEADER),
         );
 
-        return response()->json(['ok' => true])->header('ETag', $etag);
+        return response()->noContent()->header('ETag', $etag);
     }
 
     /** #2446: append one Yjs update to the task's log. */

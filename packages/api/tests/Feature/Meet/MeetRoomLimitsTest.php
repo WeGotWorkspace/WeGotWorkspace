@@ -55,7 +55,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         // A reload: the leave beacon carries the old session key, then the new page joins
         // with a new peer id and no session key (the client keeps it in memory only).
         $this->deleteJson($this->meetRoomPath('/participants/peer-3'), ['sessionKey' => $sessionKeys[3]])
-            ->assertOk();
+            ->assertNoContent();
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'peer-3-reloaded',
             'name' => 'Peer 3',
@@ -97,7 +97,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->assertRoomFull('peer-12');
 
         // The browser that left comes back into the full call.
-        $this->withBearer($token)->deleteJson($this->meetRoomPath('/participants/member-peer'))->assertOk();
+        $this->withBearer($token)->deleteJson($this->meetRoomPath('/participants/member-peer'))->assertNoContent();
         $this->withBearer($token)->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'member-peer-reloaded',
             'name' => 'Member',
@@ -129,7 +129,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'browserId' => $this->browserId(5),
         ])->assertOk()->assertJsonCount(11, 'peers');
         $this->deleteJson($this->meetRoomPath('/participants/peer-5'), ['sessionKey' => $sessionKeys[5]])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertRoomFull('peer-13');
     }
@@ -213,7 +213,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->userBearerToken())
             ->deleteJson($this->meetRoomPath('/participants/host-peer'))
-            ->assertOk();
+            ->assertNoContent();
 
         $this->withoutBearer()
             ->getJson($this->meetStatusPath())

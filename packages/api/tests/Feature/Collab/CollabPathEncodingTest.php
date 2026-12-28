@@ -84,8 +84,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration($url, '# Café & co (v2)', "\x01\x02\x03\xff")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $storage = app(WgwStorage::class)->files();
         $this->assertSame('# Café & co (v2)', $storage->get(ltrim($path, '/')));
@@ -128,8 +127,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
                 'type' => 'offer',
                 'payload' => ['type' => 'offer', 'sdp' => 'v=0'],
             ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $poll = $this->withBearer($bobToken)
             ->getJson('/api/v1/rooms/'.$roomId.'/events?peerId='.$bobPeerId.'&since=0');
@@ -140,8 +138,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
 
         $this->withBearer($bobToken)
             ->deleteJson('/api/v1/rooms/'.$roomId.'/participants/'.$bobPeerId)
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
     }
 
     #[DataProvider('documentPathProvider')]

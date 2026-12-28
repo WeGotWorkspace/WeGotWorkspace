@@ -103,9 +103,9 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
         // reads as admin-interface probing to a WAF. A second leave, or one after a
         // timeout, has nothing left to do and answers ok.
         $leave = '/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants/';
-        $this->withBearer($token)->deleteJson($leave.$peerId)->assertOk();
-        $this->withBearer($token)->deleteJson($leave.$peerId)->assertOk()->assertJson(['ok' => true]);
-        $this->withBearer($token)->deleteJson($leave.'alice-a1b2c3')->assertOk()->assertJson(['ok' => true]);
+        $this->withBearer($token)->deleteJson($leave.$peerId)->assertNoContent();
+        $this->withBearer($token)->deleteJson($leave.$peerId)->assertNoContent();
+        $this->withBearer($token)->deleteJson($leave.'alice-a1b2c3')->assertNoContent();
     }
 
     public function test_join_defaults_display_name_to_username(): void
@@ -183,8 +183,7 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
                 'type' => 'offer',
                 'payload' => $offerPayload,
             ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $poll = $this->withBearer($bobToken)
             ->getJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/events?peerId='.$bobPeerId.'&since=0');
@@ -312,8 +311,7 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
 
         $this->withBearer($aliceToken)
             ->deleteJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants/'.$alicePeerId)
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->withBearer($bobToken)
             ->getJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/events?peerId='.$bobPeerId.'&since=0')

@@ -128,9 +128,9 @@ function createMockSignaling(initialJoin: {
     }),
     send: vi.fn(async (input: { to: string; type: string; payload: unknown }) => {
       sends.push({ to: input.to, type: input.type, payload: input.payload });
-      return { ok: true };
+      return {};
     }),
-    leave: vi.fn(async () => ({ ok: true })),
+    leave: vi.fn(async () => undefined),
   };
 
   return {
@@ -1127,7 +1127,7 @@ describe("RtcPeerMesh principal roster cleanup", () => {
       if (to === "wouter-stale123") {
         throw new Error("invalid_peer");
       }
-      return { ok: true };
+      return {};
     });
     const { mesh, pcs } = meshWithStubPc(signaling.client, {
       channel: "principal",

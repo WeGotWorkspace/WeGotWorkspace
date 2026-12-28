@@ -731,7 +731,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['inviteId'] = (string) $this->requestAsUsername((string) $target['shareCreator'], 'POST', '/files/shares/'.$target['shareId'].'/invites', [
                 'email' => 'guest@example.com',
                 'access' => 'view',
-            ])->assertOk()->json('data.id');
+            ])->assertCreated()->json('data.id');
         }
 
         if ($case->operation === 'POST /files/shares/public/revoke-all') {
@@ -828,7 +828,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $payload['shareWith'] = $shareWith;
         }
 
-        return (string) $this->requestAsUsername($creator, 'POST', '/files/shares', $payload)->assertOk()->json('data.id');
+        return (string) $this->requestAsUsername($creator, 'POST', '/files/shares', $payload)->assertCreated()->json('data.id');
     }
 
     /**

@@ -45,8 +45,7 @@ final class NotificationAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->postJson(self::URL, ['ids' => $ids])
-            ->assertOk()
-            ->assertExactJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, Notification::query()->where('principal', 'alice')->whereNull('read_at')->count());
         foreach ($ids as $id) {
@@ -67,7 +66,7 @@ final class NotificationAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => $ids])
-            ->assertOk();
+            ->assertNoContent();
 
         // Other tabs and devices hear about the read through the `Notification` state.
         $this->assertSame($before + 1, $this->marker('alice'));
@@ -81,8 +80,7 @@ final class NotificationAckBatchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson(self::URL, ['ids' => [$own, $bobs, '01UNKNOWNNOTIFICATIONID000']])
-            ->assertOk()
-            ->assertExactJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertNotNull($this->readAt($own));
         $this->assertNull($this->readAt($bobs));
@@ -96,13 +94,13 @@ final class NotificationAckBatchTest extends WgwDatabaseTestCase
         $id = $this->seedNotification('alice', 'one');
         $token = $this->issueBearerTokenFor('alice');
 
-        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertOk();
+        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertNoContent();
         $first = $this->readAt($id);
         $this->assertNotNull($first);
         $marker = $this->marker('alice');
 
         Carbon::setTestNow(Carbon::parse('2026-11-14T01:00:05Z'));
-        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertOk();
+        $this->withBearer($token)->postJson(self::URL, ['ids' => [$id]])->assertNoContent();
 
         $this->assertTrue($first->equalTo($this->readAt($id)));
         // Nothing changed, so nothing to tell other tabs.

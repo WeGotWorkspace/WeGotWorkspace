@@ -71,7 +71,7 @@ final class FederationPartnerAdminTest extends WgwDatabaseTestCase
         $this->withBearer($token)->postJson(self::BASE."/partners/{$id}/approve", ['issuer' => 'https://home.example'])->assertOk();
         $this->assertSame('active', $person->refresh()->state, 'approving again brings the suspended person back');
 
-        $this->withBearer($token)->deleteJson(self::BASE."/partners/{$id}")->assertOk();
+        $this->withBearer($token)->deleteJson(self::BASE."/partners/{$id}")->assertNoContent();
         $this->assertSame('ended', $person->refresh()->state);
         $this->withBearer($token)->getJson(self::BASE.'/partners')->assertOk()->assertJson(['partners' => []]);
         $this->withBearer($token)->postJson(self::BASE."/partners/{$id}/approve", ['issuer' => 'https://home.example'])->assertNotFound();
@@ -93,7 +93,7 @@ final class FederationPartnerAdminTest extends WgwDatabaseTestCase
         $afterSuspend = (int) $this->federatedUser($person)->access_token_epoch;
         $this->assertGreaterThan($before, $afterSuspend);
 
-        $this->withBearer($token)->deleteJson(self::BASE."/partners/{$partner->id}")->assertOk();
+        $this->withBearer($token)->deleteJson(self::BASE."/partners/{$partner->id}")->assertNoContent();
         $this->assertGreaterThan($afterSuspend, (int) $this->federatedUser($person)->access_token_epoch);
         $this->assertNull($person->refresh()->home_refresh_token);
         // The local row stays, so Team history and authored content stay attributable.
