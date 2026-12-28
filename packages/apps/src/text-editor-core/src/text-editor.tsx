@@ -132,6 +132,7 @@ export function TextEditor({
         onInsertImage={onInsertImage}
         fontsDialog={formatBarConfig.fontsDialog}
         trailing={floating ? undefined : formatBarConfig.trailing}
+        commentControl={formatBarConfig.after}
         floating={floating}
       />
     ) : null;

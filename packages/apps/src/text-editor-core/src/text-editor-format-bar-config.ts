@@ -33,8 +33,10 @@ export type TextEditorFormatBarConfig = {
    * Text menu. The bar owns whether it is open.
    */
   fontsDialog?: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode;
-  /** Controls at the end of the bar on top (Mail's Attach); never on a floating bar. */
+  /** Controls at the far end of the bar on top; never on a floating bar. */
   trailing?: ReactNode;
+  /** Controls in the bar after its last group, behind a separator (Mail's Attach). */
+  after?: ReactNode;
 };
 
 /** Full toolbar. */
@@ -56,6 +58,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
   placement: "top" | "selection";
   fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
   trailing?: ReactNode;
+  after?: ReactNode;
 } | null {
   if (formatBar === false) return null;
   const config = typeof formatBar === "object" ? formatBar : {};
@@ -67,5 +70,6 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
     placement: config.placement ?? "top",
     fontsDialog: config.fontsDialog,
     trailing: config.trailing,
+    after: config.after,
   };
 }

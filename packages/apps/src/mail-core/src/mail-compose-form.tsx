@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
-import { IconButton } from "@/button/src/button";
+import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type { MailAccount, MailAddress, MailAttachment } from "@/lib/models/mail-types";
 import { defaultSignatureFor, signaturesFor, useMailPrefs } from "@/lib/mail-prefs";
@@ -134,11 +134,12 @@ export function MailComposeForm({
     () => ({
       groups: MAIL_FORMAT_BAR_GROUPS,
       showPrint: false,
-      trailing: (
-        <IconButton
+      // In the bar, after Link behind a separator: attaching is part of writing the message.
+      after: (
+        <FormatBarIconButton
+          size="md"
           label={attachLabel}
           icon={<Paperclip />}
-          variant="ghost"
           onClick={() => fileInput.current?.click()}
         />
       ),
