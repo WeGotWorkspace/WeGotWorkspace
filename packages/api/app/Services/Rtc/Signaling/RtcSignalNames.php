@@ -34,9 +34,7 @@ final class RtcSignalNames
     /** The name the server sends: the old one while clients from before #3144 are in the field. */
     public static function wire(string $name): string
     {
-        $old = array_search(self::canonical($name), self::RENAMED, true);
-
-        return $old === false ? $name : $old;
+        return self::old($name) ?? $name;
     }
 
     /**
@@ -47,8 +45,16 @@ final class RtcSignalNames
     public static function aliases(string $name): array
     {
         $canonical = self::canonical($name);
-        $old = array_search($canonical, self::RENAMED, true);
+        $old = self::old($name);
 
-        return $old === false ? [$canonical] : [$canonical, $old];
+        return $old === null ? [$canonical] : [$canonical, $old];
+    }
+
+    /** The kebab-case name of a renamed signal; null for one that never had another name. */
+    private static function old(string $name): ?string
+    {
+        $old = array_search(self::canonical($name), self::RENAMED, true);
+
+        return $old === false ? null : $old;
     }
 }

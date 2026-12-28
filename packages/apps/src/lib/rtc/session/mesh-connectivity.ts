@@ -1,7 +1,5 @@
 import { addRelaySlot, relaySlotOf, withRelaySlotStream } from "@/lib/rtc/session/media-send-slots";
-import type { NetClass } from "@/lib/rtc/net-probe";
-import { resetNetClass } from "@/lib/rtc/net-probe";
-import { canonicalNetClass } from "@/lib/rtc/net-probe";
+import { canonicalNetClass, resetNetClass, type NetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
 import {
