@@ -40,3 +40,28 @@ export function isApiError(error: unknown): error is ApiError {
  * the same as before.
  */
 export class UnexpectedApiResponseError extends Error {}
+
+/** Statuses a proxy or host sends when the server behind it is down or does not answer. */
+const SERVER_OUTAGE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/**
+ * True for a 502, 503 or 504 that did not come from the app. The app answers its
+ * own 503s (a busy lock, a missing key) with a JSON body and a machine `code`; a
+ * proxy, a host error page or PHP that is down answers with HTML or nothing.
+ */
+export function isServerOutageResponse(res: Response): boolean {
+  if (!SERVER_OUTAGE_STATUSES.has(res.status)) return false;
+  const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+  return !contentType.includes("json");
+}
+
+/**
+ * The host answered for a server that is down (see {@link isServerOutageResponse}).
+ * Offline code treats it like a request that never reached the server: reads fall
+ * back to the device copy and writes wait in the outbox (#3194).
+ */
+export class ServerUnavailableError extends ApiError {
+  constructor(status: number) {
+    super(`The server is not available right now (${status})`, status);
+  }
+}

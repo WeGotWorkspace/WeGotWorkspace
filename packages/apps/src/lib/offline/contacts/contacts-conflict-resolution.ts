@@ -1,6 +1,6 @@
 import { getCard } from "@/lib/api/wgw/contacts";
 import type { ContactCard } from "@/lib/models/contacts-types";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { withOutboxLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { CONTACTS_DOMAIN } from "@/lib/offline/contacts/contacts-schema";
 import {
@@ -109,7 +109,7 @@ export async function resolveConflictUseServer(username: string, cardId: string)
     const fresh = await getCard(cardId);
     await upsertContactCardInCache(username, fresh, false);
   } catch (error) {
-    if (isFetchNetworkError(error)) throw error;
+    if (isServerUnreachableError(error)) throw error;
     // Server says the card is gone (or otherwise unavailable): drop it locally.
     await removeContactCardFromCache(username, cardId);
   }

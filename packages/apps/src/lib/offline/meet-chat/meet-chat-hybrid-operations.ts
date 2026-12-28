@@ -40,7 +40,7 @@ import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { MEET_CHAT_DOMAIN } from "@/lib/offline/meet-chat/meet-chat-schema";
 import {
   ConnectivitySyncRunner,
@@ -110,12 +110,13 @@ function throwIfAborted(signal?: AbortSignal): void {
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
   if (signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 /**
  * Queue instead of failing the write. Auth (401/403) and semantic rejections
- * (4xx) stay thrown; network errors and 5xx enqueue — message ops replay
+ * (4xx, a plain 500) stay thrown; an unreachable server (network failure, timeout,
+ * host 502/503/504) enqueues — message ops replay
  * idempotently (client ULIDs / tombstones / toggle pair-cancel).
  */
 function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
@@ -123,9 +124,7 @@ function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
   const status = meetChatHttpStatus(error);
   if (status === 401 || status === 403) return false;
-  if (status != null && status >= 500) return true;
-  if (status != null) return false;
-  return isFetchNetworkError(error);
+  return isServerUnreachableError(error);
 }
 
 function buildOptimisticMessage(

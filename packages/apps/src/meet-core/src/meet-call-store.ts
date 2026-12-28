@@ -275,6 +275,8 @@ export class MeetCallStore {
 
   setVideoOn = (value: Updater<boolean>): void => {
     this.set("videoOn", value, this.videoOnRef);
+    // Turning the camera off ends a stopped camera (#2959), from any surface.
+    if (!this.videoOnRef.current) this.setCameraStopped(false);
     syncMeetLocalTrackEnabled(this.localStreamRef.current, {
       mic: this.micOnRef.current,
       video: this.videoOnRef.current,

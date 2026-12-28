@@ -196,6 +196,7 @@ export async function importTasksLive(
     headers: { "Content-Type": "text/calendar" },
     body: icsText,
     signal: opts.signal,
+    noResponseTimeout: true,
   });
   let body: unknown;
   try {

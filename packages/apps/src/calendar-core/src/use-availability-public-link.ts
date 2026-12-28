@@ -1,7 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/calendar-availability-public-link";
-import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isServerUnreachableError,
+} from "@/lib/offline/core/browser-online";
 import { copyShareText } from "@/share-ui/share-path-utils";
 import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
 import { defaultCalendarAvailabilityPublicLinkOperations } from "@/calendar-core/src/calendar-availability-link-source";
@@ -26,7 +29,7 @@ export type AvailabilityPublicLinkController = {
 class PublicLinkOfflineError extends Error {}
 
 function isOffline(error: unknown): boolean {
-  return error instanceof PublicLinkOfflineError || isFetchNetworkError(error);
+  return error instanceof PublicLinkOfflineError || isServerUnreachableError(error);
 }
 
 /**
