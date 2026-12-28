@@ -470,3 +470,98 @@ describe("MeetPeerTile first frame", () => {
     }
   });
 });
+
+describe("MeetPeerTile frozen video (#3027)", () => {
+  function videoStream() {
+    const track = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    return {
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+      getAudioTracks: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+  }
+
+  function withPlayingVideo(run: (frames: ReturnType<typeof stubFrameCallbacks>) => void) {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const frames = stubFrameCallbacks();
+    const width = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    const height = vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    try {
+      run(frames);
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+      frames.restore();
+      vi.useRealTimers();
+    }
+  }
+
+  const fill = (container: HTMLElement) => container.querySelector(".meet-peer-tile__fill");
+
+  it("shows the camera-off avatar when frames stop, and the video when they come back", () => {
+    withPlayingVideo((frames) => {
+      const { container } = renderTile({
+        name: "Eva",
+        userId: "eva",
+        remoteId: "eva",
+        stream: videoStream(),
+        disclosedMedia: { camera: true, mic: true },
+      });
+      act(() => frames.present());
+      expect(fill(container)).toBeNull();
+      // The phone locks: the track stays live, no frame comes.
+      act(() => {
+        vi.advanceTimersByTime(3200);
+      });
+      expect(fill(container)?.querySelector(".user-avatar")).not.toBeNull();
+      // Unlocked: frames again.
+      act(() => {
+        frames.present();
+        vi.advanceTimersByTime(33);
+        frames.present();
+      });
+      expect(fill(container)).toBeNull();
+    });
+  });
+
+  it("keeps a still screen share on screen", () => {
+    withPlayingVideo((frames) => {
+      const { container } = renderTile({
+        name: "Eva",
+        remoteId: "eva",
+        stream: videoStream(),
+        disclosedMedia: { camera: false, mic: true, screen: true },
+      });
+      act(() => frames.present());
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(fill(container)).toBeNull();
+    });
+  });
+
+  it("never treats the self tile as frozen", () => {
+    withPlayingVideo(() => {
+      const { container } = renderTile({
+        name: "Me",
+        self: true,
+        stream: videoStream(),
+        disclosedMedia: { camera: true, mic: true },
+      });
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(fill(container)).toBeNull();
+    });
+  });
+});

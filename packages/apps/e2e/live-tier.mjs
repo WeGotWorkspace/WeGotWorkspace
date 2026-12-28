@@ -110,6 +110,7 @@ export const liveTierSpecs = [
   "meet-chat-windowed",
   "meet-connect-time-measure",
   "meet-frames-worker-measure",
+  "meet-frozen-video-avatar",
   "meet-guest-chat",
   "meet-guest-video-mirror",
   "meet-join-budget-measure",
