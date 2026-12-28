@@ -29,10 +29,4 @@ enum ExemptionReason: string
 
     /** The JMAP HTTP envelope; each method behind it is declared as its own "JMAP <name>" operation. */
     case JmapEnvelope = 'jmap-envelope';
-
-    /**
-     * A REST route that stays only until its removal: the JMAP methods that
-     * replace it carry its ownership rows (Tasks, #3170).
-     */
-    case ReplacedByJmap = 'replaced-by-jmap';
 }

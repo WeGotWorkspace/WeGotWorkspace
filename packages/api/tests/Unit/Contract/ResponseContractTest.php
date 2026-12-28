@@ -14,7 +14,7 @@ use Tests\Support\Contract\ResponseContract;
  */
 final class ResponseContractTest extends TestCase
 {
-    private const string LIST = '/tasks/tasklists/{taskListId}';
+    private const string LIST = '/notes/notebooks/{notebookId}';
 
     public function test_a_documented_error_body_matches(): void
     {
@@ -23,7 +23,7 @@ final class ResponseContractTest extends TestCase
             self::LIST,
             404,
             'application/problem+json',
-            '{"type":"about:blank","title":"Not Found","status":404,"detail":"Task list not found.","code":"not_found","error":"Task list not found."}',
+            '{"type":"about:blank","title":"Not Found","status":404,"detail":"Notebook not found.","code":"not_found","error":"Notebook not found."}',
         ));
     }
 
@@ -39,13 +39,13 @@ final class ResponseContractTest extends TestCase
     {
         $this->assertSame(
             'status 418 is not documented',
-            ResponseContract::shared()->mismatch('GET', '/tasks/capabilities', 418, 'application/json', '{}'),
+            ResponseContract::shared()->mismatch('GET', '/dav/capabilities', 418, 'application/json', '{}'),
         );
     }
 
     public function test_a_path_with_a_parameter_resolves_its_schema(): void
     {
-        // opis reads a raw `{taskListId}` in a $ref as a URI template.
+        // opis reads a raw `{notebookId}` in a $ref as a URI template.
         $mismatch = ResponseContract::shared()->mismatch('PATCH', self::LIST, 200, 'application/json', '{"unexpected":true}');
 
         $this->assertNotNull($mismatch);

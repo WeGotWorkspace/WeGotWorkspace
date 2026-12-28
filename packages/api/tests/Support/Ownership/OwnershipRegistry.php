@@ -142,7 +142,6 @@ final class OwnershipRegistry
             'POST /installer/action' => 'Pre-install wizard action, guarded by the installer session.',
             'GET /dav/capabilities' => 'Static DAV capabilities.',
             'GET /notifications/push/vapid-public-key' => 'Public VAPID key.',
-            'GET /tasks/capabilities' => 'Static tasks capabilities.',
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
@@ -211,27 +210,6 @@ final class OwnershipRegistry
         ];
         foreach ($publicToken as $operation => $why) {
             $exempt[$operation] = ['reason' => ExemptionReason::PublicToken, 'why' => $why];
-        }
-
-        // The Tasks web app reads and writes over JMAP Tasks (#3170); these REST
-        // routes go in a later chunk. Same targets, actors and verbs as the JMAP rows.
-        $replacedByJmap = [
-            'GET /tasks/tasklists' => 'JMAP TaskList/get (JmapTaskListsOwnershipTest).',
-            'POST /tasks/tasklists' => 'JMAP TaskList/set create, Team and unknown-group variants (JmapTaskListsOwnershipTest).',
-            'GET /tasks/tasklists/changes' => 'JMAP TaskList/changes (JmapTaskListsOwnershipTest).',
-            'GET /tasks/tasklists/{taskListId}' => 'JMAP TaskList/get, left-crew variant included (JmapTaskListsOwnershipTest).',
-            'PATCH /tasks/tasklists/{taskListId}' => 'JMAP TaskList/set rename, reshare and body-target (JmapTaskListsOwnershipTest).',
-            'DELETE /tasks/tasklists/{taskListId}' => 'JMAP TaskList/set destroy (JmapTaskListsOwnershipTest).',
-            'GET /tasks/items' => 'JMAP Task/query and Task/get (TasksJmapOwnershipTest).',
-            'POST /tasks/items/query' => 'JMAP Task/query (TasksJmapOwnershipTest).',
-            'POST /tasks/items' => 'JMAP Task/set create (TasksJmapOwnershipTest).',
-            'GET /tasks/items/{taskId}' => 'JMAP Task/get (TasksJmapOwnershipTest).',
-            'PUT /tasks/items/{taskId}' => 'JMAP Task/set update, move-into and move-out (TasksJmapOwnershipTest).',
-            'PATCH /tasks/items/{taskId}' => 'JMAP Task/set update, move-into and move-out (TasksJmapOwnershipTest).',
-            'DELETE /tasks/items/{taskId}' => 'JMAP Task/set destroy (TasksJmapOwnershipTest).',
-        ];
-        foreach ($replacedByJmap as $operation => $why) {
-            $exempt[$operation] = ['reason' => ExemptionReason::ReplacedByJmap, 'why' => $why];
         }
 
         $exempt['POST /jmap'] = [
