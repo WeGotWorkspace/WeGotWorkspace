@@ -38,13 +38,13 @@ const CHANNEL_DEFAULTS: Partial<
   Record<SignalingChannel, Pick<HttpSignalingClientOptions, "sendFromField" | "caps">>
 > = {
   // `bin` opts this client into chunked binary data-channel frames (#1093).
-  // `ice-batch`: peers that advertise it get one `{candidates}` message per
+  // `ice_batch`: peers that advertise it get one `{candidates}` message per
   // window instead of one post per candidate; others still get trickle (#2981).
-  collab: { sendFromField: "peerId", caps: ["bin", "ice-batch", "yjs-http", "relay-jit"] },
-  principal: { caps: ["bin", "ice-batch"] },
-  // `since-ack` opts this client into the acked meet mailbox: the server stops
+  collab: { sendFromField: "peerId", caps: ["bin", "ice_batch", "yjs_http", "relay_jit"] },
+  principal: { caps: ["bin", "ice_batch"] },
+  // `since_ack` opts this client into the acked meet mailbox: the server stops
   // deleting rows on read, so a lost poll response is redelivered (#1086).
-  meet: { sendFromField: "from", caps: ["since-ack", "ice-batch", "relay-jit", "meet-dc"] },
+  meet: { sendFromField: "from", caps: ["since_ack", "ice_batch", "relay_jit", "meet_dc"] },
 };
 
 /** Shared HTTP signaling client for meet, docs, and future RTC apps. */
