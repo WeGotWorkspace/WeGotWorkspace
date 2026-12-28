@@ -1,0 +1,122 @@
+{
+  "peers": 20,
+  "users": [
+    "spike01",
+    "spike02",
+    "spike03",
+    "spike04",
+    "spike05",
+    "spike06",
+    "spike07",
+    "spike08",
+    "spike09",
+    "spike10",
+    "spike11",
+    "spike12",
+    "spike13",
+    "spike14",
+    "spike15",
+    "spike16",
+    "spike17",
+    "spike18",
+    "spike19",
+    "spike20"
+  ],
+  "apiPath": "/groups/team/spike-baseline-20-1798497282392.md",
+  "joinGapMs": 2000,
+  "phases": [
+    {
+      "name": "join:start",
+      "at": 1798497282.578
+    },
+    {
+      "name": "join:all-open",
+      "at": 1798497341.13
+    },
+    {
+      "name": "join:meshed",
+      "at": 1798497401.144
+    },
+    {
+      "name": "rest:start",
+      "at": 1798497401.145
+    },
+    {
+      "name": "rest:end",
+      "at": 1798497461.145
+    },
+    {
+      "name": "type1:start",
+      "at": 1798497461.145
+    },
+    {
+      "name": "type1:end",
+      "at": 1798497522.035
+    },
+    {
+      "name": "type3:start",
+      "at": 1798497530.036
+    },
+    {
+      "name": "type3:end",
+      "at": 1798497591.185
+    },
+    {
+      "name": "rest2:start",
+      "at": 1798497599.186
+    },
+    {
+      "name": "rest2:end",
+      "at": 1798497659.187
+    }
+  ],
+  "dataChannelsOpenAtMeshed": [
+    16,
+    11,
+    6,
+    8,
+    17,
+    12,
+    12,
+    14,
+    16,
+    9,
+    13,
+    12,
+    18,
+    10,
+    13,
+    16,
+    14,
+    17,
+    19,
+    19
+  ],
+  "dataChannelsOpenAtEnd": [
+    16,
+    11,
+    6,
+    8,
+    17,
+    12,
+    12,
+    14,
+    16,
+    9,
+    13,
+    12,
+    18,
+    10,
+    13,
+    16,
+    14,
+    17,
+    19,
+    19
+  ],
+  "typists": [
+    "spike01",
+    "spike02",
+    "spike03"
+  ]
+}

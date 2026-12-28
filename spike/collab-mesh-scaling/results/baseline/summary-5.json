@@ -1,0 +1,185 @@
+{
+  "peers": 5,
+  "phases": {
+    "join": {
+      "seconds": 71.6,
+      "requests": 365,
+      "perMinRoom": 305.8,
+      "perMinPerPeer": 61.2,
+      "signalingPerMin": 42.7,
+      "savePerMin": 0,
+      "pushPerMin": 61.2,
+      "phpMsPerMin": 10258,
+      "errors4xx5xx": 0,
+      "perMin": {
+        "join": 4.2,
+        "poll": 30.2,
+        "send": 4.2,
+        "leave": 0,
+        "save": 0,
+        "doc-read": 86.3,
+        "jmap": 8.4,
+        "push": 61.2,
+        "presence": 73.7,
+        "room-configuration": 4.2,
+        "other": 33.5
+      },
+      "saveStatus": {},
+      "jmapMethods": {
+        "FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get+FileNode/query+FileNode/get": 5,
+        "FileNode/changes": 5
+      },
+      "otherPaths": {
+        "GET /api/v1/settings/state": 10,
+        "GET /api/v1/notifications": 10,
+        "GET /api/v1/jmap/session": 10,
+        "GET /api/v1/me": 5,
+        "GET /api/v1/projects": 5
+      }
+    },
+    "rest": {
+      "seconds": 50,
+      "requests": 15,
+      "perMinRoom": 18,
+      "perMinPerPeer": 3.6,
+      "signalingPerMin": 0,
+      "savePerMin": 0,
+      "pushPerMin": 18,
+      "phpMsPerMin": 684,
+      "errors4xx5xx": 0,
+      "perMin": {
+        "join": 0,
+        "poll": 0,
+        "send": 0,
+        "leave": 0,
+        "save": 0,
+        "doc-read": 0,
+        "jmap": 0,
+        "push": 18,
+        "presence": 0,
+        "room-configuration": 0,
+        "other": 0
+      },
+      "saveStatus": {},
+      "jmapMethods": {},
+      "otherPaths": {}
+    },
+    "type1": {
+      "seconds": 68.4,
+      "requests": 87,
+      "perMinRoom": 76.4,
+      "perMinPerPeer": 15.3,
+      "signalingPerMin": 0,
+      "savePerMin": 17.6,
+      "pushPerMin": 21.9,
+      "phpMsPerMin": 2801,
+      "errors4xx5xx": 0,
+      "perMin": {
+        "join": 0,
+        "poll": 0,
+        "send": 0,
+        "leave": 0,
+        "save": 17.6,
+        "doc-read": 0,
+        "jmap": 36.9,
+        "push": 21.9,
+        "presence": 0,
+        "room-configuration": 0,
+        "other": 0
+      },
+      "saveStatus": {
+        "200": 20
+      },
+      "jmapMethods": {
+        "FileNode/changes": 21,
+        "FileNode/get": 21
+      },
+      "otherPaths": {}
+    },
+    "type3": {
+      "seconds": 68.6,
+      "requests": 112,
+      "perMinRoom": 98,
+      "perMinPerPeer": 19.6,
+      "signalingPerMin": 0,
+      "savePerMin": 29.8,
+      "pushPerMin": 20.1,
+      "phpMsPerMin": 4248,
+      "errors4xx5xx": 13,
+      "perMin": {
+        "join": 0,
+        "poll": 0,
+        "send": 0,
+        "leave": 0,
+        "save": 29.8,
+        "doc-read": 9.6,
+        "jmap": 38.5,
+        "push": 20.1,
+        "presence": 0,
+        "room-configuration": 0,
+        "other": 0
+      },
+      "saveStatus": {
+        "200": 21,
+        "412": 13
+      },
+      "jmapMethods": {
+        "FileNode/changes": 22,
+        "FileNode/get": 22
+      },
+      "otherPaths": {}
+    },
+    "rest2": {
+      "seconds": 60,
+      "requests": 37,
+      "perMinRoom": 37,
+      "perMinPerPeer": 7.4,
+      "signalingPerMin": 0,
+      "savePerMin": 4,
+      "pushPerMin": 20,
+      "phpMsPerMin": 1298,
+      "errors4xx5xx": 4,
+      "perMin": {
+        "join": 0,
+        "poll": 0,
+        "send": 0,
+        "leave": 0,
+        "save": 4,
+        "doc-read": 0,
+        "jmap": 8,
+        "push": 20,
+        "presence": 0,
+        "room-configuration": 0,
+        "other": 5
+      },
+      "saveStatus": {
+        "412": 4
+      },
+      "jmapMethods": {
+        "FileNode/changes": 4,
+        "FileNode/get": 4
+      },
+      "otherPaths": {
+        "GET /api/v1/settings/state": 5
+      }
+    }
+  },
+  "joinQuietAfterAllOpenS": 2.7,
+  "joinRequestsPerPeer": 73,
+  "dataChannels": {
+    "atMeshed": [
+      2,
+      3,
+      4,
+      4,
+      4
+    ],
+    "atEnd": [
+      2,
+      3,
+      4,
+      4,
+      4
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+key { ms: 23.299999999813735, created: true, extractable: false } { ms: 4.599999999627471, created: false, extractable: false } bench {"600":{"signMs":0.07899999999906868,"verifyMs":0.21450000000186265},"2500":{"signMs":0.07949999999720603,"verifyMs":0.12},"6000":{"signMs":0.09600000000093133,"verifyMs":0.13}}

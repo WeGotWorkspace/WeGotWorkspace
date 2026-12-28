@@ -1,0 +1,1627 @@
+{
+  "seeds": 10,
+  "volume": {
+    "2p-1typist": {
+      "every-author": {
+        "put": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "5p-1typist": {
+      "every-author": {
+        "put": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "5p-3typist": {
+      "every-author": {
+        "put": {
+          "mean": 33.08,
+          "max": 49.4
+        },
+        "put412": {
+          "mean": 12.82,
+          "max": 20.3
+        },
+        "put200": {
+          "mean": 20.28,
+          "max": 29.1
+        },
+        "get": {
+          "mean": 4.38,
+          "max": 13.2
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 13.9,
+          "max": 14
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "10p-1typist": {
+      "every-author": {
+        "put": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.44,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.44,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "10p-3typist": {
+      "every-author": {
+        "put": {
+          "mean": 33.26,
+          "max": 43.2
+        },
+        "put412": {
+          "mean": 12.99,
+          "max": 17.6
+        },
+        "put200": {
+          "mean": 20.27,
+          "max": 25.6
+        },
+        "get": {
+          "mean": 4.37,
+          "max": 9.7
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 14,
+          "max": 14
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "20p-1typist": {
+      "every-author": {
+        "put": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 16.8,
+          "max": 16.8
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.44,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.44,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    },
+    "20p-3typist": {
+      "every-author": {
+        "put": {
+          "mean": 31.94,
+          "max": 36.2
+        },
+        "put412": {
+          "mean": 12.45,
+          "max": 14.1
+        },
+        "put200": {
+          "mean": 19.49,
+          "max": 22.1
+        },
+        "get": {
+          "mean": 3.86,
+          "max": 6.2
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 14,
+          "max": 14
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 17.6,
+          "max": 17.6
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "put412": {
+          "mean": 0,
+          "max": 0
+        },
+        "put200": {
+          "mean": 5.3,
+          "max": 5.3
+        },
+        "get": {
+          "mean": 0,
+          "max": 0
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    }
+  },
+  "crash": {
+    "idle": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 143.2,
+          "max": 480
+        },
+        "divergedPeers": {
+          "mean": 1.2,
+          "max": 4
+        },
+        "neverSaved": {
+          "mean": 34,
+          "max": 114
+        },
+        "conflicts": {
+          "mean": 9.5,
+          "max": 12
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": null,
+          "max": 2000
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": 3100,
+          "max": 3100
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        },
+        "durableAfterCrashMs": {
+          "mean": 4100,
+          "max": 4100
+        }
+      }
+    },
+    "put-applied": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 98.4,
+          "max": 328
+        },
+        "divergedPeers": {
+          "mean": 1.2,
+          "max": 4
+        },
+        "neverSaved": {
+          "mean": 24.6,
+          "max": 82
+        },
+        "conflicts": {
+          "mean": 9.5,
+          "max": 12
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": null,
+          "max": 3266.2759684491903
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": 3325.49,
+          "max": 3386.1533640045673
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        },
+        "durableAfterCrashMs": {
+          "mean": 3454.56,
+          "max": 4375.354570287745
+        }
+      }
+    },
+    "put-lost": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 143.2,
+          "max": 480
+        },
+        "divergedPeers": {
+          "mean": 1.2,
+          "max": 4
+        },
+        "neverSaved": {
+          "mean": 34,
+          "max": 114
+        },
+        "conflicts": {
+          "mean": 9.5,
+          "max": 12
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": null,
+          "max": 3266.2759684491903
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        },
+        "durableAfterCrashMs": {
+          "mean": 3095.49,
+          "max": 3161.094041352626
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        },
+        "durableAfterCrashMs": {
+          "mean": 4074.56,
+          "max": 4089.9811438727193
+        }
+      }
+    }
+  },
+  "split": {
+    "partition": {
+      "every-author": {
+        "put": {
+          "mean": 46.88,
+          "max": 60
+        },
+        "put412": {
+          "mean": 27.18,
+          "max": 33.2
+        },
+        "put200": {
+          "mean": 19.75,
+          "max": 26.8
+        },
+        "get": {
+          "mean": 8.68,
+          "max": 15.8
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 18,
+          "max": 18
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 44.2,
+          "max": 44.2
+        },
+        "put412": {
+          "mean": 18.9,
+          "max": 18.9
+        },
+        "put200": {
+          "mean": 25.3,
+          "max": 25.3
+        },
+        "get": {
+          "mean": 18.9,
+          "max": 18.9
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 14.2,
+          "max": 14.2
+        },
+        "put412": {
+          "mean": 4.7,
+          "max": 4.7
+        },
+        "put200": {
+          "mean": 9.5,
+          "max": 9.5
+        },
+        "get": {
+          "mean": 4.7,
+          "max": 4.7
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        }
+      }
+    },
+    "one-link": {
+      "every-author": {
+        "put": {
+          "mean": 51.63,
+          "max": 71.1
+        },
+        "put412": {
+          "mean": 29.54,
+          "max": 39.5
+        },
+        "put200": {
+          "mean": 22.12,
+          "max": 31.6
+        },
+        "get": {
+          "mean": 12.31,
+          "max": 26.8
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 16.8,
+          "max": 18
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "put": {
+          "mean": 44.2,
+          "max": 44.2
+        },
+        "put412": {
+          "mean": 18.9,
+          "max": 18.9
+        },
+        "put200": {
+          "mean": 25.3,
+          "max": 25.3
+        },
+        "get": {
+          "mean": 18.9,
+          "max": 18.9
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver-slow": {
+        "put": {
+          "mean": 12.6,
+          "max": 12.6
+        },
+        "put412": {
+          "mean": 4.7,
+          "max": 4.7
+        },
+        "put200": {
+          "mean": 7.9,
+          "max": 7.9
+        },
+        "get": {
+          "mean": 4.7,
+          "max": 4.7
+        },
+        "lost": {
+          "mean": 0,
+          "max": 0
+        },
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 1,
+          "max": 1
+        }
+      }
+    }
+  },
+  "offline": {
+    "peer-offline": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 3,
+          "max": 3
+        }
+      }
+    },
+    "saver-offline": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 4,
+          "max": 4
+        }
+      }
+    },
+    "alone-on-return": {
+      "every-author": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      "single-saver": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        }
+      },
+      "single-saver-slow": {
+        "missingOnServer": {
+          "mean": 0,
+          "max": 0
+        },
+        "divergedPeers": {
+          "mean": 0,
+          "max": 0
+        },
+        "neverSaved": {
+          "mean": 0,
+          "max": 0
+        },
+        "conflicts": {
+          "mean": 0,
+          "max": 0
+        },
+        "fallbackSaves": {
+          "mean": 2,
+          "max": 2
+        }
+      }
+    }
+  },
+  "lastOut": {
+    "every-author": {
+      "neverSaved": {
+        "mean": 0,
+        "max": 0
+      }
+    },
+    "single-saver": {
+      "neverSaved": {
+        "mean": 0,
+        "max": 0
+      }
+    },
+    "single-saver-slow": {
+      "neverSaved": {
+        "mean": 0,
+        "max": 0
+      }
+    }
+  }
+}
