@@ -9,6 +9,11 @@ use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
 use App\Services\Jmap\Methods\AddressBookSetMethod;
+use App\Services\Jmap\Methods\AppPasswordChangesMethod;
+use App\Services\Jmap\Methods\AppPasswordGetMethod;
+use App\Services\Jmap\Methods\AppPasswordQueryChangesMethod;
+use App\Services\Jmap\Methods\AppPasswordQueryMethod;
+use App\Services\Jmap\Methods\AppPasswordSetMethod;
 use App\Services\Jmap\Methods\BlobAssemblyAppendMethod;
 use App\Services\Jmap\Methods\BlobAssemblyFinishMethod;
 use App\Services\Jmap\Methods\BlobAssemblyGetMethod;
@@ -35,6 +40,11 @@ use App\Services\Jmap\Methods\ContactCardQueryChangesMethod;
 use App\Services\Jmap\Methods\ContactCardQueryMethod;
 use App\Services\Jmap\Methods\ContactCardSetMethod;
 use App\Services\Jmap\Methods\CoreEchoMethod;
+use App\Services\Jmap\Methods\DeviceChangesMethod;
+use App\Services\Jmap\Methods\DeviceGetMethod;
+use App\Services\Jmap\Methods\DeviceQueryChangesMethod;
+use App\Services\Jmap\Methods\DeviceQueryMethod;
+use App\Services\Jmap\Methods\DeviceSetMethod;
 use App\Services\Jmap\Methods\EmailChangesMethod;
 use App\Services\Jmap\Methods\EmailGetMethod;
 use App\Services\Jmap\Methods\EmailQueryChangesMethod;
@@ -57,6 +67,11 @@ use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Jmap\Methods\MailboxChangesMethod;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\MailboxSetMethod;
+use App\Services\Jmap\Methods\McpGrantChangesMethod;
+use App\Services\Jmap\Methods\McpGrantGetMethod;
+use App\Services\Jmap\Methods\McpGrantQueryChangesMethod;
+use App\Services\Jmap\Methods\McpGrantQueryMethod;
+use App\Services\Jmap\Methods\McpGrantSetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
 use App\Services\Jmap\Methods\NotebookGetMethod;
 use App\Services\Jmap\Methods\NotebookSetMethod;
@@ -139,6 +154,22 @@ final class JmapMethodDispatcher
         TaskNotificationSetMethod::class,
         TaskNotificationQueryMethod::class,
         TaskNotificationQueryChangesMethod::class,
+        // urn:wgw:jmap:account-security (#3229): the caller's own credentials.
+        AppPasswordGetMethod::class,
+        AppPasswordChangesMethod::class,
+        AppPasswordQueryMethod::class,
+        AppPasswordQueryChangesMethod::class,
+        AppPasswordSetMethod::class,
+        DeviceGetMethod::class,
+        DeviceChangesMethod::class,
+        DeviceQueryMethod::class,
+        DeviceQueryChangesMethod::class,
+        DeviceSetMethod::class,
+        McpGrantGetMethod::class,
+        McpGrantChangesMethod::class,
+        McpGrantQueryMethod::class,
+        McpGrantQueryChangesMethod::class,
+        McpGrantSetMethod::class,
         // urn:ietf:params:jmap:filenode (draft-ietf-jmap-filenode-14)
         FileNodeGetMethod::class,
         FileNodeChangesMethod::class,

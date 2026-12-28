@@ -151,6 +151,10 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Personal account security lists (#3229): only the user's own sessions change them.
+  AppPasswords: { pushTypes: ["AppPassword"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  Devices: { pushTypes: ["Device"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  McpGrants: { pushTypes: ["McpGrant"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

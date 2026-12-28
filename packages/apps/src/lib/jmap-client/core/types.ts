@@ -41,6 +41,8 @@ export const FILENODE_SHARE_FLAGS_CAPABILITY =
   "https://wegotworkspace.org/jmap/filenode-share-flags";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
+/** Vendor account security (#3229): AppPassword, Device and McpGrant of the caller. */
+export const ACCOUNT_SECURITY_CAPABILITY = "urn:wgw:jmap:account-security";
 
 export type JmapAccount = {
   name: string;

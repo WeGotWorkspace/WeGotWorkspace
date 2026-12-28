@@ -13,6 +13,7 @@ use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\LoginRateLimiter;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\InteractsWithAccountSecurityJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -22,6 +23,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class MfaSettingsTest extends WgwDatabaseTestCase
 {
+    use InteractsWithAccountSecurityJmap;
     use TwoFactorTestHelpers {
         turnOnMfa as private turnOnMfaForUser;
     }
@@ -192,11 +194,10 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
     {
         $secret = $this->turnOnMfa('bob')['secret'];
 
-        $created = $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'code' => $this->code($secret)])
-            ->assertCreated();
+        $created = $this->appPassword(['name' => 'Phone', 'code' => $this->code($secret)]);
 
-        $this->assertMatchesRegularExpression('/^[a-z]{16}$/', (string) $created->json('password'));
-        $this->dav('bob', (string) $created->json('password'))->assertStatus(207);
+        $this->assertMatchesRegularExpression('/^[a-z]{16}$/', (string) $created['password']);
+        $this->dav('bob', (string) $created['password'])->assertStatus(207);
         // The code's step is used now.
         $this->assertSame(intdiv(Carbon::now()->getTimestamp(), 30), UserMfa::query()->where('username', 'bob')->value('last_used_step'));
     }
@@ -205,9 +206,8 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
     {
         $this->turnOnMfa('bob');
 
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'secret'])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'mfa_code_required');
+        $refused = $this->appPassword(['name' => 'Phone', 'currentPassword' => 'secret']);
+        $this->assertSame(['invalidProperties', 'mfa_code_required', ['code']], [$refused['type'], $refused['code'], $refused['properties']]);
         $this->assertSame(0, AppPassword::query()->where('username', 'bob')->count());
     }
 
@@ -215,13 +215,10 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
     {
         $turnedOn = $this->turnOnMfa('bob');
         $code = $this->code($turnedOn['secret']);
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'One', 'code' => $code])->assertCreated();
+        $this->assertArrayHasKey('password', $this->appPassword(['name' => 'One', 'code' => $code]));
 
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Two', 'code' => $code])
-            ->assertForbidden()
-            ->assertJsonPath('code', 'mfa_code_invalid');
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Two', 'code' => $turnedOn['recovery_codes'][0]])
-            ->assertForbidden();
+        $this->assertSame('mfa_code_invalid', $this->appPassword(['name' => 'Two', 'code' => $code])['code'] ?? null);
+        $this->assertSame('forbidden', $this->appPassword(['name' => 'Two', 'code' => $turnedOn['recovery_codes'][0]])['type'] ?? null);
         $this->assertSame(1, AppPassword::query()->where('username', 'bob')->count());
         $this->assertSame(10, MfaRecoveryCode::query()->where('username', 'bob')->whereNull('used_at')->count());
     }
@@ -230,12 +227,11 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
     {
         $secret = $this->turnOnMfa('bob')['secret'];
         $code = $this->code($secret);
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'One', 'code' => $code])->assertCreated();
+        $this->assertArrayHasKey('password', $this->appPassword(['name' => 'One', 'code' => $code]));
 
         // More than the sign-in limit (and the per-user lock) would allow if these counted.
         for ($i = 0; $i < LoginRateLimiter::USER_IP_LIMIT + 3; $i++) {
-            $this->settings('POST', 'settings/app-passwords', ['name' => 'Two', 'code' => $code])
-                ->assertForbidden()->assertJsonPath('code', 'mfa_code_invalid');
+            $this->assertSame('mfa_code_invalid', $this->appPassword(['name' => 'Two', 'code' => $code])['code'] ?? null);
             $this->settings('POST', 'settings/totp/recovery-codes', ['code' => $code])
                 ->assertForbidden()->assertJsonPath('code', 'mfa_code_invalid');
             $this->settings('DELETE', 'settings/totp', ['code' => $code])
@@ -253,10 +249,10 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
 
         $statuses = [];
         for ($i = 0; $i < LoginRateLimiter::USER_IP_LIMIT + 1; $i++) {
-            $statuses[] = $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'code' => $this->code($secret, 3)])->status();
+            $statuses[] = $this->appPassword(['name' => 'Phone', 'code' => $this->code($secret, 3)])['type'] ?? 'created';
         }
 
-        $this->assertSame(array_merge(array_fill(0, LoginRateLimiter::USER_IP_LIMIT, 403), [429]), $statuses);
+        $this->assertSame(array_merge(array_fill(0, LoginRateLimiter::USER_IP_LIMIT, 'forbidden'), ['rateLimit']), $statuses);
         // The same counter as the other code routes: turning two-factor off is limited too.
         $this->settings('DELETE', 'settings/totp', ['code' => $this->code($secret)])->assertStatus(429)->assertHeader('Retry-After');
         $this->assertSame(0, AppPassword::query()->where('username', 'bob')->count());
@@ -264,14 +260,9 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
 
     public function test_app_password_create_without_two_factor_still_takes_the_password(): void
     {
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'code' => '123456'])
-            ->assertStatus(400)
-            ->assertJsonPath('code', 'bad_request');
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'wrong'])
-            ->assertForbidden()
-            ->assertJsonPath('code', 'current_password_invalid');
-        $this->settings('POST', 'settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'secret'])
-            ->assertCreated();
+        $this->assertSame(['currentPassword'], $this->appPassword(['name' => 'Phone', 'code' => '123456'])['properties'] ?? null);
+        $this->assertSame('current_password_invalid', $this->appPassword(['name' => 'Phone', 'currentPassword' => 'wrong'])['code'] ?? null);
+        $this->assertArrayHasKey('password', $this->appPassword(['name' => 'Phone', 'currentPassword' => 'secret']));
     }
 
     public function test_status_on_me_and_settings_state(): void
@@ -314,6 +305,20 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
     /**
      * @param  array<string, mixed>  $body
      */
+    /**
+     * One AppPassword create over JMAP (#3229): the created properties, or the SetError.
+     *
+     * @param  array<string, mixed>  $object
+     * @return array<string, mixed>
+     */
+    private function appPassword(array $object): array
+    {
+        $answer = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.30'])
+            ->securitySet($this->token, 'AppPassword', ['create' => ['n' => $object]]);
+
+        return (array) ($answer['created']['n'] ?? $answer['notCreated']['n']);
+    }
+
     private function settings(string $method, string $path, array $body = []): TestResponse
     {
         return $this->withBearer($this->token)

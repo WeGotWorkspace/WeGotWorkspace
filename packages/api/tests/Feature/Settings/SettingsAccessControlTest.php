@@ -33,8 +33,10 @@ final class SettingsAccessControlTest extends WgwDatabaseTestCase
     {
         yield 'GET state' => ['GET', '/api/v1/settings/state', null];
         yield 'PUT profile' => ['PUT', '/api/v1/settings/profile', ['displayName' => 'Guest']];
-        yield 'GET mcp grants' => ['GET', '/api/v1/settings/mcp-grants', null];
-        yield 'DELETE mcp grant' => ['DELETE', '/api/v1/settings/mcp-grants/00000000-0000-0000-0000-000000000000', null];
+        yield 'POST jmap McpGrant/get' => ['POST', '/api/v1/jmap', [
+            'using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:account-security'],
+            'methodCalls' => [['McpGrant/get', ['accountId' => 'bob'], 'a']],
+        ]];
     }
 
     #[DataProvider('guestSettingsRoutesProvider')]

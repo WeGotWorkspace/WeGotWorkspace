@@ -3,6 +3,7 @@ import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useOnReconnect } from "@/hooks/use-connectivity";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { isApiError } from "@/lib/api/api-error";
 import {
@@ -179,6 +180,8 @@ export function useSettingsAppPasswords(
     void load(false);
   }, [load]);
   useOnReconnect(() => void load(phase === "ready"));
+  // Another tab or device created or revoked one: re-read quietly (#3229).
+  useLivePull("AppPasswords", () => load(true), { enabled: phase === "ready" });
 
   const openCreate = () => {
     form.reset(EMPTY_FORM);
@@ -203,14 +206,12 @@ export function useSettingsAppPasswords(
           ? { name, code: normalizeTotpCode(values.code), ...scope }
           : { name, currentPassword: values.currentPassword, ...scope },
       );
-      setRows((current) => [
-        result.appPassword,
-        ...current.filter((row) => row.id !== result.appPassword.id),
-      ]);
+      const { password, ...appPassword } = result;
+      setRows((current) => [appPassword, ...current.filter((row) => row.id !== appPassword.id)]);
       // Neither the name nor the password or code is needed any more.
       form.reset(EMPTY_FORM);
       setWrongCode(false);
-      setCreated(result.password);
+      setCreated(password);
     } catch (error) {
       if (isApiError(error) && error.code === "app_password_limit") {
         showError(labels.limitReached(APP_PASSWORD_LIMIT));

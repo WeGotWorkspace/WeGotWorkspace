@@ -117,6 +117,14 @@ final class JmapCapabilities
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
 
     /**
+     * Vendor account security (#3229): the caller's own app passwords
+     * (AppPassword), signed-in native devices (Device) and AI assistant
+     * grants (McpGrant). Sign-in, token issue and the password check stay HTTP;
+     * these are the lists the security settings read and revoke from.
+     */
+    public const ACCOUNT_SECURITY = 'urn:wgw:jmap:account-security';
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature

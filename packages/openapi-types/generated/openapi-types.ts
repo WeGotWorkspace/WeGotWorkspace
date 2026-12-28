@@ -1625,40 +1625,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/settings/mcp-grants": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List connected assistant OAuth grants */
-        get: operations["listSettingsMcpGrants"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/mcp-grants/{clientId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Revoke a connected assistant grant */
-        delete: operations["deleteSettingsMcpGrant"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/files/threads/changes": {
         parameters: {
             query?: never;
@@ -2301,61 +2267,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app-passwords": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the caller's app passwords */
-        get: operations["listSettingsAppPasswords"];
-        put?: never;
-        /**
-         * Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope
-         * @description Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.
-         */
-        post: operations["createSettingsAppPassword"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app-passwords/revocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Revoke every app password of the caller */
-        post: operations["revokeSettingsAppPasswords"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app-passwords/{appPasswordId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Revoke one app password of the caller */
-        delete: operations["deleteSettingsAppPassword"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3088,40 +2999,6 @@ export interface paths {
         /** Sign out the native device that holds this refresh token */
         post: operations["revokeNativeTokens"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/devices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the caller's devices with a native client */
-        get: operations["listSettingsDevices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/devices/{deviceId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Sign one of the caller's devices out at once */
-        delete: operations["deleteSettingsDevice"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8123,7 +8000,10 @@ export interface components {
             /** @description Public MCP URL to paste into assistants (`origin/mcp`). Set from WGW_MCP_PUBLIC_ORIGIN when APP_ENV is not production; null in production so the Admin UI uses the current site origin. */
             endpointUrl?: string | null;
         };
+        /** @description A `McpGrant` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): an AI assistant the caller connected over MCP. `McpGrant/set` destroy revokes its tokens at once. The consent record keeps the browser user agent and the time, no IP address. `lastUsedAt` and `shareCalls` do not move the JMAP state. */
         SettingsMcpGrant: {
+            /** @description JMAP id: the OAuth client id, the same as `clientId`. */
+            id: string;
             clientId: string;
             clientName: string;
             clientOrigin: string;
@@ -8149,14 +8029,6 @@ export interface components {
             lastUsedAt?: string | null;
             /** @description Last 20 MCP audit rows for this client on drive_share, docs_share, calendar_share, addressbook_share, notebook_share, or tasklist_share, newest first. */
             shareCalls: components["schemas"]["SettingsMcpShareCall"][];
-        };
-        SettingsMcpGrantList: {
-            list: components["schemas"]["SettingsMcpGrant"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            grants?: components["schemas"]["SettingsMcpGrant"][];
         };
         DocsFileThreadAuthor: {
             /** @description Author principal username. */
@@ -8833,9 +8705,10 @@ export interface components {
             removed: string[];
             hasMoreChanges: boolean;
         };
-        /** @description A named password for one calendar, contacts, files or meeting app. The secret itself is never listed. */
+        /** @description An `AppPassword` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): a named password for one calendar, contacts, files or meeting app. The secret itself is never a property; it is only in the `created` answer of the `AppPassword/set` that made it. */
         SettingsAppPassword: {
-            id: number;
+            /** @description JMAP id. */
+            id: string;
             name: string;
             /** Format: date-time */
             createdAt: string;
@@ -8850,17 +8723,8 @@ export interface components {
             /** @description False when the password is limited to an owner the person no longer reaches (they left the Team). It then signs in but sees an empty home. Always true when `owner` is null. */
             available: boolean;
         };
-        SettingsAppPasswordList: {
-            /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
-            list: components["schemas"]["SettingsAppPassword"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            appPasswords?: components["schemas"]["SettingsAppPassword"][];
-        };
         /**
-         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.
+         * @description A create object of `AppPassword/set`. Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which. Neither is stored or returned. A refusal is a SetError: `invalidProperties`, `forbidden` (`code` says `current_password_invalid` or `mfa_code_invalid`), `rateLimit` with `retryAfter` seconds, or `overQuota` (`app_password_limit`).
          * @example {
          *       "name": "Phone calendar",
          *       "currentPassword": "correct horse battery staple"
@@ -8875,8 +8739,8 @@ export interface components {
             /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
             code?: string;
         };
-        SettingsAppPasswordCreated: {
-            appPassword: components["schemas"]["SettingsAppPassword"];
+        /** @description The `created` entry of `AppPassword/set`: the new AppPassword plus its secret. This is the only answer that ever carries the secret. */
+        SettingsAppPasswordCreated: components["schemas"]["SettingsAppPassword"] & {
             /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
             password: string;
         };
@@ -9766,14 +9630,6 @@ export interface components {
                 label: string;
             };
         };
-        SettingsDeviceList: {
-            list: components["schemas"]["SettingsDevice"][];
-            /**
-             * @deprecated
-             * @description Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.
-             */
-            devices?: components["schemas"]["SettingsDevice"][];
-        };
         AdminSecurityPolicyPerson: {
             username: string;
             displayName: string;
@@ -9864,15 +9720,19 @@ export interface components {
                 [key: string]: true;
             };
         };
+        /** @description A `Device` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): a signed-in native client of the caller. `Device/set` destroy signs it out at once. */
         SettingsDevice: {
             id: string;
             label: string;
             clientId: string;
             /** Format: date-time */
             createdAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Last token refresh. Does not move the JMAP state.
+             */
             lastUsedAt: string;
-            /** @description The device that asks. */
+            /** @description The device that asks. Does not move the JMAP state. */
             current: boolean;
         };
         /** @description Every API error: RFC 9457 problem details on application/problem+json (#3142, .agents/skills/api/rest-design.md). Clients classify on the HTTP status and `code`; `detail` is for a person. The JMAP request-level errors use it too (RFC 8620 §3.6.1), without `code`. */
@@ -13225,7 +13085,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -14669,59 +14529,6 @@ export interface operations {
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
-        };
-    };
-    listSettingsMcpGrants: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Connected assistant grants */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsMcpGrantList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteSettingsMcpGrant: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Grant revoked */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Grant not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
         };
     };
     listFilesThreadsChanges: {
@@ -16492,142 +16299,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listSettingsAppPasswords: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Active app passwords, newest first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsAppPasswordList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    createSettingsAppPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SettingsAppPasswordCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description App password created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsAppPasswordCreated"];
-                };
-            };
-            /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too many attempts (`throttled`): the sign-in limits, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
-            429: {
-                headers: {
-                    /** @description Seconds until the sign-in limiter allows another attempt. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    revokeSettingsAppPasswords: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All app passwords revoked */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteSettingsAppPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appPasswordId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description App password revoked */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description No active app password with this id for the caller */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
         };
     };
     listProjects: {
@@ -18563,59 +18234,6 @@ export interface operations {
             };
             /** @description Too many attempts from this address */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listSettingsDevices: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Signed-in devices, last used first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsDeviceList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteSettingsDevice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deviceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Device signed out */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description No such device of the caller */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

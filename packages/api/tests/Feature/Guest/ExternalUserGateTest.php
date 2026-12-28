@@ -205,10 +205,19 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_5_no_app_passwords(): void
     {
-        $this->asGuest()->getJson('/api/v1/settings/app-passwords')->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/settings/devices')->assertForbidden();
-        $this->asMember()->getJson('/api/v1/settings/app-passwords')->assertOk();
+        // App passwords and devices are JMAP types under account-security (#3229): not in a guest's Session.
+        $using = [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY];
+        foreach (['AppPassword/get', 'Device/get', 'AppPassword/set'] as $method) {
+            $this->jmap($this->guestToken, $using, [[$method, ['accountId' => 'guest@example.com'], 'a']])
+                ->assertStatus(400)
+                ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        }
+        $session = $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertArrayNotHasKey(JmapCapabilities::ACCOUNT_SECURITY, (array) $session->json('capabilities'));
+        $member = $this->issueBearerTokenFor('bob');
+        $this->jmap($member, $using, [['AppPassword/get', ['accountId' => 'bob'], 'a']])
+            ->assertOk()
+            ->assertJsonPath('methodResponses.0.0', 'AppPassword/get');
     }
 
     public function test_row_6_no_admin_or_team_admin_surfaces(): void
@@ -226,7 +235,9 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_8_no_mcp_or_ai_connectors(): void
     {
-        $this->asGuest()->getJson('/api/v1/settings/mcp-grants')->assertForbidden();
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY], [['McpGrant/get', ['accountId' => 'guest@example.com'], 'a']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
 
         $this->flushHeaders();
         $this->enableMcp();

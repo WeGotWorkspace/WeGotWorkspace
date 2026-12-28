@@ -22,16 +22,18 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ConfiguresMcp;
+use Tests\Support\InteractsWithAccountSecurityJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 
 /**
- * App passwords for DAV and Meet Basic (#2271): the settings routes, both
+ * App passwords for DAV and Meet Basic (#2271): the AppPassword JMAP type (#3229), both
  * Basic callers, and every route that must refuse them.
  */
 final class AppPasswordTest extends WgwDatabaseTestCase
 {
     use ConfiguresMcp;
+    use InteractsWithAccountSecurityJmap;
 
     /** @var list<string|null> */
     private array $rememberedIn = [];
@@ -70,48 +72,64 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         unset($_COOKIE['sabre_ui_auth']);
     }
 
-    // ---- Settings routes ---------------------------------------------------
+    // ---- AppPassword over JMAP (#3229) ---------------------------------------
 
     public function test_create_returns_the_plaintext_once_and_stores_only_its_hash(): void
     {
         $token = $this->issueBearerTokenFor('bob');
 
-        $created = $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => '  Phone calendar  ',
-            'currentPassword' => 'secret',
-        ])->assertCreated()
-            ->assertJsonPath('appPassword.name', 'Phone calendar')
-            ->assertJsonPath('appPassword.lastUsedAt', null)
-            ->assertJsonPath('appPassword.lastUsedClient', null);
+        $created = $this->createAppPasswordOverJmap($token, ['name' => '  Phone calendar  ', 'currentPassword' => 'secret']);
+        $this->assertSame('Phone calendar', $created['name']);
+        $this->assertNull($created['lastUsedAt']);
+        $this->assertNull($created['lastUsedClient']);
+        $this->assertArrayNotHasKey('currentPassword', $created);
 
-        $plain = (string) $created->json('password');
+        $plain = (string) $created['password'];
         $this->assertMatchesRegularExpression('/^[a-z]{16}$/', $plain);
 
         $row = AppPassword::query()->sole();
+        $this->assertSame((string) $row->id, $created['id']);
         $this->assertSame('bob', $row->username);
         $this->assertSame(AppPasswordService::hashNormalized($plain), $row->token_hash);
         $this->assertSame(hash('sha256', $plain), $row->token_hash);
         $this->assertStringNotContainsString($plain, json_encode($row->getAttributes(), JSON_THROW_ON_ERROR));
+    }
 
-        $list = $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
-            ->assertOk()
-            ->assertJsonCount(1, 'list')
-            ->assertJsonPath('list.0.id', $created->json('appPassword.id'));
-        $this->assertStringNotContainsString($plain, (string) $list->getContent());
-        $this->assertStringNotContainsString($row->token_hash, (string) $list->getContent());
-        $this->assertSame(['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient', 'scope', 'available'], array_keys((array) $list->json('list.0')));
+    public function test_the_secret_is_never_returned_after_the_create(): void
+    {
+        $token = $this->issueBearerTokenFor('bob');
+        $created = $this->createAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'secret']);
+        $plain = (string) $created['password'];
+        $hash = (string) AppPassword::query()->value('token_hash');
+
+        // Get-all, get by id, get with `password` asked for by name, query and changes.
+        $response = $this->securityJmap($token, [
+            ['AppPassword/get', ['accountId' => 'bob', 'ids' => null], 'a'],
+            ['AppPassword/get', ['accountId' => 'bob', 'ids' => [$created['id']]], 'b'],
+            ['AppPassword/get', ['accountId' => 'bob', 'ids' => null, 'properties' => ['id', 'password', 'token_hash']], 'c'],
+            ['AppPassword/query', ['accountId' => 'bob'], 'd'],
+            ['AppPassword/changes', ['accountId' => 'bob', 'sinceState' => 'unknown'], 'e'],
+        ])->assertOk();
+        $body = (string) $response->getContent();
+        $this->assertStringNotContainsString($plain, $body);
+        $this->assertStringNotContainsString($hash, $body);
+        $this->assertSame(
+            ['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient', 'scope', 'available'],
+            array_keys((array) $response->json('methodResponses.0.1.list.0')),
+        );
+        $this->assertSame([['id' => $created['id']]], $response->json('methodResponses.2.1.list'));
     }
 
     public function test_create_requires_the_account_password(): void
     {
         $token = $this->issueBearerTokenFor('bob');
 
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])
-            ->assertBadRequest();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => 'Phone',
-            'currentPassword' => 'wrong',
-        ])->assertForbidden()->assertJsonPath('code', 'current_password_invalid');
+        $missing = $this->refusedAppPasswordOverJmap($token, ['name' => 'Phone']);
+        $this->assertSame('invalidProperties', $missing['type']);
+        $this->assertSame(['currentPassword'], $missing['properties']);
+        $wrong = $this->refusedAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'wrong']);
+        $this->assertSame('forbidden', $wrong['type']);
+        $this->assertSame('current_password_invalid', $wrong['code']);
 
         $this->assertSame(0, AppPassword::query()->count());
     }
@@ -121,10 +139,8 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $plain = $this->createAppPassword('bob');
         $token = $this->issueBearerTokenFor('bob');
 
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => 'Second',
-            'currentPassword' => $plain,
-        ])->assertForbidden()->assertJsonPath('code', 'current_password_invalid');
+        $refused = $this->refusedAppPasswordOverJmap($token, ['name' => 'Second', 'currentPassword' => $plain]);
+        $this->assertSame('current_password_invalid', $refused['code']);
 
         $this->withBearer($token)->putJson('/api/v1/settings/profile', [
             'password' => 'a-new-password',
@@ -136,19 +152,14 @@ final class AppPasswordTest extends WgwDatabaseTestCase
     {
         $token = $this->issueBearerTokenFor('bob');
         for ($attempt = 0; $attempt < LoginRateLimiter::USER_IP_LIMIT; $attempt++) {
-            $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-                'name' => 'Phone',
-                'currentPassword' => 'wrong',
-            ])->assertForbidden();
+            $this->assertSame('forbidden', $this->refusedAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'wrong'])['type']);
         }
 
         // The next attempt is refused before the password is checked, even a correct one ...
-        $throttled = $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => 'Phone',
-            'currentPassword' => 'secret',
-        ]);
-        $throttled->assertStatus(429)->assertJsonPath('code', 'throttled');
-        $this->assertGreaterThan(0, (int) $throttled->headers->get('Retry-After'));
+        $throttled = $this->refusedAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'secret']);
+        $this->assertSame('rateLimit', $throttled['type']);
+        $this->assertSame('throttled', $throttled['code']);
+        $this->assertGreaterThan(0, (int) $throttled['retryAfter']);
 
         // ... and the web sign-in of the same user from the same address is on the same counter.
         $this->postJson('/api/v1/auth/token', ['username' => 'bob', 'password' => 'secret'])
@@ -161,15 +172,24 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $token = $this->issueBearerTokenFor('bob');
 
         foreach (['', '   ', str_repeat('x', 61)] as $name) {
-            $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-                'name' => $name,
-                'currentPassword' => 'secret',
-            ])->assertBadRequest();
+            $refused = $this->refusedAppPasswordOverJmap($token, ['name' => $name, 'currentPassword' => 'secret']);
+            $this->assertSame(['type' => 'invalidProperties', 'properties' => ['name']], array_intersect_key($refused, ['type' => 1, 'properties' => 1]));
         }
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => str_repeat('x', 60),
-            'currentPassword' => 'secret',
-        ])->assertCreated();
+        $this->createAppPasswordOverJmap($token, ['name' => str_repeat('x', 60), 'currentPassword' => 'secret']);
+    }
+
+    public function test_only_the_create_properties_are_accepted_and_nothing_is_updated(): void
+    {
+        $token = $this->issueBearerTokenFor('bob');
+
+        $refused = $this->refusedAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'secret', 'password' => 'abcdabcdabcdabcd']);
+        $this->assertSame('invalidProperties', $refused['type']);
+        $this->assertSame(['password'], $refused['properties']);
+
+        $created = $this->createAppPasswordOverJmap($token, ['name' => 'Phone', 'currentPassword' => 'secret']);
+        $answer = $this->securitySet($token, 'AppPassword', ['update' => [$created['id'] => ['name' => 'Other']]]);
+        $this->assertSame('forbidden', $answer['notUpdated'][$created['id']]['type']);
+        $this->assertSame('Phone', AppPassword::query()->value('name'));
     }
 
     public function test_active_app_passwords_are_capped(): void
@@ -179,67 +199,118 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         }
         $token = $this->issueBearerTokenFor('bob');
 
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => 'One too many',
-            'currentPassword' => 'secret',
-        ])->assertUnprocessable()->assertJsonPath('code', 'app_password_limit');
+        $refused = $this->refusedAppPasswordOverJmap($token, ['name' => 'One too many', 'currentPassword' => 'secret']);
+        $this->assertSame('overQuota', $refused['type']);
+        $this->assertSame('app_password_limit', $refused['code']);
 
         // A revoked one frees its place.
-        $id = (int) AppPassword::query()->where('username', 'bob')->value('id');
-        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$id)->assertNoContent();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
-            'name' => 'Now it fits',
-            'currentPassword' => 'secret',
-        ])->assertCreated();
+        $id = (string) AppPassword::query()->where('username', 'bob')->value('id');
+        $this->assertSame([$id], $this->securitySet($token, 'AppPassword', ['destroy' => [$id]])['destroyed']);
+        $this->createAppPasswordOverJmap($token, ['name' => 'Now it fits', 'currentPassword' => 'secret']);
     }
 
     public function test_revoking_another_users_app_password_is_not_found_and_leaves_it_working(): void
     {
         $carolPassword = $this->createAppPassword('carol');
-        $carolId = (int) AppPassword::query()->where('username', 'carol')->value('id');
+        $carolId = (string) AppPassword::query()->where('username', 'carol')->value('id');
         $bobToken = $this->issueBearerTokenFor('bob');
 
-        $this->withBearer($bobToken)->deleteJson('/api/v1/settings/app-passwords/'.$carolId)
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
-        $this->withBearer($bobToken)->postJson('/api/v1/settings/app-passwords/revocations')->assertNoContent();
-        $this->withBearer($bobToken)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
+        $answer = $this->securitySet($bobToken, 'AppPassword', ['destroy' => [$carolId]]);
+        $this->assertSame([], $answer['destroyed']);
+        $this->assertSame('notFound', $answer['notDestroyed'][$carolId]['type']);
+        // Asked for by id, carol's row is as unknown as one that never existed.
+        $got = $this->securityCall($bobToken, 'AppPassword/get', ['accountId' => 'bob', 'ids' => [$carolId, '999999']]);
+        $this->assertSame([], $got['list']);
+        $this->assertSame([$carolId, '999999'], $got['notFound']);
+        $this->assertSame([], $this->securityList($bobToken, 'AppPassword'));
+        // Another account id is not reachable at all.
+        $this->assertSame('accountNotFound', $this->securityCallError($bobToken, 'AppPassword/get', ['accountId' => 'carol']));
+        $this->assertSame('accountNotFound', $this->securityCallError($bobToken, 'AppPassword/set', ['accountId' => 'carol', 'destroy' => [$carolId]]));
 
-        $this->assertNull(AppPassword::query()->whereKey($carolId)->value('revoked_at'));
+        $this->assertNull(AppPassword::query()->whereKey((int) $carolId)->value('revoked_at'));
         $this->dav('carol', $carolPassword)->assertStatus(207);
     }
 
-    public function test_revoked_app_passwords_stop_working_and_leave_the_list(): void
+    public function test_revoked_app_passwords_stop_working_on_the_next_request_and_leave_the_list(): void
     {
         $one = $this->createAppPassword('bob', 'One');
         $two = $this->createAppPassword('bob', 'Two');
         $three = $this->createAppPassword('bob', 'Three');
         $token = $this->issueBearerTokenFor('bob');
-        $oneId = (int) AppPassword::query()->where('name', 'One')->value('id');
+        $oneId = (string) AppPassword::query()->where('name', 'One')->value('id');
+        $this->dav('bob', $one)->assertStatus(207);
 
-        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$oneId)->assertNoContent();
-        $this->withBearer($token)->deleteJson('/api/v1/settings/app-passwords/'.$oneId)->assertNotFound();
+        $this->assertSame([$oneId], $this->securitySet($token, 'AppPassword', ['destroy' => [$oneId]])['destroyed']);
+        $again = $this->securitySet($token, 'AppPassword', ['destroy' => [$oneId]]);
+        $this->assertSame('notFound', $again['notDestroyed'][$oneId]['type']);
         $this->dav('bob', $one)->assertStatus(401);
+        $this->assertNull($this->meet('bob', $one));
         $this->dav('bob', $two)->assertStatus(207);
-        $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
-            ->assertOk()
-            ->assertJsonPath('list.0.name', 'Three')
-            ->assertJsonPath('list.1.name', 'Two')
-            ->assertJsonCount(2, 'list');
+        $this->assertSame(['Three', 'Two'], array_column($this->securityList($token, 'AppPassword'), 'name'));
 
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords/revocations')
-            ->assertNoContent();
+        // Revoking every one is one set.
+        $ids = array_column($this->securityList($token, 'AppPassword'), 'id');
+        $this->assertSame($ids, $this->securitySet($token, 'AppPassword', ['destroy' => $ids])['destroyed']);
         $this->dav('bob', $two)->assertStatus(401);
         $this->dav('bob', $three)->assertStatus(401);
-        $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk()->assertJsonCount(0, 'list');
+        $this->assertSame([], $this->securityList($token, 'AppPassword'));
     }
 
-    public function test_settings_routes_need_a_signed_in_account(): void
+    public function test_every_write_moves_the_state_and_changes_reports_it(): void
     {
-        $this->getJson('/api/v1/settings/app-passwords')->assertUnauthorized();
-        $this->postJson('/api/v1/settings/app-passwords', ['name' => 'x', 'currentPassword' => 'secret'])->assertUnauthorized();
-        $this->postJson('/api/v1/settings/app-passwords/revocations')->assertUnauthorized();
-        $this->deleteJson('/api/v1/settings/app-passwords/1')->assertUnauthorized();
+        $token = $this->issueBearerTokenFor('bob');
+        $empty = $this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state'];
+
+        $set = $this->securitySet($token, 'AppPassword', ['create' => ['n' => ['name' => 'Phone', 'currentPassword' => 'secret']]]);
+        $this->assertSame($empty, $set['oldState']);
+        $this->assertNotSame($empty, $set['newState']);
+        $id = $set['created']['n']['id'];
+
+        $changes = $this->securityCall($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => $empty]);
+        $this->assertSame(['created' => [$id], 'updated' => [], 'destroyed' => []], array_intersect_key($changes, ['created' => 1, 'updated' => 1, 'destroyed' => 1]));
+        $this->assertSame($set['newState'], $changes['newState']);
+        $this->assertFalse($changes['hasMoreChanges']);
+
+        // Use (lastUsedAt) does not move the state: a DAV sign-in wakes no tab.
+        $this->createAppPassword('bob', 'Laptop');
+        $afterOther = $this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state'];
+        $laptop = (string) AppPassword::query()->where('name', 'Laptop')->value('id');
+        AppPassword::query()->whereKey((int) $laptop)->update(['last_used_at' => Carbon::now(), 'last_used_client' => 'curl']);
+        $this->assertSame($afterOther, $this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state']);
+
+        // A revoke outside JMAP (sign-out everywhere) moves it too.
+        app(AppPasswordService::class)->revokeAll('bob');
+        $revoked = $this->securityCall($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => $afterOther]);
+        $this->assertEqualsCanonicalizing([$id, $laptop], $revoked['destroyed']);
+        $this->assertSame($empty, $revoked['newState']);
+
+        $this->assertSame('cannotCalculateChanges', $this->securityCallError($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => 'never-given']));
+        $this->assertSame('stateMismatch', $this->securityCallError($token, 'AppPassword/set', ['accountId' => 'bob', 'ifInState' => $set['newState'], 'destroy' => [$id]]));
+    }
+
+    public function test_query_pages_with_position_limit_and_total(): void
+    {
+        foreach (['A', 'B', 'C'] as $name) {
+            $this->createAppPassword('bob', $name);
+        }
+        $token = $this->issueBearerTokenFor('bob');
+        $ids = array_column($this->securityList($token, 'AppPassword'), 'id');
+
+        $page = $this->securityCall($token, 'AppPassword/query', ['accountId' => 'bob', 'position' => 1, 'limit' => 1]);
+        $this->assertSame([$ids[1]], $page['ids']);
+        $this->assertSame(3, $page['total']);
+        $this->assertFalse($page['canCalculateChanges']);
+        $this->assertSame('unsupportedSort', $this->securityCallError($token, 'AppPassword/query', ['accountId' => 'bob', 'sort' => [['property' => 'name']]]));
+        $this->assertSame('unsupportedFilter', $this->securityCallError($token, 'AppPassword/query', ['accountId' => 'bob', 'filter' => ['name' => 'A']]));
+        $this->assertSame('cannotCalculateChanges', $this->securityCallError($token, 'AppPassword/queryChanges', ['accountId' => 'bob', 'sinceQueryState' => $page['queryState']]));
+    }
+
+    public function test_the_jmap_endpoint_needs_a_signed_in_account(): void
+    {
+        $this->postJson('/api/v1/jmap', [
+            'using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:account-security'],
+            'methodCalls' => [['AppPassword/get', ['accountId' => 'bob'], 'a']],
+        ])->assertUnauthorized();
     }
 
     // ---- DAV and Meet Basic -------------------------------------------------

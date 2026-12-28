@@ -17,6 +17,11 @@ import type {
   WgwSettingsUserProfile,
 } from "@/lib/api/wgw/types";
 import type { SettingsUIData, SettingsMcpGrant } from "@/lib/models/settings-types";
+import {
+  listAccountSecurity,
+  setAccountSecurity,
+  setErrorStatus,
+} from "@/lib/api/wgw/account-security-jmap";
 
 function toUser(raw: WgwSettingsUserProfile): SettingsUIData["user"] {
   return {
@@ -110,27 +115,25 @@ export async function saveSettingsProfile(
   return mapWgwSettingsStateToUI(state);
 }
 
-export async function listSettingsMcpGrants(opts?: {
+/** The AI assistants the caller connected: the JMAP type `McpGrant` (#3229). */
+export function listSettingsMcpGrants(opts?: {
   signal?: AbortSignal;
 }): Promise<SettingsMcpGrant[]> {
-  const res = await wgwFetch("/settings/mcp-grants", { signal: opts?.signal });
-  if (!res.ok)
-    throw new WgwRequestError(`GET /settings/mcp-grants failed (${res.status})`, res.status);
-  const payload = (await wgwReadJson(res)) as { list?: SettingsMcpGrant[] };
-  return Array.isArray(payload.list) ? payload.list : [];
+  return listAccountSecurity<SettingsMcpGrant>("McpGrant", opts);
 }
 
+/** Disconnects an assistant at once. Already gone counts as done. */
 export async function revokeSettingsMcpGrant(
   clientId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  const res = await wgwFetch(`/settings/mcp-grants/${encodeURIComponent(clientId)}`, {
-    method: "DELETE",
-    signal: opts?.signal,
-  });
-  if (!res.ok)
+  const answer = await setAccountSecurity("McpGrant", { destroy: [clientId] }, opts);
+  const refused = answer.notDestroyed[clientId];
+  if (refused && refused.type !== "notFound") {
     throw new WgwRequestError(
-      `DELETE /settings/mcp-grants/${clientId} failed (${res.status})`,
-      res.status,
+      `McpGrant/set destroy ${clientId} failed: ${refused.type}`,
+      setErrorStatus(refused),
+      refused.type,
     );
+  }
 }

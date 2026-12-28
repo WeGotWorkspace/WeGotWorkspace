@@ -21,6 +21,10 @@ use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Collab\CollabRoomPolicy;
 use App\Services\Drive\DriveService;
+use App\Services\Jmap\AccountSecurity\AccountSecurityStates;
+use App\Services\Jmap\AccountSecurity\AppPasswordType;
+use App\Services\Jmap\AccountSecurity\DeviceType;
+use App\Services\Jmap\AccountSecurity\McpGrantType;
 use App\Services\Jmap\Blobs\FreeSpaceSource;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Quota\QuotaStateCodec;
@@ -81,9 +85,15 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
     private const LIST_OPS = [
         'GET /notifications',
-        'GET /settings/mcp-grants',
-        'GET /settings/app-passwords',
-        'GET /settings/devices',
+        'JMAP McpGrant/get',
+        'JMAP McpGrant/changes',
+        'JMAP McpGrant/query',
+        'JMAP AppPassword/get',
+        'JMAP AppPassword/changes',
+        'JMAP AppPassword/query',
+        'JMAP Device/get',
+        'JMAP Device/changes',
+        'JMAP Device/query',
         'GET /workspace/state',
     ];
 
@@ -92,10 +102,19 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'POST /notifications/{notificationId}/local-ack',
         'POST /notifications/push/subscriptions',
         'DELETE /notifications/push/subscriptions',
-        'DELETE /settings/mcp-grants/{clientId}',
-        'DELETE /settings/app-passwords/{appPasswordId}',
-        'DELETE /settings/devices/{deviceId}',
+        'JMAP McpGrant/set',
+        'JMAP AppPassword/set',
+        'JMAP Device/set',
     ];
+
+    /** The account-security JMAP methods (#3229) with an object to own. */
+    private const SECURITY_OPS = [
+        'JMAP McpGrant/get', 'JMAP McpGrant/changes', 'JMAP McpGrant/query', 'JMAP McpGrant/set',
+        'JMAP AppPassword/get', 'JMAP AppPassword/changes', 'JMAP AppPassword/query', 'JMAP AppPassword/set',
+        'JMAP Device/get', 'JMAP Device/changes', 'JMAP Device/query', 'JMAP Device/set',
+    ];
+
+    private const SECURITY_USING = [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY];
 
     private const JOIN = 'POST /rooms/{roomId}/participants';
 
@@ -186,8 +205,12 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
                 }
             }
             // Revoking a client both users granted touches only the actor's grant.
-            $cases[] = OwnershipCase::of('DELETE /settings/mcp-grants/{clientId}', $actor, Scope::OtherUser, Outcome::Allowed)
+            $cases[] = OwnershipCase::of('JMAP McpGrant/set', $actor, Scope::OtherUser, Outcome::Allowed)
                 ->variant('shared-client');
+            // Account security (#3229): another accountId is refused before any lookup.
+            foreach (self::SECURITY_OPS as $op) {
+                $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
+            }
 
             // The batch ack names its rows in the body. Another user's ids leave
             // that user's rows alone and answer like an unknown id (spec:
@@ -536,12 +559,12 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES => $this->runQuota($case),
             'POST /notifications/push/subscriptions' => $this->runPushStore($case),
             'DELETE /notifications/push/subscriptions' => $this->runPushDestroy($case),
-            'GET /settings/mcp-grants' => $this->runGrantList($case),
-            'DELETE /settings/mcp-grants/{clientId}' => $this->runGrantRevoke($case),
-            'GET /settings/app-passwords' => $this->runAppPasswordList($case),
-            'DELETE /settings/app-passwords/{appPasswordId}' => $this->runAppPasswordRevoke($case),
-            'GET /settings/devices' => $this->runDeviceList($case),
-            'DELETE /settings/devices/{deviceId}' => $this->runDeviceRevoke($case),
+            'JMAP McpGrant/set' => $this->runGrantRevoke($case),
+            'JMAP AppPassword/set' => $this->runAppPasswordRevoke($case),
+            'JMAP Device/set' => $this->runDeviceRevoke($case),
+            'JMAP McpGrant/get', 'JMAP McpGrant/changes', 'JMAP McpGrant/query',
+            'JMAP AppPassword/get', 'JMAP AppPassword/changes', 'JMAP AppPassword/query',
+            'JMAP Device/get', 'JMAP Device/changes', 'JMAP Device/query' => $this->runSecurityRead($case),
             'GET /workspace/state' => $this->runWorkspaceState($case),
             'POST /meetings/rooms' => $this->runMeetingCreate($case),
             'GET /meetings/rooms/{roomId}' => $this->runMeetingShow($case),
@@ -971,57 +994,139 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
      */
     private function grantClientIds(string $username): array
     {
-        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('list');
-
-        return array_map('strval', array_column(is_array($grants) ? $grants : [], 'clientId'));
-    }
-
-    private function runGrantList(OwnershipCase $case): void
-    {
-        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
-        $clientId = $this->seedGrant($owner, 'Assistant');
-        $response = $this->requestAs($case->actor, 'GET', '/settings/mcp-grants?username=carol');
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($response, $case);
-
-            return;
-        }
-
-        $response->assertOk();
-        $ids = array_map('strval', array_column((array) $response->json('list'), 'clientId'));
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertContains($clientId, $ids, $case->key());
-
-            return;
-        }
-        $this->assertIdsAbsent([$clientId], $ids, $case->key());
+        return $this->securityIds($username, 'McpGrant');
     }
 
     private function runGrantRevoke(OwnershipCase $case): void
     {
         $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
         $clientId = $this->seedGrant($owner, 'Assistant');
-        $send = fn (): TestResponse => $this->requestAs($case->actor, 'DELETE', '/settings/mcp-grants/'.$clientId);
+        if ($this->securityPreflight($case, $clientId)) {
+            return;
+        }
+        $send = fn (): TestResponse => $this->securityDestroy($case, 'McpGrant', $clientId);
 
         if ($case->variant === 'shared-client') {
             $self = $this->usernameFor($case->actor);
             $user = User::query()->where('username', $self)->firstOrFail();
             $this->issueMcpGrant($user, $this->mcpClientById($clientId));
             $response = $this->assertUnchanged(fn () => $this->grantClientIds(OwnershipPrincipals::CAROL), $send, $case->key());
-            $this->assertRestOutcome($response, $case);
+            $this->assertJmapSetOutcome($response, 'destroy', $clientId, $case);
             $this->assertNotContains($clientId, $this->grantClientIds($self), $case->key().': actor grant still listed.');
 
             return;
         }
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($send(), $case);
+            $this->assertJmapSetOutcome($send(), 'destroy', $clientId, $case);
             $this->assertNotContains($clientId, $this->grantClientIds($owner), $case->key().': grant still listed.');
 
             return;
         }
 
         $response = $this->assertUnchanged(fn () => $this->grantClientIds($owner), $send, $case->key());
-        $this->assertRestOutcome($response, $case);
+        $this->assertJmapSetOutcome($response, 'destroy', $clientId, $case);
+    }
+
+    // ---- Account security over JMAP (#3229) -----------------------------------
+
+    /**
+     * Get, changes and query of AppPassword, Device and McpGrant: the owner's
+     * record is in the answer, carol's never (not in the list, in notFound when
+     * asked for by id, not created in changes, not in the query ids).
+     */
+    private function runSecurityRead(OwnershipCase $case): void
+    {
+        [$type, $verb] = explode('/', substr($case->operation, strlen('JMAP ')));
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = match ($type) {
+            'AppPassword' => (string) $this->seedAppPassword($owner),
+            'Device' => $this->seedDevice($owner),
+            default => $this->seedGrant($owner, 'Assistant'),
+        };
+        if ($this->securityPreflight($case, $id)) {
+            return;
+        }
+        $self = $this->usernameFor($case->actor);
+
+        if ($verb === 'get') {
+            $response = $this->jmapAs($case->actor, [[$type.'/get', ['accountId' => $self, 'ids' => [$id]], 'g']], self::SECURITY_USING);
+            $this->assertJmapGetOutcome($response, $id, $case);
+
+            return;
+        }
+        if ($verb === 'changes') {
+            // From the state of an empty list: everything the actor may read is created.
+            $empty = $this->emptySecurityState($type, $self);
+            $response = $this->jmapAs($case->actor, [[$type.'/changes', ['accountId' => $self, 'sinceState' => $empty], 'c']], self::SECURITY_USING)->assertOk();
+            $ids = array_map('strval', (array) $response->json('methodResponses.0.1.created'));
+        } else {
+            $response = $this->jmapAs($case->actor, [[$type.'/query', ['accountId' => $self], 'q']], self::SECURITY_USING)->assertOk();
+            $ids = array_map('strval', (array) $response->json('methodResponses.0.1.ids'));
+        }
+        $this->assertSame($type.'/'.$verb, $response->json('methodResponses.0.0'), $case->key().': '.$response->getContent());
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($id, $ids, $case->key());
+
+            return;
+        }
+        $this->assertIdsAbsent([$id], $ids, $case->key());
+        $this->assertStringNotContainsString('"'.$id.'"', (string) $response->getContent(), $case->key());
+    }
+
+    /**
+     * Anonymous and foreign-account rows, answered before any lookup. True
+     * when the row is done.
+     */
+    private function securityPreflight(OwnershipCase $case, string $id): bool
+    {
+        $method = substr($case->operation, strlen('JMAP '));
+        $args = ['ids' => [$id], 'sinceState' => 'x', 'destroy' => [$id]];
+        if ($case->actor === Actor::Anonymous) {
+            $this->assertRestOutcome($this->jmapAs($case->actor, [[$method, ['accountId' => OwnershipPrincipals::CAROL] + $args, 'a']], self::SECURITY_USING), $case);
+
+            return true;
+        }
+        if ($case->variant === 'foreign-account') {
+            $response = $this->jmapAs($case->actor, [[$method, ['accountId' => OwnershipPrincipals::CAROL] + $args, 'a']], self::SECURITY_USING);
+            $this->assertJmapMethodError($response, 'accountNotFound', $case);
+            $this->assertStringNotContainsString('"'.$id.'"', (string) $response->getContent(), $case->key());
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function securityDestroy(OwnershipCase $case, string $type, string $id): TestResponse
+    {
+        return $this->jmapAs($case->actor, [[$type.'/set', ['accountId' => $this->usernameFor($case->actor), 'destroy' => [$id]], 's']], self::SECURITY_USING)->assertOk();
+    }
+
+    /**
+     * The ids of one user's records, as that user lists them.
+     *
+     * @return list<string>
+     */
+    private function securityIds(string $username, string $type): array
+    {
+        $response = $this->requestAsUsername($username, 'POST', '/jmap', [
+            'using' => self::SECURITY_USING,
+            'methodCalls' => [[$type.'/get', ['accountId' => $username, 'ids' => null], 'g']],
+        ])->assertOk();
+
+        return array_map('strval', array_column((array) $response->json('methodResponses.0.1.list'), 'id'));
+    }
+
+    /** A stored state of an empty list of this type for this user. */
+    private function emptySecurityState(string $type, string $username): string
+    {
+        $types = [
+            'AppPassword' => AppPasswordType::class,
+            'Device' => DeviceType::class,
+            'McpGrant' => McpGrantType::class,
+        ];
+
+        return app(AccountSecurityStates::class)->handOut(app($types[$type]), $username, []);
     }
 
     // ---- App passwords -------------------------------------------------------
@@ -1046,71 +1151,34 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             ->all();
     }
 
-    private function runAppPasswordList(OwnershipCase $case): void
-    {
-        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
-        $id = $this->seedAppPassword($owner);
-        $response = $this->requestAs($case->actor, 'GET', '/settings/app-passwords?username=carol');
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($response, $case);
-
-            return;
-        }
-
-        $response->assertOk();
-        $ids = array_map('intval', array_column((array) $response->json('list'), 'id'));
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertContains($id, $ids, $case->key());
-
-            return;
-        }
-        $this->assertIdsAbsent([$id], $ids, $case->key());
-    }
-
     private function runAppPasswordRevoke(OwnershipCase $case): void
     {
         $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
         $id = $this->seedAppPassword($owner);
-        $send = fn (): TestResponse => $this->requestAs($case->actor, 'DELETE', '/settings/app-passwords/'.$id);
+        if ($this->securityPreflight($case, (string) $id)) {
+            return;
+        }
+        $send = fn (): TestResponse => $this->securityDestroy($case, 'AppPassword', (string) $id);
 
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($send(), $case);
+            $this->assertJmapSetOutcome($send(), 'destroy', (string) $id, $case);
             $this->assertNotNull(AppPassword::query()->whereKey($id)->value('revoked_at'), $case->key().': app password still active.');
 
             return;
         }
 
         $response = $this->assertUnchanged(fn () => $this->appPasswordSnapshot($owner), $send, $case->key());
-        $this->assertRestOutcome($response, $case);
-    }
-
-    private function runDeviceList(OwnershipCase $case): void
-    {
-        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
-        $id = $this->seedDevice($owner);
-        $response = $this->requestAs($case->actor, 'GET', '/settings/devices?username=carol');
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($response, $case);
-
-            return;
-        }
-
-        $ids = array_column((array) $response->assertOk()->json('list'), 'id');
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertContains($id, $ids, $case->key());
-
-            return;
-        }
-        $this->assertNotContains($id, $ids, $case->key());
+        $this->assertJmapSetOutcome($response, 'destroy', (string) $id, $case);
     }
 
     private function runDeviceRevoke(OwnershipCase $case): void
     {
         $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
         $id = $this->seedDevice($owner);
-        $response = $this->requestAs($case->actor, 'DELETE', '/settings/devices/'.$id);
-
-        $this->assertRestOutcome($response, $case);
+        if ($this->securityPreflight($case, $id)) {
+            return;
+        }
+        $this->assertJmapSetOutcome($this->securityDestroy($case, 'Device', $id), 'destroy', $id, $case);
         $this->assertSame($case->outcome !== Outcome::Allowed, app(RefreshTokenRepository::class)->isFamilyLive($owner, $id), $case->key());
     }
 

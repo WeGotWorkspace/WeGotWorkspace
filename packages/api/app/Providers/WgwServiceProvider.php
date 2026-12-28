@@ -33,13 +33,16 @@ use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\JmapRequestContext;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Jmap\Push\PushStateSource;
+use App\Services\Jmap\Push\Sources\AppPasswordsPushSource;
 use App\Services\Jmap\Push\Sources\CalendarsPushSource;
 use App\Services\Jmap\Push\Sources\ChatPushSource;
 use App\Services\Jmap\Push\Sources\ContactsPushSource;
+use App\Services\Jmap\Push\Sources\DevicesPushSource;
 use App\Services\Jmap\Push\Sources\DocThreadsPushSource;
 use App\Services\Jmap\Push\Sources\FilesPushSource;
 use App\Services\Jmap\Push\Sources\InboxPushSource;
 use App\Services\Jmap\Push\Sources\MailPushSource;
+use App\Services\Jmap\Push\Sources\McpGrantsPushSource;
 use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
 use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
@@ -96,6 +99,9 @@ final class WgwServiceProvider extends ServiceProvider
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
         MailPushSource::class,
+        AppPasswordsPushSource::class,
+        DevicesPushSource::class,
+        McpGrantsPushSource::class,
     ];
 
     public function register(): void
