@@ -568,12 +568,12 @@ final class TaskRepository
                 $this->assertObjectPreconditions($object, $ifMatch, $ifUnmodifiedSince, $requirePrecondition);
 
                 if ($vtodoUid !== null) {
-                    $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-                    $remaining = $this->mapper->removeVtodoFromIcs($raw, $vtodoUid);
+                    $remaining = $this->mapper->removeVtodoFromIcs((string) $object->calendardata, $vtodoUid);
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
                         $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
+
                         return;
                     }
                 }
