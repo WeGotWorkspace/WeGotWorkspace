@@ -96,6 +96,13 @@ export {
 /** Fill pages one load waits for; the rest arrive in the background. */
 const FIRST_LOAD_PAGES = 1;
 
+/**
+ * While a first fill runs in the background, the list is shown again at most this often, and
+ * once when a mailbox is complete. Each showing reads the whole mirror and rebuilds every thread,
+ * so showing every page made a big first fill grow with the square of its size.
+ */
+const FILL_SHOW_EVERY_MS = 10_000;
+
 type AccountState = {
   account: MailSessionAccount;
   mailboxes: JmapMailboxRecord[];
@@ -124,11 +131,16 @@ export type MailJmapSourceOptions = {
    * only when it belongs to this user, so a shared computer never shows someone else's mail.
    */
   signedInUsername?: () => string | null;
+  /** How often a first fill shows what it has so far (see `FILL_SHOW_EVERY_MS`). */
+  fillShowEveryMs?: number;
 };
 
 export function createMailJmapSource(
   client: JmapClient = mailJmapClient(),
-  { signedInUsername = wgwSignedInUsername }: MailJmapSourceOptions = {},
+  {
+    signedInUsername = wgwSignedInUsername,
+    fillShowEveryMs = FILL_SHOW_EVERY_MS,
+  }: MailJmapSourceOptions = {},
 ): MailJmapSource {
   let username: string | null = null;
   let online = false;
@@ -380,15 +392,26 @@ export function createMailJmapSource(
     if (background || !online) return;
     background = (async () => {
       const name = user();
-      for (const state of [...accounts.values()]) {
-        for (let done = false; !done;) {
-          const result = await paced("first", () => syncAccount(state.account, 1));
-          done = result.done;
-          if (result.changed) {
-            await readStore();
-            notify();
+      let shownAt = Date.now();
+      let unshown = false;
+      const show = async () => {
+        unshown = false;
+        await readStore();
+        notify();
+        shownAt = Date.now();
+      };
+      try {
+        for (const state of [...accounts.values()]) {
+          for (let done = false; !done;) {
+            const result = await paced("first", () => syncAccount(state.account, 1));
+            done = result.done;
+            unshown ||= result.changed;
+            if (unshown && (done || Date.now() - shownAt >= fillShowEveryMs)) await show();
           }
         }
+      } finally {
+        // A fill that stopped (offline again) still shows the pages it stored.
+        if (unshown) await show().catch(() => {});
       }
       if (storagePolicy("mail").mode !== "full") return;
       for (const state of [...accounts.values()]) {
