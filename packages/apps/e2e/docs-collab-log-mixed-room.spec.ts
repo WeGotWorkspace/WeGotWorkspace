@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page, Request } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Request } from "playwright";
 import { expect, test } from "./helpers/live-test";
 import {
   appendToActiveDocBody,
