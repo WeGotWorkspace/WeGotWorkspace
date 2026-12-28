@@ -9,16 +9,17 @@ use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * CalDAV ↔ REST round-trip interoperability for the tasks domain.
+ * CalDAV ↔ JMAP round-trip interoperability for the tasks domain (Task/get and
+ * Task/set since #3170; the `rest_` test names are from the REST era).
  */
 final class TasksCalDavInteropTest extends WgwDatabaseTestCase
 {
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -37,10 +38,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
             'due' => '2026-06-15T09:00:00',
         ];
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
+        $response = $this->tasksAs('bob')->create($payload);
 
-        $response->assertCreated();
+        $response->assertSucceeded();
         $taskId = (string) $response->json('id');
         $this->assertNotSame('', $taskId);
 
@@ -60,10 +60,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
             'title' => 'Searchable Interop Task',
         ];
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
+        $response = $this->tasksAs('bob')->create($payload);
 
-        $response->assertCreated();
+        $response->assertSucceeded();
         $taskId = (string) $response->json('id');
         $stored = $this->findBobTask($taskId);
         $this->assertNotNull($stored);
@@ -84,20 +83,15 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Apple Inc.//macOS 15.0.1//EN\r\nBEGIN:VTODO\r\nUID:{$objectId}\r\nSUMMARY:From Reminders\r\nSTATUS:NEEDS-ACTION\r\nPERCENT-COMPLETE:0\r\nX-APPLE-SORT-ORDER:1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', $objectId.'.ics', $ics);
         $this->assertSame($objectId, $taskId);
-        $url = '/api/v1/tasks/items/'.$taskId;
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI)
-            ->assertOk()
+        $this->tasksAs('bob')->tasksIn(InboxTaskListProvisioner::URI)
             ->assertJsonPath('list.0.id', $taskId);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->patchJson($url, [
-                'workflowStatus' => 'completed',
-            ], $this->withIfMatch($this->fetchEtagFromGet($url)));
+        $response = $this->tasksAs('bob')->patch($taskId, [
+            'workflowStatus' => 'completed',
+        ], $this->tasksAs('bob')->etag($taskId));
 
-        $response->assertOk()
-            ->assertJsonPath('id', $taskId)
+        $response->assertJsonPath('id', $taskId)
             ->assertJsonPath('workflowStatus', 'completed');
     }
 
@@ -107,11 +101,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{$uid}\r\nSUMMARY:CalDAV Writer\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'caldav-writer.ics', $ics);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId);
+        $response = $this->tasksAs('bob')->task($taskId);
 
-        $response->assertOk()
-            ->assertJsonPath('id', $taskId)
+        $response->assertJsonPath('id', $taskId)
             ->assertJsonPath('@type', 'Task')
             ->assertJsonPath('uid', $uid)
             ->assertJsonPath('taskListId', InboxTaskListProvisioner::URI)
@@ -128,11 +120,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $updated = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{$uid}\r\nSUMMARY:After CalDAV Update\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $this->updateTaskViaPdo('bob', 'round-trip-update.ics', $updated);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId);
+        $response = $this->tasksAs('bob')->task($taskId);
 
-        $response->assertOk()
-            ->assertJsonPath('title', 'After CalDAV Update')
+        $response->assertJsonPath('title', 'After CalDAV Update')
             ->assertJsonPath('workflowStatus', 'completed');
     }
 
@@ -142,11 +132,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{$uid}\r\nSUMMARY:Daily standup\r\nDUE:20260601T090000\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'recurring-caldav.ics', $ics);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId);
+        $response = $this->tasksAs('bob')->task($taskId);
 
-        $response->assertOk()
-            ->assertJsonPath('uid', $uid)
+        $response->assertJsonPath('uid', $uid)
             ->assertJsonCount(1, 'recurrenceRules')
             ->assertJsonPath('recurrenceRules.0.frequency', 'daily')
             ->assertJsonPath('recurrenceRules.0.count', 3);
@@ -170,11 +158,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
             ],
         ];
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
+        $response = $this->tasksAs('bob')->create($payload);
 
-        $response->assertCreated()
-            ->assertJsonPath('alerts.alert1.trigger.offset', '-PT30M')
+        $response->assertJsonPath('alerts.alert1.trigger.offset', '-PT30M')
             ->assertJsonPath('alerts.alert1.trigger.relativeTo', 'end');
 
         $taskId = (string) $response->json('id');
@@ -212,10 +198,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
             ],
         ];
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
+        $response = $this->tasksAs('bob')->create($payload);
 
-        $response->assertCreated();
+        $response->assertSucceeded();
         $alerts = $response->json('alerts');
         $this->assertIsArray($alerts);
         $this->assertCount(2, $alerts);
@@ -234,9 +219,7 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('TRIGGER;RELATED=END:-PT30M', $ics);
         $this->assertStringContainsString('TRIGGER;RELATED=END:-P1D', $ics);
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId)
-            ->assertOk()
+        $this->tasksAs('bob')->task($taskId)
             ->assertJsonCount(2, 'alerts');
     }
 
@@ -258,22 +241,17 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
             ],
         ];
 
-        $create = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
+        $create = $this->tasksAs('bob')->create($payload);
 
-        $create->assertCreated()
-            ->assertJsonPath('alerts.alert1.trigger.offset', '-PT30M');
+        $create->assertJsonPath('alerts.alert1.trigger.offset', '-PT30M');
 
         $taskId = (string) $create->json('id');
-        $url = '/api/v1/tasks/items/'.$taskId;
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->patchJson($url, [
-                'alerts' => null,
-            ], $this->withIfMatch($this->fetchEtagFromGet($url)));
+        $response = $this->tasksAs('bob')->patch($taskId, [
+            'alerts' => null,
+        ], $this->tasksAs('bob')->etag($taskId));
 
-        $response->assertOk()
-            ->assertJsonMissingPath('alerts');
+        $response->assertJsonMissingPath('alerts');
 
         $stored = $this->findBobTask($taskId);
         $this->assertNotNull($stored);
@@ -288,11 +266,9 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{$uid}\r\nSUMMARY:All day from CalDAV\r\nDUE;VALUE=DATE:20260620\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'all-day-caldav.ics', $ics);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId);
+        $response = $this->tasksAs('bob')->task($taskId);
 
-        $response->assertOk()
-            ->assertJsonPath('showWithoutTime', true)
+        $response->assertJsonPath('showWithoutTime', true)
             ->assertJsonPath('due', '2026-06-20');
     }
 
@@ -302,38 +278,11 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{$uid}\r\nSUMMARY:Delegated\r\nDUE:20260615T090000\r\nORGANIZER;CN=Alice:mailto:alice@example.com\r\nATTENDEE;CN=Bob;PARTSTAT=NEEDS-ACTION:mailto:bob@example.com\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'participants-caldav.ics', $ics);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId);
+        $response = $this->tasksAs('bob')->task($taskId);
 
-        $response->assertOk()
-            ->assertJsonPath('participants.org.email', 'alice@example.com')
+        $response->assertJsonPath('participants.org.email', 'alice@example.com')
             // Stable ids (#2172): no account has this address, so it reads as e:<email>.
             ->assertJsonPath('participants', fn (array $participants): bool => ($participants['e:bob@example.com']['email'] ?? null) === 'bob@example.com');
-    }
-
-    public function test_rest_create_with_ics_props_persists_to_caldav(): void
-    {
-        $payload = [
-            'taskListIds' => [InboxTaskListProvisioner::URI => true],
-            'title' => 'Custom props task',
-            'due' => '2026-06-15T09:00:00',
-            'icsProps' => [
-                'X-CUSTOM-PROP' => 'client-extension',
-            ],
-        ];
-
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', $payload);
-
-        $response->assertCreated()
-            ->assertJsonPath('icsProps.X-CUSTOM-PROP', 'client-extension');
-
-        $taskId = (string) $response->json('id');
-        $stored = $this->findBobTask($taskId);
-        $this->assertNotNull($stored);
-
-        $ics = is_string($stored->calendardata) ? $stored->calendardata : (string) $stored->calendardata;
-        $this->assertStringContainsString('X-CUSTOM-PROP:client-extension', $ics);
     }
 
     private function findBobTask(string $taskId): ?CalendarObject

@@ -8,7 +8,7 @@ use App\Models\Principal;
 
 /**
  * Shared REST cases for moving a collection between personal and group owners
- * (notebooks, task lists, chat channels). alice is team admin of crew and
+ * (notebooks, chat channels; task lists run the same cases over JMAP). alice is team admin of crew and
  * alumni, bob a plain member of both.
  *
  * Adding a collection to a Team, deleting it, and moving it out need the
