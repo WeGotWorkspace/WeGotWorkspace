@@ -114,7 +114,11 @@ const PREVIEW_RULE = /([*=_~#+-])\1{2,}/g;
 
 /** The list's one line of the newest message: its first words, without plain-text rules. */
 export function threadPreview(thread: MailThread): string {
-  for (const line of lastMessage(thread).body) {
+  const last = lastMessage(thread);
+  // The server's preview first: the body's first paragraph is often a newsletter's title.
+  const preview = last.preview?.replace(PREVIEW_RULE, " ").replace(/\s+/g, " ").trim();
+  if (preview) return preview;
+  for (const line of last.body) {
     const text = line.replace(PREVIEW_RULE, " ").replace(/\s+/g, " ").trim();
     if (text) return text;
   }
@@ -178,4 +182,24 @@ export function undoThreadPatch(
 /** Every tag on any conversation, sorted. */
 export function mailTagsInUse(threads: readonly MailThread[]): string[] {
   return [...new Set(threads.flatMap((thread) => thread.tags))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The loaded conversation's bodies, with what the user did here kept: the answer may have left
+ * the server before the open marked it read (or before a star), and would bring the unread dot
+ * back for a moment. Messages the list did not have yet come as the server has them.
+ */
+export function withLoadedBodies(local: MailThread, loaded: MailThread): MailThread {
+  const unread = new Map(local.messages.map((message) => [message.id, message.unread]));
+  return {
+    ...loaded,
+    starred: local.starred,
+    tags: local.tags,
+    mailboxId: local.mailboxId,
+    snoozedUntil: local.snoozedUntil,
+    messages: loaded.messages.map((message) => {
+      const kept = unread.get(message.id);
+      return kept === undefined || kept === message.unread ? message : { ...message, unread: kept };
+    }),
+  };
 }

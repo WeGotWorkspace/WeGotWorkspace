@@ -221,6 +221,7 @@ export function mapMessage(
     // An HTML-only message has no text paragraphs: the server's preview stays its text, so
     // the list row keeps its line once the body is loaded.
     body: body && body.body.length > 0 ? body.body : email.preview ? [email.preview] : [],
+    ...(email.preview ? { preview: email.preview } : {}),
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
     ...(body?.remoteImages ? { remoteImages: body.remoteImages } : {}),

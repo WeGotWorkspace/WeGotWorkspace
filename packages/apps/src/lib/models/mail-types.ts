@@ -67,6 +67,11 @@ export type MailMessage = {
   date: string;
   /** One entry per paragraph; blank entries are not stored. */
   body: string[];
+  /**
+   * The server's one-line preview, kept when the body loads: the list row shows it, so a row
+   * reads the same before and after the message is opened.
+   */
+  preview?: string;
   attachments: MailAttachment[];
   /** The HTML part, as sent. Untrusted: it is only ever shown in a sandboxed frame. */
   html?: string;

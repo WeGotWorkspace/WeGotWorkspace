@@ -3,6 +3,7 @@ import {
   groupThreads,
   mapBody,
   mapMailboxes,
+  mapMessage,
   mapThread,
   textParagraphs,
   type JmapEmailMeta,
@@ -45,6 +46,13 @@ function email(
 }
 
 describe("mail JMAP mapping", () => {
+  it("keeps the server's preview once the body is loaded, so the list row reads the same", () => {
+    const body = { body: ["Field Notes weekly", "Hi there"], attachments: [] };
+    const message = mapMessage(ACCOUNT, email("e1", "b1"), body);
+    expect(message.body).toEqual(["Field Notes weekly", "Hi there"]);
+    expect(message.preview).toBe("Hi there");
+  });
+
   it("names system mailboxes by role and keeps folders under their parent", () => {
     const mapped = mapMailboxes(ACCOUNT, mailboxes);
     expect(mapped.map((m) => [m.id, m.role, m.parentId])).toEqual([

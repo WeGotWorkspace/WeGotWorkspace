@@ -60,7 +60,7 @@ function clientFor(server: FakeMailServer): JmapClient {
 /** Four pages of mail: the load shows the first, the background fills the rest. */
 const COUNT = MAIL_FILL_PAGE * 4;
 
-async function fillAndCount(fillShowEveryMs?: number) {
+async function fillAndCount(fillShowEveryMs: number | undefined, showings: number) {
   setDeviceProfile("own");
   const server = new FakeMailServer();
   const start = Date.now();
@@ -74,9 +74,11 @@ async function fillAndCount(fillShowEveryMs?: number) {
   const shown: number[] = [];
   source.subscribe((data) => shown.push(data.threads.length));
   const first = await source.load();
-  await vi.waitFor(() => expect(shown.at(-1)).toBe(COUNT), { timeout: 20_000 });
-  // Nothing more comes after the last page.
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  // Waits for the showings the fill makes (a slow machine takes longer), then checks none follow.
+  await vi.waitFor(() => expect(shown.length).toBeGreaterThanOrEqual(showings), {
+    timeout: 20_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
   return { first: first.threads.length, shown };
 }
 
@@ -85,7 +87,7 @@ describe("mail source: a first fill", () => {
   afterEach(resetAll);
 
   it("shows the rest of the mail once, when the mailbox is complete", async () => {
-    const { first, shown } = await fillAndCount();
+    const { first, shown } = await fillAndCount(undefined, 1);
     expect(first).toBe(MAIL_FILL_PAGE);
     expect(shown).toEqual([COUNT]);
   });
@@ -93,7 +95,7 @@ describe("mail source: a first fill", () => {
   it("shows each page as before when asked to show at once", async () => {
     // Three fill pages, then the folder passes that complete the mailbox: seven showings, each
     // a full read of the mirror and a rebuild of every thread.
-    const { shown } = await fillAndCount(0);
+    const { shown } = await fillAndCount(0, 7);
     expect(shown.slice(0, 3)).toEqual([MAIL_FILL_PAGE * 2, MAIL_FILL_PAGE * 3, COUNT]);
     expect(shown).toHaveLength(7);
   });
