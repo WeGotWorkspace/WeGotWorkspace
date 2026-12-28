@@ -265,6 +265,7 @@ export function useMeetCallSession({
             mic,
             camera,
             screen: screenOnNow,
+            ...(screenOnNow && room.screenPausedRef.current ? { screenPaused: true } : {}),
           }),
           sessionKey: meetRtc.getSessionKey() ?? undefined,
         });
@@ -330,6 +331,17 @@ export function useMeetCallSession({
   const announceMediaPresenceEnterInCall = useCallback(() => {
     void announceMediaPresence(room.micOnRef.current, room.videoOnRef.current);
   }, [announceMediaPresence, room.micOnRef, room.videoOnRef]);
+
+  // A pause or resume also goes out as HTTP media, so it sits after the share start
+  // in the peers' mailbox and an older media message cannot undo it on their next poll.
+  const lastAnnouncedPauseRef = useRef(room.screenPaused);
+  useEffect(() => {
+    if (lastAnnouncedPauseRef.current === room.screenPaused) return;
+    lastAnnouncedPauseRef.current = room.screenPaused;
+    if (room.screenOnRef.current) {
+      void announceMediaPresence(room.micOnRef.current, room.videoOnRef.current);
+    }
+  }, [announceMediaPresence, room.screenPaused, room.screenOnRef, room.micOnRef, room.videoOnRef]);
 
   useMeetInboundMediaHints({
     enabled: room.status === "in-call",
