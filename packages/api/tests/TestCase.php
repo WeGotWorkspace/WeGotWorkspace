@@ -33,13 +33,13 @@ abstract class TestCase extends BaseTestCase
      */
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
     {
-        $callsBefore = ++$this->httpCalls;
+        $callNumber = ++$this->httpCalls;
         $response = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
         // A call made while this one ran (a test hook that interleaves a second
         // request) leaves its own request bound, so this response cannot be
         // matched to its route. The nested call was checked itself.
         $request = $this->app?->bound('request') ? $this->app->make('request') : null;
-        if ($request instanceof Request && $this->httpCalls === $callsBefore) {
+        if ($request instanceof Request && $this->httpCalls === $callNumber) {
             ContractRecorder::check($request, $response->baseResponse);
         }
 
