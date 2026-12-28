@@ -118,8 +118,8 @@ describe("probeNetClass", () => {
     ).resolves.toBe("symmetric");
   });
 
-  it("reports udp-blocked when no server reflexive candidate comes back", async () => {
-    await expect(probe([hostCandidate("192.168.1.10")])).resolves.toBe("udp-blocked");
+  it("reports udp_blocked when no server reflexive candidate comes back", async () => {
+    await expect(probe([hostCandidate("192.168.1.10")])).resolves.toBe("udp_blocked");
   });
 
   it("treats a public IPv6 host candidate as open even without STUN answers", async () => {
@@ -128,7 +128,7 @@ describe("probeNetClass", () => {
 
   it("ignores link-local and unique-local IPv6, which are not reachable", async () => {
     await expect(probe([hostCandidate("fe80::1"), hostCandidate("fd00::1")])).resolves.toBe(
-      "udp-blocked",
+      "udp_blocked",
     );
   });
 
@@ -192,8 +192,8 @@ describe("getNetClass", () => {
     };
 
     const [first, second] = await Promise.all([getNetClass(options), getNetClass(options)]);
-    expect(first).toBe("udp-blocked");
-    expect(second).toBe("udp-blocked");
+    expect(first).toBe("udp_blocked");
+    expect(second).toBe("udp_blocked");
     expect(built).toBe(1);
   });
 

@@ -22,6 +22,7 @@ import {
 import { applyGuardedRemoteUpdate } from "./docs-collab-update-guard";
 import { MESH_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import type { RelayReason, RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+import { canonicalSignal, hasCap } from "@/lib/rtc/signal-names";
 
 export type DocsHttpRosterPeer = {
   id: string;
@@ -41,7 +42,7 @@ export type DocsCollabHttpSyncPorts = {
   peers: () => readonly DocsHttpRosterPeer[];
   /** WebRTC will not open: forced relay with no TURN, or a blocked probe. */
   webrtcUnavailable: () => boolean;
-  send: (to: string, type: "yjs" | "yjs-sv", payload: YjsHttpPayload) => void;
+  send: (to: string, type: "yjs" | "yjs_sv", payload: YjsHttpPayload) => void;
   sendStateVectorOnChannel: (peerId: string) => void;
   requestRelay: (peerId: string, reason: "timeout" | "refresh") => Promise<RelayRequestOutcome>;
   onRelay: (peerId: string, name: string, outcome: RelayRequestOutcome) => void;
@@ -197,7 +198,7 @@ export class DocsCollabHttpSync {
     if (immediate) return;
     let nextAt = Number.POSITIVE_INFINITY;
     for (const peer of peers) {
-      if (peer.connected || !peer.caps?.includes("yjs-http")) continue;
+      if (peer.connected || !hasCap(peer.caps, "yjs_http")) continue;
       for (const after of [YJS_HTTP_FALLBACK_AFTER_MS, YJS_HTTP_RELAY_AFTER_MS]) {
         const dueAt = peer.seenAt + after;
         if (dueAt > now && dueAt < nextAt) nextAt = dueAt;
@@ -238,10 +239,11 @@ export class DocsCollabHttpSync {
 
   ingest(messages: readonly DocsHttpMailboxMessage[]): void {
     for (const message of messages) {
-      if (message.type !== "yjs" && message.type !== "yjs-sv") continue;
+      const type = canonicalSignal(message.type);
+      if (type !== "yjs" && type !== "yjs_sv") continue;
       const decoded = decodeYjsHttpPayload(message.payload);
       if (!decoded || !message.from) continue;
-      if (message.type === "yjs-sv") {
+      if (type === "yjs_sv") {
         this.answerStateVector(message.from, decoded.bytes);
         continue;
       }
@@ -316,7 +318,7 @@ export class DocsCollabHttpSync {
     if (!doc) return;
     this.ports.send(
       peerId,
-      "yjs-sv",
+      "yjs_sv",
       encodeYjsHttpPayload(Y.encodeStateVector(doc), this.nextSeq()),
     );
   }

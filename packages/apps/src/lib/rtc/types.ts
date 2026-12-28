@@ -1,4 +1,4 @@
-import type { NetClass } from "@/lib/rtc/net-probe";
+import type { NetClassOnWire } from "@/lib/rtc/net-probe";
 
 export type SignalingChannel = "meet" | "collab" | "principal" | "chat" | "sheet" | "slides";
 
@@ -14,7 +14,11 @@ export type IceMode = "direct" | "relay";
  * of `RtcPeerCaps::KNOWN` on the server, which drops anything it does not know.
  */
 export type RtcPeerCap =
-  "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
+  "bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack";
+
+/** A cap as a roster lists it: until #3146 a renamed cap also appears under its old name. */
+export type RtcPeerCapOnWire =
+  RtcPeerCap | "ice-batch" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
 
 export type RtcSettings = {
   stunUrls: string;
@@ -58,9 +62,9 @@ export type RtcPeerDescriptor = {
   /** Collaboration right the server wrote on the roster. Absent reads as `read`. */
   access?: "read" | "comment" | "write";
   /** Capabilities the peer advertised at join. `bin` selects binary data-channel frames. Mirrored on the roster. */
-  caps?: RtcPeerCap[];
-  /** Network class the peer measured. Never an address. */
-  net?: NetClass;
+  caps?: RtcPeerCapOnWire[];
+  /** Network class the peer measured. Never an address. Read it with `canonicalNetClass`. */
+  net?: NetClassOnWire;
 };
 
 export type RtcLinkState = "connected" | "connecting" | "failed" | "disconnected" | "closed";

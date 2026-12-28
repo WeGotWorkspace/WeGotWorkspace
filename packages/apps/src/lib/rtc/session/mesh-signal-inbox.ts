@@ -2,6 +2,7 @@ import type {
   HttpSignalingPollMessage,
   HttpSignalingPollResult,
 } from "@/lib/rtc/signaling/http-client";
+import { canonicalSignal } from "@/lib/rtc/signal-names";
 import { sortRtcSignalMessages } from "@/lib/rtc/types";
 import { isOlderLinkTag, readLinkTags } from "./link-tag";
 
@@ -133,7 +134,7 @@ export class MeshSignalInbox {
       await this.ports.handleBye(message.from);
       return;
     }
-    if (message.type === "relay-hint") {
+    if (canonicalSignal(message.type) === "relay_hint") {
       this.ports.handleRelayHint?.(message.from);
     }
   }

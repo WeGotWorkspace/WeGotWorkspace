@@ -1952,7 +1952,7 @@ export interface paths {
         put?: never;
         /**
          * Request relay credentials
-         * @description Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
+         * @description Mint short-lived TURN credentials for the calling peer and drop a `relay_hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
          */
         post: operations["requestRoomRelay"];
         delete?: never;
@@ -8461,16 +8461,10 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
-        /**
-         * @description Network class the peer measured for itself before joining.
-         * @enum {string}
-         */
-        RtcNetClass: "open" | "symmetric" | "udp-blocked" | "unknown";
-        /**
-         * @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters.
-         * @enum {string}
-         */
-        RtcPeerCapability: "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
+        /** @description Network class the peer measured for itself before joining. */
+        RtcNetClass: ("open" | "symmetric" | "udp_blocked" | "unknown") | "udp-blocked";
+        /** @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters. */
+        RtcPeerCapability: ("bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack") | ("ice-batch" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack");
         /**
          * @description Collaboration rights computed by the server at join from the drive share rights. Fail-closed: a peer row without a server-written value reads as `read`.
          * @enum {string}
@@ -8574,11 +8568,8 @@ export interface components {
             id?: number;
             from: string;
             to?: string;
-            /**
-             * @description `relay-hint` is server-inserted only: a client that sends it is answered with `bad_type`.
-             * @enum {string}
-             */
-            type: "offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs-sv" | "relay-hint";
+            /** @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`. */
+            type: ("offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint") | ("yjs-sv" | "relay-hint");
             payload?: unknown;
         };
         RtcPollResponse: {
@@ -8597,8 +8588,7 @@ export interface components {
             /** @description Sending peer on meeting rooms. */
             from?: string;
             to: string;
-            /** @enum {string} */
-            type: "offer" | "answer" | "ice" | "bye" | "yjs" | "yjs-sv";
+            type: ("offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv") | "yjs-sv";
             payload?: unknown;
         };
         RtcRelayRequest: {
