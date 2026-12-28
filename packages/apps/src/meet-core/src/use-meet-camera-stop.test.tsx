@@ -18,6 +18,11 @@ function setup(initial: {
     return { getVideoTracks: () => (initial.noCamera ? [] : [track]) } as unknown as MediaStream;
   });
   const setError = vi.fn();
+  const stoppedTrack = { readyState: "live", enabled: true, stop: vi.fn() };
+  const stream = {
+    getVideoTracks: () => [stoppedTrack],
+    removeTrack: vi.fn(),
+  } as unknown as MediaStream;
   const state = { cameraStopped: initial.cameraStopped, videoOn: initial.videoOn ?? true };
   const hook = renderHook(() =>
     useMeetCameraStop({
@@ -34,9 +39,10 @@ function setup(initial: {
       },
       announce,
       ensureLocalMedia,
+      getLocalStream: () => stream,
     }),
   );
-  return { hook, state, announce, ensureLocalMedia, setError };
+  return { hook, state, announce, ensureLocalMedia, setError, stoppedTrack };
 }
 
 describe("useMeetCameraStop (#2959)", () => {
@@ -65,6 +71,12 @@ describe("useMeetCameraStop (#2959)", () => {
     await act(() => hook.result.current.restartCamera());
     expect(state.cameraStopped).toBe(true);
     expect(setError).toHaveBeenCalledWith("Camera is busy");
+  });
+
+  it("a failed restart releases a camera that was already added", async () => {
+    const { hook, stoppedTrack } = setup({ cameraStopped: true, openFails: true });
+    await act(() => hook.result.current.restartCamera());
+    expect(stoppedTrack.stop).toHaveBeenCalled();
   });
 
   it("turning the camera off clears the stopped state", () => {

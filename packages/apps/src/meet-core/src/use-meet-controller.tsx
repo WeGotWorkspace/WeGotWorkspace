@@ -67,6 +67,7 @@ export function useMeetController({
     room,
     announce: callSession.announceMediaPresence,
     ensureLocalMedia: callSession.ensureLocalMedia,
+    getLocalStream: callSession.getLocalStream,
   });
   const mutations = useMeetMutations({
     room,

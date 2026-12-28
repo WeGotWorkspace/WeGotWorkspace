@@ -87,6 +87,7 @@ export function useMeetCallSession({
   const pokeGateRef = useRef(createMeetPokeGate());
   const muteMicRef = useRef<null | (() => boolean)>(null);
   const getLocalStreamRef = useRef<() => MediaStream | null>(() => null);
+  const announceRef = useRef<null | ((mic: boolean, camera: boolean) => Promise<void>)>(null);
 
   const debugRtc = useCallback(
     (event: string, payload: Record<string, unknown> = {}) => {
@@ -211,7 +212,11 @@ export function useMeetCallSession({
       if (tile) setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
-    onCameraStopped: () => room.setCameraStopped(true),
+    onCameraStopped: () => {
+      room.setCameraStopped(true);
+      // Meet may have unmounted (mini-player): tell the room from here, not from an effect.
+      void announceRef.current?.(room.micOnRef.current, false);
+    },
     onVideoLimits: (limits) => {
       const blocked = limits.maxVideoProfile === "audio";
       cameraBlockedRef.current = blocked;
@@ -269,6 +274,11 @@ export function useMeetCallSession({
     operations,
     sessionKey: () => meetRtc.getSessionKey(),
   });
+  announceRef.current = announceMediaPresence;
+  const cameraGate = useMemo(
+    () => meetCameraGate(cameraBlockedRef, room.cameraStoppedRef),
+    [room.cameraStoppedRef],
+  );
 
   const {
     localVideoRef,
@@ -308,7 +318,8 @@ export function useMeetCallSession({
     setScreenOn: room.setScreenOn,
     setError: room.setError,
     announceMediaPresence,
-    cameraBlockedRef: meetCameraGate(cameraBlockedRef, room.cameraStoppedRef),
+    cameraBlockedRef: cameraGate,
+    setCameraStopped: room.setCameraStopped,
     micOnRef: room.micOnRef,
     videoOnRef: room.videoOnRef,
     screenOnRef: room.screenOnRef,
