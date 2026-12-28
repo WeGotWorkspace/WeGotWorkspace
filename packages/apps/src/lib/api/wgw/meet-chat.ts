@@ -1,4 +1,5 @@
 import { apiErrorText } from "@/lib/api/wgw/error-text";
+import { dataUrlToBlob } from "./meet-chat-data-url";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
@@ -422,7 +423,7 @@ export async function reuploadChatImage(
   type: string,
   opts?: MeetChatRequestOpts,
 ): Promise<string> {
-  const bytes = await (await fetch(dataUrl)).blob();
+  const bytes = dataUrlToBlob(dataUrl, type);
   return uploadJmapBlob(await driveJmapSession(), bytes, type, opts?.signal);
 }
 
