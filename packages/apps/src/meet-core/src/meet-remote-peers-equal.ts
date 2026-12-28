@@ -1,11 +1,21 @@
 import type { MeetRemotePeer } from "@/meet-core/src/meet-call-types";
 
-type MediaFlags = { camera: boolean; mic: boolean; screen?: boolean } | null;
+type MediaFlags = {
+  camera: boolean;
+  mic: boolean;
+  screen?: boolean;
+  screenPaused?: boolean;
+} | null;
 
 function sameFlags(a: MediaFlags, b: MediaFlags): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.camera === b.camera && a.mic === b.mic && a.screen === b.screen;
+  return (
+    a.camera === b.camera &&
+    a.mic === b.mic &&
+    a.screen === b.screen &&
+    !!a.screenPaused === !!b.screenPaused
+  );
 }
 
 /**

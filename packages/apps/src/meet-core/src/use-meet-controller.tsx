@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { useAppToast } from "@/hooks/use-app-toast";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { useMeetCallStoreContext } from "@/meet-core/src/meet-call-provider";
 import { isDisplayCaptureSupported } from "@/meet-core/src/meet-display-capture";
@@ -7,7 +6,6 @@ import type { MeetAPIOperations, MeetRtcSettings } from "@/lib/models/meet-types
 import { useMeetCallSession } from "@/meet-core/src/use-meet-call-session";
 import { meetCanModerateKnocks, useMeetMutations } from "@/meet-core/src/use-meet-mutations";
 import { useMeetRoomState } from "@/meet-core/src/use-meet-room-state";
-import { useMeetSharePause } from "@/meet-core/src/use-meet-share-pause";
 
 type UseMeetControllerArgs = {
   session: WorkspaceSession;
@@ -63,12 +61,6 @@ export function useMeetController({
     isGuestSession,
     leaveRef,
     callStore: callStore ?? undefined,
-  });
-  const toast = useAppToast();
-  useMeetSharePause({
-    room,
-    broadcastMediaState: callSession.meetRtc.broadcastMediaState,
-    toast,
   });
   const mutations = useMeetMutations({
     room,

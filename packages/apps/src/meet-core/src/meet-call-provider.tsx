@@ -1,7 +1,17 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { useAppToast } from "@/hooks/use-app-toast";
 import { createMeetCallBroadcast } from "@/meet-core/src/meet-call-broadcast";
 import { createMeetCallStore, type MeetCallStore } from "@/meet-core/src/meet-call-store";
 import { sendMeetLeaveBeacon } from "@/meet-core/src/meet-leave-beacon";
+import { useMeetSharePause } from "@/meet-core/src/use-meet-share-pause";
 
 const MeetCallStoreContext = createContext<MeetCallStore | null>(null);
 
@@ -71,6 +81,26 @@ function useMeetCallTabSignal(store: MeetCallStore): void {
   }, [store]);
 }
 
+/** The share pause follows the live call, so it keeps running after Meet unmounts (#2938). */
+function useMeetCallSharePause(store: MeetCallStore): void {
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const toast = useAppToast();
+  const broadcastMediaState = useCallback(
+    () => store.rtcSessionRef.current?.broadcastMediaState(),
+    [store],
+  );
+  useMeetSharePause({
+    room: {
+      status: snapshot.status,
+      screenOn: snapshot.screenOn,
+      screenPaused: snapshot.screenPaused,
+      setScreenPaused: store.setScreenPaused,
+    },
+    broadcastMediaState,
+    toast,
+  });
+}
+
 export function MeetCallProvider({
   children,
   store: storeProp,
@@ -85,6 +115,7 @@ export function MeetCallProvider({
 
   useMeetCallPageLifecycle(store);
   useMeetCallTabSignal(store);
+  useMeetCallSharePause(store);
 
   return <MeetCallStoreContext.Provider value={store}>{children}</MeetCallStoreContext.Provider>;
 }

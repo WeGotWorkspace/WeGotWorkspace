@@ -67,7 +67,16 @@ describe("useMeetSharePause (#2938)", () => {
     setVisibility("hidden");
     hook.rerender({ screenOn: false });
     expect(state.screenPaused).toBe(false);
-    expect(broadcastMediaState).toHaveBeenCalledTimes(2);
+    // Stopping the share announces its own media state; the pause adds no frame.
+    expect(broadcastMediaState).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a still-hidden pause when the hook unmounts", () => {
+    const { hook, state, broadcastMediaState } = setup();
+    setVisibility("hidden");
+    hook.unmount();
+    expect(state.screenPaused).toBe(true);
+    expect(broadcastMediaState).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing on a device that keeps capturing a hidden page, or without a share", () => {

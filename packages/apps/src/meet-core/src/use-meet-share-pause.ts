@@ -45,7 +45,7 @@ export function useMeetSharePause({
 }): void {
   const { status, screenOn, screenPaused, setScreenPaused } = room;
   // Read at the moment the sharer comes back: a new toast object must not
-  // restart the listener (its cleanup would clear the pause).
+  // restart the listener (a restart re-reads the page's visibility).
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const sharing = screenOn && status === "in-call";
@@ -72,11 +72,8 @@ export function useMeetSharePause({
     };
     apply();
     document.addEventListener("visibilitychange", apply);
-    return () => {
-      document.removeEventListener("visibilitychange", apply);
-      if (!paused) return;
-      setScreenPaused(false);
-      broadcastMediaState();
-    };
+    // No resume on cleanup: the share can outlive this listener's inputs while the
+    // page is still hidden. The effect above clears the flag once sharing ends.
+    return () => document.removeEventListener("visibilitychange", apply);
   }, [broadcastMediaState, pausesWhenHidden, setScreenPaused, sharing]);
 }

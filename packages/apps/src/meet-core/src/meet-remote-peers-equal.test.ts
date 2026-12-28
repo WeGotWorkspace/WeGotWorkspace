@@ -35,6 +35,22 @@ describe("sameMeetRemotePeers", () => {
     ).toBe(false);
   });
 
+  it("sees a pause flip on the disclosed share, and treats absent as not paused", () => {
+    const sharing = { camera: true, mic: false, screen: true };
+    expect(
+      sameMeetRemotePeers(
+        [peer({ disclosedMedia: sharing })],
+        [peer({ disclosedMedia: { ...sharing, screenPaused: true } })],
+      ),
+    ).toBe(false);
+    expect(
+      sameMeetRemotePeers(
+        [peer({ disclosedMedia: sharing })],
+        [peer({ disclosedMedia: { ...sharing, screenPaused: false } })],
+      ),
+    ).toBe(true);
+  });
+
   it("sees a track added to a shared stream via the stored signature", () => {
     expect(
       sameMeetRemotePeers([peer({ streamSignature: "" })], [peer({ streamSignature: "t1:audio" })]),
