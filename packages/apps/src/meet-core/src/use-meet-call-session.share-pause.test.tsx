@@ -3,6 +3,7 @@
  */
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { createMeetCallStore } from "@/meet-core/src/meet-call-store";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 import { useMeetCallSession } from "@/meet-core/src/use-meet-call-session";
 
@@ -101,27 +102,57 @@ function mediaOf(chat: ReturnType<typeof vi.fn>, call: number) {
 }
 
 describe("useMeetCallSession share pause over HTTP media (#2938)", () => {
-  it("posts the pause and the resume as HTTP media, so older media cannot undo them", async () => {
+  it("posts a pause and resume as HTTP media after the session unmounted", async () => {
     const chat = vi.fn(async () => {});
     const room = createRoom();
     const rtc = { stunUrls: "", turnAvailable: false, forceRelay: false };
     const leaveRef = { current: null };
     const operations = { chat } as never;
-    const { rerender } = renderHook(() =>
-      useMeetCallSession({ room, rtc, isGuestSession: false, leaveRef, operations }),
+    const callStore = createMeetCallStore();
+    const { unmount } = renderHook(() =>
+      useMeetCallSession({ room, rtc, isGuestSession: false, leaveRef, operations, callStore }),
     );
     expect(chat).not.toHaveBeenCalled();
+    unmount();
 
     room.screenPausedRef.current = true;
-    (room as { screenPaused: boolean }).screenPaused = true;
-    rerender();
+    callStore.announceMediaRef.current?.();
     await vi.waitFor(() => expect(chat).toHaveBeenCalledTimes(1));
     expect(mediaOf(chat, 0)).toMatchObject({ kind: "media", screen: true, screenPaused: true });
 
     room.screenPausedRef.current = false;
-    (room as { screenPaused: boolean }).screenPaused = false;
-    rerender();
+    callStore.announceMediaRef.current?.();
     await vi.waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
     expect(mediaOf(chat, 1).screenPaused).toBeUndefined();
+  });
+
+  it("sends media one post at a time and reads the pause flag when a post goes out", async () => {
+    const releases: Array<() => void> = [];
+    const chat = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          releases.push(resolve);
+        }),
+    );
+    const room = createRoom();
+    const rtc = { stunUrls: "", turnAvailable: false, forceRelay: false };
+    const leaveRef = { current: null };
+    const operations = { chat } as never;
+    const callStore = createMeetCallStore();
+    renderHook(() =>
+      useMeetCallSession({ room, rtc, isGuestSession: false, leaveRef, operations, callStore }),
+    );
+
+    callStore.announceMediaRef.current?.(); // share start, slow
+    await vi.waitFor(() => expect(chat).toHaveBeenCalledTimes(1));
+    room.screenPausedRef.current = true;
+    callStore.announceMediaRef.current?.(); // pause, queued behind it
+    await Promise.resolve();
+    expect(chat).toHaveBeenCalledTimes(1);
+
+    releases[0]?.();
+    await vi.waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
+    expect(mediaOf(chat, 1)).toMatchObject({ screenPaused: true });
+    releases[1]?.();
   });
 });

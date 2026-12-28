@@ -251,27 +251,35 @@ export function useMeetCallSession({
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
 
+  // Media posts go out one at a time, so the mailbox order is the call order, and
+  // the pause flag is read when a post goes out, not when it was queued.
+  const mediaPostTailRef = useRef<Promise<void>>(Promise.resolve());
   const announceMediaPresence = useCallback(
-    async (mic: boolean, camera: boolean, screen?: boolean) => {
-      if (!operationsRef.current || !room.roomCodeRef.current || !room.selfIdRef.current) return;
-      if (room.statusRef.current !== "in-call") return;
-      const screenOnNow = screen ?? room.screenOnRef.current;
-      try {
-        await operationsRef.current.chat({
-          room: room.roomCodeRef.current,
-          from: room.selfIdRef.current,
-          text: buildMeetControlMessage({
-            kind: "media",
-            mic,
-            camera,
-            screen: screenOnNow,
-            ...(screenOnNow && room.screenPausedRef.current ? { screenPaused: true } : {}),
-          }),
-          sessionKey: meetRtc.getSessionKey() ?? undefined,
-        });
-      } catch {
-        // Best-effort; peers may still infer from tracks or RTP stats.
-      }
+    (mic: boolean, camera: boolean, screen?: boolean): Promise<void> => {
+      const post = async (): Promise<void> => {
+        if (!operationsRef.current || !room.roomCodeRef.current || !room.selfIdRef.current) return;
+        if (room.statusRef.current !== "in-call") return;
+        const screenOnNow = screen ?? room.screenOnRef.current;
+        try {
+          await operationsRef.current.chat({
+            room: room.roomCodeRef.current,
+            from: room.selfIdRef.current,
+            text: buildMeetControlMessage({
+              kind: "media",
+              mic,
+              camera,
+              screen: screenOnNow,
+              ...(screenOnNow && room.screenPausedRef.current ? { screenPaused: true } : {}),
+            }),
+            sessionKey: meetRtc.getSessionKey() ?? undefined,
+          });
+        } catch {
+          // Best-effort; peers may still infer from tracks or RTP stats.
+        }
+      };
+      const next = mediaPostTailRef.current.then(post);
+      mediaPostTailRef.current = next;
+      return next;
     },
     // Room fields are read via refs; omit the room object to keep this callback stable.
     [meetRtc],
@@ -332,16 +340,10 @@ export function useMeetCallSession({
     void announceMediaPresence(room.micOnRef.current, room.videoOnRef.current);
   }, [announceMediaPresence, room.micOnRef, room.videoOnRef]);
 
-  // A pause or resume also goes out as HTTP media, so it sits after the share start
-  // in the peers' mailbox and an older media message cannot undo it on their next poll.
-  const lastAnnouncedPauseRef = useRef(room.screenPaused);
-  useEffect(() => {
-    if (lastAnnouncedPauseRef.current === room.screenPaused) return;
-    lastAnnouncedPauseRef.current = room.screenPaused;
-    if (room.screenOnRef.current) {
-      void announceMediaPresence(room.micOnRef.current, room.videoOnRef.current);
-    }
-  }, [announceMediaPresence, room.screenPaused, room.screenOnRef, room.micOnRef, room.videoOnRef]);
+  // The provider posts a share pause or resume through this, also after `/meet` unmounts.
+  if (callStore) {
+    callStore.announceMediaRef.current = announceMediaPresenceEnterInCall;
+  }
 
   useMeetInboundMediaHints({
     enabled: room.status === "in-call",

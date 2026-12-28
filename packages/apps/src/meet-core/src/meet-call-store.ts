@@ -200,6 +200,12 @@ export class MeetCallStore {
 
   readonly toggleVideoRef: Ref<null | (() => void)> = { current: null };
 
+  /**
+   * Posts our current media state over HTTP. Set by the call session and kept
+   * after `/meet` unmounts, so a share pause still orders itself after older media.
+   */
+  readonly announceMediaRef: Ref<null | (() => void)> = { current: null };
+
   /** Serializes join/requestJoin across remounts so a second peer is not minted. */
   readonly joinInFlightRef: Ref<Promise<void> | null> = { current: null };
 

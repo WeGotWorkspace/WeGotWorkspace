@@ -85,10 +85,12 @@ function useMeetCallTabSignal(store: MeetCallStore): void {
 function useMeetCallSharePause(store: MeetCallStore): void {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const toast = useAppToast();
-  const broadcastMediaState = useCallback(
-    () => store.rtcSessionRef.current?.broadcastMediaState(),
-    [store],
-  );
+  // Also post it as HTTP media: it then sits after the share start in each peer's
+  // mailbox, so an older media message cannot clear the pause on their next poll.
+  const broadcastMediaState = useCallback(() => {
+    store.rtcSessionRef.current?.broadcastMediaState();
+    store.announceMediaRef.current?.();
+  }, [store]);
   useMeetSharePause({
     room: {
       status: snapshot.status,
