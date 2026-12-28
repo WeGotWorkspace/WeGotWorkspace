@@ -486,7 +486,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                 $this->share($owner, $ownerNotebookId, $grantee, write: true);
                 $target['actorNotebookId'] = $this->copyIdFor($grantee, $name);
                 $target = $this->beforeLoss($case, $target);
-                $this->requestAsUsername($grantee, 'DELETE', '/notes/notebooks/'.$target['actorNotebookId'])->assertOk();
+                $this->requestAsUsername($grantee, 'DELETE', '/notes/notebooks/'.$target['actorNotebookId'])->assertNoContent();
                 break;
             case Scope::FormerGroup:
                 $target = $this->beforeLoss($case, $target);
@@ -533,7 +533,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['since'] = (string) $this->jmap($case->actor, $method, ['ids' => []])->assertOk()->json('methodResponses.0.1.state');
         }
         if ($case->operation === 'DELETE /notes/items/{noteId}/star' || $case->variant === 'starred') {
-            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertOk();
+            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertNoContent();
         }
 
         return $target;
@@ -902,7 +902,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     private function runStarredIndex(OwnershipCase $case, array $target): void
     {
         if (in_array($case->scope, self::VISIBLE, true)) {
-            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertOk();
+            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertNoContent();
         }
 
         $ids = $this->rowIds($this->requestAs($case->actor, 'GET', '/notes/items?starred=true'));
@@ -1133,10 +1133,10 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $actorIsOwner = $target['owner'] === $this->usernameFor($case->actor);
         if ($unstar && ! $actorIsOwner) {
             // The owner starred it too; the actor's unstar must not clear that.
-            $this->requestAsUsername($target['owner'], 'POST', $path)->assertOk();
+            $this->requestAsUsername($target['owner'], 'POST', $path)->assertNoContent();
         }
         if ($unstar && in_array($case->scope, self::VISIBLE, true)) {
-            $this->requestAs($case->actor, 'POST', $path)->assertOk();
+            $this->requestAs($case->actor, 'POST', $path)->assertNoContent();
         }
 
         if ($case->outcome === Outcome::Allowed) {

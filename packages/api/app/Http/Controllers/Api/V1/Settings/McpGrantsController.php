@@ -15,6 +15,7 @@ use App\Services\Mcp\McpScopes;
 use App\Support\IsoTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class McpGrantsController
 {
@@ -32,14 +33,14 @@ final class McpGrantsController
         return ListResponse::json($grants, legacy: ['grants' => $grants]);
     }
 
-    public function destroy(Request $request, string $clientId): JsonResponse
+    public function destroy(Request $request, string $clientId): JsonResponse|Response
     {
         $user = $this->user($request);
         if (! $this->grants->revoke($user, $clientId)) {
             return ApiProblem::response(404, 'Grant not found.', 'not_found');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /**

@@ -87,7 +87,7 @@ final class PrincipalRoomAccessTest extends WgwDatabaseTestCase
         $this->removeMember('bob');
 
         $this->assertDenied($this->leave('bob', $alicePeer));
-        $this->leave('bob', $bobPeer)->assertOk()->assertJson(['ok' => true]);
+        $this->leave('bob', $bobPeer)->assertNoContent();
         $this->assertFalse(PrincipalPeer::query()->where('owner_user', 'u:bob')->exists());
         $this->assertTrue(PrincipalPeer::query()->where('peer_id', $alicePeer)->exists());
     }

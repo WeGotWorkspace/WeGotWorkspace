@@ -277,13 +277,6 @@
       }
     }
   },
-  "RtcSendEventResponse": {
-    "description": "The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll.",
-    "allOf": [
-      { "$ref": "#/components/schemas/OkResponse" },
-      { "$ref": "#/components/schemas/RtcPollResponse" }
-    ]
-  },
   "RtcSendEventRequest": {
     "type": "object",
     "required": ["to", "type"],

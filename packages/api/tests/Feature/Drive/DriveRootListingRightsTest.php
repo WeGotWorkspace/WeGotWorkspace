@@ -85,7 +85,7 @@ final class DriveRootListingRightsTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['bob' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->assertSame(self::NONE, $this->rightsByPath($this->userBearerToken(), '/users')['/users/carol']);
     }

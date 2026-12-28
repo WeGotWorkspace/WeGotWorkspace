@@ -66,7 +66,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
         $carol = $this->carolBearerToken();
 
         $this->withBearer($carol)->get($this->collabUrl(self::PATH))->assertOk();
@@ -90,7 +90,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'path' => self::PATH,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => (string) $share->json('data.publicToken'),
         ])->assertOk()->json('access_token');
@@ -143,7 +143,7 @@ final class DocsUnreadableDocAnswersTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
         $carol = $this->carolBearerToken();
 
         $this->withBearer($carol)->getJson($this->threadsUrl(self::PATH))->assertOk();

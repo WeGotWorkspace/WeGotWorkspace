@@ -89,6 +89,5 @@ export type JsContactUidBooleanMap = components["schemas"]["JsContactUidBooleanM
 export type JsContactUnsignedInt = components["schemas"]["JsContactUnsignedInt"];
 export type JsContactUTCDateTime = components["schemas"]["JsContactUTCDateTime"];
 export type JsContactVCardParams = components["schemas"]["JsContactVCardParams"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

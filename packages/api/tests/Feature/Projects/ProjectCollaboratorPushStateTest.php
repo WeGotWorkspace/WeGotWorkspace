@@ -36,7 +36,7 @@ final class ProjectCollaboratorPushStateTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $guest])->assertCreated();
         $added = $this->states($guest);
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'].'/collaborators/'.$guest)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$project['id'].'/collaborators/'.$guest)->assertNoContent();
         $removed = $this->states($guest);
         $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $guest])->assertCreated();
         $readded = $this->states($guest);

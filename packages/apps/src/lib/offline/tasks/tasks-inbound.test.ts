@@ -6,7 +6,8 @@ import {
   ingestRemoteTaskDestroyed,
   ingestRemoteTaskList,
   ingestRemoteTaskListDestroyed,
-  reconcileTaskListResync,
+  ingestRemoteTaskChanges,
+  readTasksPendingWrites,
   reconcileTasksSnapshot,
 } from "@/lib/offline/tasks/tasks-inbound";
 
@@ -19,6 +20,11 @@ const removeList = vi.fn();
 const listTasksForList = vi.fn<() => Promise<Task[]>>();
 const readCache = vi.fn<() => Promise<{ data: { tasks: Task[]; taskLists: TaskList[] } } | null>>();
 const reportConflicts = vi.fn();
+const getCached = vi.fn(async (_user: string, _id: string): Promise<Task | null> => null);
+
+async function pendingNone() {
+  return readTasksPendingWrites("ada");
+}
 
 vi.mock("@/lib/offline/core/outbox-store", () => ({
   listOutboxMutationsForDomain: () => outboxRows(),
@@ -36,6 +42,7 @@ vi.mock("@/lib/offline/tasks/tasks-offline-store", async (importOriginal) => {
     removeTaskListFromCache: (...args: unknown[]) => removeList(...args),
     listCachedTasksForList: () => listTasksForList(),
     readTasksBootstrapFromCache: () => readCache(),
+    getTaskFromCache: (user: string, id: string) => getCached(user, id),
   };
 });
 
@@ -107,6 +114,8 @@ describe("tasks-inbound", () => {
     listPending.mockResolvedValue([]);
     listTasksForList.mockResolvedValue([]);
     readCache.mockResolvedValue({ data: { tasks: [], taskLists: [] } });
+    getCached.mockReset();
+    getCached.mockResolvedValue(null);
   });
 
   it("remote rename updates a task with no local write", async () => {
@@ -195,33 +204,41 @@ describe("tasks-inbound", () => {
     expect(removeList).toHaveBeenCalledWith("ada", "work");
   });
 
-  it("list resync upserts remote tasks and drops cached tasks the list no longer has", async () => {
-    listTasksForList.mockResolvedValue([
-      task("t1", "Old title", "e1"),
-      task("t-gone", "Deleted elsewhere", "e1"),
-    ]);
+  it("a changes round upserts the changed tasks and drops the destroyed ones (#3170)", async () => {
     const renamed = task("t1", "New title", "e2");
-    await reconcileTaskListResync("ada", "inbox", [renamed]);
+    await ingestRemoteTaskChanges("ada", [renamed], ["t-gone"], await pendingNone());
     expect(upsert).toHaveBeenCalledWith("ada", renamed, false);
     expect(remove).toHaveBeenCalledWith("ada", "t-gone");
-    expect(remove).not.toHaveBeenCalledWith("ada", "t1");
-  });
-
-  it("list resync keeps a pending task the list does not have (a queued move or create)", async () => {
-    listPending.mockResolvedValue(["local-abc"]);
-    listTasksForList.mockResolvedValue([task("local-abc", "Created offline", "local-etag")]);
-    await reconcileTaskListResync("ada", "inbox", []);
-    expect(remove).not.toHaveBeenCalled();
     expect(reportConflicts).not.toHaveBeenCalled();
   });
 
-  it("list resync skips a list whose delete is queued", async () => {
+  it("a changes round keeps pending writes and reports every clash once", async () => {
     outboxRows.mockResolvedValue([
-      outbox("listDelete", { taskListId: "work", onDestroyRemoveContents: true }),
+      { ...outbox("update", { taskId: "t1", patch: { title: "Mine" } }), ifInState: "e1" },
+      { ...outbox("update", { taskId: "t2", patch: { title: "Mine too" } }), ifInState: "e1" },
     ]);
-    await reconcileTaskListResync("ada", "work", [task("t1", "Server copy", "e1", "work")]);
+    const pending = await readTasksPendingWrites("ada");
+    await ingestRemoteTaskChanges("ada", [task("t1", "Theirs", "e2")], ["t2"], pending);
     expect(upsert).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
+    expect(reportConflicts).toHaveBeenCalledTimes(1);
+    expect(reportConflicts).toHaveBeenCalledWith(["t1", "t2"]);
+  });
+
+  it("a changes round keeps a task outside the lean window only when it is cached already", async () => {
+    getCached.mockImplementation(async (_user: string, id: string) =>
+      id === "t-cached" ? task("t-cached", "Old", "e1") : null,
+    );
+    const rejectAll = () => false;
+    await ingestRemoteTaskChanges(
+      "ada",
+      [task("t-cached", "Fresh", "e2"), task("t-new", "Not kept", "e1")],
+      [],
+      await pendingNone(),
+      rejectAll,
+    );
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledWith("ada", task("t-cached", "Fresh", "e2"), false);
   });
 
   it("snapshot reconcile drops cached lists and tasks the server no longer has", async () => {

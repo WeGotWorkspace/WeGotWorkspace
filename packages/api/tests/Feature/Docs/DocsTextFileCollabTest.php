@@ -55,7 +55,7 @@ final class DocsTextFileCollabTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'comment',
             'shareWith' => ['alice' => ['access' => 'comment']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->adminBearerToken())
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode(self::PATH))

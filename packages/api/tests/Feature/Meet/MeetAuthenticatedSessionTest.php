@@ -52,13 +52,11 @@ final class MeetAuthenticatedSessionTest extends WgwDatabaseTestCase
                 'type' => 'offer',
                 'payload' => ['sdp' => 'v=0'],
             ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $this->withBearer($token)
             ->deleteJson($this->meetRoomPath('/participants/bob-peer'))
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
     }
 
     public function test_two_authenticated_users_see_each_other_in_peer_list(): void

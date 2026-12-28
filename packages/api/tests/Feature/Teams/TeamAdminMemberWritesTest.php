@@ -105,7 +105,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 
     public function test_a_team_admin_manages_the_members_of_their_team(): void
     {
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/members/erin')->assertOk();
+        $this->asUser('bob')->putJson('/api/v1/teams/t1/members/erin')->assertNoContent();
         $this->assertSame(['bob', 'dave', 'erin'], $this->memberUsernames('t1'));
 
         $list = $this->asUser('bob')->getJson('/api/v1/teams/t1/members')->assertOk()->json('list');
@@ -119,14 +119,14 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertSame(['principals/groups/t1'], array_column($erinTeams, 'id'));
         $this->assertSame([false], array_column($erinTeams, 'isTeamAdmin'));
 
-        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/members/erin')->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/members/erin')->assertNoContent();
         $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
     }
 
     public function test_a_team_admin_appoints_and_dismisses_team_admins_of_their_team(): void
     {
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertOk();
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertOk();
+        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
+        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
         $this->assertSame(['bob', 'dave'], app(TeamRoles::class)->teamAdminsOf('t1'));
         $this->assertSame(
             [true],
@@ -134,7 +134,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         );
 
         // dave may now dismiss bob, and bob may dismiss themself.
-        $this->asUser('dave')->deleteJson('/api/v1/teams/t1/admins/bob')->assertOk();
+        $this->asUser('dave')->deleteJson('/api/v1/teams/t1/admins/bob')->assertNoContent();
         $this->assertSame(['dave'], app(TeamRoles::class)->teamAdminsOf('t1'));
         // A plain member again: names only.
         $this->asUser('bob')->getJson('/api/v1/teams/t1/members')->assertOk()
@@ -167,15 +167,15 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $roles->appoint('t1', 'dave');
 
         // Removed through the team route.
-        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/members/dave')->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/members/dave')->assertNoContent();
         $this->assertSame(['bob'], $roles->teamAdminsOf('t1'));
 
         // Added back: a member again, not a team admin again.
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/members/dave')->assertOk();
+        $this->asUser('bob')->putJson('/api/v1/teams/t1/members/dave')->assertNoContent();
         $this->assertFalse($roles->isTeamAdmin('dave', 't1'));
 
         // Removed by the organization admin's member list.
-        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['members' => ['dave']])->assertOk();
+        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['members' => ['dave']])->assertNoContent();
         $this->assertSame([], $roles->teamAdminsOf('t1'));
         $this->assertFalse(TeamAdmin::query()->where('username', 'bob')->exists());
     }
@@ -196,7 +196,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
     {
         app(TeamRoles::class)->appoint('t1', 'dave');
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/users/dave')->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/admin/users/dave')->assertNoContent();
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
 
         $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
@@ -207,8 +207,8 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
     {
         $this->asUser('alice')->getJson('/api/v1/teams/t2/members')->assertOk()
             ->assertJsonPath('list.0.username', 'carol');
-        $this->asUser('alice')->putJson('/api/v1/teams/t2/admins/carol')->assertOk();
-        $this->asUser('alice')->putJson('/api/v1/teams/t2/members/erin')->assertOk();
+        $this->asUser('alice')->putJson('/api/v1/teams/t2/admins/carol')->assertNoContent();
+        $this->asUser('alice')->putJson('/api/v1/teams/t2/members/erin')->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/teams/t2/member-candidates?q=dave')->assertOk()
             ->assertJsonPath('list.0.username', 'dave');
 
@@ -221,10 +221,10 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 
     public function test_organization_admin_routes_are_unchanged(): void
     {
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/erin')->assertOk();
+        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/erin')->assertNoContent();
         $this->assertSame(['bob', 'dave', 'erin'], $this->memberUsernames('t1'));
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/erin')->assertOk();
-        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['displayName' => 'Team One'])->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/erin')->assertNoContent();
+        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['displayName' => 'Team One'])->assertNoContent();
         $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
         // A rename or a member add leaves the team admins alone.
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));

@@ -38,6 +38,5 @@ export type LinkPreview = components["schemas"]["LinkPreview"];
 export type LinkPreviewCreate = components["schemas"]["LinkPreviewCreate"];
 export type LinkPreviewIcon = components["schemas"]["LinkPreviewIcon"];
 export type LinkPreviewImage = components["schemas"]["LinkPreviewImage"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

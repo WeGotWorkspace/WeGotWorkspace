@@ -58,7 +58,7 @@ trait SharedWorkspaceFixture
                 'carol' => ['access' => self::VIEWER_ACCESS],
             ],
         ]);
-        $created->assertOk()
+        $created->assertCreated()
             ->assertJsonPath('data.shareWith.bob.access', self::EDITOR_ACCESS)
             ->assertJsonPath('data.shareWith.carol.access', self::VIEWER_ACCESS);
         $this->shareId = (string) $created->json('data.id');

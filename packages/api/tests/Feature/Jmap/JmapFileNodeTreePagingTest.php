@@ -149,7 +149,7 @@ final class JmapFileNodeTreePagingTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => [$grantee => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     public function test_query_page_sql_count_does_not_grow_with_folder_count(): void

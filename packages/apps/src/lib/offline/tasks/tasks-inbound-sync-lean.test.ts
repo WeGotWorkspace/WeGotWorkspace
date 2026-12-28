@@ -10,17 +10,19 @@ const reconcileTasksSnapshot = vi.fn();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 vi.mock("@/lib/api/wgw/tasks", () => ({
-  fetchTasksLiveBootstrap: async () => ({ data: { taskLists: [], tasks: [] } }),
+  fetchTasksLiveBootstrapWithState: async () => ({
+    bootstrap: { data: { taskLists: [], tasks: [] } },
+    state: "s1",
+  }),
   isTasksCannotCalculateChanges: () => false,
-  listTaskListChanges: async () => ({ newState: "s1", created: [], updated: [], destroyed: [] }),
-  listTaskLists: vi.fn(),
-  listTasks: vi.fn(),
+  pullTasksChanges: vi.fn(),
 }));
 vi.mock("@/lib/offline/core/connectivity-sync-runner", () => ({
   withOutboxLock: async (_d: string, _u: string, fn: () => unknown) => fn(),
   withOutboxLockIfFree: async (_d: string, _u: string, fn: () => unknown) => fn(),
 }));
 vi.mock("@/lib/offline/tasks/tasks-offline-store", () => ({
+  listCachedTasksForList: async () => [],
   readTasksChangesState: async () => null,
   writeTasksChangesState: vi.fn(),
 }));
@@ -32,7 +34,7 @@ vi.mock("@/lib/offline/tasks/tasks-inbound", () => ({
     lists: new Set(),
     deletingLists: new Set(),
   }),
-  reconcileTaskListResync: vi.fn(),
+  ingestRemoteTaskChanges: vi.fn(),
   reconcileTasksSnapshot: (...args: unknown[]) => reconcileTasksSnapshot(...args),
 }));
 vi.mock("@/lib/offline/core/opened-items", () => ({

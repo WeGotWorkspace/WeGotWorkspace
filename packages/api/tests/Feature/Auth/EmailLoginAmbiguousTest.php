@@ -67,8 +67,7 @@ final class EmailLoginAmbiguousTest extends WgwDatabaseTestCase
             SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
         ]);
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'shared@example.test'])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertSame(0, ApiPasswordResetToken::query()->count());
     }

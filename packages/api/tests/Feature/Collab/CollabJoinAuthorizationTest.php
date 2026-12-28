@@ -72,7 +72,7 @@ final class CollabJoinAuthorizationTest extends WgwDatabaseTestCase
             'path' => '/users/bob/workspace',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => $publicToken,
         ])->assertOk()->json('access_token');
@@ -142,7 +142,7 @@ final class CollabJoinAuthorizationTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->joinRoom($this->carolBearerToken(), RoomTestHelper::fileRoomId(self::DOC_PATH), 'Carol')
             ->assertOk()

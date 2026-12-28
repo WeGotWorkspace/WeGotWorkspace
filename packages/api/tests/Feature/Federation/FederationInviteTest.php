@@ -271,7 +271,7 @@ final class FederationInviteTest extends WgwDatabaseTestCase
         $created = $this->withBearer($token)->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => 'anna'])->assertCreated();
         $id = (int) $created->json('id');
 
-        $this->withBearer($token)->deleteJson(self::BASE."/invitations/{$id}")->assertOk();
+        $this->withBearer($token)->deleteJson(self::BASE."/invitations/{$id}")->assertNoContent();
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, (string) $created->json('token'), 'sub-1', 'anna', 'Anna'));
         $this->withBearer($token)->deleteJson(self::BASE."/invitations/{$id}")->assertStatus(409);
         $this->withBearer($token)->postJson(self::BASE."/invitations/{$id}/reissue")->assertStatus(409);

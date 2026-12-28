@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Exceptions\ApiHttpException;
 use App\Models\User;
 use App\Services\Auth\Mfa\UserMfaService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 /**
  * Admin reset of a user's two-factor (#2273), for a lost phone or a secret
@@ -17,7 +17,7 @@ final class MfaResetsController
 {
     public function __construct(private UserMfaService $mfa) {}
 
-    public function __invoke(string $username): JsonResponse
+    public function __invoke(string $username): Response
     {
         $username = strtolower(trim($username));
         if (! User::query()->where('username', $username)->exists()) {
@@ -25,6 +25,6 @@ final class MfaResetsController
         }
         $this->mfa->reset($username);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

@@ -150,7 +150,7 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
                 'kind' => 'member',
                 'defaultAccess' => 'view',
                 'shareWith' => ['dave' => ['access' => 'view']],
-            ])->assertOk();
+            ])->assertCreated();
         }
 
         // A row names its file by node id (#3034).

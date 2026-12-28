@@ -52,7 +52,7 @@ async function storedByOtherTab(
 
 /**
  * Push entry point for Tasks (#1665). The server's `Task` and `TaskList`
- * states are the REST task-list changes state this cache stores, so a pushed
+ * states are one account state, the JMAP state this cache stores, so a pushed
  * state equal to the stored one needs no pull.
  *
  * `owns` says whether this tab pulls for the browser. A tab that

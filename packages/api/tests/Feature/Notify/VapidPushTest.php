@@ -81,7 +81,7 @@ final class VapidPushTest extends WgwDatabaseTestCase
     {
         $id = $this->seedDueSharedNotification('alice');
         $token = $this->issueBearerTokenFor('alice');
-        $this->withBearer($token)->postJson('/api/v1/notifications/'.$id.'/local-ack')->assertOk();
+        $this->withBearer($token)->postJson('/api/v1/notifications/'.$id.'/local-ack')->assertNoContent();
 
         Carbon::setTestNow(Carbon::now()->addSeconds(NotificationDelivery::LOCAL_ACK_GRACE_SECONDS));
         app(VapidPushService::class)->sweepDue();

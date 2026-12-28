@@ -44,9 +44,9 @@
     "properties": {
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -114,9 +114,9 @@
       },
       "title": { "type": ["string", "null"] },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -258,9 +258,9 @@
       "uid": { "type": "string" },
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -324,9 +324,9 @@
     "properties": {
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {

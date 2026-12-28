@@ -34,7 +34,7 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
                 'kind' => 'member',
                 'defaultAccess' => 'view',
                 'shareWith' => ['alice' => ['access' => 'comment']],
-            ])->assertOk();
+            ])->assertCreated();
         }
     }
 

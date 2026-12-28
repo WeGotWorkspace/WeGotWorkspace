@@ -87,7 +87,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->carolBearerToken())
             ->getJson('/api/v1/files/node?id='.$id)
@@ -187,7 +187,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
             'path' => '/users/bob/public.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $guestToken = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => (string) $share->json('data.publicToken'),
         ])->assertOk()->json('access_token');

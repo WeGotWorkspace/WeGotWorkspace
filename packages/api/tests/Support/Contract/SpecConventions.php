@@ -27,10 +27,11 @@ final class SpecConventions
         'enum-case' => 'Write our own enum values in lowercase snake_case, like error codes (#3140). A value a standard fixes (iCalendar, JSContact, JOSE, OAuth) goes in SpecConventions::STANDARD_ENUM_VALUES; an old value kept for one release goes under a schema marked "deprecated": true.',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
-        'date-time' => 'Send a time as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement.',
+        'date-time' => 'Send a moment as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated, and the completed time of a task is a moment too. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement. A wall-clock start/end/due is not a moment: it refers to JmapLocalDateTime and travels with its timeZone (RFC 8984), never converted to UTC; a clock time of day has a "pattern".',
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
+        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body, and no "ok" next to real data (SpecConventions::OK_AS_RESULT lists an "ok" that is a result and can be false); a background job started → 202; anything else → 200. A create* POST that answers without 201 on purpose (it issues a token, returns what already exists, returns the parent, or has nothing to return) goes in SpecConventions::CREATE_WITHOUT_201 with its reason.',
     ];
 
     /** Query parameters and answer fields of paging styles other than cursor/nextCursor (#3141). */
@@ -78,6 +79,34 @@ final class SpecConventions
         'GET /calendars/working-hours',
         'GET /capabilities',
         'GET /settings/state',
+    ];
+
+    /**
+     * Answers whose "ok" is a result that can be false, not a repeat of the status code.
+     */
+    private const OK_AS_RESULT = [
+        'POST /admin/search/jobs', // the reindex job's outcome
+        'POST /admin/update-jobs', // the update run's outcome
+        'POST /installer/action', // a wizard step's outcome, shown next to its error
+    ];
+
+    /**
+     * create* POSTs that answer without 201 on purpose, with the reason (#3143).
+     */
+    private const CREATE_WITHOUT_201 = [
+        'createAuthToken', 'createNativeToken', 'createAuthGuestSession', 'createFilesShareSession', // issue tokens: an OAuth token answer is 200 (RFC 6749 §5.1)
+        'createFilesRoom', // resolves the existing collab room of a document
+        'createLinkPreview', // the same link answers the same stored preview
+        'createChatChannelFileAccess', // a read-only check
+        'createFilesVersionCheckpoint', // a checkpoint sent again answers the version stored the first time
+        'createFilesStar', // starring twice is the same star; answers the node
+        'createSettingsTotp', // starts a setup; nothing exists until it is confirmed
+        'createCalendarRsvp', // a reply to an existing invitation
+        'createAdminUser', 'createAdminGroup', // answer 204: the old body was only {ok: true}; #3143 adds no fields
+        'createAuthGuestSignInLink', 'createAuthPasswordReset', // the same 204 for every address, so nothing leaks
+        'createCspReport', // a report sink
+        'createNotesItemStar', // starring twice is the same star, like createFilesStar
+        'createThreadEntryReaction', 'createFilesThreadReaction', 'createChatMessageReaction', 'createFilesThreadReply', // answer the parent with the reaction or reply in it
     ];
 
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
@@ -138,6 +167,25 @@ final class SpecConventions
                 if (in_array($status[0], ['4', '5'], true) && ! $this->isErrorBody($responses[$status])) {
                     $found['error-schema'][] = "{$key} {$status}";
                 }
+            }
+
+            foreach ($responses as $status => $response) {
+                foreach ($this->resolve($response)['content'] ?? [] as $media) {
+                    if (preg_match('~/([A-Za-z]*OkResponse)$~', (string) ($media['schema']['$ref'] ?? ''), $ok) === 1) {
+                        $found['status-code'][] = "{$key} {$status} {$ok[1]}";
+                    } elseif (array_keys($this->topLevelProperties($media['schema'] ?? null)) === ['ok']) {
+                        $found['status-code'][] = "{$key} {$status} ok-only body";
+                    } elseif (((string) $status)[0] === '2' && isset($this->topLevelProperties($media['schema'] ?? null)['ok']) && ! in_array($key, self::OK_AS_RESULT, true)) {
+                        $found['status-code'][] = "{$key} {$status} ok field";
+                    }
+                }
+            }
+            $successes = array_values(array_filter(array_map('strval', array_keys($responses)), fn (string $status) => $status[0] === '2'));
+            if ($method === 'post' && is_string($id) && str_starts_with($id, 'create') && $successes !== [] && array_intersect(['201', '202'], $successes) === [] && ! in_array($id, self::CREATE_WITHOUT_201, true)) {
+                $found['status-code'][] = "{$key} create without 201";
+            }
+            if ($method === 'post' && preg_match('~/[a-z-]*jobs$~', $key) === 1 && ! in_array('202', $successes, true)) {
+                $found['status-code'][] = "{$key} job start without 202";
             }
 
             if ((isset($responses['412']) || isset($responses['428'])) && ! $this->declaresPrecondition($op, $pathParameters)) {
@@ -497,6 +545,15 @@ final class SpecConventions
                             $found[] = "{$at}.{$name}";
                         }
                     }
+                    // A start/end/due says which kind of time it is: a JmapLocalDateTime (with its
+                    // timeZone), a UTC moment ("format"), or a clock time ("pattern").
+                    if (in_array($name, ['start', 'end', 'due'], true) && ! $this->saysWhichTime($property)) {
+                        $found[] = "{$at}.{$name}";
+                    }
+                    // A completed string is the moment the task was done (iCalendar COMPLETED is UTC).
+                    if ($name === 'completed' && in_array('string', (array) ($property['type'] ?? []), true) && ! $this->saysWhichTime($property)) {
+                        $found[] = "{$at}.{$name}";
+                    }
                     $this->dateTimeBreaks($property, "{$at}.{$name}", $found);
                 }
             } elseif ($key === 'items') {
@@ -505,6 +562,38 @@ final class SpecConventions
                 $this->dateTimeBreaks($child, is_int($key) ? "{$at}[{$key}]" : "{$at}.{$key}", $found);
             }
         }
+    }
+
+    /**
+     * A time says which kind it is: its own "format" or "pattern", or a $ref, allOf,
+     * anyOf or oneOf option that does (JmapLocalDateTime counts: its timeZone says how to read it).
+     *
+     * @param  array<mixed>  $property
+     */
+    private function saysWhichTime(array $property, int $depth = 0): bool
+    {
+        if ($depth > 5) {
+            return false;
+        }
+        if (isset($property['format']) || isset($property['pattern'])) {
+            return true;
+        }
+        if (isset($property['$ref'])) {
+            if (str_ends_with((string) $property['$ref'], '/JmapLocalDateTime')) {
+                return true;
+            }
+
+            return $this->saysWhichTime($this->resolve($property), $depth + 1);
+        }
+        foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
+            foreach ((array) ($property[$keyword] ?? []) as $option) {
+                if (is_array($option) && $this->saysWhichTime($option, $depth + 1)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -10,8 +10,8 @@ use App\Services\Auth\RefreshCookie;
 use App\Services\Auth\UiSessionService;
 use App\Services\Auth\UserSessionRevoker;
 use App\Services\Installer\InstallerWebBase;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cookie;
 
 final class RevokeController
@@ -24,7 +24,7 @@ final class RevokeController
         private RefreshCookie $refreshCookie,
     ) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request): Response
     {
         $principal = $this->bearerAuth->authenticate($request->header('Authorization'));
         $refreshToken = $this->refreshCookie->read($request);
@@ -35,7 +35,7 @@ final class RevokeController
             $this->sessions->bumpEpoch($principal['username']);
         }
 
-        return response()->json(['ok' => true])
+        return response()->noContent()
             ->withCookie(Cookie::forget('sabre_ui_auth', $this->uiSession->issuedCookiePath(InstallerWebBase::detect())))
             ->withCookie($this->refreshCookie->forget());
     }

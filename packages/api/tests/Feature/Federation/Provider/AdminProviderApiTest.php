@@ -131,7 +131,7 @@ final class AdminProviderApiTest extends ProviderTestCase
         $code = $this->obtainCode($clientId, $pkce['challenge']);
         $refresh = (string) $this->postJson('/oidc/token', $this->tokenForm($clientId, $code, $pkce['verifier']))->assertOk()->json('refresh_token');
 
-        $this->admin()->deleteJson('/api/v1/admin/federation/clients/'.$clientId)->assertOk();
+        $this->admin()->deleteJson('/api/v1/admin/federation/clients/'.$clientId)->assertNoContent();
         $this->assertSame(0, FederationClient::query()->count());
         $this->assertNotNull(FederationGrant::query()->firstOrFail()->revoked_at);
         $this->assertSame(0, FederationRefreshToken::query()->whereNull('revoked_at')->count());

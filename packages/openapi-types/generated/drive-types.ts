@@ -88,6 +88,5 @@ export type DriveStarUpdateResult = components["schemas"]["DriveStarUpdateResult
 export type DriveUpdatedResponse = components["schemas"]["DriveUpdatedResponse"];
 export type DriveUserData = components["schemas"]["DriveUserData"];
 export type DriveUserResponse = components["schemas"]["DriveUserResponse"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

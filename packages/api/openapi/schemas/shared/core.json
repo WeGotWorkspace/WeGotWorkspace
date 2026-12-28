@@ -1,12 +1,4 @@
 {
-  "OkResponse": {
-    "type": "object",
-    "properties": {
-      "ok": {
-        "type": "boolean"
-      }
-    }
-  },
   "CapabilitiesResponse": {
     "type": "object",
     "required": ["apiVersion", "mailClient", "auth", "domains"],

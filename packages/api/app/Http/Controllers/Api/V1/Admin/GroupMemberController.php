@@ -7,23 +7,23 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Exceptions\ApiHttpException;
 use App\Services\Admin\AdminConstants;
 use App\Services\Settings\GroupDirectoryService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 final class GroupMemberController
 {
     public function __construct(private GroupDirectoryService $groups) {}
 
-    public function store(string $group, string $username): JsonResponse
+    public function store(string $group, string $username): Response
     {
         return $this->mutate($group, $username, true);
     }
 
-    public function destroy(string $group, string $username): JsonResponse
+    public function destroy(string $group, string $username): Response
     {
         return $this->mutate($group, $username, false);
     }
 
-    private function mutate(string $group, string $username, bool $enabled): JsonResponse
+    private function mutate(string $group, string $username, bool $enabled): Response
     {
         if (! preg_match('/^[a-z0-9_-]{2,63}$/', $group) || ! preg_match('/^[a-z0-9_-]{2,63}$/', $username)) {
             throw new ApiHttpException(400, 'Invalid team or username.', 'bad_request');
@@ -39,6 +39,6 @@ final class GroupMemberController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

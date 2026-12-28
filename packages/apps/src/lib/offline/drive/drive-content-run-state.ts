@@ -3,11 +3,16 @@
  * row only shows a spinner for a file the current run will still download, and
  * a failed download shows as failed (#2063 measurement 2).
  *
- * - The queue lives in memory: the run belongs to this tab, and a closed tab or
- *   a reload never leaves a stale "downloading" mark behind.
+ * - The queue lives in memory ({@link createContentRunQueue}): the run belongs
+ *   to this tab, and a closed tab or a reload never leaves a stale mark behind.
  * - Failures are kept in the meta store, so they survive a reload and the next
  *   run can stop retrying a file that keeps failing.
  */
+import {
+  contentRunKey,
+  createContentRunQueue,
+  type ContentRunToken,
+} from "@/lib/offline/core/content-run-queue";
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 
 const FAILURES_META_KEY = "drive:auto-sync:content-failures";
@@ -25,69 +30,32 @@ export type DriveContentFailure = {
 export type DriveContentFailures = Readonly<Record<string, DriveContentFailure>>;
 
 /** One run of the automatic copy; only the account's current run may change its queue. */
-export type DriveContentRunToken = { readonly username: string; readonly id: number };
+export type DriveContentRunToken = ContentRunToken;
 
-type RunState = { id: number; queued: Set<string> };
-
-const runs = new Map<string, RunState>();
-let nextRunId = 1;
-const listeners = new Set<() => void>();
-
-function key(path: string): string {
-  return path.trim().replace(/^\/+/, "");
-}
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
+const queue = createContentRunQueue();
+const key = contentRunKey;
 
 /** Called after the queue changes or a failure is written. */
-export function subscribeDriveContentRunState(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const subscribeDriveContentRunState = queue.subscribe;
 
 /**
  * Starts a run for `paths` and replaces any earlier run's queue for this
  * account. A run that was replaced keeps going until its abort lands; its
  * token no longer matches, so it cannot touch the newer run's rows.
  */
-export function beginDriveContentRun(
-  username: string,
-  paths: readonly string[],
-): DriveContentRunToken {
-  const id = nextRunId;
-  nextRunId += 1;
-  runs.set(username, { id, queued: new Set(paths.map(key)) });
-  emit();
-  return { username, id };
-}
+export const beginDriveContentRun = queue.begin;
 
 /** True while `token` is still the account's current run. */
-export function isCurrentDriveContentRun(token: DriveContentRunToken): boolean {
-  return runs.get(token.username)?.id === token.id;
-}
+export const isCurrentDriveContentRun = queue.isCurrent;
 
 /** One file is done (stored, failed or skipped): it no longer spins. */
-export function finishDriveContentRunItem(token: DriveContentRunToken, path: string): void {
-  const run = runs.get(token.username);
-  if (run?.id !== token.id) return;
-  if (run.queued.delete(key(path))) emit();
-}
+export const finishDriveContentRunItem = queue.finishItem;
 
 /** The run ended or was aborted: nothing it left behind still downloads. */
-export function endDriveContentRun(token: DriveContentRunToken): void {
-  if (!isCurrentDriveContentRun(token)) return;
-  runs.delete(token.username);
-  emit();
-}
+export const endDriveContentRun = queue.end;
 
 /** True while this tab's run will still download `path`. */
-export function isDriveContentQueued(username: string, path: string): boolean {
-  return runs.get(username)?.queued.has(key(path)) ?? false;
-}
+export const isDriveContentQueued = queue.isQueued;
 
 export async function readDriveContentFailures(username: string): Promise<DriveContentFailures> {
   try {
@@ -106,7 +74,7 @@ async function writeFailures(username: string, failures: DriveContentFailures): 
   } catch {
     // The row only loses its failed mark.
   }
-  emit();
+  queue.notify();
 }
 
 /** Writes are chained per account, so two finishing items do not drop each other's update. */
@@ -164,6 +132,6 @@ export function shouldAutoRetryDriveContent(
 
 /** Test hook: forget every in-memory run. */
 export function resetDriveContentRunStateForTests(): void {
-  runs.clear();
+  queue.reset();
   writeChains.clear();
 }

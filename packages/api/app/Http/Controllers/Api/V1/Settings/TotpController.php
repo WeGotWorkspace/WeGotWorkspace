@@ -15,6 +15,7 @@ use App\Services\Auth\Mfa\TotpService;
 use App\Services\Auth\Mfa\UserMfaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 
 /**
@@ -78,13 +79,13 @@ final class TotpController
         return self::recoveryCodesResponse($this->mfa->enable($username, $step));
     }
 
-    public function disable(Request $request): JsonResponse
+    public function disable(Request $request): Response
     {
         $username = $this->username($request);
         $this->assertCurrentCode($username, $request);
         $this->mfa->disable($username);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     public function recoveryCodes(Request $request): JsonResponse

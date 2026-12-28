@@ -27,6 +27,5 @@ export type FileVersionRestoreResponse = components["schemas"]["FileVersionResto
 export type FileVersionRestoreResult = components["schemas"]["FileVersionRestoreResult"];
 export type FileVersionScriptCheckpoint = components["schemas"]["FileVersionScriptCheckpoint"];
 export type FileVersionUpdateRequest = components["schemas"]["FileVersionUpdateRequest"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

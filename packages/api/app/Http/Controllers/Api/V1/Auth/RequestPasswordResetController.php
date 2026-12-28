@@ -6,13 +6,13 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Requests\Api\V1\PasswordResetRequestRequest;
 use App\Services\Auth\PasswordRecoveryService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 final class RequestPasswordResetController
 {
     public function __construct(private PasswordRecoveryService $recovery) {}
 
-    public function __invoke(PasswordResetRequestRequest $request): JsonResponse
+    public function __invoke(PasswordResetRequestRequest $request): Response
     {
         $validated = $request->validated();
         $this->recovery->requestReset(
@@ -20,6 +20,6 @@ final class RequestPasswordResetController
             (string) $request->ip()
         );
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

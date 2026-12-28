@@ -74,8 +74,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
                 "# Together\n\nHello collab.\n",
                 "\x01\x02\x03\xff",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $storage = app(WgwStorage::class)->files();
         $storedMarkdown = (string) $storage->get('users/alice/docs/together.md');
@@ -171,8 +170,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
                 $markdown,
                 "\x01\x02\x03\xff",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $response = $this->withBearer($token)
             ->getJson('/api/v1/search/results?'.http_build_query([
@@ -206,8 +204,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode(self::ROOM), "# Together\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         if ($index->liveByKey($key) === null) {
             $this->assertNotNull($index->recordCreate($key, null, null, WriteKind::Discovered));
@@ -218,8 +215,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode(self::ROOM), $markdown)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $row = $index->liveByKey($key);
         $this->assertNotNull($row);
@@ -238,8 +234,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode(self::ROOM), "# Together\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         if ($index->liveByKey($key) === null) {
             $this->assertNotNull($index->recordCreate($key, null, null, WriteKind::Discovered));
@@ -255,8 +250,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
                 null,
                 "\x01\x02\x03\xff",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $after = $index->liveByKey($key);
         $this->assertNotNull($after);
@@ -283,8 +277,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
                 "# Hello World\n",
                 "\x00\x00",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode(self::ROOM_WITH_SPACES))
@@ -300,8 +293,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode($path), "# Personal\n\nMy Drive note.\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode($path))
@@ -316,8 +308,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode($path), "version: 1\nfeature: docs\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $storage = app(WgwStorage::class)->files();
         $stored = (string) $storage->get('users/alice/docs/config.yaml');
@@ -337,8 +328,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode($path), "name,value\nalpha,1\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode($path))

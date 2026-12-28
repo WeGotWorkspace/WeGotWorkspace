@@ -96,7 +96,7 @@ final class DocAttachmentsTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->carolBearerToken())->get(
             '/api/v1/files/content?id='.$personalImage->node_id,

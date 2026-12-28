@@ -98,7 +98,7 @@ final class NotesController
         }
     }
 
-    public function putCollaboration(NoteCollaborativePutRequest $request, string $noteId): JsonResponse
+    public function putCollaboration(NoteCollaborativePutRequest $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $validated = $request->validated();
@@ -119,7 +119,7 @@ final class NotesController
             $this->header($request, CollabExternalWrite::HEADER),
         );
 
-        return response()->json(['ok' => true])->header('ETag', $etag);
+        return response()->noContent()->header('ETag', $etag);
     }
 
     public function patch(NotePatchRequest $request, string $noteId): JsonResponse
@@ -143,34 +143,38 @@ final class NotesController
         );
     }
 
-    public function destroy(Request $request, string $noteId): JsonResponse
+    public function destroy(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json(
-            $this->notes->delete(
-                $principal['username'],
-                $noteId,
-                $this->header($request, 'If-Match'),
-                $this->header($request, 'If-Unmodified-Since'),
-                // Match Note/set destroy: If-Match is optional. Field updates still require it.
-                requirePrecondition: false,
-            )
+        $this->notes->delete(
+            $principal['username'],
+            $noteId,
+            $this->header($request, 'If-Match'),
+            $this->header($request, 'If-Unmodified-Since'),
+            // Match Note/set destroy: If-Match is optional. Field updates still require it.
+            requirePrecondition: false,
         );
+
+        return response()->noContent();
     }
 
-    public function star(Request $request, string $noteId): JsonResponse
+    public function star(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->notes->star($principal['username'], $noteId));
+        $this->notes->star($principal['username'], $noteId);
+
+        return response()->noContent();
     }
 
-    public function unstar(Request $request, string $noteId): JsonResponse
+    public function unstar(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->notes->unstar($principal['username'], $noteId));
+        $this->notes->unstar($principal['username'], $noteId);
+
+        return response()->noContent();
     }
 
     public function changes(Request $request): JsonResponse

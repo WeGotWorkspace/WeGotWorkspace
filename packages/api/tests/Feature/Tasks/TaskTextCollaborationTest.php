@@ -81,7 +81,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     {
         $response = $this->firstSave('Plan, renamed', 'Typed together');
 
-        $response->assertOk()->assertJsonPath('ok', true);
+        $response->assertNoContent();
         $this->assertSame('"'.sha1(self::STATE).'"', $response->headers->get('ETag'));
         $this->readText()->assertJsonPath('title', 'Plan, renamed')->assertJsonPath('description', 'Typed together');
         $state = $this->readState()->assertOk();
@@ -92,7 +92,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
     public function test_a_text_save_runs_the_shared_task_write_path(): void
     {
-        $this->firstSave('Searchable new title', 'Typed together')->assertOk();
+        $this->firstSave('Searchable new title', 'Typed together')->assertNoContent();
 
         // Like a REST PATCH, the task is not copied into search (#3035); its status is untouched.
         $this->assertSame(0, SearchDocument::query()->where('object_id', (int) $this->object()->id)->count());
@@ -101,7 +101,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
     public function test_an_empty_description_removes_it(): void
     {
-        $this->firstSave('Plan', '')->assertOk();
+        $this->firstSave('Plan', '')->assertNoContent();
 
         $this->assertStringNotContainsString('DESCRIPTION', (string) $this->object()->calendardata);
         $this->readText()->assertJsonPath('description', '');
@@ -109,27 +109,27 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
     public function test_state_preconditions(): void
     {
-        $this->firstSave('Plan', 'One')->assertOk();
+        $this->firstSave('Plan', 'One')->assertNoContent();
 
         $this->save('Plan', 'Two', [])->assertStatus(428);
         $this->save('Plan', 'Two', ['If-None-Match' => '*'])->assertStatus(412);
         $this->save('Plan', 'Two', ['If-Match' => '"stale"'])->assertStatus(412);
-        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag()])->assertOk();
+        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag()])->assertNoContent();
     }
 
     public function test_a_status_change_is_not_an_outside_write(): void
     {
-        $this->firstSave('Plan', 'One')->assertOk();
+        $this->firstSave('Plan', 'One')->assertNoContent();
         $this->patchTask(['workflowStatus' => 'in-process']);
 
         $this->readState()->assertOk()->assertHeaderMissing(CollabExternalWrite::HEADER);
-        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag()])->assertOk();
+        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag()])->assertNoContent();
         $this->assertStringContainsString('STATUS:IN-PROCESS', (string) $this->object()->calendardata);
     }
 
     public function test_the_state_read_names_the_content_tag_of_the_text_it_was_saved_with(): void
     {
-        $this->firstSave('Plan', 'One')->assertOk();
+        $this->firstSave('Plan', 'One')->assertNoContent();
         $saved = (string) $this->readText()->headers->get('ETag');
         $this->readState()->assertOk()->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, $saved);
 
@@ -141,7 +141,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
     public function test_a_rest_title_edit_is_an_outside_write_the_save_must_name(): void
     {
-        $this->firstSave('Plan', 'One')->assertOk();
+        $this->firstSave('Plan', 'One')->assertNoContent();
         $this->patchTask(['title' => 'From MCP']);
 
         $this->readState()->assertOk()->assertHeader(CollabExternalWrite::HEADER, '1');
@@ -153,7 +153,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->assertSame('From MCP', $this->readText()->json('title'));
 
         $seen = (string) $this->readText()->headers->get('ETag');
-        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag(), CollabExternalWrite::HEADER => $seen])->assertOk();
+        $this->save('Plan', 'Two', ['If-Match' => $this->stateTag(), CollabExternalWrite::HEADER => $seen])->assertNoContent();
         $this->readState()->assertOk()->assertHeaderMissing(CollabExternalWrite::HEADER);
     }
 
@@ -208,7 +208,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
     public function test_a_second_vtodo_added_by_a_native_client_keeps_the_first_tasks_state(): void
     {
         $this->taskId = $this->seedTaskViaPdo('bob', 'multi.ics', $this->todo('First', 'One', 'multi-first'));
-        $this->firstSave('First', 'Typed')->assertOk();
+        $this->firstSave('First', 'Typed')->assertNoContent();
         $current = (string) CalendarObject::query()->where('uri', 'multi.ics')->firstOrFail()->calendardata;
         $second = "BEGIN:VTODO\r\nUID:multi-second\r\nSUMMARY:Second\r\nEND:VTODO\r\n";
         $this->updateTaskViaPdo('bob', 'multi.ics', str_replace("END:VCALENDAR\r\n", $second."END:VCALENDAR\r\n", $current));
@@ -224,7 +224,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
     public function test_a_patch_that_read_the_task_before_a_text_save_is_refused_and_lands_on_retry(): void
     {
-        $this->firstSave('Plan', 'One')->assertOk();
+        $this->firstSave('Plan', 'One')->assertNoContent();
         $staleEtag = (string) $this->showTask()->json('etag');
         $stateTag = $this->stateTag();
 
@@ -235,7 +235,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
                 return;
             }
             $interleaved = true;
-            $this->save('Plan', 'Typed meanwhile', ['If-Match' => $stateTag])->assertOk();
+            $this->save('Plan', 'Typed meanwhile', ['If-Match' => $stateTag])->assertNoContent();
         });
 
         $this->withBearer($this->issueBearerTokenFor('bob'))
@@ -260,7 +260,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
 
         $this->taskId = 'urn.ics#'.$uid;
         $this->readText()->assertOk()->assertJsonPath('title', 'First');
-        $this->firstSave('First', 'Typed')->assertOk();
+        $this->firstSave('First', 'Typed')->assertNoContent();
         $this->showTask();
     }
 
@@ -271,7 +271,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->putCollaborationAs('bob', 'Typed', $history, 'Plan', [
             'If-None-Match' => '*',
             CollabExternalWrite::HEADER => (string) $this->readText()->headers->get('ETag'),
-        ])->assertOk();
+        ])->assertNoContent();
         $sourceId = (int) CalendarObject::query()->where('uri', self::OBJECT_URI)->value('id');
         $this->assertSame(1, TaskYjsState::query()->where('calendar_object_id', $sourceId)->count());
         $workId = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
@@ -293,7 +293,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->assertSame(0, TaskYjsState::query()->where('calendar_object_id', $sourceId)->count());
         $this->assertSame(0, TaskYjsState::query()->count());
         // The next save in list B seeds afresh and must name the text it read.
-        $this->firstSave('Plan', 'Typed again')->assertOk();
+        $this->firstSave('Plan', 'Typed again')->assertNoContent();
         $this->assertSame(self::STATE, $this->readState()->assertOk()->getContent());
     }
 
@@ -307,7 +307,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->taskId = 'multi#multi-second';
         $staleEtag = (string) $this->showTask()->json('etag');
         $this->taskId = 'multi#multi-first';
-        $this->firstSave('First', 'Typed')->assertOk();
+        $this->firstSave('First', 'Typed')->assertNoContent();
 
         $this->taskId = 'multi#multi-second';
         $this->withBearer($this->issueBearerTokenFor('bob'))
@@ -318,7 +318,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
             ->deleteJson($this->taskUrl())
-            ->assertOk();
+            ->assertNoContent();
         $this->taskId = 'multi#multi-first';
         $this->assertSame('Typed', $this->readText()->json('description'));
         $this->readState()->assertOk();
@@ -330,14 +330,14 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->taskId = $this->seedTaskViaPdo('bob', 'pair.ics', $this->todo('First', 'One', $first));
         $this->addSecondVtodo('pair.ics', 'second-of-two');
         $this->taskId = 'pair#'.$first;
-        $this->firstSave('First', 'Saved')->assertOk();
+        $this->firstSave('First', 'Saved')->assertNoContent();
         $this->taskId = 'pair#second-of-two';
-        $this->firstSave('Second', 'Other')->assertOk();
+        $this->firstSave('Second', 'Other')->assertNoContent();
         $etag = (string) $this->showTask()->json('etag');
 
         // The first task's text save lands between the delete's lookup and its lock.
         $this->taskId = 'pair#'.$first;
-        $this->interleave(fn () => $this->save('First', 'Typed meanwhile', ['If-Match' => $this->stateTag()])->assertOk());
+        $this->interleave(fn () => $this->save('First', 'Typed meanwhile', ['If-Match' => $this->stateTag()])->assertNoContent());
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->withHeader('If-Match', $etag)
             ->deleteJson('/api/v1/tasks/items/'.rawurlencode('pair#second-of-two'))
@@ -349,7 +349,7 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->withHeader('If-Match', $etag)
             ->deleteJson('/api/v1/tasks/items/'.rawurlencode('pair#second-of-two'))
-            ->assertOk();
+            ->assertNoContent();
         $this->flushHeaders();
         $this->assertSame('Typed meanwhile', $this->readText()->json('description'));
         $this->assertSame([$first], TaskYjsState::query()->pluck('vtodo_uid')->all());
@@ -369,9 +369,9 @@ final class TaskTextCollaborationTest extends WgwDatabaseTestCase
         $this->taskId = $this->seedTaskViaPdo('bob', 'pair.ics', $this->todo('First', 'One', 'first-of-two'));
         $this->addSecondVtodo('pair.ics', 'second-of-two');
         $this->taskId = 'pair#first-of-two';
-        $this->firstSave('First', 'Saved')->assertOk();
+        $this->firstSave('First', 'Saved')->assertNoContent();
         $this->taskId = 'pair#second-of-two';
-        $this->firstSave('Second', 'Other')->assertOk();
+        $this->firstSave('Second', 'Other')->assertNoContent();
         $before = (string) CalendarObject::query()->where('uri', 'pair.ics')->firstOrFail()->calendardata;
         $etag = (string) $this->showTask()->json('etag');
 
