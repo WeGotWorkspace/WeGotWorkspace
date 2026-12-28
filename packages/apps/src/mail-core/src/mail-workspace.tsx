@@ -1,6 +1,7 @@
 import { mailAccountLabel } from "@/mail-core/src/mail-sidebar-accounts";
+import type { MailListFilters } from "@/mail-core/src/mail-list-model";
 import { FolderPlus, Mail, PenSquare } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -170,27 +171,59 @@ function MailWorkspaceScoped({
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const viewAccountId =
     shell.mailboxes.find((mailbox) => mailbox.id === viewMailboxId(view))?.accountId ?? null;
-  const composeMenuItems: DropdownMenuItemProps[] = [
-    ...(data.accounts.length > 1
-      ? data.accounts.map((account) => ({
-          id: `compose-${account.id}`,
-          label: account.name,
-          description: account.address,
-          icon: <PenSquare aria-hidden />,
-          onClick: () => composer.openNew(account.id),
-        }))
-      : []),
-    ...(data.accounts.length > 0
-      ? [
-          {
-            id: "new-folder",
-            label: L.newFolderMenu,
-            icon: <FolderPlus aria-hidden />,
-            onClick: () => setNewFolderOpen(true),
-          },
-        ]
-      : []),
-  ];
+  // The sidebar's fixed parts are made once: a click in the list or sidebar re-renders the
+  // workspace, and these would otherwise render again with it.
+  const { openNew } = composer;
+  const { setFilters } = shell;
+  const closeSidebarRef = useRef<() => void>(() => {});
+  const composeMenuItems = useMemo<DropdownMenuItemProps[]>(
+    () => [
+      ...(data.accounts.length > 1
+        ? data.accounts.map((account) => ({
+            id: `compose-${account.id}`,
+            label: account.name,
+            description: account.address,
+            icon: <PenSquare aria-hidden />,
+            onClick: () => openNew(account.id),
+          }))
+        : []),
+      ...(data.accounts.length > 0
+        ? [
+            {
+              id: "new-folder",
+              label: L.newFolderMenu,
+              icon: <FolderPlus aria-hidden />,
+              onClick: () => setNewFolderOpen(true),
+            },
+          ]
+        : []),
+    ],
+    [data.accounts, L.newFolderMenu, openNew],
+  );
+  const newMenu = useMemo(
+    () =>
+      filteredOut ? undefined : (
+        <SidebarSegmentedNewMenu
+          mainLabel={L.compose}
+          menuLabel={L.composeMenu}
+          icon={<PenSquare />}
+          onMainAction={() => {
+            openNew();
+            dismissSidebarOverlay(closeSidebarRef.current);
+          }}
+          items={composeMenuItems}
+        />
+      ),
+    [filteredOut, L.compose, L.composeMenu, openNew, composeMenuItems],
+  );
+  const sidebarFooter = useMemo(
+    () => <WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />,
+    [session, onLogout],
+  );
+  const onToggleFilter = useCallback(
+    (key: keyof MailListFilters) => setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
+    [setFilters],
+  );
 
   const answerActive = useCallback(
     (mode: "reply" | "replyAll" | "forward", messageId?: string) => {
@@ -212,46 +245,21 @@ function MailWorkspaceScoped({
         detailScrollResetKey={showDetail && active ? active.id : ""}
         // The suite detail desk (Notes, Tasks, Contacts): empty state placement, action bar inset.
         workspaceRoot={{ className: cn("mail-workspace note-detail-desk", className) }}
-        sidebar={(c) => (
-          <AppSidebar
-            settingsAppId="mail"
-            appSwitchSubtitle={L.appName}
-            open={c.sidebarOpen}
-            onCloseMobile={c.closeSidebar}
-            footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
-            primaryButton={
-              filteredOut ? undefined : (
-                <SidebarSegmentedNewMenu
-                  mainLabel={L.compose}
-                  menuLabel={L.composeMenu}
-                  icon={<PenSquare />}
-                  onMainAction={() => {
-                    composer.openNew();
-                    dismissSidebarOverlay(c.closeSidebar);
-                  }}
-                  items={composeMenuItems}
-                />
-              )
-            }
-          >
-            {filteredOut ? null : (
-              <>
-                <SidebarSection
-                  items={sidebar.primaryItems.map((item) => ({
-                    ...item,
-                    onClick: () => {
-                      item.onClick?.();
-                      dismissSidebarOverlay(c.closeSidebar);
-                    },
-                  }))}
-                />
-                {sidebar.accountSections.map((section) => (
+        sidebar={(c) => {
+          closeSidebarRef.current = c.closeSidebar;
+          return (
+            <AppSidebar
+              settingsAppId="mail"
+              appSwitchSubtitle={L.appName}
+              open={c.sidebarOpen}
+              onCloseMobile={c.closeSidebar}
+              footer={sidebarFooter}
+              primaryButton={newMenu}
+            >
+              {filteredOut ? null : (
+                <>
                   <SidebarSection
-                    key={section.account.id}
-                    title={mailAccountLabel(section.account, L)}
-                    collapsed={section.collapsed}
-                    onToggleCollapsed={section.onToggleCollapsed}
-                    items={section.items.map((item) => ({
+                    items={sidebar.primaryItems.map((item) => ({
                       ...item,
                       onClick: () => {
                         item.onClick?.();
@@ -259,21 +267,36 @@ function MailWorkspaceScoped({
                       },
                     }))}
                   />
-                ))}
-                <TagSidebarSection
-                  title={L.sectionTags}
-                  tags={sidebar.tagEntries.map((entry) => ({
-                    ...entry,
-                    onSelect: () => {
-                      entry.onSelect();
-                      dismissSidebarOverlay(c.closeSidebar);
-                    },
-                  }))}
-                />
-              </>
-            )}
-          </AppSidebar>
-        )}
+                  {sidebar.accountSections.map((section) => (
+                    <SidebarSection
+                      key={section.account.id}
+                      title={mailAccountLabel(section.account, L)}
+                      collapsed={section.collapsed}
+                      onToggleCollapsed={section.onToggleCollapsed}
+                      items={section.items.map((item) => ({
+                        ...item,
+                        onClick: () => {
+                          item.onClick?.();
+                          dismissSidebarOverlay(c.closeSidebar);
+                        },
+                      }))}
+                    />
+                  ))}
+                  <TagSidebarSection
+                    title={L.sectionTags}
+                    tags={sidebar.tagEntries.map((entry) => ({
+                      ...entry,
+                      onSelect: () => {
+                        entry.onSelect();
+                        dismissSidebarOverlay(c.closeSidebar);
+                      },
+                    }))}
+                  />
+                </>
+              )}
+            </AppSidebar>
+          );
+        }}
         list={(c) =>
           filteredOut
             ? {
@@ -302,8 +325,7 @@ function MailWorkspaceScoped({
                 listLoading,
                 filters: shell.filters,
                 threaded: shell.threaded,
-                onToggleFilter: (key) =>
-                  shell.setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
+                onToggleFilter,
                 onSetThreaded: shell.setThreaded,
                 searchQuery: shell.searchQuery,
                 setSearchQuery: shell.setSearchQuery,
