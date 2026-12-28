@@ -378,6 +378,30 @@ describe("chat inbound over JMAP (#3218)", () => {
     expect(ids.slice(0, 999).filter((id) => !cached.has(id))).toEqual([]);
   }, 60_000);
 
+  it("keeps paging when a later window collapses to the overlap id", async () => {
+    seedChannels(1, 0);
+    const ids: string[] = [];
+    for (let i = 0; i < 1000; i += 1) {
+      const row = message("chat-0", `m ${i}`);
+      ids.push(row.id);
+      server.seedRecord("ChatMessage", row as never);
+    }
+    let queries = 0;
+    server.beforeRequest = (calls) => {
+      if (!calls.some(([name]) => name === "ChatMessage/query")) return;
+      queries += 1;
+      if (queries !== 2) return;
+      for (let i = 0; i <= 498; i += 1) server.remoteDestroyRecord("ChatMessage", ids[i]);
+      for (let i = 501; i < 1000; i += 1) server.remoteDestroyRecord("ChatMessage", ids[i]);
+    };
+
+    await syncMeetChatInbound(username);
+
+    const cached = new Set((await listCachedChatMessages(username)).map((row) => row.id));
+    expect(cached.has(ids[499])).toBe(true);
+    expect(cached.has(ids[500])).toBe(true);
+  }, 60_000);
+
   it("confirms a mesh preview the server has, in the same request", async () => {
     const [id] = seedChannels(1, 0);
     await syncMeetChatInbound(username);

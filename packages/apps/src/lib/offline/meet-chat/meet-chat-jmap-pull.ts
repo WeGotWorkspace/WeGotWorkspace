@@ -436,11 +436,7 @@ export async function pullChatHistories(
           walk.oldest = query.ids[0] ?? walk.oldest;
         }
         const more =
-          walk.whole &&
-          walk.start !== null &&
-          walk.start > 0 &&
-          query.ids.length > (overlapped ? 1 : 0) &&
-          walk.pages < MAX_HISTORY_PAGES;
+          walk.whole && walk.start !== null && walk.start > 0 && walk.pages < MAX_HISTORY_PAGES;
         if (more) continue;
         left = left.filter((other) => other !== walk);
         const wrote = await settleHistory(username, walk, uiIdByChannel);
