@@ -1,4 +1,5 @@
 import {
+  chatAttachmentsToWire,
   chatMessageFromWire,
   deleteChatMessage,
   isMeetChatGone,
@@ -100,7 +101,7 @@ async function sendQueuedMessage(
         ...(payload.parentId ? { parentId: payload.parentId } : {}),
         ...(payload.mentions?.length ? { mentions: payload.mentions } : {}),
         ...(payload.attachments?.length
-          ? { attachments: payload.attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
+          ? { attachments: chatAttachmentsToWire(payload.attachments) }
           : {}),
         ...(payload.previewIds?.length ? { previewIds: payload.previewIds } : {}),
       });

@@ -17,6 +17,7 @@ import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
   chatFilesToWire,
+  chatAttachmentsToWire,
   checkChatFileAccess,
   chatMessageFromWire,
   createChatChannel,
@@ -322,9 +323,7 @@ export function createHybridMeetChatOperations(
             body: optimistic.body,
             ...(parentId ? { parentId } : {}),
             ...(mentions.length ? { mentions } : {}),
-            ...(attachments.length
-              ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
-              : {}),
+            ...(attachments.length ? { attachments: chatAttachmentsToWire(attachments) } : {}),
             ...(files.length ? { files: chatFilesToWire(files) } : {}),
             ...(previewIds.length ? { previewIds } : {}),
           }),
@@ -413,11 +412,8 @@ export function createHybridMeetChatOperations(
     // Offline there is no card: the message goes without one (#2492).
     requestLinkPreview: async (url, signal) =>
       readBrowserOnline() ? requestLinkPreview(url, signal) : null,
-    uploadImage: async (channelId, file, opts) => {
-      // DM images go into the real dm- collection: find-or-create it first.
-      const restChannelId = await resolveRestChannelId(username, channelId);
-      return uploadChatImage(restChannelId, file, opts);
-    },
+    // The upload is the sender's own blob; the send stores it in the channel (DMs included).
+    uploadImage: async (_channelId, file, opts) => uploadChatImage(file, opts),
     imageDrive: createWgwDriveOperations("/"),
     reply: async (parentId, body, opts) => {
       const parent = await getCachedChatMessage(username, parentId);
