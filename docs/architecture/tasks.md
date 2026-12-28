@@ -59,7 +59,7 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 - **The app keeps its model.** `JmapTasksAdapter` maps both ways at the client boundary. Dexie rows and queued outbox payloads keep the app's Task and TaskList shape: no schema bump, and REST-era queued payloads are translated when sent.
 - **Stays on REST:** ICS import, live task text (Yjs) and the members picker. MCP task tools call the repositories directly, not over HTTP.
 
-**History:** Before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)), because there was no active JMAP Tasks draft. -07 (November 2026) is one. The REST list, item and capabilities routes are still registered and will be removed in chunk F of #3170.
+**History:** Before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)), because there was no active JMAP Tasks draft. -07 (November 2026) is one. Chunk F of #3170 removed the REST list, item and capabilities routes.
 
 **Why:** Tasks was the only app on its own protocol, and the CLI needs one standard surface. JMAP also cuts requests: one changes round replaces a list `/changes` plus a re-list of every changed list. Measured with 1001 tasks in 5 lists, Tasks requests and bytes, REST → JMAP ([method](../../.agents/specs/3170-tasks-jmap/measurements.md)):
 
@@ -440,7 +440,7 @@ Full matrix (REST field names): [`packages/api/docs/tasks/ics-jmap-task-conversi
 
 - **Principal:** `principals/users/{username}` today; group principals when sharing lands.
 - **ACL:** `calendarinstances.access` (1=owner, 2=read, 3=read-write); CalDAV sharing plugin.
-- **App API:** `POST /api/v1/jmap` with `urn:ietf:params:jmap:tasks` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)). The web app uses JMAP. The REST list, item and capabilities routes remain until chunk F of #3170; after it, REST stays for import (`/tasks/items/import`), live text (`/tasks/items/{id}/text`) and the members picker (`/tasks/tasklists/{id}/members`).
+- **App API:** `POST /api/v1/jmap` with `urn:ietf:params:jmap:tasks` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)). The web app uses JMAP. The REST list, item and capabilities routes are gone (#3170 chunk F); REST stays for import (`/tasks/items/import`), live text (`/tasks/items/{id}/text`) and the members picker (`/tasks/tasklists/{id}/members`).
 
 **Installer note:** Fresh installs seed VEVENT calendars (`default`, `home`, `work`) plus one VTODO-only task list, `inbox`, named "Personal" (an existing task list keeps its name, and no `tasks-home` or `tasks-work` is created). Upgrade path:
 
