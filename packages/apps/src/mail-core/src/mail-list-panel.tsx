@@ -1,5 +1,10 @@
 import { MailFilterMenu } from "@/mail-core/src/mail-filter-menu";
-import { mailFiltersActive, type MailListFilters } from "@/mail-core/src/mail-list-model";
+import {
+  mailFiltersActive,
+  mailListRows,
+  type MailListFilters,
+  type MailListRowItem,
+} from "@/mail-core/src/mail-list-model";
 import {
   useCallback,
   useEffect,
@@ -18,14 +23,25 @@ import type { MailAccount, MailThread } from "@/lib/models/mail-types";
 import { ViewHeader } from "@/view-header/src/view-header";
 import { WorkspaceList } from "@/workspace-list/src/workspace-list";
 import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
+import { ListStickyHeader } from "@/list-sticky-header/src/list-sticky-header";
 import { MailListRow } from "@/mail-core/src/mail-list-row";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import "@/mail-core/src/mail-list-panel.css";
 
 /** A row before it is measured: sender line, subject, a two-line preview and the gap under it. */
 const MAIL_ROW_ESTIMATE_PX = 108;
-const threadKey = (thread: MailThread) => thread.id;
-const threadRowEstimate = () => MAIL_ROW_ESTIMATE_PX;
+/** A date header: the shared sticky header's height (2.25rem). */
+const MAIL_HEADER_ESTIMATE_PX = 36;
+const rowKey = (row: MailListRowItem) => row.key;
+const rowEstimate = (row: MailListRowItem) =>
+  row.kind === "header" ? MAIL_HEADER_ESTIMATE_PX : MAIL_ROW_ESTIMATE_PX;
+const isDateHeader = (row: MailListRowItem) => row.kind === "header";
+const headerId = (key: string) => `mail-list-${key.replace(/[^a-z0-9-]/gi, "-")}`;
+
+/** A date section: its sticky header sticks for exactly its own rows. */
+function renderDateSection(header: MailListRowItem, content: ReactNode[]) {
+  return <section aria-labelledby={headerId(header.key)}>{content}</section>;
+}
 
 /**
  * End of a folder's list: when it scrolls into view, one more page of older mail is asked for
@@ -153,6 +169,16 @@ export function MailListPanel({
       onArchive,
     ],
   );
+  const rows = useMemo(() => mailListRows(threads), [threads]);
+  const renderRow = useCallback(
+    (row: MailListRowItem) =>
+      row.kind === "header" ? (
+        <ListStickyHeader id={headerId(row.key)} emphasis={row.label} variant="frost" />
+      ) : (
+        renderThread(row.thread)
+      ),
+    [renderThread],
+  );
   const paintActiveId = !multiSelecting && selectedIds.includes(activeId) ? activeId : "";
   const pinnedKeys = useMemo(() => (activeId ? [activeId] : []), [activeId]);
 
@@ -191,10 +217,12 @@ export function MailListPanel({
       <>
         <WorkspaceList
           className="mail-list-panel__list"
-          items={threads}
-          getKey={threadKey}
-          renderItem={renderThread}
-          estimateSize={threadRowEstimate}
+          items={rows}
+          getKey={rowKey}
+          renderItem={renderRow}
+          estimateSize={rowEstimate}
+          isHeader={isDateHeader}
+          renderSection={renderDateSection}
           pinnedKeys={pinnedKeys}
           isTouch={isTouch}
           activeId={paintActiveId}
