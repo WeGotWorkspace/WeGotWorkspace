@@ -109,7 +109,7 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
 - **Inputs:** the collab PUT and its precondition rules — `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:166`; the framed body — `path: packages/api/app/Services/Collab/FramedPayload.php:58`; the text-fields store — `path: packages/api/app/Services/Collab/CollabTextState.php:220`; the data-disk precedent — `path: packages/api/app/Services/Versions/VersionBlobs.php:33`; hard-delete hook — `path: packages/api/app/Services/Versions/VersionRecorder.php:122`
 - **Done when:**
   - The tables `collab_update_log` and `collab_epochs`, and a `CollabUpdateLog` service that both the files store and the text-fields store use, exist.
-  - Load (`format=yjs-log`), append (`POST …/updates`), fold and compact (`PUT` with `foldsThrough` / `compactFrom`, If-Match required) and archive (`GET …/archive`) work for `files/collaboration` and for the Notes and Tasks state routes, as in the spec's API table.
+  - Load (`format=yjs_log`), append (`POST …/updates`), fold and compact (`PUT` with `foldsThrough` / `compactFrom`, If-Match required) and archive (`GET …/archive`) work for `files/collaboration` and for the Notes and Tasks state routes, as in the spec's API table.
   - `409 epoch_changed` (with `epoch` and `archived`), `409 epochs_disabled`, `409 client_outdated` (phase 2 only, see the spec's Migration), `410 epoch_archive_gone`, `412`, `428`, `413 collab_update_too_large`, `413 collab_log_full` and `413 collab_base_too_large` are problem details with `code`.
   - The per-request cap is 256 KiB. The hard base caps are Docs 8 MiB, Sheets 16 MiB and text fields 2 MiB, and they replace `MAX_YJS_BYTES`, `MAX_SHEET_YJS_BYTES` and the Tasks state cap.
   - Retention follows the spec's rule (an archive goes only when it is outside the newest 3 *and* older than 30 days), in nightly maintenance. Purging a node purges its log and archives.
@@ -136,7 +136,7 @@ None — every choice is made. Spike 10 § 5 left four product decisions open. T
   - Saves send `mergeUpdatesV2` of the non-server `updateV2` events since the last acknowledged append, gzipped when supported, on the existing debounce.
   - Pending updates survive a reload in IndexedDB. A one-time state-vector diff covers unknown pending state.
   - Text rides on saves at most every 30 s, and on hide, close and fold.
-  - Load uses `format=yjs-log` and applies base plus entries.
+  - Load uses `format=yjs_log` and applies base plus entries.
   - In `mode: fold` (phase 1) every save is a fold. In `mode: append`, any client folds past the fold threshold, riding on a save, and folds on close. A `412` on a fold keeps the pending updates and saves them again after a reload.
   - Text parts carry `textMatch`, and a `textWritten: false` answer updates the client's content tag.
   - The shape registry has the `epochs` capability (`capture`, `rebuild`, `replay`) for Docs, Sheets and text fields. Compaction at open and close first appends and acknowledges everything pending, reloads, and rebuilds from exactly the server's base plus entries. It uses the deterministic epoch id (`Y.snapshot` hash of that source) and rebuild client id, and is refused by the server while the setting is off.

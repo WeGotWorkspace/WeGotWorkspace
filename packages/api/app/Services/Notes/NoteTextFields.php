@@ -7,6 +7,7 @@ namespace App\Services\Notes;
 use App\Models\CalendarObject;
 use App\Models\NoteYjsState;
 use App\Services\Collab\CollabTextFields;
+use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Notes\Conversion\NoteJournalConverter;
 
 /**
@@ -44,11 +45,11 @@ final class NoteTextFields implements CollabTextFields
         );
     }
 
-    /** Notes stores what the 5 MiB request limit lets through, as before. */
+    /** The text-fields hard base cap (#2446). */
     #[\Override]
-    public function maxStateBytes(): ?int
+    public function maxStateBytes(): int
     {
-        return null;
+        return CollabTextLog::MAX_BASE_BYTES;
     }
 
     /**

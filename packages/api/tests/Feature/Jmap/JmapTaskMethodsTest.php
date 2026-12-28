@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\CalendarObject;
+use App\Models\CollabEpoch;
+use App\Models\CollabUpdateLogEntry;
 use App\Models\Principal;
 use App\Services\Calendars\CalendarCollectionUris;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Testing\TestResponse;
@@ -185,6 +190,33 @@ final class JmapTaskMethodsTest extends WgwDatabaseTestCase
         // Carol shares the Team list and sees the moved task.
         $this->call1('carol', 'TaskList/get', ['accountId' => 'carol']);
         $this->assertSame([], $this->call1('carol', 'Task/get', ['accountId' => 'carol', 'ids' => [$id]])['notFound']);
+    }
+
+    public function test_a_move_and_a_destroy_drop_the_tasks_collab_log(): void
+    {
+        $this->call1('bob', 'TaskList/get', ['accountId' => 'bob']);
+        $team = CalendarCollectionUris::groupTaskListApiId(self::TEAM);
+        $mover = $this->seedTaskViaPdo('bob', 'mover.ics', $this->ics('Mover', 'u-mover'));
+        $gone = $this->seedTaskViaPdo('bob', 'gone.ics', $this->ics('Gone', 'u-gone'));
+        $log = app(CollabUpdateLog::class);
+        foreach (['mover.ics' => 'u-mover', 'gone.ics' => 'u-gone'] as $uri => $uid) {
+            $objectId = (int) CalendarObject::query()->where('uri', $uri)->value('id');
+            $log->append(CollabLogIds::task($objectId, $uid), 'e0', "\x02typed", 0, $objectId);
+        }
+        $this->assertSame(2, CollabEpoch::query()->count());
+
+        // #2446: a move makes a new calendar object, so the text-fields document id
+        // changes and the old log goes with the old object; a destroy drops it too.
+        $set = $this->call1('bob', 'Task/set', [
+            'accountId' => 'bob',
+            'update' => [$mover => ['taskListIds' => [$team => true]]],
+            'destroy' => [$gone],
+        ]);
+        $this->assertArrayHasKey($mover, $set['updated'], json_encode($set['notUpdated']) ?: '');
+        $this->assertSame([$gone], $set['destroyed']);
+
+        $this->assertSame(0, CollabEpoch::query()->count());
+        $this->assertSame(0, CollabUpdateLogEntry::query()->count());
     }
 
     public function test_a_patch_removes_single_alerts_and_participants(): void
