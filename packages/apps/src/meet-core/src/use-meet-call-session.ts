@@ -296,6 +296,7 @@ export function useMeetCallSession({
     setError: room.setError,
     announceMediaPresence,
     cameraBlockedRef,
+    cameraStoppedRef: room.cameraStoppedRef,
     micOnRef: room.micOnRef,
     videoOnRef: room.videoOnRef,
     screenOnRef: room.screenOnRef,
@@ -309,8 +310,11 @@ export function useMeetCallSession({
   }
 
   const announceMediaPresenceEnterInCall = useCallback(() => {
-    void announceMediaPresence(room.micOnRef.current, room.videoOnRef.current);
-  }, [announceMediaPresence, room.micOnRef, room.videoOnRef]);
+    void announceMediaPresence(
+      room.micOnRef.current,
+      room.videoOnRef.current && !room.cameraStoppedRef.current,
+    );
+  }, [announceMediaPresence, room.cameraStoppedRef, room.micOnRef, room.videoOnRef]);
 
   useMeetInboundMediaHints({
     enabled: room.status === "in-call",

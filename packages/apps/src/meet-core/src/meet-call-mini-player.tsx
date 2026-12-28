@@ -95,7 +95,7 @@ function MeetCallMiniPlayerCard({ store }: { store: MeetCallStore }) {
           id: selfId,
           name: snapshot.displayName.trim() || "You",
           level: snapshot.micOn ? (levels[selfId] ?? 0) : 0,
-          videoOn: snapshot.videoOn,
+          videoOn: snapshot.videoOn && !snapshot.cameraStopped,
           screenOn: snapshot.screenOn,
           stream: store.localStreamRef.current,
         },

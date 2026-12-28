@@ -58,6 +58,7 @@ export async function openMissingMeetMic(
 export type MeetMicToggleDeps = {
   micOnRef: FlagRef;
   videoOnRef: FlagRef;
+  cameraStoppedRef?: FlagRef;
   localStreamRef: StreamRef;
   setMicOn: (on: boolean) => void;
   setError: (message: string) => void;
@@ -70,6 +71,7 @@ export type MeetMicToggleDeps = {
 export function useMeetMicToggle({
   micOnRef,
   videoOnRef,
+  cameraStoppedRef,
   localStreamRef,
   setMicOn,
   setError,
@@ -99,7 +101,7 @@ export function useMeetMicToggle({
     stream?.getAudioTracks().forEach((track) => {
       track.enabled = next;
     });
-    void announceMediaPresence(next, videoOnRef.current);
+    void announceMediaPresence(next, videoOnRef.current && cameraStoppedRef?.current !== true);
   }, [
     announceMediaPresence,
     currentMediaWanted,
@@ -109,5 +111,6 @@ export function useMeetMicToggle({
     setError,
     setMicOn,
     videoOnRef,
+    cameraStoppedRef,
   ]);
 }

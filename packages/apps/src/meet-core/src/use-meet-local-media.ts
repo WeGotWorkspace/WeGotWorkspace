@@ -67,6 +67,8 @@ type UseMeetLocalMediaArgs = {
   announceMediaPresence: (mic: boolean, camera: boolean, screen?: boolean) => Promise<void>;
   /** Instance ceiling `audio`: the camera must stay off. */
   cameraBlockedRef?: MutableRefObject<boolean>;
+  /** Set while the camera stopped on its own: peers see the camera off, and nothing reopens it. */
+  cameraStoppedRef?: MutableRefObject<boolean>;
   micOnRef: MutableRefObject<boolean>;
   videoOnRef: MutableRefObject<boolean>;
   screenOnRef: MutableRefObject<boolean>;
@@ -84,6 +86,7 @@ export function useMeetLocalMedia({
   setError,
   announceMediaPresence,
   cameraBlockedRef,
+  cameraStoppedRef,
   micOnRef,
   videoOnRef,
   screenOnRef: _screenOnRef,
@@ -122,6 +125,11 @@ export function useMeetLocalMedia({
   }, []);
 
   const cameraAllowed = useCallback(() => cameraBlockedRef?.current !== true, [cameraBlockedRef]);
+  /** What peers should see: the camera is wanted and has not stopped. */
+  const cameraShown = useCallback(
+    () => videoOnRef.current && cameraStoppedRef?.current !== true,
+    [cameraStoppedRef, videoOnRef],
+  );
 
   /**
    * What the user wants right now. Read after every `getUserMedia`: the prompt
@@ -137,7 +145,7 @@ export function useMeetLocalMedia({
   const ensureLocalMedia = useCallback(async () => {
     if (cameraSwitchRef.current) await settleMeetCameraSwitch(cameraSwitchRef);
     const mic = micOnRef.current;
-    const video = videoOnRef.current && cameraAllowed();
+    const video = videoOnRef.current && cameraAllowed() && cameraStoppedRef?.current !== true;
     const current = localStreamRef.current;
     if (current) {
       if (mic && current.getAudioTracks().length === 0) {
@@ -187,6 +195,7 @@ export function useMeetLocalMedia({
     screenStreamRef,
     selectedCamId,
     selectedMicId,
+    cameraStoppedRef,
     videoOnRef,
   ]);
 
@@ -203,6 +212,7 @@ export function useMeetLocalMedia({
   const toggleMic = useMeetMicToggle({
     micOnRef,
     videoOnRef,
+    cameraStoppedRef,
     localStreamRef,
     setMicOn,
     setError,
@@ -218,7 +228,7 @@ export function useMeetLocalMedia({
       track.enabled = false;
     });
     setMicOn(false);
-    void announceMediaPresence(false, videoOnRef.current);
+    void announceMediaPresence(false, cameraShown());
     return true;
   }, [announceMediaPresence, localStreamRef, micOnRef, setMicOn, videoOnRef]);
 
@@ -281,7 +291,7 @@ export function useMeetLocalMedia({
     await sendLiveMeetCamera(cameraTrackRef, localStreamRef.current, meetRtc.replaceVideoTrack);
     setScreenOn(false);
     publishScreen(null);
-    void announceMediaPresence(micOnRef.current, videoOnRef.current, false);
+    void announceMediaPresence(micOnRef.current, cameraShown(), false);
   }, [
     announceMediaPresence,
     cameraTrackRef,
@@ -291,7 +301,7 @@ export function useMeetLocalMedia({
     meetRtc,
     stopAllScreenTracks,
     setScreenOn,
-    videoOnRef,
+    cameraShown,
   ]);
 
   const startScreenShare = useCallback(async () => {
@@ -322,7 +332,7 @@ export function useMeetLocalMedia({
         void stopScreenShare();
       };
       setScreenOn(true);
-      void announceMediaPresence(micOnRef.current, videoOnRef.current, true);
+      void announceMediaPresence(micOnRef.current, cameraShown(), true);
     } catch (e) {
       if (isDisplayCaptureUserCancel(e)) return;
       if (isDisplayCaptureUnsupportedError(e)) {
@@ -343,7 +353,7 @@ export function useMeetLocalMedia({
     setScreenOn,
     stopAllScreenTracks,
     stopScreenShare,
-    videoOnRef,
+    cameraShown,
   ]);
 
   const toggleScreenShare = useCallback(async () => {
