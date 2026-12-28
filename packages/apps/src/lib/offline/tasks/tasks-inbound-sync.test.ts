@@ -144,7 +144,7 @@ vi.mock("@/lib/offline/core/offline-session", async (importOriginal) => ({
 
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
-  isFetchNetworkError: vi.fn((error: unknown) => error instanceof TypeError),
+  isServerUnreachableError: vi.fn((error: unknown) => error instanceof TypeError),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 

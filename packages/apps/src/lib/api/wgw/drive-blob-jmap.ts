@@ -65,7 +65,12 @@ export async function uploadJmapPart(
     body: part,
     signal,
   };
-  const res = await wgwFetch(toApiRelativePath(url), { ...init, onUploadProgress: onSent });
+  // The headers timer would count the body upload, so a big part on a slow uplink never finishes.
+  const res = await wgwFetch(toApiRelativePath(url), {
+    ...init,
+    onUploadProgress: onSent,
+    noResponseTimeout: true,
+  });
   if (res.ok) {
     const payload = (await res.json()) as { blobId?: string; size?: number };
     if (!payload.blobId) throw new UnexpectedApiResponseError("JMAP upload returned no blobId");
