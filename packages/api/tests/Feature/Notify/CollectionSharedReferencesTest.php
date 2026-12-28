@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -29,6 +30,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class CollectionSharedReferencesTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
+    use TasksOverJmap;
 
     private const SENTINEL = 'Sentinel-e07d';
 
@@ -172,9 +174,9 @@ final class CollectionSharedReferencesTest extends WgwDatabaseTestCase
             'notes' => $this->asBob()->patchJson('/api/v1/notes/notebooks/'.$this->created('/api/v1/notes/notebooks', $name), [
                 'shareWith' => $grant,
             ])->assertOk(),
-            'tasks' => $this->asBob()->patchJson('/api/v1/tasks/tasklists/'.$this->created('/api/v1/tasks/tasklists', $name), [
+            'tasks' => $this->tasksAs('bob')->updateTaskList((string) $this->tasksAs('bob')->createTaskList(['name' => $name])->assertSucceeded()->json('id'), [
                 'shareWith' => $grant,
-            ])->assertOk(),
+            ])->assertSucceeded(),
             default => $this->asBob()->postJson('/api/v1/jmap', [
                 'using' => [JmapCapabilities::CORE, JmapCapabilities::CALENDARS],
                 'methodCalls' => [['Calendar/set', ['accountId' => 'bob', 'create' => ['c' => [

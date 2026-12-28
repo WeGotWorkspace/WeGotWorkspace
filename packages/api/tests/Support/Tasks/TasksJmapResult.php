@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * The REST-shaped body sits in a TestResponse, so `assertJsonPath`,
  * `assertJsonCount` and the other JSON assertions read it as they read a REST
- * response. They first assert that the call worked.
+ * response. They first assert that the call worked. The write's `X-Wgw-*`
+ * response headers (such as X-Wgw-Notified) are on it too.
  *
  * @mixin TestResponse<Response>
  */
@@ -34,14 +35,22 @@ final class TasksJmapResult
      * @param  array<string, mixed>  $rest  the REST-shaped body (empty on a refusal)
      * @param  array<string, mixed>|null  $error  the refusal; null when the call worked
      * @param  array<string, mixed>  $jmap  the raw JMAP response of the write or read
+     * @param  array<string, list<string|null>>  $headers  HTTP headers of the write's `/jmap` response (e.g. X-Wgw-Notified)
      */
     public function __construct(
         array $rest,
         private readonly ?array $error,
         private readonly array $jmap = [],
         private readonly int $httpStatus = 200,
+        array $headers = [],
     ) {
-        $this->body = TestResponse::fromBaseResponse(new JsonResponse($rest === [] ? new \stdClass : $rest));
+        $response = new JsonResponse($rest === [] ? new \stdClass : $rest);
+        foreach ($headers as $name => $values) {
+            if (str_starts_with(strtolower((string) $name), 'x-wgw-')) {
+                $response->headers->set((string) $name, $values);
+            }
+        }
+        $this->body = TestResponse::fromBaseResponse($response);
     }
 
     public function succeeded(): bool
@@ -59,12 +68,16 @@ final class TasksJmapResult
 
     /**
      * Asserts the call was refused with this SetError or method error type
-     * (`notFound`, `forbidden`, `invalidProperties`, `wgw:etagMismatch`, ...).
+     * (`notFound`, `forbidden`, `invalidProperties`, `wgw:etagMismatch`, ...),
+     * and with this description when one is given (the REST error text).
      */
-    public function assertSetError(string $type): self
+    public function assertSetError(string $type, ?string $description = null): self
     {
         Assert::assertNotNull($this->error, 'Expected the SetError '.$type.', but the JMAP call worked.');
         Assert::assertSame($type, $this->error['type'] ?? null, 'Unexpected JMAP refusal: '.json_encode($this->error));
+        if ($description !== null) {
+            Assert::assertSame($description, $this->error['description'] ?? null);
+        }
 
         return $this;
     }
@@ -98,6 +111,12 @@ final class TasksJmapResult
     public function json(?string $key = null): mixed
     {
         return $this->body->json($key);
+    }
+
+    /** `headers` reads the REST-shaped response's headers, as on a TestResponse. */
+    public function __get(string $name): mixed
+    {
+        return $this->body->{$name};
     }
 
     /**

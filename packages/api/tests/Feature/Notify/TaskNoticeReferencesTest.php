@@ -8,8 +8,8 @@ use App\Models\Notification;
 use App\Models\Principal;
 use App\Services\Notify\VapidPushService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -22,7 +22,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
 {
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const SENTINEL = 'Sentinel-71aa';
@@ -35,14 +35,13 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
         $this->setUpTasksFixtures();
         $this->seedInboxTaskListFor('alice');
         $this->seedSharedTeam('crew', 'bob', 'alice', 'carol');
-        $this->listId = (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Groceries'])
-            ->assertCreated()
+        $this->listId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Groceries'])
+            ->assertSucceeded()
             ->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
-        ]])->assertOk();
+        ]])->assertSucceeded();
     }
 
     /**
@@ -101,7 +100,7 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
     public function test_a_renamed_task_shows_its_current_title(): void
     {
         $taskId = $this->assignedTask('Buy milk');
-        $this->patchAs('bob', $taskId, ['title' => 'Buy oat milk'])->assertOk();
+        $this->patchAs('bob', $taskId, ['title' => 'Buy oat milk'])->assertSucceeded();
 
         $this->assertSame('Bob assigned you Buy oat milk', $this->inbox('alice')[0]['title']);
     }
@@ -109,9 +108,8 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
     public function test_a_deleted_task_shows_the_neutral_line(): void
     {
         $taskId = $this->assignedTask('Buy milk');
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = (string) $this->asUser('bob')->getJson($url)->assertOk()->json('etag');
-        $this->asUser('bob')->deleteJson($url, [], $this->withIfMatch($etag))->assertSuccessful();
+        $etag = (string) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json('etag');
+        $this->tasksAs('bob')->delete($taskId, $etag)->assertSucceeded();
 
         $item = $this->inbox('alice')[0];
         $this->assertSame('You were assigned a task', $item['title']);
@@ -121,9 +119,9 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
     public function test_a_reader_whose_share_ended_sees_the_neutral_line(): void
     {
         $this->assignedTask('Buy milk');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => null,
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         $item = $this->inbox('alice')[0];
         $this->assertSame('You were assigned a task', $item['title']);
@@ -135,13 +133,13 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
         // Still reachable but no longer listed: the batched unlisted-list path decides.
         $this->assignedTask('Buy milk');
         $aliceListId = null;
-        foreach ((array) $this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list') as $list) {
+        foreach ((array) $this->tasksAs('alice')->taskLists()->assertSucceeded()->json('list') as $list) {
             if (($list['name'] ?? null) === 'Groceries') {
                 $aliceListId = (string) $list['id'];
             }
         }
         $this->assertNotNull($aliceListId);
-        $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$aliceListId, ['isSubscribed' => false])->assertOk();
+        $this->tasksAs('alice')->updateTaskList($aliceListId, ['isSubscribed' => false])->assertSucceeded();
 
         $item = $this->inbox('alice')[0];
         $this->assertSame('You were assigned a task', $item['title']);
@@ -181,20 +179,19 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
 
     private function assignedTask(string $title): string
     {
-        $taskId = (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/items', [...$this->sampleTaskCreatePayload($this->listId), 'title' => $title])
-            ->assertCreated()
+        $taskId = (string) $this->tasksAs('bob')->create([...$this->sampleTaskCreatePayload($this->listId), 'title' => $title])
+            ->assertSucceeded()
             ->json('id');
         $this->patchAs('bob', $taskId, ['participants' => [
             'u:alice' => ['@type' => 'Participant', 'roles' => ['attendee']],
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         return $taskId;
     }
 
     private function complete(string $username, string $taskId): void
     {
-        $this->patchAs($username, $taskId, ['workflowStatus' => 'completed', 'progress' => 100])->assertOk();
+        $this->patchAs($username, $taskId, ['workflowStatus' => 'completed', 'progress' => 100])->assertSucceeded();
     }
 
     private function row(string $principal, string $action): Notification
@@ -218,12 +215,11 @@ final class TaskNoticeReferencesTest extends WgwDatabaseTestCase
     /**
      * @param  array<string, mixed>  $patch
      */
-    private function patchAs(string $username, string $taskId, array $patch): TestResponse
+    private function patchAs(string $username, string $taskId, array $patch): TasksJmapResult
     {
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = (string) $this->asUser($username)->getJson($url)->assertOk()->json('etag');
+        $etag = (string) $this->tasksAs($username)->task($taskId)->assertSucceeded()->json('etag');
 
-        return $this->asUser($username)->patchJson($url, $patch, $this->withIfMatch($etag));
+        return $this->tasksAs($username)->patch($taskId, $patch, $etag);
     }
 
     private function asUser(string $username): static

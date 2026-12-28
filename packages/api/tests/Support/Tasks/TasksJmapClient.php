@@ -37,6 +37,9 @@ final class TasksJmapClient
     /** Maps a REST PATCH merges per entry. */
     private const ENTRY_MAPS = ['participants', 'alerts', 'recurrenceOverrides'];
 
+    /** @var array<string, list<string|null>> the HTTP headers of the last `/jmap` response */
+    private array $lastHeaders = [];
+
     /**
      * @param  \Closure(array<string, mixed>): TestResponse<Response>  $post  posts one JMAP request body
      */
@@ -104,15 +107,16 @@ final class TasksJmapClient
     public function create(array $restTask): TasksJmapResult
     {
         [$args, $error, $raw, $status] = $this->call('Task/set', ['create' => ['c1' => self::jmapTask($restTask)]]);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notCreated']['c1'] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
 
-        return $this->readBack((string) $args['created']['c1']['id'], $raw);
+        return $this->readBack((string) $args['created']['c1']['id'], $raw, $headers);
     }
 
     /**
@@ -148,15 +152,16 @@ final class TasksJmapClient
             $set['wgw:ifMatch'] = [$id => $ifMatch];
         }
         [$args, $error, $raw, $status] = $this->call('Task/set', $set);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notUpdated'][$id] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
 
-        return $this->readBack($id, $raw);
+        return $this->readBack($id, $raw, $headers);
     }
 
     /** REST `DELETE /tasks/items/{id}`. */
@@ -167,16 +172,17 @@ final class TasksJmapClient
             $set['wgw:ifMatch'] = [$id => $ifMatch];
         }
         [$args, $error, $raw, $status] = $this->call('Task/set', $set);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notDestroyed'][$id] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
         Assert::assertContains($id, (array) ($args['destroyed'] ?? []), 'Task/set did not destroy '.$id.': '.json_encode($args));
 
-        return new TasksJmapResult([], null, $raw);
+        return new TasksJmapResult([], null, $raw, headers: $headers);
     }
 
     /** The task's current `wgw:etag`, as the REST `etag` a later write sends as If-Match. */
@@ -230,15 +236,16 @@ final class TasksJmapClient
     public function createTaskList(array $restList): TasksJmapResult
     {
         [$args, $error, $raw, $status] = $this->call('TaskList/set', ['create' => ['l1' => self::jmapTaskList($restList)]]);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notCreated']['l1'] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
 
-        return new TasksJmapResult(self::restTaskList((array) $args['created']['l1']), null, $raw);
+        return new TasksJmapResult(self::restTaskList((array) $args['created']['l1']), null, $raw, headers: $headers);
     }
 
     /**
@@ -263,31 +270,33 @@ final class TasksJmapClient
             }
         }
         [$args, $error, $raw, $status] = $this->call('TaskList/set', ['update' => [$id => $patch === [] ? new \stdClass : $patch]]);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notUpdated'][$id] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
         $read = $this->taskList($id);
 
-        return $read->succeeded() ? new TasksJmapResult((array) $read->json(), null, $raw) : new TasksJmapResult([], null, $raw);
+        return $read->succeeded() ? new TasksJmapResult((array) $read->json(), null, $raw, headers: $headers) : new TasksJmapResult([], null, $raw, headers: $headers);
     }
 
     /** REST `DELETE /tasks/tasklists/{id}` (`onDestroyRemoveContents` is `onDestroyRemoveTasks`). */
     public function deleteTaskList(string $id, bool $removeTasks = false): TasksJmapResult
     {
         [$args, $error, $raw, $status] = $this->call('TaskList/set', ['destroy' => [$id], 'onDestroyRemoveTasks' => $removeTasks]);
+        $headers = $this->lastHeaders;
         if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+            return new TasksJmapResult([], $error, $raw, $status, headers: $headers);
         }
         $refused = $args['notDestroyed'][$id] ?? null;
         if (is_array($refused)) {
-            return new TasksJmapResult([], $refused, $raw);
+            return new TasksJmapResult([], $refused, $raw, headers: $headers);
         }
 
-        return new TasksJmapResult([], null, $raw);
+        return new TasksJmapResult([], null, $raw, headers: $headers);
     }
 
     // ---- Raw -----------------------------------------------------------------
@@ -314,6 +323,7 @@ final class TasksJmapClient
     {
         $calls = array_map(fn (array $call): array => [$call[0], ['accountId' => $this->accountId] + $call[1], $call[2]], $calls);
         $response = ($this->post)(['using' => self::USING, 'methodCalls' => $calls]);
+        $this->lastHeaders = $response->headers->all();
         $raw = (array) $response->json();
         if ($response->getStatusCode() !== 200) {
             return [[], ['type' => (string) ($raw['type'] ?? 'http'), 'status' => $response->getStatusCode()] + $raw, $raw, $response->getStatusCode()];
@@ -442,13 +452,16 @@ final class TasksJmapClient
         return $jmap;
     }
 
-    /** @param  array<string, mixed>  $raw */
-    private function readBack(string $id, array $raw): TasksJmapResult
+    /**
+     * @param  array<string, mixed>  $raw
+     * @param  array<string, list<string|null>>  $headers  the write's HTTP headers
+     */
+    private function readBack(string $id, array $raw, array $headers): TasksJmapResult
     {
         $read = $this->task($id);
         Assert::assertTrue($read->succeeded(), 'The written task '.$id.' does not read back: '.json_encode($read->error()));
 
-        return new TasksJmapResult((array) $read->json(), null, $raw);
+        return new TasksJmapResult((array) $read->json(), null, $raw, headers: $headers);
     }
 
     /**
