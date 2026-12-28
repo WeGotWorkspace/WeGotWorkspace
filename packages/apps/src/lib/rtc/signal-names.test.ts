@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalSignal, hasCap } from "@/lib/rtc/signal-names";
+import { canonicalSignal, hasCap, withLegacyCaps } from "@/lib/rtc/signal-names";
 
 describe("signal names in the #3144 window", () => {
   it("reads every renamed signal under its snake_case name", () => {
@@ -34,5 +34,15 @@ describe("signal names in the #3144 window", () => {
     expect(hasCap(["ice_batch", "ice-batch"], "ice_batch")).toBe(true);
     expect(hasCap(["bin"], "ice_batch")).toBe(false);
     expect(hasCap(undefined, "ice_batch")).toBe(false);
+  });
+
+  it("adds the old name of each renamed cap for a join", () => {
+    expect(withLegacyCaps(["bin", "since_ack", "ice_batch"])).toEqual([
+      "bin",
+      "since_ack",
+      "ice_batch",
+      "since-ack",
+      "ice-batch",
+    ]);
   });
 });

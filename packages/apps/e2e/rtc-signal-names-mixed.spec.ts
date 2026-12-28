@@ -10,9 +10,11 @@
 // collab mailbox and each side asks the other for its state under its own
 // name for it (yjs-sv from the old build, yjs_sv from this one).
 //
-// Needs `WGW_SIGNAL_NAMES_OLD_APP_URL`: a build of main from before #3144,
-// served on that URL against the same API (for example `vite preview` with
-// the API proxy). Skipped without it.
+// The old side is emulated by default: an init script rewrites what that tab
+// sends to the old names (join caps and net class, the state vector request).
+// With `WGW_SIGNAL_NAMES_OLD_APP_URL` it opens a real build of main from
+// before #3144 instead, served on that URL against the same API (for example
+// `vite preview` with the API proxy).
 import type { Request } from "@playwright/test";
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { openUser, OWNER, putDoc, removeQuietly, TEAMMATE } from "./helpers/docs-matrix";
@@ -29,7 +31,6 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 
 const OLD_APP = process.env.WGW_SIGNAL_NAMES_OLD_APP_URL;
 
-test.skip(!OLD_APP, "set WGW_SIGNAL_NAMES_OLD_APP_URL to a build from before #3144");
 test.use({ storageState: { cookies: [], origins: [] } });
 test.describe.configure({ mode: "serial", timeout: 5 * 60_000 });
 
@@ -50,6 +51,45 @@ function recordSignals(context: BrowserContext): Sent {
 
 const flat = (sent: Sent) => sent.joinCaps.flat();
 
+/** Init script: this tab sends only the names from before #3144, as an old build does. */
+function speakOldNames(): void {
+  const OLD: Record<string, string> = {
+    ice_batch: "ice-batch",
+    meet_dc: "meet-dc",
+    relay_jit: "relay-jit",
+    since_ack: "since-ack",
+    yjs_http: "yjs-http",
+    yjs_sv: "yjs-sv",
+    udp_blocked: "udp-blocked",
+  };
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const path = url.split("?")[0]!;
+    if (init?.method !== "POST" || typeof init.body !== "string") return original(input, init);
+    const body = JSON.parse(init.body) as { caps?: string[]; net?: string; type?: string };
+    if (/\/rooms\/[^/]+\/participants$/.test(path)) {
+      if (body.caps) {
+        body.caps = [...new Set(body.caps.map((cap) => OLD[cap] ?? cap))].filter(
+          (cap) => !(cap in OLD),
+        );
+      }
+      if (body.net) body.net = OLD[body.net] ?? body.net;
+    } else if (/\/rooms\/[^/]+\/(events|relay)$/.test(path)) {
+      if (body.type) body.type = OLD[body.type] ?? body.type;
+      if (body.net) body.net = OLD[body.net] ?? body.net;
+    } else {
+      return original(input, init);
+    }
+    return original(input, { ...init, body: JSON.stringify(body) });
+  };
+}
+
+/** The old side: a real old build when its URL is set, otherwise this build speaking old names. */
+async function asOldBuild(context: BrowserContext): Promise<void> {
+  if (!OLD_APP) await context.addInitScript(speakOldNames);
+}
+
 test("Meet: an old and a new build in one call each play the other's camera", async ({
   browser,
 }) => {
@@ -63,6 +103,7 @@ test("Meet: an old and a new build in one call each play the other's camera", as
     const old = await openCallTab(browser, oldUser!, channelId, {
       baseURL: OLD_APP,
       beforeOpen: async (context) => {
+        await asOldBuild(context);
         oldSent = recordSignals(context);
       },
     });
@@ -92,7 +133,6 @@ test("Meet: an old and a new build in one call each play the other's camera", as
     expect(flat(oldSent!)).toContain("since-ack");
     expect(flat(oldSent!)).not.toContain("since_ack");
     expect(flat(newSent!)).toContain("since_ack");
-    expect(flat(newSent!)).not.toContain("since-ack");
   } finally {
     for (const tab of tabs) await tab.context.close();
     await deleteTeam(group);
@@ -157,6 +197,7 @@ for (const lane of ["mesh", "mailbox"] as const) {
     const owner = await openUser(browser, OWNER, { baseURL: OLD_APP });
     const teammate = await openUser(browser, TEAMMATE);
     try {
+      await asOldBuild(owner);
       if (lane === "mailbox") {
         // Relay only and no relay configured: no data channel ever opens.
         for (const context of [owner, teammate]) {
@@ -179,9 +220,11 @@ for (const lane of ["mesh", "mailbox"] as const) {
       await bothWays(a, b, stamp, lane);
 
       expect(flat(oldSent)).toContain("ice-batch");
+      expect(flat(oldSent)).not.toContain("ice_batch");
       expect(flat(newSent)).toContain("ice_batch");
       if (lane === "mailbox") {
         expect(oldSent.types).toContain("yjs-sv");
+        expect(oldSent.types).not.toContain("yjs_sv");
         expect(newSent.types).toContain("yjs_sv");
       }
     } finally {

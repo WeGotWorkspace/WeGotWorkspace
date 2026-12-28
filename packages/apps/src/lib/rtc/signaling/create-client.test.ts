@@ -5,8 +5,8 @@ import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 describe("createRtcSignalingClient caps", () => {
   it("advertises bin and ice_batch on principal join and the docs caps on collab", async () => {
     const expected = {
-      collab: ["bin", "ice_batch", "yjs_http", "relay_jit"],
-      principal: ["bin", "ice_batch"],
+      collab: ["bin", "ice_batch", "yjs_http", "relay_jit", "ice-batch", "yjs-http", "relay-jit"],
+      principal: ["bin", "ice_batch", "ice-batch"],
     } as const;
     for (const channel of ["collab", "principal"] as const) {
       const fetchImpl = vi.fn<HttpSignalingFetch>(
@@ -38,7 +38,17 @@ describe("createRtcSignalingClient caps", () => {
     await client.join({ room: "room-1", name: "Ada" });
     const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as { caps: string[] };
     expect(body.caps).toContain("meet_dc");
-    expect(body.caps).toEqual(["since_ack", "ice_batch", "relay_jit", "meet_dc"]);
+    // Both names until #3146, so a server from before #3144 still knows every cap.
+    expect(body.caps).toEqual([
+      "since_ack",
+      "ice_batch",
+      "relay_jit",
+      "meet_dc",
+      "since-ack",
+      "ice-batch",
+      "relay-jit",
+      "meet-dc",
+    ]);
   });
 
   it("sends the stored browser id on collab join", async () => {
