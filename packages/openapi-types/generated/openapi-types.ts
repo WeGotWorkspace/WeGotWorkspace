@@ -14396,7 +14396,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -14406,7 +14405,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -14416,7 +14414,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -14426,7 +14423,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -14436,7 +14432,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -16507,7 +16502,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -16517,7 +16511,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -16527,7 +16520,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
@@ -16537,7 +16529,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
                     "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };

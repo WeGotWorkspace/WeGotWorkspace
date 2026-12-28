@@ -12181,11 +12181,6 @@
           "404": {
             "description": "Resource not found",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -12196,11 +12191,6 @@
           "409": {
             "description": "`external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -12211,11 +12201,6 @@
           "412": {
             "description": "Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -12226,11 +12211,6 @@
           "413": {
             "description": "`state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -13274,11 +13254,6 @@
           "404": {
             "description": "Resource not found",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -13289,11 +13264,6 @@
           "409": {
             "description": "`external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -13304,11 +13274,6 @@
           "412": {
             "description": "Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -13319,11 +13284,6 @@
           "413": {
             "description": "Payload too large `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
@@ -13334,11 +13294,6 @@
           "428": {
             "description": "A yjs write over an existing state carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollabLogProblem"
