@@ -24,6 +24,7 @@ import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { mailDeviceLabels as labels } from "@/settings-core/src/settings-mail-device-labels";
 import { useSettingsAutosave } from "@/settings-core/src/use-settings-autosave";
+import "@/settings-core/src/settings-mail-device.css";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
@@ -31,8 +32,8 @@ import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 type Mailbox = { account: MailSessionAccount; size: MailStoredSize };
 
 /**
- * Settings → Mail, "On this device" (#401 chunk H): per mailbox how far back this device keeps
- * the list and the whole messages. Making a window smaller removes the older part after a
+ * Settings → Offline, "Mail" (#401 chunk H): per mailbox how far back this device keeps the list
+ * and the whole messages, under the mailbox's name. Making a window smaller removes the older part after a
  * confirm with the exact counts; a larger one fills in the next time Mail is open.
  */
 export function SettingsMailDeviceCard() {
@@ -89,77 +90,72 @@ export function SettingsMailDeviceCard() {
       .catch(() => showError(labels.countFailed));
   };
 
+  // A shared device keeps no mail (the device card above says so); before Mail first opened here
+  // there is nothing to choose for.
+  if (shared || mailboxes === null || mailboxes.length === 0) return null;
+
   return (
     <>
       <SettingsPaneCard title={labels.title}>
-        {shared ? (
-          <p className="text-sm text-muted-foreground">{labels.shared}</p>
-        ) : mailboxes !== null && mailboxes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{labels.noneYet}</p>
-        ) : (
-          (mailboxes ?? []).map(({ account, size }) => {
-            const windows = mailWindows(account.id, account.kind, state);
-            const name = account.displayName || account.email;
-            return (
-              <div key={account.id} className="flex flex-col gap-2">
-                <FieldLabelRow
-                  layout="inline"
-                  label={`${labels.previews}: ${name}`}
-                  description={`${labels.previewsDescription} ${labels.stored(
-                    size.previews,
-                    size.bodies,
-                    formatBytesCompact(size.bytes),
-                  )}`}
+        {mailboxes.map(({ account, size }) => {
+          const windows = mailWindows(account.id, account.kind, state);
+          const name = account.displayName || account.email;
+          return (
+            <section key={account.id} className="settings-mail-device__account" aria-label={name}>
+              <h3 className="settings-mail-device__name">{name}</h3>
+              <FieldLabelRow
+                layout="inline"
+                label={labels.previews}
+                description={labels.storedPreviews(size.previews, formatBytesCompact(size.bytes))}
+              >
+                <Select
+                  value={windows.previews}
+                  onValueChange={(value) => {
+                    const previews = MAIL_PREVIEW_WINDOWS.find((option) => option === value);
+                    if (previews) change(account, { ...windows, previews });
+                  }}
                 >
-                  <Select
-                    value={windows.previews}
-                    onValueChange={(value) => {
-                      const previews = MAIL_PREVIEW_WINDOWS.find((option) => option === value);
-                      if (previews) change(account, { ...windows, previews });
-                    }}
-                  >
-                    <CollectionGhostSelectTrigger
-                      aria-label={`${labels.previews}: ${name}`}
-                      label={<SelectValue />}
-                    />
-                    <SelectContent align="end">
-                      {MAIL_PREVIEW_WINDOWS.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {labels.previewOptions[option]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FieldLabelRow>
-                <FieldLabelRow
-                  layout="inline"
-                  label={`${labels.full}: ${name}`}
-                  description={labels.fullDescription}
+                  <CollectionGhostSelectTrigger
+                    aria-label={`${labels.previews}: ${name}`}
+                    label={<SelectValue />}
+                  />
+                  <SelectContent align="end">
+                    {MAIL_PREVIEW_WINDOWS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {labels.previewOptions[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FieldLabelRow>
+              <FieldLabelRow
+                layout="inline"
+                label={labels.full}
+                description={labels.storedBodies(size.bodies)}
+              >
+                <Select
+                  value={windows.full}
+                  onValueChange={(value) => {
+                    const full = MAIL_FULL_WINDOWS.find((option) => option === value);
+                    if (full) change(account, { ...windows, full });
+                  }}
                 >
-                  <Select
-                    value={windows.full}
-                    onValueChange={(value) => {
-                      const full = MAIL_FULL_WINDOWS.find((option) => option === value);
-                      if (full) change(account, { ...windows, full });
-                    }}
-                  >
-                    <CollectionGhostSelectTrigger
-                      aria-label={`${labels.full}: ${name}`}
-                      label={<SelectValue />}
-                    />
-                    <SelectContent align="end">
-                      {MAIL_FULL_WINDOWS.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {labels.fullOptions[option]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FieldLabelRow>
-              </div>
-            );
-          })
-        )}
+                  <CollectionGhostSelectTrigger
+                    aria-label={`${labels.full}: ${name}`}
+                    label={<SelectValue />}
+                  />
+                  <SelectContent align="end">
+                    {MAIL_FULL_WINDOWS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {labels.fullOptions[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FieldLabelRow>
+            </section>
+          );
+        })}
       </SettingsPaneCard>
       {confirmDialog}
     </>

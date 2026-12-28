@@ -3,15 +3,11 @@ import type { MailFullWindow, MailPreviewWindow } from "@/lib/offline/core/stora
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-/** Settings → Mail, "On this device" (#401 chunk H): what this device keeps of each mailbox. */
+/** Settings → Offline, "Mail" (#401 chunk H): what this device keeps of each mailbox. */
 export const mailDeviceLabels = {
-  title: "On this device",
-  previews: "Messages in the list",
-  previewsDescription:
-    "Sender, subject and the first line, so the list and search work without a connection.",
+  title: "Mail",
+  previews: "List and search",
   full: "Whole messages",
-  fullDescription:
-    "The text of each message, to read it without a connection. Attachments are never kept.",
   previewOptions: {
     "1y": "Last year",
     "2y": "Last 2 years",
@@ -25,11 +21,11 @@ export const mailDeviceLabels = {
     "1y": "Last year",
     all: "All mail",
   } satisfies Record<MailFullWindow, string>,
-  stored: (previews: number, bodies: number, size: string) =>
-    `Now kept here: ${count(previews, "message", "messages")}, ${count(bodies, "with its text", "with their text")}; about ${size}.`,
-  noneYet: "Open Mail once on this device to choose what it keeps.",
-  shared:
-    "This is a shared device: no mail is kept here. Mail is read from the server while it is open.",
+  /** Under List and search: what is kept now. */
+  storedPreviews: (previews: number, size: string) =>
+    `${count(previews, "message", "messages")} · ${size}`,
+  /** Under Whole messages: how many can be read offline. */
+  storedBodies: (bodies: number) => `${bodies.toLocaleString()} readable offline · no attachments`,
   shrinkTitle: (mailbox: string) => `Remove older mail of ${mailbox} from this device?`,
   shrinkDescription: (previews: number, bodies: number) => {
     const parts = [
