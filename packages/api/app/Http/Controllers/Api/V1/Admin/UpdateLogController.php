@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Services\Update\UpdateStateStore;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 final class UpdateLogController
 {
@@ -16,10 +17,10 @@ final class UpdateLogController
         return response()->json(['lines' => $this->store->readLog()]);
     }
 
-    public function destroy(): JsonResponse
+    public function destroy(): Response
     {
         $this->store->clearLog();
 
-        return response()->json(['ok' => true, 'lines' => []]);
+        return response()->noContent();
     }
 }

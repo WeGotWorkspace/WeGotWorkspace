@@ -69,6 +69,5 @@ export type CalendarTimeZone = components["schemas"]["CalendarTimeZone"];
 export type CalendarWorkingHours = components["schemas"]["CalendarWorkingHours"];
 export type CalendarWorkingHoursDay = components["schemas"]["CalendarWorkingHoursDay"];
 export type CalendarWorkingHoursUpdate = components["schemas"]["CalendarWorkingHoursUpdate"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

@@ -139,14 +139,6 @@
                 "type": "string",
                 "format": "binary"
             },
-            "OkResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                }
-            },
             "HealthResponse": {
                 "type": "object",
                 "required": [
@@ -1575,13 +1567,9 @@
             "AdminSettingsSaveResponse": {
                 "type": "object",
                 "required": [
-                    "ok",
                     "saved"
                 ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
                     "saved": {
                         "type": "array",
                         "items": {
@@ -2751,43 +2739,6 @@
                 "required": [
                     "peers",
                     "messages"
-                ]
-            },
-            "MeetSendResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
-                ]
-            },
-            "MeetLeaveResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
-                ]
-            },
-            "MeetChatResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
-                    "delivered": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "ok",
-                    "delivered"
                 ]
             },
             "HomeStateResponse": {
@@ -12093,19 +12044,6 @@
                     }
                 }
             },
-            "NotificationOkResponse": {
-                "type": "object",
-                "required": [
-                    "ok"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                    "ok": {
-                        "type": "boolean",
-                        "const": true
-                    }
-                }
-            },
             "VapidPublicKeyResponse": {
                 "type": "object",
                 "required": [
@@ -12633,17 +12571,6 @@
                         "$ref": "#/components/schemas/RtcTurnCredentials"
                     }
                 }
-            },
-            "RtcSendEventResponse": {
-                "description": "The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll.",
-                "allOf": [
-                    {
-                        "$ref": "#/components/schemas/OkResponse"
-                    },
-                    {
-                        "$ref": "#/components/schemas/RtcPollResponse"
-                    }
-                ]
             },
             "AdminAppUrlSaveRequest": {
                 "type": "object",
@@ -14189,17 +14116,6 @@
                     "list"
                 ]
             },
-            "TeamWriteResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    }
-                },
-                "required": [
-                    "ok"
-                ]
-            },
             "ProjectResources": {
                 "type": "object",
                 "description": "The API ids of what the Project bundles. `null` while an item is missing (ensure repairs it on the next read) and, for `driveFolderId`, until the Project folder exists. The default Project has no Drive folder: its Drive view is the whole Team Drive.",
@@ -15338,13 +15254,7 @@
             "FileVersionCollabSaveResponse": {
                 "type": "object",
                 "description": "Body of a successful `PUT /files/collaboration`.",
-                "required": [
-                    "ok"
-                ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
                     "versionId": {
                         "type": [
                             "string",
@@ -17595,10 +17505,6 @@
                     "lines"
                 ],
                 "properties": {
-                    "ok": {
-                        "type": "boolean",
-                        "description": "Present after clearing the log."
-                    },
                     "lines": {
                         "type": "array",
                         "items": {
@@ -18602,15 +18508,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Log cleared",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UpdateLog"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Log cleared"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -20938,7 +20837,7 @@
                 "x-wgw-cli": false
             },
             "post": {
-                "operationId": "createRoomEvent",
+                "operationId": "sendRoomEvent",
                 "tags": [
                     "Rooms"
                 ],
@@ -20959,7 +20858,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RtcSendEventResponse"
+                                    "$ref": "#/components/schemas/RtcPollResponse"
                                 }
                             }
                         }
@@ -21041,7 +20940,7 @@
         },
         "/rooms/{roomId}/messages": {
             "post": {
-                "operationId": "createRoomMessage",
+                "operationId": "sendRoomMessage",
                 "tags": [
                     "Rooms"
                 ],
@@ -21057,15 +20956,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Delivered",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Delivered to everyone in the room who may read chat"
                     },
                     "400": {
                         "description": "`empty_text` or `invalid_peer`",
@@ -21134,7 +21026,7 @@
         },
         "/rooms/{roomId}/participants": {
             "post": {
-                "operationId": "createRoomParticipant",
+                "operationId": "joinRoom",
                 "tags": [
                     "Rooms"
                 ],
@@ -21243,7 +21135,7 @@
         },
         "/rooms/{roomId}/participants/{participantId}": {
             "delete": {
-                "operationId": "deleteRoomParticipant",
+                "operationId": "leaveRoom",
                 "tags": [
                     "Rooms"
                 ],
@@ -21267,15 +21159,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Left, or the peer was already gone (a second leave, or after a timeout)",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/OkResponse"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "Left, or the peer was already gone (a second leave, or after a timeout)"
                     },
                     "401": {
                         "description": "Authentication required (`auth_required`)",
@@ -26867,7 +26752,7 @@
         },
         "/rooms/{roomId}/relay": {
             "post": {
-                "operationId": "createRoomRelay",
+                "operationId": "requestRoomRelay",
                 "tags": [
                     "Rooms"
                 ],
@@ -33299,13 +33184,9 @@
                                 "schema": {
                                     "type": "object",
                                     "required": [
-                                        "ok",
                                         "deletedProjects"
                                     ],
                                     "properties": {
-                                        "ok": {
-                                            "type": "boolean"
-                                        },
                                         "deletedProjects": {
                                             "type": "integer",
                                             "minimum": 0

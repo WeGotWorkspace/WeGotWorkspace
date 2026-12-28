@@ -7,7 +7,6 @@ export type TasksPaths = {
   [K in keyof paths as K extends `/tasks/${string}` ? K : never]: paths[K];
 };
 
-export type OkResponse = components["schemas"]["OkResponse"];
 export type Task = components["schemas"]["Task"];
 export type TaskAlert = components["schemas"]["TaskAlert"];
 export type TaskAlertAbsoluteTrigger = components["schemas"]["TaskAlertAbsoluteTrigger"];

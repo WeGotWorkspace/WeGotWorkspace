@@ -367,10 +367,6 @@
     "type": "object",
     "required": ["lines"],
     "properties": {
-      "ok": {
-        "type": "boolean",
-        "description": "Present after clearing the log."
-      },
       "lines": {
         "type": "array",
         "items": {

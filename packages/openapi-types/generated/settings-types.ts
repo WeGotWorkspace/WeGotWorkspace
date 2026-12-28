@@ -7,7 +7,6 @@ export type SettingsPaths = {
   [K in keyof paths as K extends `/settings/${string}` ? K : never]: paths[K];
 };
 
-export type OkResponse = components["schemas"]["OkResponse"];
 export type SettingsAppPassword = components["schemas"]["SettingsAppPassword"];
 export type SettingsAppPasswordApp = components["schemas"]["SettingsAppPasswordApp"];
 export type SettingsAppPasswordCreated = components["schemas"]["SettingsAppPasswordCreated"];

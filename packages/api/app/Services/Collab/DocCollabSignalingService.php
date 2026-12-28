@@ -176,7 +176,7 @@ final class DocCollabSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: true, peers: list<array<string, mixed>>, messages: list<array<string, mixed>>, rosterSig: string, ticket: string, hasMoreChanges: bool}
+     * @return array{peers: list<array<string, mixed>>, messages: list<array<string, mixed>>, rosterSig: string, ticket: string, hasMoreChanges: bool}
      */
     public function send(Request $request, array $body): array
     {
@@ -205,7 +205,7 @@ final class DocCollabSignalingService
                 $this->store->send($roomKey, $from, $to, $type, $body['payload'] ?? null);
             }
 
-            return ['ok' => true] + $this->store->pendingMailbox($roomKey, $from) + [
+            return $this->store->pendingMailbox($roomKey, $from) + [
                 'ticket' => $this->tickets->issue($roomKey, $principal['username'], $from, $access),
             ];
         });
@@ -213,11 +213,10 @@ final class DocCollabSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: true}
      */
-    public function leave(Request $request, array $body): array
+    public function leave(Request $request, array $body): void
     {
-        return $this->run(function () use ($request, $body): array {
+        $this->run(function () use ($request, $body): void {
             $this->store->pruneOldRowsSampled();
 
             [$principal, $ownerMarker, $room, $roomKey] = $this->peerRequest($request, $body);
@@ -228,17 +227,15 @@ final class DocCollabSignalingService
                 // Leaving without access only ends the caller's own presence.
                 $this->store->leaveOwnPeerOr($roomKey, $peerId, $ownerMarker, $denied);
 
-                return ['ok' => true];
+                return;
             }
             // A tab closing twice or after the peer timed out: nothing is left to leave, so
             // answer ok instead of a 404 that WAFs read as probing (the peer id carries the user name).
             if ($this->store->peerIsGone($roomKey, $peerId)) {
-                return ['ok' => true];
+                return;
             }
             $this->store->assertPeerOwnedByActor($roomKey, $peerId, $ownerMarker);
             $this->store->leave($roomKey, $peerId);
-
-            return ['ok' => true];
         });
     }
 
