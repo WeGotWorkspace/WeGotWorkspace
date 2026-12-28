@@ -49,6 +49,40 @@ export function resolveMailInlineImages(html: string, inline: ReadonlyMap<string
   );
 }
 
+/** A small picture glyph for the tile, as a `data:` URL (the frame's CSP allows those). */
+const UNLOADED_GLYPH =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9a9a96" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>',
+  );
+
+/**
+ * Images that will not load in the frame (a remote image held back, a `cid:` part not fetched)
+ * get a small picture glyph as their source and are marked, so the frame shows a quiet tile instead of the browser's
+ * broken-image icon. Loaded copies (`blob:`) and inline `data:` images stay as they are.
+ */
+export function markUnloadedMailImages(html: string): string {
+  if (!/<img\b/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  let changed = false;
+  for (const img of Array.from(doc.querySelectorAll("img"))) {
+    const src = img.getAttribute("src")?.trim() ?? "";
+    if (/^(?:data|blob):/i.test(src) || img.hasAttribute("data-unloaded")) continue;
+    // The glyph as the source: the browser draws no broken-image icon for an image that loads.
+    img.setAttribute("src", UNLOADED_GLYPH);
+    img.removeAttribute("srcset");
+    img.setAttribute("data-unloaded", "");
+    // Keep the box the sender sized: the glyph's own square ratio would win over `height: auto`.
+    const width = Number(img.getAttribute("width"));
+    const height = Number(img.getAttribute("height"));
+    if (width > 1 && height > 1) {
+      img.style.setProperty("aspect-ratio", `${width} / ${height}`);
+    }
+    changed = true;
+  }
+  return changed ? doc.head.innerHTML + doc.body.innerHTML : html;
+}
+
 /** Attribute value for the iframe `sandbox`: no `allow-scripts`, so nothing the sender wrote runs. */
 export const MAIL_FRAME_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
@@ -57,7 +91,7 @@ export function buildMailHtmlDocument(
   { inline }: MailHtmlDocumentOptions = {},
 ): string {
   const images = "img-src data: blob: cid:";
-  const resolved = inline ? resolveMailInlineImages(html, inline) : html;
+  const resolved = markUnloadedMailImages(inline ? resolveMailInlineImages(html, inline) : html);
   // Suite image norm inside the message too: decode off the main thread, load near the viewport.
   // Put first, so they win over the sender's own (the first attribute counts).
   const body = resolved.replace(/<img\b/gi, '<img loading="lazy" decoding="async"');
@@ -80,6 +114,13 @@ export function buildMailHtmlDocument(
       overflow-wrap: anywhere; padding: 16px; }
     iframe, object, embed, audio, video, link { display: none !important; }
     img { max-width: 100%; height: auto; }
+    img[data-unloaded] { display: inline-block; vertical-align: middle; box-sizing: border-box;
+      object-fit: none; object-position: center; background: #f1f1ef !important;
+      border-radius: 6px; }
+    img[data-unloaded]:not([width]) { width: 3rem; }
+    img[data-unloaded]:not([height]) { height: 3rem; }
+    img[data-unloaded][width="0"], img[data-unloaded][width="1"],
+    img[data-unloaded][height="0"], img[data-unloaded][height="1"] { display: none; }
     table { max-width: 100%; }
     a { color: #1a56db; }
     blockquote { margin: 0 0 0 4px; padding-left: 12px; border-left: 3px solid #d6d6d6; color: #555; }

@@ -65,7 +65,9 @@ describe("MailHtmlFrame remote images", () => {
     expect(remoteImageUrl).toHaveBeenCalledWith(PROXY);
     expect(doc).not.toContain("https://shop.example/a.png");
     expect(doc).not.toContain("suite.example");
-    expect(doc).toContain("https://tracker.example/p.gif");
+    // The unsigned image never loads: no source at all, a quiet tile instead.
+    expect(doc).not.toContain("https://tracker.example/p.gif");
+    expect(doc).toContain("data-unloaded");
     expect(doc).toContain('img-src data: blob: cid:">');
   });
 

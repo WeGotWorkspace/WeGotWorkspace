@@ -6,6 +6,7 @@ import {
   mailHtmlForQuote,
   mailHtmlHasRemoteContent,
   resolveMailInlineImages,
+  markUnloadedMailImages,
 } from "@/mail-core/src/mail-html-document";
 
 describe("mailHtmlHasRemoteContent", () => {
@@ -92,5 +93,28 @@ describe("mailHtmlForQuote", () => {
         '<a href="https://ok.example">ok</a><a href="javascript:alert(1)">bad</a><style>p{}</style>',
     );
     expect(quoted).toBe('<p>Hi <b>there</b></p><a href="https://ok.example">ok</a><a>bad</a>');
+  });
+});
+
+describe("markUnloadedMailImages", () => {
+  it("marks images that will not load and drops their source; loaded copies stay", () => {
+    const out = markUnloadedMailImages(
+      '<img src="https://x.example/a.png" srcset="https://x.example/a2.png 2x" width="600" height="200">' +
+        '<img src="cid:logo@x"><img src="blob:http://app/1"><img src="data:image/png;base64,AA">',
+    );
+    const doc = new DOMParser().parseFromString(out, "text/html");
+    const [remote, cid, blob, data] = Array.from(doc.querySelectorAll("img"));
+    expect(remote.getAttribute("src")).toMatch(/^data:image\/svg\+xml,/);
+    expect(remote.hasAttribute("srcset")).toBe(false);
+    expect(remote.hasAttribute("data-unloaded")).toBe(true);
+    expect(remote.getAttribute("width")).toBe("600");
+    expect(remote.style.aspectRatio).toBe("600 / 200");
+    expect(cid.hasAttribute("data-unloaded")).toBe(true);
+    expect(blob.getAttribute("src")).toBe("blob:http://app/1");
+    expect(data.hasAttribute("data-unloaded")).toBe(false);
+  });
+
+  it("leaves markup without images untouched", () => {
+    expect(markUnloadedMailImages("<p>Hi</p>")).toBe("<p>Hi</p>");
   });
 });
