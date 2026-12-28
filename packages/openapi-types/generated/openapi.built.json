@@ -19817,7 +19817,6 @@
                 "x-wgw-access": "guest",
                 "x-wgw-cli": {
                     "name": "files ls",
-                    "rows": "data.files",
                     "columns": [
                         "type",
                         "name",
