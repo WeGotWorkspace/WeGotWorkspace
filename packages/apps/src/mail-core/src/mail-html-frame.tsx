@@ -94,11 +94,13 @@ export function MailHtmlFrame({
       if (!root || !doc.body) return;
       // No scrollbar in the frame: it grows to the message's height, and a message wider than
       // the pane (a fixed 600px newsletter on a phone) is zoomed out to fit instead.
-      doc.body.style.zoom = "";
+      if (doc.body.style.zoom) doc.body.style.zoom = "";
       const wide = root.scrollWidth;
       const fits = root.clientWidth;
       if (wide > fits + 1) doc.body.style.zoom = String(fits / wide);
-      setHeight(Math.ceil(root.scrollHeight));
+      // The content's own height: `scrollHeight` is never less than the frame, so a frame that
+      // grew (a narrow pane) would never shrink back when the pane widens.
+      setHeight(Math.max(1, Math.ceil(root.getBoundingClientRect().height)));
     };
     const attach = () => {
       measure();
