@@ -48,7 +48,6 @@ export type AdminUserGroupList = components["schemas"]["AdminUserGroupList"];
 export type AdminUserSummary = components["schemas"]["AdminUserSummary"];
 export type AdminUserUpdateRequest = components["schemas"]["AdminUserUpdateRequest"];
 export type AdminWebdavSettings = components["schemas"]["AdminWebdavSettings"];
-export type OkResponse = components["schemas"]["OkResponse"];
 export type UpdateApplyRequest = components["schemas"]["UpdateApplyRequest"];
 export type UpdateApplyResponse = components["schemas"]["UpdateApplyResponse"];
 export type UpdateApplyResult = components["schemas"]["UpdateApplyResult"];

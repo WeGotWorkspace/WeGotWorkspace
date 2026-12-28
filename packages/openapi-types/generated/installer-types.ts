@@ -20,6 +20,5 @@ export type InstallerDbState = components["schemas"]["InstallerDbState"];
 export type InstallerErrorCode = components["schemas"]["InstallerErrorCode"];
 export type InstallerRuntimeState = components["schemas"]["InstallerRuntimeState"];
 export type InstallerStep = components["schemas"]["InstallerStep"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

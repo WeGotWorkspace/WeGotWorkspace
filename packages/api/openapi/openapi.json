@@ -1507,9 +1507,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["ok", "deletedProjects"],
+                  "required": ["deletedProjects"],
                   "properties": {
-                    "ok": { "type": "boolean" },
                     "deletedProjects": { "type": "integer", "minimum": 0 }
                   }
                 }
@@ -3580,15 +3579,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Log cleared",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateLog"
-                }
-              }
-            }
+          "204": {
+            "description": "Log cleared"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -8529,7 +8521,7 @@
         "x-wgw-cli": false
       },
       "post": {
-        "operationId": "createRoomEvent",
+        "operationId": "sendRoomEvent",
         "tags": [
           "Rooms"
         ],
@@ -8550,7 +8542,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RtcSendEventResponse"
+                  "$ref": "#/components/schemas/RtcPollResponse"
                 }
               }
             }
@@ -8632,7 +8624,7 @@
     },
     "/rooms/{roomId}/messages": {
       "post": {
-        "operationId": "createRoomMessage",
+        "operationId": "sendRoomMessage",
         "tags": [
           "Rooms"
         ],
@@ -8648,15 +8640,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Delivered",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
+          "204": {
+            "description": "Delivered to everyone in the room who may read chat"
           },
           "400": {
             "description": "`empty_text` or `invalid_peer`",
@@ -8725,7 +8710,7 @@
     },
     "/rooms/{roomId}/participants": {
       "post": {
-        "operationId": "createRoomParticipant",
+        "operationId": "joinRoom",
         "tags": [
           "Rooms"
         ],
@@ -8832,7 +8817,7 @@
     },
     "/rooms/{roomId}/participants/{participantId}": {
       "delete": {
-        "operationId": "deleteRoomParticipant",
+        "operationId": "leaveRoom",
         "tags": [
           "Rooms"
         ],
@@ -8856,15 +8841,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Left, or the peer was already gone (a second leave, or after a timeout)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
+          "204": {
+            "description": "Left, or the peer was already gone (a second leave, or after a timeout)"
           },
           "401": {
             "description": "Authentication required (`auth_required`)",
@@ -8903,7 +8881,7 @@
     },
     "/rooms/{roomId}/relay": {
       "post": {
-        "operationId": "createRoomRelay",
+        "operationId": "requestRoomRelay",
         "tags": [
           "Rooms"
         ],

@@ -325,7 +325,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
         $this->withBearer($token)->postJson($this->meetRoomPath('/messages'), [
             'from' => $fromPeer,
             'text' => '__wgw_meet_control__:'.$control,
-        ])->assertOk();
+        ])->assertNoContent();
     }
 
     /**

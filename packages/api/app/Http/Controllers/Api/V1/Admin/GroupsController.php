@@ -58,6 +58,6 @@ final class GroupsController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true, 'deletedProjects' => $deletedProjects]);
+        return response()->json(['deletedProjects' => $deletedProjects]);
     }
 }

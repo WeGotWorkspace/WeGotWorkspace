@@ -161,7 +161,7 @@ final class DocCollabDocumentService
     /**
      * @param  array<string, mixed>  $body
      *                                      `versionId` / `contentSha256` (Epic #2399) come with a save that wrote the text.
-     * @return array{ok: true, etag: string|null, versionId?: string, contentSha256?: string}
+     * @return array{etag: string|null, versionId?: string, contentSha256?: string}
      */
     public function put(Request $request, array $body): array
     {
@@ -253,7 +253,7 @@ final class DocCollabDocumentService
             $lock->release();
         }
 
-        return ['ok' => true, 'etag' => $this->storedSidecarEtag($sidecarKey), ...$version];
+        return ['etag' => $this->storedSidecarEtag($sidecarKey), ...$version];
     }
 
     private function isSheetPath(string $virtual): bool

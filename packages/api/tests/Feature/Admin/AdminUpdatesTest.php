@@ -161,9 +161,7 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/updates/log')
-            ->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('lines', []);
+            ->assertNoContent();
     }
 
     public function test_invalid_update_job_type_returns_bad_request(): void

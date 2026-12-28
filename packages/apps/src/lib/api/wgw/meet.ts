@@ -13,9 +13,7 @@ import { fallbackRtcSettings, fetchRtcSettings } from "@/lib/api/wgw/rtc";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import { workspaceUserInitials } from "@/lib/workspace/workspace-session";
 import type {
-  WgwMeetChatResponse,
   WgwMeetJoinResponse,
-  WgwMeetLeaveResponse,
   WgwMeetPollRequest,
   WgwMeetPollResponse,
   WgwMeetRoomStatusResponse,
@@ -56,6 +54,19 @@ async function wgwMeetJson<T>(
     throw new WgwRequestError(await readApiError(res, fallback), res.status);
   }
   return (await res.json()) as T;
+}
+
+/** A call that answers 204 No Content: only the status matters. */
+async function wgwMeetNoContent(
+  path: string,
+  init: RequestInit,
+  fallback: string,
+  fetchImpl: typeof wgwFetch | HttpSignalingFetch = wgwFetch,
+): Promise<void> {
+  const res = await fetchImpl(path, init);
+  if (!res.ok) {
+    throw new WgwRequestError(await readApiError(res, fallback), res.status);
+  }
 }
 
 async function guestFetch(path: string, init: RequestInit): Promise<Response> {
@@ -214,7 +225,7 @@ function createMeetOperations(fetchImpl: typeof wgwFetch | HttpSignalingFetch): 
         fetchImpl,
       ),
     leave: async (input, opts) =>
-      wgwMeetJson<WgwMeetLeaveResponse>(
+      wgwMeetNoContent(
         roomPath(input.room, `/participants/${encodeURIComponent(input.peerId)}`),
         {
           method: "DELETE",
@@ -230,7 +241,7 @@ function createMeetOperations(fetchImpl: typeof wgwFetch | HttpSignalingFetch): 
         fetchImpl,
       ),
     chat: async (input, opts) =>
-      wgwMeetJson<WgwMeetChatResponse>(
+      wgwMeetNoContent(
         roomPath(input.room, "/messages"),
         {
           method: "POST",

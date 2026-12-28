@@ -640,13 +640,7 @@
   "FileVersionCollabSaveResponse": {
     "type": "object",
     "description": "Body of a successful `PUT /files/collaboration`.",
-    "required": [
-      "ok"
-    ],
     "properties": {
-      "ok": {
-        "type": "boolean"
-      },
       "versionId": {
         "type": [
           "string",

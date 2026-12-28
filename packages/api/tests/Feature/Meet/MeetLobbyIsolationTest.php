@@ -67,8 +67,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             'payload' => ['sdp' => 'v=0'],
             'sessionKey' => $knocker['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $this->getJson($this->meetRoomPath('/events?peerId=host-peer&sessionKey='.$host['sessionKey']))
             ->assertOk()
@@ -86,8 +85,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             'text' => 'payroll is on Friday',
             'sessionKey' => $host['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $this->poll('knock-peer', $knocker['sessionKey'])
             ->assertOk()
@@ -107,8 +105,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
         $second = $this->guestJoin('knock-two', self::KNOCK_PREFIX.'Bram');
 
         $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-one'])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $this->poll('knock-one', $first['sessionKey'])
             ->assertOk()
@@ -123,8 +120,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             ->assertJsonPath('messages', []);
 
         $this->controlAs($host, ['kind' => 'deny', 'peerId' => 'knock-two'])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $this->poll('knock-two', $second['sessionKey'])
             ->assertOk()
@@ -142,11 +138,9 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
         // `end` and `mute` are for the call, not for the waiting room.
         // An unreserved room accepts them from an authenticated actor.
         $this->controlAs($host, ['kind' => 'end', 'by' => 'Host'])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 0]);
+            ->assertNoContent();
         $this->controlAs($host, ['kind' => 'mute', 'peerId' => 'knock-peer'])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 0]);
+            ->assertNoContent();
 
         $this->poll('knock-peer', $knocker['sessionKey'])
             ->assertOk()
@@ -245,8 +239,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             ['kind' => 'knock', 'peerId' => 'knock-peer', 'name' => 'Visitor'],
             'knock-peer',
         )
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $this->poll('host-peer', $host['sessionKey'])
             ->assertOk()
@@ -265,9 +258,9 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             ['kind' => 'unmute', 'peerId' => 'viewer-peer'],
             ['kind' => 'deny', 'peerId' => 'viewer-peer'],
         ] as $control) {
-            $this->controlAs($host, $control)->assertOk();
+            $this->controlAs($host, $control)->assertNoContent();
         }
-        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertOk();
+        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertNoContent();
 
         $viewerMessages = $this->poll('viewer-peer', $viewer['sessionKey'])
             ->assertOk()
@@ -313,7 +306,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             ], JSON_THROW_ON_ERROR),
             'sessionKey' => $knocker['sessionKey'],
         ])
-            ->assertOk();
+            ->assertNoContent();
 
         $hostMessages = $this->withBearer($host)
             ->getJson($this->meetRoomPath('/events?peerId=host-peer'))
@@ -346,8 +339,7 @@ final class MeetLobbyIsolationTest extends WgwDatabaseTestCase
             'text' => 'hello from the floor',
             'sessionKey' => $knocker['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $this->poll('host-peer', $host['sessionKey'])
             ->assertOk()

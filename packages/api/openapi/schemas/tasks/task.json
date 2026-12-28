@@ -46,7 +46,7 @@
       "description": { "type": ["string", "null"] },
       "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
       "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
-      "completed": { "type": ["string", "null"] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -116,7 +116,7 @@
       "description": { "type": ["string", "null"] },
       "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
       "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
-      "completed": { "type": ["string", "null"] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -260,7 +260,7 @@
       "description": { "type": ["string", "null"] },
       "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
       "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
-      "completed": { "type": ["string", "null"] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {
@@ -326,7 +326,7 @@
       "description": { "type": ["string", "null"] },
       "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
       "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
-      "completed": { "type": ["string", "null"] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
       "workflowStatus": {

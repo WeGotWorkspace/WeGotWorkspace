@@ -96,7 +96,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
     {
         $this->join('alice', $this->channelId, 'peer-alice', 'Alice')->assertOk();
         $this->join('bob', $this->channelId, 'peer-bob', 'Bob')->assertOk();
-        $this->sendChat('alice', $this->channelId, 'peer-alice', 'payroll is on Friday')->assertOk();
+        $this->sendChat('alice', $this->channelId, 'peer-alice', 'payroll is on Friday')->assertNoContent();
 
         $this->guestJoin($this->channelId, 'peer-guest', 'Visitor')
             ->assertStatus(403)->assertProblem('forbidden', 'forbidden', 'Guests cannot join this conversation.');
@@ -204,7 +204,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
             ->assertOk()
             ->json('sessionKey');
         $this->sendChat('alice', 'g744-8kfg-adjz', 'peer-alice', 'the call is open')
-            ->assertOk();
+            ->assertNoContent();
         // Still knocking, so the room's chat stays out of reach (#1099).
         $this->flushHeaders()
             ->getJson('/api/v1/rooms/g744-8kfg-adjz/events?peerId=peer-reader&sessionKey='.$sessionKey)
@@ -213,10 +213,10 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
             ->assertDontSee('the call is open');
 
         $this->sendControl('alice', 'g744-8kfg-adjz', 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-reader'])
-            ->assertOk();
+            ->assertNoContent();
         $this->guestJoin('g744-8kfg-adjz', 'peer-reader', 'Reader', $sessionKey)->assertOk();
         $this->sendChat('alice', 'g744-8kfg-adjz', 'peer-alice', 'welcome in')
-            ->assertOk();
+            ->assertNoContent();
         $this->flushHeaders()
             ->getJson('/api/v1/rooms/g744-8kfg-adjz/events?peerId=peer-reader&sessionKey='.$sessionKey)
             ->assertOk()
@@ -287,7 +287,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
             ->assertStatus(403)->assertProblem('knock_required', 'knock_required', 'Only channel members join directly — request to join instead.');
 
         $this->sendControl('alice', $room, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-guest'])
-            ->assertOk();
+            ->assertNoContent();
 
         $rejoin = $this->guestJoin($room, 'peer-guest', 'Visitor', $sessionKey)->assertOk();
         $this->assertContains('peer-alice', array_column($rejoin->json('peers'), 'id'));
@@ -324,7 +324,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
 
         $this->join('alice', $room, 'peer-alice', 'Alice')->assertOk();
         $this->sendControl('alice', $room, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-guest'])
-            ->assertOk();
+            ->assertNoContent();
         $rejoin = $this->guestJoin($room, 'peer-guest', 'Visitor', $sessionKey)->assertOk();
         $this->assertContains('peer-alice', array_column($rejoin->json('peers'), 'id'));
         $this->guestJoin($room, 'peer-guest', 'Impostor')
@@ -358,7 +358,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
         $this->join('alice', $this->channelId, 'peer-alice', 'Alice')->assertOk();
         $this->join('carol', $this->channelId, 'peer-carol', self::KNOCK_PREFIX.'Carol')->assertOk();
         $this->sendControl('alice', $this->channelId, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-carol'])
-            ->assertOk();
+            ->assertNoContent();
         $this->join('carol', $this->channelId, 'peer-carol', 'Carol')->assertOk();
 
         // Knocking again (e.g. after leaving) starts a fresh, unadmitted knock.
@@ -373,7 +373,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
         $this->join('carol', $this->channelId, 'peer-carol', self::KNOCK_PREFIX.'Carol')->assertOk();
 
         $this->sendControl('alice', $this->channelId, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-carol'])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->join('carol', $this->channelId, 'peer-carol', 'Carol')->assertOk();
     }
@@ -408,7 +408,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
         $this->asUser('carol')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-carol')->assertOk();
 
         $this->sendControl('alice', $this->channelId, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-carol'])
-            ->assertOk();
+            ->assertNoContent();
         $this->join('carol', $this->channelId, 'peer-carol', 'Carol')->assertOk();
         $this->asUser('carol')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-carol')->assertOk();
     }
