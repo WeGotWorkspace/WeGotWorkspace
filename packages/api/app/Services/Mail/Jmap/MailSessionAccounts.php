@@ -62,7 +62,6 @@ class MailSessionAccounts
      * The Session state: the capability set's state, plus a suffix while the
      * user has mail accounts, so adding or removing one is a Session change.
      * The Session and every `/jmap` response use this one value (RFC 8620 §3.4).
-     *
      */
     public function sessionState(JmapCapabilitySet $capabilities, string $username): string
     {
