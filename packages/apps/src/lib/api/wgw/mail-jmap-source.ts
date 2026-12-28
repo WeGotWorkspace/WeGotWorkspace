@@ -38,6 +38,7 @@ import { mailDraftSaves } from "@/lib/api/wgw/mail-jmap-draft-saves";
 import { mailSends } from "@/lib/api/wgw/mail-jmap-sends";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
+import { wgwSignedInUsername } from "@/lib/api/wgw/http";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
 import type {
   MailAPIOperations,
@@ -117,7 +118,18 @@ export type MailJmapSource = {
  * storage policy allows, and queues writes in the outbox. One instance per page; ids it hands
  * the UI carry their account.
  */
-export function createMailJmapSource(client: JmapClient = mailJmapClient()): MailJmapSource {
+export type MailJmapSourceOptions = {
+  /**
+   * Who is signed in (the session's token by default). A warm start shows this device's mirror
+   * only when it belongs to this user, so a shared computer never shows someone else's mail.
+   */
+  signedInUsername?: () => string | null;
+};
+
+export function createMailJmapSource(
+  client: JmapClient = mailJmapClient(),
+  { signedInUsername = wgwSignedInUsername }: MailJmapSourceOptions = {},
+): MailJmapSource {
   let username: string | null = null;
   let online = false;
   let order: string[] = [];
@@ -401,7 +413,57 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       });
   };
 
+  /**
+   * A warm device: the mirror this user's last visit left is read into memory, so the first load
+   * can answer at once. False when there is none (a first visit, another user, no offline copy).
+   */
+  const readWarmMirror = async (): Promise<boolean> => {
+    const cached = readOfflineUsername(MAIL_DOMAIN);
+    if (!cached || cached !== signedInUsername()) return false;
+    username = cached;
+    try {
+      await readStore();
+    } catch {
+      accounts.clear();
+    }
+    if (accounts.size > 0) return true;
+    username = null;
+    return false;
+  };
+
+  /** The server part of a load runs once at a time; a load during it waits for that one. */
+  let connecting: Promise<MailLiveData> | null = null;
+
+  /**
+   * Offline first: this page's first load on a warm device shows the mirror at once, and the
+   * server catches up behind it (its mail reaches the listeners). Otherwise a load connects, sends
+   * what is queued and syncs the first page before it answers.
+   */
   const load = async (): Promise<MailLiveData> => {
+    if (connecting) return connecting;
+    const firstLoad = username === null && accounts.size === 0;
+    if (firstLoad && (await readWarmMirror())) {
+      void loadFromServer().then(
+        (data) => {
+          for (const listener of listeners) listener(data);
+        },
+        () => {
+          // Offline or the server is down: the mirror stays; the next load tries again.
+        },
+      );
+      return liveData();
+    }
+    return loadFromServer();
+  };
+
+  const loadFromServer = (): Promise<MailLiveData> => {
+    connecting ??= connectAndSync().finally(() => {
+      connecting = null;
+    });
+    return connecting;
+  };
+
+  const connectAndSync = async (): Promise<MailLiveData> => {
     try {
       await client.connect();
       username = client.session.username;
