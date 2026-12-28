@@ -321,6 +321,23 @@
   @apply w-auto min-w-32 flex-1;
 }
 
+/* After a tag the field starts at the gap, not under the tag. */
+.mail-recipients > * + .mail-recipients__input {
+  margin-inline-start: 0;
+}
+
+/* From and Signature: the suite ghost dropdown, in ink (no collection colour). */
+.mail-compose .collection-ghost-select.mail-compose__choice {
+  @apply font-normal;
+  color: var(--workspace-foreground);
+}
+
+/* Compose fields are bare: no wash on hover or while typing (it would cover the address tags). */
+.mail-compose .input.input--ghost:hover:not(:disabled):not(:read-only),
+.mail-compose .input.input--ghost:focus:not(:read-only) {
+  background-color: transparent;
+}
+
 .mail-recipients__list {
   @apply absolute start-0 top-full z-20 mt-1 w-full max-w-md overflow-hidden rounded-md py-1 shadow-lg;
   background: var(--workspace-surface);

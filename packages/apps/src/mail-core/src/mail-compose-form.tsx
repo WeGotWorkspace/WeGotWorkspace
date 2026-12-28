@@ -9,7 +9,8 @@ import { swapComposeSignature } from "@/mail-core/src/mail-compose-signature";
 import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailRecipientField } from "@/mail-core/src/mail-recipient-field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Select, SelectContent, SelectItem } from "@/ui/select";
+import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Input } from "@/ui/input";
 import { TextEditor, type Editor } from "@/text-editor-core/src/text-editor";
 import type { TextEditorFormatBarGroup } from "@/text-editor-core/src/text-editor-format-bar-config";
@@ -122,6 +123,10 @@ export function MailComposeForm({
     if (!fits) chooseSignature(defaultSignatureFor(prefs, accountId)?.id ?? null);
   };
   const offered = signaturesFor(prefs, draft.accountId);
+  const from = accounts.find((account) => account.id === draft.accountId);
+  const fromLabel = from ? `${from.name} <${from.address}>` : "";
+  const signatureLabel =
+    offered.find((signature) => signature.id === draft.signatureId)?.name ?? L.composeNoSignature;
 
   // The editor is made once per session: typing re-renders neither it nor its format bar.
   const attachLabel = L.composeAttach;
@@ -170,9 +175,11 @@ export function MailComposeForm({
             {L.composeFrom}
           </span>
           <Select value={draft.accountId} onValueChange={changeFrom}>
-            <SelectTrigger size="sm" aria-labelledby="mail-compose-from-label">
-              <SelectValue />
-            </SelectTrigger>
+            <CollectionGhostSelectTrigger
+              className="mail-compose__choice"
+              aria-labelledby="mail-compose-from-label"
+              label={fromLabel}
+            />
             <SelectContent>
               {accounts.map((account) => (
                 <SelectItem key={account.id} value={account.id}>
@@ -192,9 +199,11 @@ export function MailComposeForm({
             value={draft.signatureId ?? NO_SIGNATURE}
             onValueChange={(id) => chooseSignature(id === NO_SIGNATURE ? null : id)}
           >
-            <SelectTrigger size="sm" aria-labelledby="mail-compose-signature-label">
-              <SelectValue />
-            </SelectTrigger>
+            <CollectionGhostSelectTrigger
+              className="mail-compose__choice"
+              aria-labelledby="mail-compose-signature-label"
+              label={signatureLabel}
+            />
             <SelectContent>
               <SelectItem value={NO_SIGNATURE}>{L.composeNoSignature}</SelectItem>
               {offered.map((signature) => (
