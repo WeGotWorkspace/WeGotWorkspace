@@ -20,6 +20,7 @@ use Laravel\Passport\Passport;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
 use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -32,6 +33,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
+    use ProjectsOverJmap;
     use TasksOverJmap;
 
     private GuestIdentity $guest;
@@ -220,7 +222,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_7_no_team_or_project_creation(): void
     {
-        $this->asGuest()->postJson('/api/v1/projects', ['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
+        $this->asGuest()->projects()->create(['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/admin/groups', ['name' => 'X'])->assertForbidden();
     }
 

@@ -1,6 +1,7 @@
 import { settleAccountOrigin } from "@/lib/api/wgw/external-account";
 import { withCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
 import { crossTabTopic } from "@/lib/offline/core/cross-tab-topic";
+import { loadProjectsAccountRead } from "@/lib/api/wgw/projects-jmap";
 
 /** The answer of one GET: `json` only when the server said OK. */
 export type AccountRead =
@@ -38,8 +39,12 @@ function isMessage(value: unknown): value is Message {
 export type SharedAccountReadOptions = {
   /** Names the stored copy and the cross-tab channel, e.g. `settings-state`. */
   name: string;
-  /** One network read. Runs at most once per browser while the shared value is fresh. */
-  load: () => Promise<AccountRead>;
+  /**
+   * One network read. Runs at most once per browser while the shared value is fresh. `previous`
+   * is the answer this browser kept for the same account, however old, so a read that can ask
+   * only for what changed (`Project/changes`) starts from it; null when there is none.
+   */
+  load: (previous: Record<string, unknown> | null) => Promise<AccountRead>;
   /**
    * Whose answer this is (the signed-in username). `null` when unknown: the
    * read is then only shared while in flight, never kept.
@@ -191,14 +196,17 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
     const startedAt = generation;
     const load = async (): Promise<AccountRead> => {
       // A tab that waited for the lock finds the holder's answer here.
+      let previous: Record<string, unknown> | null = null;
       if (identity !== null) {
         const stored = readStored();
+        // Kept before the freshness check narrows it: an old copy is still a baseline.
+        previous = stored?.identity === identity ? stored.json : null;
         if (fresh(stored, identity, state)) {
           memory = stored;
           return { ok: true, status: 200, json: stored.json };
         }
       }
-      const result = await options.load();
+      const result = await options.load(previous);
       if (result.ok && identity !== null && startedAt === generation) {
         store(identity, result.json, state);
       }
@@ -277,7 +285,10 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
 export type AccountReads = {
   settings: SharedAccountRead;
   me: SharedAccountRead;
-  /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
+  /**
+   * The active Projects of the caller's Teams over JMAP (#3226): `{ state, list }`, with `state`
+   * the `Project` push state. A kept answer is brought up to date with `Project/changes`.
+   */
   projects: SharedAccountRead;
   /**
    * `GET /calendars/scheduling/invitees`: the people the caller can invite or share with.
@@ -294,7 +305,7 @@ export const INVITEES_READ_MAX_AGE_MS = 10_000;
 
 /** The account-level reads every app needs (settings, me, Projects, invitees), each shared per browser. */
 export function createAccountReads(deps: {
-  fetch: (path: string) => Promise<Response>;
+  fetch: (path: string, init?: RequestInit) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;
   identity: () => string | null;
 }): AccountReads {
@@ -322,7 +333,11 @@ export function createAccountReads(deps: {
   });
   const projects = createSharedAccountRead({
     name: "projects",
-    load: load("/projects"),
+    load: (previous) =>
+      loadProjectsAccountRead(
+        { fetch: deps.fetch, readJson: deps.readJson, accountId: deps.identity },
+        previous,
+      ),
     identity: deps.identity,
     stateOf: (json) => (typeof json.state === "string" ? json.state : null),
   });

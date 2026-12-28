@@ -53,7 +53,7 @@ final class ProjectCollaboratorSchedulingTest extends WgwDatabaseTestCase
         // the address makes the guard's Project branch reachable and pins its behaviour once one resolves.
         Principal::query()->where('uri', 'principals/'.$this->federated)->update(['email' => self::ADDRESS]);
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->federated])->assertCreated();
         Mail::fake();
         $this->setAppSettings([
             SettingKeys::MAIL_DELIVERY_FROM => 'calendar@example.test',

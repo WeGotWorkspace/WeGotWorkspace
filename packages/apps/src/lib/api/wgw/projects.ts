@@ -1,16 +1,21 @@
 import {
-  wgwErrorMessageFromBody,
   wgwFetch,
   wgwProjectsRead,
   wgwReadJson,
   wgwSettingsStateRead,
+  wgwSignedInUsername,
 } from "@/lib/api/wgw/http";
+import {
+  projectsError,
+  projectsJmap,
+  queryAll,
+  type ProjectsJmapDeps,
+} from "@/lib/api/wgw/projects-jmap";
 import type { AccountRead, SharedAccountRead } from "@/lib/api/wgw/shared-account-read";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   Project,
   ProjectCreateRequest,
-  ProjectListResponse,
   ProjectPatchRequest,
 } from "@wgw/openapi-types/projects-types";
 import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
@@ -26,8 +31,9 @@ export type ProjectTeam = {
 export type ProjectTeamsResult = { username: string; teams: ProjectTeam[] };
 
 /**
- * Projects of the caller's Teams (#817, #819). Members read; team admins create, rename,
- * archive, restore and delete for good. Every failure is a `WgwRequestError` with the HTTP status.
+ * Projects of the caller's Teams (#817, #819), over JMAP (`urn:wgw:jmap:projects`, #3226).
+ * Members read; team admins create, rename, archive, restore and delete for good. Every failure
+ * is a `WgwRequestError` with the status the REST route had.
  */
 export type ProjectOperations = {
   /**
@@ -46,19 +52,12 @@ export type ProjectOperations = {
   purge: (id: string) => Promise<void>;
 };
 
-async function readOk(res: Response, label: string): Promise<unknown> {
-  if (!res.ok) {
-    const detail = wgwErrorMessageFromBody(await res.text(), res.status, res.statusText);
-    throw new WgwRequestError(`${label} failed (${res.status}): ${detail}`, res.status);
-  }
-  return wgwReadJson(res);
-}
-
-function jsonInit(method: string, body?: object): RequestInit {
-  return body === undefined
-    ? { method }
-    : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
+/** The signed-in account over `/jmap`. */
+export const wgwProjectsJmapDeps: ProjectsJmapDeps = {
+  fetch: (path, init) => wgwFetch(path, init ?? {}),
+  readJson: (res) => wgwReadJson(res),
+  accountId: () => wgwSignedInUsername(),
+};
 
 type SettingsStateGroups = {
   user?: { username?: string };
@@ -84,26 +83,43 @@ export function createWgwProjectOperations(
     projects: wgwProjectsRead,
     settings: wgwSettingsStateRead,
   },
+  jmap: ProjectsJmapDeps = wgwProjectsJmapDeps,
 ): ProjectOperations {
-  // A write changes the Team's Projects: no tab may keep the list it read before.
-  const project = async (path: string, init: RequestInit, label: string) => {
-    const stored = (await readOk(await wgwFetch(path, init), label)) as Project;
+  /** One `Project/set`; the stored Project, or the refusal as the REST route's error. */
+  const write = async (
+    label: string,
+    args: Record<string, unknown>,
+    bucket: "created" | "updated",
+    key: string,
+  ) => {
+    const [answer = {}] = await projectsJmap(jmap, label, [["Project/set", args, "s"]]);
+    const refusals = bucket === "created" ? answer.notCreated : answer.notUpdated;
+    const refused = (refusals as Record<string, object> | null)?.[key];
+    if (refused) throw projectsError(label, refused);
+    const stored = (answer[bucket] as Record<string, Project | null> | null)?.[key];
+    if (!stored) throw new WgwRequestError(`${label} failed (502): no Project in the answer`, 502);
+    // A write changes the Team's Projects: no tab may keep the list it read before.
     reads.projects.invalidate();
     // #2983: the Project's room (collaborators) and its Team room (members).
     wakeAfterWrite([projectWakeTarget(stored.id, stored.teamSlug)]);
     return stored;
   };
+  const update = (label: string, id: string, patch: Record<string, unknown>) =>
+    write(label, { update: { [id]: patch } }, "updated", id);
 
   return {
     list: async (opts) => {
       if (opts?.archived) {
-        const path = "/projects?archived=1";
-        return ((await readOk(await wgwFetch(path), `GET ${path}`)) as ProjectListResponse).list;
+        return (
+          await queryAll<Project>(jmap, "Read archived projects", "Project", {
+            filter: { archived: true },
+          })
+        ).list;
       }
       const result = await (opts?.state
         ? reads.projects.readForState(opts.state)
         : reads.projects.read());
-      return (sharedJson(result, "GET /projects") as ProjectListResponse).list;
+      return (sharedJson(result, "Read projects") as { list: Project[] }).list;
     },
     listTeams: async (opts) => {
       const result = await (opts?.state
@@ -119,19 +135,17 @@ export function createWgwProjectOperations(
         })),
       };
     },
-    create: (request) => project("/projects", jsonInit("POST", request), "POST /projects"),
-    patch: (id, patch) =>
-      project(`/projects/${encodeURIComponent(id)}`, jsonInit("PATCH", patch), "PATCH /projects"),
-    archive: (id) =>
-      project(`/projects/${encodeURIComponent(id)}/archive`, jsonInit("POST"), "Archive project"),
-    unarchive: (id) =>
-      project(`/projects/${encodeURIComponent(id)}/unarchive`, jsonInit("POST"), "Restore project"),
+    create: (request) => write("Create project", { create: { p: request } }, "created", "p"),
+    patch: (id, patch) => update("Update project", id, patch),
+    archive: (id) => update("Archive project", id, { archived: true }),
+    unarchive: (id) => update("Restore project", id, { archived: false }),
     purge: async (id) => {
       const target = projectWakeTarget(id, null);
-      await readOk(
-        await wgwFetch(`/projects/${encodeURIComponent(id)}`, jsonInit("DELETE")),
-        "Delete project",
-      );
+      const [answer = {}] = await projectsJmap(jmap, "Delete project", [
+        ["Project/set", { destroy: [id] }, "s"],
+      ]);
+      const refused = (answer.notDestroyed as Record<string, object> | null)?.[id];
+      if (refused) throw projectsError("Delete project", refused);
       reads.projects.invalidate();
       wakeAfterWrite([target]);
     },

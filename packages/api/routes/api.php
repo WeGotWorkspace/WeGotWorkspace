@@ -69,9 +69,6 @@ use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
 use App\Http\Controllers\Api\V1\Notify\PushSubscriptionsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectCollaboratorsController;
-use App\Http\Controllers\Api\V1\Projects\ProjectPeopleController;
-use App\Http\Controllers\Api\V1\Projects\ProjectsController;
 use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
@@ -303,21 +300,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
             Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
         });
-    // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
-    Route::get('projects', [ProjectsController::class, 'index']);
-    Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');
-    Route::get('projects/{projectId}', [ProjectsController::class, 'show'])->where('projectId', '[0-9a-z]{26}');
-    Route::patch('projects/{projectId}', [ProjectsController::class, 'update'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/archive', [ProjectsController::class, 'archive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/unarchive', [ProjectsController::class, 'unarchive'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}', [ProjectsController::class, 'destroy'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    // Collaborators from outside the organization (#2841): members list, team admins add and remove.
-    // Pickers inside a Project's items, for its Team members and its collaborators alike (#2841).
-    Route::get('projects/{projectId}/people', [ProjectPeopleController::class, 'index'])->where('projectId', '[0-9a-z]{26}');
-    Route::get('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'index'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::post('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'store'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
-    Route::delete('projects/{projectId}/collaborators/{username}', [ProjectCollaboratorsController::class, 'destroy'])
-        ->where(['projectId' => '[0-9a-z]{26}', 'username' => '[A-Za-z0-9_.@-]{1,255}'])->middleware('wgw.not-external');
+    // Projects and their collaborators are JMAP (urn:wgw:jmap:projects, #3226).
     Route::put('settings/profile', SettingsProfileController::class)->middleware('wgw.not-external');
     Route::post('settings/totp', [SettingsTotpController::class, 'start'])->middleware('wgw.not-external');
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');

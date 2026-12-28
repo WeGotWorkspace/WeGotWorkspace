@@ -14,6 +14,7 @@ use App\Services\Jmap\Push\PushSourceRegistry;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
 use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -38,6 +39,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use DriveTestFixtures;
+    use ProjectsOverJmap;
     use TasksOverJmap;
 
     /**
@@ -167,7 +169,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 data: ['recipients' => ['bob'], 'title' => 'First', 'navigate' => '/docs', 'dedupe_key' => 'conf-1'],
             )), ['bob']],
             'projects' => [function () use ($alice) {
-                $response = $this->withBearer($alice())->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
+                $response = $this->withBearer($alice())->projects()->create(['teamSlug' => 'team', 'name' => 'Launch']);
                 $this->assertContains($response->getStatusCode(), [200, 201]);
             }, ['alice', 'bob']],
         ];

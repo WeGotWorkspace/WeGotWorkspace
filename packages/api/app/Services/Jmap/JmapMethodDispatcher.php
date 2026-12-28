@@ -52,6 +52,15 @@ use App\Services\Jmap\Methods\NoteGetMethod;
 use App\Services\Jmap\Methods\NoteQueryChangesMethod;
 use App\Services\Jmap\Methods\NoteQueryMethod;
 use App\Services\Jmap\Methods\NoteSetMethod;
+use App\Services\Jmap\Methods\ProjectChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorGetMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorSetMethod;
+use App\Services\Jmap\Methods\ProjectGetMethod;
+use App\Services\Jmap\Methods\ProjectPersonGetMethod;
+use App\Services\Jmap\Methods\ProjectQueryMethod;
+use App\Services\Jmap\Methods\ProjectSetMethod;
 use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
@@ -157,6 +166,16 @@ final class JmapMethodDispatcher
         ChatMessageChangesMethod::class,
         ChatMessageQueryMethod::class,
         ChatMessageQueryChangesMethod::class,
+        // urn:wgw:jmap:projects (vendor Projects and their collaborators, #3226)
+        ProjectGetMethod::class,
+        ProjectChangesMethod::class,
+        ProjectQueryMethod::class,
+        ProjectSetMethod::class,
+        ProjectCollaboratorGetMethod::class,
+        ProjectCollaboratorChangesMethod::class,
+        ProjectCollaboratorQueryMethod::class,
+        ProjectCollaboratorSetMethod::class,
+        ProjectPersonGetMethod::class,
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
         TeamMemberGetMethod::class,
         TeamMemberGetAvailabilityMethod::class,

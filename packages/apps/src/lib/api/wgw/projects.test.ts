@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWgwProjectOperations } from "@/lib/api/wgw/projects";
+import { ACCOUNT_READ_MAX_AGE_MS, createAccountReads } from "@/lib/api/wgw/shared-account-read";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
 import { resetCrossTabLockForTests } from "@/lib/cross-tab/cross-tab-lock";
 
 const wgwFetch = vi.hoisted(() => vi.fn());
@@ -19,37 +19,103 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-afterEach(() => wgwFetch.mockReset());
+type Call = [string, Record<string, unknown>, string];
+
+/** A Projects JMAP server in memory: `answer` gives each method's arguments. */
+let answer: (
+  name: string,
+  args: Record<string, unknown>,
+) => Record<string, unknown> | ["error", Record<string, unknown>];
+/** Every request, as `/settings/state` or the method names of one `/jmap` batch joined by `+`. */
+let sent: string[] = [];
+let calls: Call[] = [];
+
+function serve(path: string, init?: RequestInit): Response {
+  if (path === "/settings/state") {
+    sent.push(path);
+    return json({ user: { username: who }, groups: [] });
+  }
+  expect(path).toBe("/jmap");
+  const body = JSON.parse(String(init?.body)) as { using: string[]; methodCalls: Call[] };
+  expect(body.using).toContain("urn:wgw:jmap:projects");
+  sent.push(body.methodCalls.map(([name]) => name).join("+"));
+  calls.push(...body.methodCalls);
+  return json({
+    methodResponses: body.methodCalls.map(([name, args, id]) => {
+      expect(args.accountId).toBe(who);
+      const result = answer(name, args);
+      return Array.isArray(result) ? [result[0], result[1], id] : [name, result, id];
+    }),
+  });
+}
+
+const project = (id: string, archived = false) => ({ id, teamSlug: "design", archived });
+
+/** Active list `p1` at state `S1`, unless a test says otherwise. */
+function defaultAnswer(name: string, args: Record<string, unknown>) {
+  if (name === "Project/query") {
+    const archived = (args.filter as { archived?: boolean }).archived;
+    return { ids: archived ? ["a1"] : ["p1"], total: 1, position: 0 };
+  }
+  if (name === "Project/get") {
+    return { state: "S1", list: [project("p1")], notFound: [] };
+  }
+  if (name === "Project/changes") {
+    return { oldState: args.sinceState, newState: "S1", created: [], updated: [], destroyed: [] };
+  }
+  if (name === "Project/set") {
+    const update = (args.update ?? {}) as Record<string, object>;
+    return {
+      created: args.create ? { p: project("p2") } : {},
+      updated: Object.fromEntries(Object.keys(update).map((id) => [id, project(id)])),
+      destroyed: (args.destroy as string[] | undefined) ?? [],
+    };
+  }
+  throw new Error(`unexpected ${name}`);
+}
 
 let who = "ada";
+let now = 1_000_000;
 function reads() {
   return createAccountReads({
-    fetch: (path) => wgwFetch(path),
+    fetch: (path, init) => wgwFetch(path, init),
     readJson: (res) => res.json(),
     identity: () => who,
   });
 }
 function operationsWith(account = reads()) {
-  return createWgwProjectOperations(account);
+  return createWgwProjectOperations(account, {
+    fetch: (path, init) => wgwFetch(path, init),
+    readJson: (res) => res.json(),
+    accountId: () => who,
+  });
 }
-const urls = () => wgwFetch.mock.calls.map((call) => call[0]);
 
 beforeEach(() => {
   who = "ada";
+  sent = [];
+  calls = [];
+  answer = defaultAnswer;
   window.localStorage.clear();
   resetCrossTabLockForTests();
+  wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => serve(path, init));
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+});
+
+afterEach(() => {
+  wgwFetch.mockReset();
+  vi.restoreAllMocks();
 });
 
 describe("createWgwProjectOperations", () => {
-  it("lists active or archived Projects", async () => {
-    wgwFetch.mockImplementation(async () => json({ list: [{ id: "p1" }] }));
+  it("lists active Projects through the shared read and archived ones page by page", async () => {
     const operations = operationsWith();
-    expect(await operations.list()).toEqual([{ id: "p1" }]);
+    expect(await operations.list()).toEqual([project("p1")]);
     await operations.list({ archived: true });
-    expect(wgwFetch.mock.calls.map((call) => call[0])).toEqual([
-      "/projects",
-      "/projects?archived=1",
-    ]);
+    expect(sent).toEqual(["Project/query+Project/get", "Project/query+Project/get"]);
+    const queries = calls.filter(([name]) => name === "Project/query").map(([, args]) => args);
+    expect(queries[0]).toMatchObject({ filter: { archived: false }, position: 0, limit: 100 });
+    expect(queries[1]).toMatchObject({ filter: { archived: true }, position: 0, limit: 100 });
   });
 
   it("reads Team slugs, names and role from the settings state", async () => {
@@ -71,72 +137,142 @@ describe("createWgwProjectOperations", () => {
     });
   });
 
-  it("posts a create and patches by id", async () => {
-    wgwFetch.mockImplementation(async () => json({ id: "p1" }, 201));
+  it("creates, renames, archives, restores and purges with Project/set", async () => {
     const operations = operationsWith();
-    await operations.create({ teamSlug: "design", name: "Brand" });
+    expect(await operations.create({ teamSlug: "design", name: "Brand" })).toEqual(project("p2"));
     await operations.patch("p1", { name: "Brand book" });
     await operations.archive("p1");
     await operations.unarchive("p1");
     await operations.purge("p1");
-    const [create, patch, archive, unarchive, purge] = wgwFetch.mock.calls;
-    expect(create?.[0]).toBe("/projects");
-    expect(create?.[1]).toMatchObject({
-      method: "POST",
-      body: JSON.stringify({ teamSlug: "design", name: "Brand" }),
-    });
-    expect(patch?.[0]).toBe("/projects/p1");
-    expect(patch?.[1]).toMatchObject({ method: "PATCH" });
-    expect(archive?.[0]).toBe("/projects/p1/archive");
-    expect(unarchive?.[0]).toBe("/projects/p1/unarchive");
-    expect(purge?.[0]).toBe("/projects/p1");
-    expect(purge?.[1]).toMatchObject({ method: "DELETE" });
+    expect(calls.map(([, args]) => ({ ...args, accountId: undefined }))).toEqual([
+      { accountId: undefined, create: { p: { teamSlug: "design", name: "Brand" } } },
+      { accountId: undefined, update: { p1: { name: "Brand book" } } },
+      { accountId: undefined, update: { p1: { archived: true } } },
+      { accountId: undefined, update: { p1: { archived: false } } },
+      { accountId: undefined, destroy: ["p1"] },
+    ]);
   });
 
-  it("turns every failure into a WgwRequestError with the status", async () => {
-    wgwFetch.mockImplementation(async () => json({ error: "Only a team admin can do this" }, 403));
+  it("turns a refusal into the WgwRequestError status the REST route had", async () => {
+    answer = (name, args) =>
+      name === "Project/set"
+        ? {
+            notUpdated: {
+              p1: { type: "forbidden", description: "Only a team admin can change a Project." },
+              p2: {
+                type: "forbidden",
+                description: "Unarchive it first.",
+                "wgw:reason": "archived",
+              },
+            },
+            notDestroyed: { p3: { type: "notFound", description: "Project not found." } },
+          }
+        : defaultAnswer(name, args);
+    const operations = operationsWith();
+    const failure = (run: Promise<unknown>): Promise<WgwRequestError> =>
+      run.then(
+        () => {
+          throw new Error("expected a refusal");
+        },
+        (error: unknown) => error as WgwRequestError,
+      );
+
+    const forbidden = await failure(operations.archive("p1"));
+    expect(forbidden).toBeInstanceOf(WgwRequestError);
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.message).toContain("Only a team admin");
+    expect((await failure(operations.patch("p2", { name: "x" }))).status).toBe(409);
+    expect((await failure(operations.purge("p3"))).status).toBe(404);
+  });
+
+  it("passes on the HTTP status of a failed request", async () => {
+    wgwFetch.mockImplementation(async () => json({ type: "about:blank" }, 401));
     const failure = await operationsWith()
-      .archive("p1")
-      .catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(WgwRequestError);
-    expect((failure as WgwRequestError).status).toBe(403);
+      .create({ teamSlug: "design", name: "Brand" })
+      .then(
+        () => null,
+        (error: unknown) => error as WgwRequestError,
+      );
+    expect(failure?.status).toBe(401);
   });
 
   describe("shared list reads", () => {
-    it("reads /projects and /settings/state once for any number of callers", async () => {
-      wgwFetch.mockImplementation(async (path: string) =>
-        json(path === "/projects" ? { list: [{ id: "p1" }] } : { groups: [] }),
-      );
+    it("reads the Projects and /settings/state once for any number of callers", async () => {
       const operations = operationsWith();
       await Promise.all([1, 2, 3, 4, 5].map(() => operations.list()));
       await Promise.all([1, 2, 3].map(() => operations.listTeams()));
       await operations.list();
-      expect(urls().sort()).toEqual(["/projects", "/settings/state"]);
+      expect(sent.sort()).toEqual(["/settings/state", "Project/query+Project/get"]);
     });
 
-    it("reads once per push state, and again for a newer one", async () => {
-      wgwFetch.mockImplementation(async () => json({ list: [] }));
+    it("serves the push state the list was read for, and asks only what changed for a newer one", async () => {
       const operations = operationsWith();
       await Promise.all([1, 2, 3].map(() => operations.list({ state: "S1" })));
       await operations.list({ state: "S1" });
-      expect(urls()).toEqual(["/projects"]);
-      await operations.list({ state: "S2" });
-      expect(urls()).toEqual(["/projects", "/projects"]);
+      expect(sent).toEqual(["Project/query+Project/get"]);
+
+      answer = (name, args) =>
+        name === "Project/changes"
+          ? { newState: "S2", created: ["p2"], updated: [], destroyed: ["p1"] }
+          : name === "Project/get"
+            ? { state: "S2", list: [project("p2")] }
+            : defaultAnswer(name, args);
+      expect(await operations.list({ state: "S2" })).toEqual([project("p2")]);
+      expect(sent).toEqual(["Project/query+Project/get", "Project/changes", "Project/get"]);
+      expect(calls.at(-1)?.[1]).toMatchObject({ ids: ["p2"] });
     });
 
-    it("a write drops the shared list, so the next read asks the server", async () => {
-      wgwFetch.mockImplementation(async (path: string, init?: RequestInit) =>
-        init?.method === "POST" ? json({ id: "p2" }, 201) : json({ list: [] }),
-      );
+    it("starts from the kept list after it aged: one Project/changes and nothing more when nothing changed", async () => {
+      await operationsWith().list();
+      now += ACCOUNT_READ_MAX_AGE_MS + 1;
+
+      expect(await operationsWith().list()).toEqual([project("p1")]);
+      expect(sent).toEqual(["Project/query+Project/get", "Project/changes"]);
+      expect(calls.at(-1)?.[1]).toMatchObject({ sinceState: "S1" });
+    });
+
+    it("drops a Project archived elsewhere from the active list", async () => {
+      const operations = operationsWith();
+      await operations.list();
+      answer = (name, args) =>
+        name === "Project/changes"
+          ? { newState: "S2", created: [], updated: ["p1"], destroyed: [] }
+          : name === "Project/get"
+            ? { state: "S2", list: [project("p1", true)] }
+            : defaultAnswer(name, args);
+      expect(await operations.list({ state: "S2" })).toEqual([]);
+    });
+
+    it("reads the whole list when the server cannot calculate the changes", async () => {
+      const operations = operationsWith();
+      await operations.list();
+      answer = (name, args) =>
+        name === "Project/changes"
+          ? ["error", { type: "cannotCalculateChanges" }]
+          : defaultAnswer(name, args);
+      await operations.list({ state: "S9" });
+      expect(sent).toEqual([
+        "Project/query+Project/get",
+        "Project/changes",
+        "Project/query+Project/get",
+      ]);
+    });
+
+    it("a write drops the shared list, so the next read asks the server for all of it", async () => {
       const operations = operationsWith();
       await operations.list();
       await operations.create({ teamSlug: "design", name: "Brand" });
       await operations.list();
-      expect(urls()).toEqual(["/projects", "/projects", "/projects"]);
+      expect(sent).toEqual([
+        "Project/query+Project/get",
+        "Project/set",
+        "Project/query+Project/get",
+      ]);
     });
 
     it("never hands one account's list to the next one signed in", async () => {
-      wgwFetch.mockImplementation(async () => json({ list: [{ id: who }] }));
+      answer = (name, args) =>
+        name === "Project/get" ? { state: "S1", list: [{ id: who }] } : defaultAnswer(name, args);
       const account = reads();
       const operations = operationsWith(account);
       expect(await operations.list()).toEqual([{ id: "ada" }]);
@@ -144,16 +280,15 @@ describe("createWgwProjectOperations", () => {
       expect(await operations.list()).toEqual([{ id: "bob" }]);
       account.invalidateAll();
       expect(await operations.list()).toEqual([{ id: "bob" }]);
-      expect(urls()).toEqual(["/projects", "/projects", "/projects"]);
+      expect(sent).toEqual(Array(3).fill("Project/query+Project/get"));
     });
 
     it("keeps archived Projects out of the shared list", async () => {
-      wgwFetch.mockImplementation(async () => json({ list: [] }));
       const operations = operationsWith();
       await operations.list();
       await operations.list({ archived: true });
       await operations.list({ archived: true });
-      expect(urls()).toEqual(["/projects", "/projects?archived=1", "/projects?archived=1"]);
+      expect(sent).toEqual(Array(3).fill("Project/query+Project/get"));
     });
 
     it("answers a failed shared read with a WgwRequestError carrying the status", async () => {
