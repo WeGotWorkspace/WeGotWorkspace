@@ -266,6 +266,22 @@ final class MailJmapWriteContractTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_a_received_message_is_not_sent_on_as_if_from_its_sender(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $inbox = $this->openInbox('bob', $accountId);
+        $received = $this->emailWithSeedId($inbox, 'html');
+
+        $response = $this->mailCall('bob', 'EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => [
+            'identityId' => 'i1',
+            'emailId' => $received,
+            'envelope' => ['mailFrom' => ['email' => 'bob@example.test'], 'rcptTo' => [['email' => 'carol@example.test']]],
+        ]]]);
+
+        $this->assertSame('forbiddenFrom', $response['notCreated']['s']['type'] ?? null, json_encode($response) ?: '');
+        $this->assertSame([], $this->smtp->sent);
+    }
+
     public function test_a_message_sent_by_alice_arrives_in_bobs_inbox(): void
     {
         $alice = $this->connectMailAccount('alice', 'alice', realSmtp: true);

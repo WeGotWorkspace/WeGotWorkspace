@@ -155,6 +155,23 @@ describe("mail outbox", () => {
     expect(await takeMailOutboxNotices(username)).toEqual([]);
   });
 
+  it("keeps a change the server failed for a passing reason, and applies it on the next flush", async () => {
+    const server = new FakeMailServer();
+    const a = server.add(daysAgo(1));
+    server.failUpdates = "serverFail";
+    await queueMailWrite(username, {
+      kind: "update",
+      accountId: server.accountId,
+      update: { [a.id]: { "keywords/$flagged": true } },
+    });
+    expect((await flushMailOutbox(username, server.call))?.flushed).toBe(0);
+    expect(await takeMailOutboxNotices(username)).toEqual([]);
+
+    server.failUpdates = null;
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.emails.get(a.id)?.keywords).toEqual({ $flagged: true });
+  });
+
   it("submits the stored draft again after a passing send failure, without a second copy", async () => {
     const server = new FakeMailServer();
     await queueMailWrite(username, sendPayload(server, "Password changed meanwhile"));

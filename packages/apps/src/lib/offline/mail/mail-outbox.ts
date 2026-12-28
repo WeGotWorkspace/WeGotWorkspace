@@ -116,7 +116,11 @@ const NOTICES_KEY = "mail:notices";
 const MAX_NOTICES = 50;
 
 /** Refusals that sending again will not fix. */
+/** Email/set errors that may pass (the mail server was busy or away): the change is tried again. */
+const PASSING_SET_ERRORS = new Set(["serverFail", "serverUnavailable", "serverPartialFail"]);
+
 const PERMANENT_SEND_ERRORS = new Set([
+  "forbiddenFrom",
   "invalidRecipients",
   "noRecipients",
   "tooManyRecipients",
@@ -555,6 +559,9 @@ async function sendPayload(
     const others = Object.values({ ...set.notUpdated, ...set.notDestroyed }).filter(
       (error) => error.type !== "notFound",
     );
+    // A passing failure on the server keeps the row: the runner tries it again later.
+    const passing = others.find((error) => PASSING_SET_ERRORS.has(error.type));
+    if (passing) throw new MailError(passing.type);
     if (others.length > 0) {
       await addNotice(username, {
         kind: "notApplied",

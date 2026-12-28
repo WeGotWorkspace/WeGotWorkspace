@@ -154,6 +154,11 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
      */
     public function deliver(MailAccount $account, MailMessage $row, mixed $envelope = null, bool $restamp = false): string
     {
+        if (! self::isFromAccount($row, $account)) {
+            // Only what this mailbox wrote goes out: a received message keeps its sender's From,
+            // and sending it on would look like mail from that person (RFC 8621 forbiddenFrom).
+            throw new MailSetException('forbiddenFrom', 'Only a message from this mailbox\'s own address can be sent.');
+        }
         $recipients = $this->recipients($row, $envelope);
         if ($recipients === []) {
             throw new MailSetException('noRecipients', 'The message has no recipients.');
@@ -185,6 +190,18 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
 
         return $raw;
+    }
+
+    /** The stored message names exactly one sender, and it is the mailbox's own address. */
+    private static function isFromAccount(MailMessage $row, MailAccount $account): bool
+    {
+        $from = $row->from_json !== null ? json_decode($row->from_json, true) : null;
+        if (! is_array($from) || count($from) !== 1) {
+            return false;
+        }
+        $email = is_array($from[0] ?? null) ? ($from[0]['email'] ?? null) : null;
+
+        return is_string($email) && strcasecmp($email, $account->email) === 0;
     }
 
     /** @return list<string> */

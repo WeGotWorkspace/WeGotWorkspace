@@ -272,9 +272,9 @@
           "422": {
             "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -282,9 +282,9 @@
           "429": {
             "description": "Too many logins in the window; `Retry-After` says when to try again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -440,9 +440,9 @@
           "422": {
             "description": "`code` is `invalidProperties` (not an email address) or `limit_reached` (1000 senders already).",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -638,9 +638,9 @@
           "400": {
             "description": "Not a folder id, or not a folder the caller sees",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -648,9 +648,9 @@
           "403": {
             "description": "The folder is outside the mailbox's own Drive",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -658,9 +658,9 @@
           "404": {
             "description": "No mail account is connected",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -702,9 +702,9 @@
           "404": {
             "description": "No mail account is connected",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -712,9 +712,9 @@
           "422": {
             "description": "A server refused the login",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -722,9 +722,9 @@
           "429": {
             "description": "Too many logins in the window",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -779,9 +779,9 @@
           "429": {
             "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -882,9 +882,9 @@
           "422": {
             "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -892,9 +892,9 @@
           "429": {
             "description": "Too many logins in the window; `Retry-After` says when to try again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1007,9 +1007,9 @@
           "400": {
             "description": "Not a folder id, or not a folder the caller sees",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1017,9 +1017,9 @@
           "403": {
             "description": "The folder is outside the mailbox's own Drive",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1027,9 +1027,9 @@
           "404": {
             "description": "No mail account is connected, or not a Team the caller manages",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1071,9 +1071,9 @@
           "404": {
             "description": "No mail account is connected",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1081,9 +1081,9 @@
           "422": {
             "description": "A server refused the login",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1091,9 +1091,9 @@
           "429": {
             "description": "Too many logins in the window",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1159,9 +1159,9 @@
           "429": {
             "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1169,9 +1169,9 @@
           "404": {
             "description": "Unknown Team, or not a Team admin of it",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
