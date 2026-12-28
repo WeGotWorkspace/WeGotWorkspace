@@ -167,6 +167,7 @@ test("Calendar: an event created during a host 503 survives a reload and lands",
   test.setTimeout(180_000);
   const title = `e2e-outage-${Date.now()}`;
   try {
+    // The test week lies outside the cached window, so its read goes out during the outage too.
     await openCalendarWeek(page);
     await takeServerDown(page.context(), "host 503");
     await expectServerUnreachable(page);

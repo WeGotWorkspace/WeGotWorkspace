@@ -85,6 +85,11 @@ vi.mock("@/lib/api/wgw/calendar-ics-webcal", () => ({
   unpublishCalendarFeedLive: vi.fn(),
 }));
 
+vi.mock("@/lib/offline/core/offline-session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline/core/offline-session")>()),
+  readOfflineCalendarsUsername: () => "bob",
+}));
+
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   isServerUnreachableError: vi.fn((error: unknown) => {
@@ -105,6 +110,7 @@ import {
   createHybridCalendarOperations,
   fetchCalendarHybridBootstrap,
   getCalendarsSyncRunner,
+  loadCalendarBootstrapHybrid,
   loadCalendarRangeHybrid,
 } from "@/lib/offline/calendars/calendars-hybrid-operations";
 
@@ -462,6 +468,35 @@ describe("events outside the bootstrap window (#1675)", () => {
 
     expect(fetchCalendarEventsInRangeLive).toHaveBeenCalledTimes(1);
     expect(await cachedIds()).toEqual(expect.arrayContaining(["ev-now", "ev-far-back"]));
+  });
+
+  it("keeps the cache while the server is unreachable (#3194)", async () => {
+    fetchCalendarEventsInRangeLive.mockRejectedValue(new TypeError("network request failed"));
+
+    await expect(
+      loadCalendarRangeHybrid(username, weekAround(today.subtract({ years: 2 }))),
+    ).resolves.toBe(false);
+
+    expect(await cachedIds()).toEqual(["ev-now"]);
+  });
+
+  it("starts from the cached calendar while the server is unreachable (#3194)", async () => {
+    fetchCalendarLiveBootstrap.mockRejectedValue(new TypeError("network request failed"));
+
+    const loaded = await loadCalendarBootstrapHybrid();
+
+    expect(loaded.data.events.map((event) => event.id)).toEqual(["ev-now"]);
+  });
+
+  it("still throws a server error that is not an outage", async () => {
+    const refused = Object.assign(new Error("refused"), { status: 500 });
+    fetchCalendarLiveBootstrap.mockRejectedValue(refused);
+    fetchCalendarEventsInRangeLive.mockRejectedValue(refused);
+
+    await expect(loadCalendarBootstrapHybrid()).rejects.toBe(refused);
+    await expect(
+      loadCalendarRangeHybrid(username, weekAround(today.subtract({ years: 2 }))),
+    ).rejects.toBe(refused);
   });
 });
 
