@@ -81,15 +81,6 @@ export const STUCK_MS = 30_000;
  */
 export const PRIORITY_DIAL_MS = 30_000;
 
-/**
- * Push connecting polls a room once only when its last good poll started longer ago
- * than this. A newcomer who joined in the gap rings nothing (the first push state is a
- * baseline), but a room that polled just before (a page load, a push drop with the room
- * on its own 4 s cadence) has no gap worth a request: a burst of one poll per room at
- * connect emptied the shared background budget and held the chat and notes pulls behind it.
- */
-export const PUSH_CONNECT_FRESH_MS = 5_000;
-
 export class MeshPollLoop {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -101,9 +92,6 @@ export class MeshPollLoop {
   /** Start of the poll in flight, and its number: an abandoned poll's result is dropped. */
   private pollStartedAt = 0;
   private pollGeneration = 0;
-
-  /** Start of the last poll that got an answer, for `PUSH_CONNECT_FRESH_MS`. */
-  private lastOkPollStartedAt = 0;
 
   private pendingKick = false;
 
@@ -324,25 +312,17 @@ export class MeshPollLoop {
       if (!this.running) return;
       // The first state on a push stream is only its baseline. A newcomer who joined
       // between this room's last poll and the connect rings nothing, and a quiet room
-      // behind the doorbell polls at the heartbeat at most: poll once when push connects,
-      // unless this room polled just before (`PUSH_CONNECT_FRESH_MS`).
-      const catchUp = connected && this.connectCatchUpDue();
-      if (catchUp && this.pollInFlight) this.pendingKick = true;
+      // behind the doorbell polls at the heartbeat at most: poll once when push connects.
+      if (connected && this.pollInFlight) this.pendingKick = true;
       // A kicked poll already armed must not slip to the heartbeat: the ring that arrives
       // with the response that connects push is delivered before the status change.
       if (this.pollInFlight || this.kickedTimerPending) return;
-      this.schedule(!catchUp);
+      this.schedule(!connected);
     });
     this.doorbellCleanup = () => {
       unsubscribeRing();
       unsubscribeStatus();
     };
-  }
-
-  /** The poll in flight, or else the last one answered, started too long ago to cover the gap. */
-  private connectCatchUpDue(): boolean {
-    const since = this.pollInFlight ? this.pollStartedAt : this.lastOkPollStartedAt;
-    return Date.now() - since > PUSH_CONNECT_FRESH_MS;
   }
 
   private logDelay(delay: number, steady: boolean, cadence: MeshPollCadenceSnapshot): void {
@@ -385,7 +365,6 @@ export class MeshPollLoop {
         });
       // Abandoned while it hung (`onSendOk`): a newer poll owns the loop.
       if (data === null || generation !== this.pollGeneration) return false;
-      this.lastOkPollStartedAt = started;
       this.context.health?.()?.noteOk();
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
       if (this.pollFailed) {

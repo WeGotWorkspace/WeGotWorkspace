@@ -3,7 +3,6 @@ import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import {
   MeshPollLoop,
   PRIORITY_DIAL_MS,
-  PUSH_CONNECT_FRESH_MS,
   STUCK_AFTER_FAIL_MS,
   PRIORITY_POLLS_PER_MINUTE,
   type MeshPollLoopContext,
@@ -292,47 +291,6 @@ describe("MeshPollLoop behind the push doorbell (#2294)", () => {
     expect(context.poll).toHaveBeenCalledTimes(1);
     // Quiet room behind push: nothing more is armed after the catch-up.
     expect(scheduled).toHaveLength(armed);
-  });
-
-  it("skips the connect poll when the room polled just before (a page load)", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(1_000_000);
-      const bell = fakeDoorbell(false);
-      const { loop, scheduled, context } = createLoop({ doorbell: bell.doorbell });
-      loop.schedule(false);
-      scheduled.at(-1)?.fn();
-      await flushMicrotasks();
-      expect(context.poll).toHaveBeenCalledTimes(1);
-      const armed = scheduled.length;
-
-      vi.setSystemTime(1_000_000 + PUSH_CONNECT_FRESH_MS);
-      bell.setConnected(true);
-      // Straight to the push cadence: no catch-up poll, no timer for a quiet room.
-      expect(scheduled).toHaveLength(armed);
-      expect(context.cancelTimeout).toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("polls on connect once the room's last good poll is older than PUSH_CONNECT_FRESH_MS", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(1_000_000);
-      const bell = fakeDoorbell(false);
-      const { loop, scheduled, context } = createLoop({ doorbell: bell.doorbell });
-      loop.schedule(false);
-      scheduled.at(-1)?.fn();
-      await flushMicrotasks();
-      expect(context.poll).toHaveBeenCalledTimes(1);
-
-      vi.setSystemTime(1_000_000 + PUSH_CONNECT_FRESH_MS + 1);
-      bell.setConnected(true);
-      expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("heartbeats every 30 s on a channel the push read does not keep alive", () => {
