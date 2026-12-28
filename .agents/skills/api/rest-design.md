@@ -70,6 +70,7 @@ New endpoints follow paging, lists, errors and preconditions now. Existing endpo
 - No `offset`/`page`: items shift while a person pages.
 - Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus `newState` and `hasMoreChanges` out.
 - The `paging` rule in `SpecConventions` enforces this; an old name (`offset`, `before`, `hasMore`, `nextBefore`) may stay one release, marked `deprecated`.
+- A list that moves to JMAP (Epic #3216) pages through its `/query` instead: `position` and `limit` in, `total` out (RFC 8620 §5.5, shared `HandlesQueryArguments`). Do not add `cursor` paging to a REST list that is due to move; that work is thrown away when the route goes (#3134).
 
 ### Lists
 
