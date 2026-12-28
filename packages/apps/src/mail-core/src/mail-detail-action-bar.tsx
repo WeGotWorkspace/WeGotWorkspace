@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Archive,
   Clock,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ActionBar, type ActionBarAction } from "@/action-bar/src/action-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useStableHandler } from "@/lib/use-stable-items";
 import type { MailMailboxRole, MailThread } from "@/lib/models/mail-types";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailPickTimeDialog } from "@/mail-core/src/mail-pick-time-dialog";
@@ -71,6 +72,12 @@ export function MailDetailActionBar({
   onSnooze,
 }: MailDetailActionBarProps) {
   const [picking, setPicking] = useState(false);
+  // A new conversation brings new handlers; the snooze menu and time dialog keep theirs.
+  const snoozeTo = useStableHandler(onSnooze);
+  const pickTime = useCallback(() => setPicking(true), []);
+  const closePicker = useCallback(() => setPicking(false), []);
+  const nowKey = now.getTime();
+  const tomorrow = useMemo(() => new Date(nowKey + 24 * 60 * 60 * 1000), [nowKey]);
   const narrow = useIsMobile();
   const inArchiveLike = role === "archive" || role === "trash" || role === "spam";
   const answerable = role !== "drafts";
@@ -136,8 +143,8 @@ export function MailDetailActionBar({
     L,
     now,
     snoozed: isSnoozed(thread, now),
-    onSnooze,
-    onPickTime: () => setPicking(true),
+    onSnooze: snoozeTo,
+    onPickTime: pickTime,
   };
   const narrowActions: ActionBarAction[] = [
     ...leftActions,
@@ -169,9 +176,9 @@ export function MailDetailActionBar({
         title={L.snoozeUntil}
         confirmLabel={L.snooze}
         cancelLabel={L.dialogCancel}
-        defaultValue={new Date(now.getTime() + 24 * 60 * 60 * 1000)}
-        onConfirm={(date) => onSnooze(date)}
-        onClose={() => setPicking(false)}
+        defaultValue={tomorrow}
+        onConfirm={snoozeTo}
+        onClose={closePicker}
       />
     </>
   );

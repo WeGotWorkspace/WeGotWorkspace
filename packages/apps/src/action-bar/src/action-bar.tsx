@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { ArrowLeft, MoreHorizontal, X } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { ICON_BUTTON_ACTIVE_CLASSNAME, type ButtonSeverity } from "@/button/src/button.shared";
@@ -9,6 +9,7 @@ import {
 } from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useSameArray, useStableItems } from "@/lib/use-stable-items";
 import "@/action-bar/src/action-bar.css";
 
 /** Max actions shown inline before the More (`…`) overflow menu appears. */
@@ -138,49 +139,57 @@ function partitionActions(actions: ActionBarAction[], collapseActions: boolean):
   return { inline, wideMenu: countOverflow, narrowMenu: [] };
 }
 
-function renderActionItems(actions: ActionBarAction[]) {
-  return actions.map((action) => {
-    const tooltipLabel = action.tooltip ?? action.label;
-    if (action.showLabel) {
-      return (
-        <Tooltip key={action.id ?? action.label}>
-          <TooltipTrigger asChild>
-            <Button
-              label={action.label}
-              onClick={action.onClick}
-              disabled={action.disabled}
-              icon={action.icon}
-              size="md"
-              variant="outline"
-              aria-label={tooltipLabel}
-              aria-pressed={action.active}
-              className={cn(
-                "action-bar__action--labeled",
-                action.iconOnlyOnNarrow && "action-bar__action--icon-narrow",
-                action.collapseOnNarrow && "action-bar__action--collapse-narrow",
-                action.active && ICON_BUTTON_ACTIVE_CLASSNAME,
-              )}
-            />
-          </TooltipTrigger>
-          <TooltipContent>{tooltipLabel}</TooltipContent>
-        </Tooltip>
-      );
-    }
+const MORE_ICON = <MoreHorizontal />;
+
+function actionKey(action: ActionBarAction, index: number) {
+  return action.id ?? `${index}:${action.label}`;
+}
+
+/** One action; renders again only when the action itself changes (see `useStableItems`). */
+const ActionBarItem = memo(function ActionBarItem({ action }: { action: ActionBarAction }) {
+  const tooltipLabel = action.tooltip ?? action.label;
+  if (action.showLabel) {
     return (
-      <IconButton
-        key={action.id ?? action.label}
-        label={tooltipLabel}
-        onClick={action.onClick}
-        active={action.active}
-        disabled={action.disabled}
-        severity={action.severity}
-        icon={action.icon}
-        size="md"
-        variant="outline"
-        className={cn(action.collapseOnNarrow && "action-bar__action--collapse-narrow")}
-      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            label={action.label}
+            onClick={action.onClick}
+            disabled={action.disabled}
+            icon={action.icon}
+            size="md"
+            variant="outline"
+            aria-label={tooltipLabel}
+            aria-pressed={action.active}
+            className={cn(
+              "action-bar__action--labeled",
+              action.iconOnlyOnNarrow && "action-bar__action--icon-narrow",
+              action.collapseOnNarrow && "action-bar__action--collapse-narrow",
+              action.active && ICON_BUTTON_ACTIVE_CLASSNAME,
+            )}
+          />
+        </TooltipTrigger>
+        <TooltipContent>{tooltipLabel}</TooltipContent>
+      </Tooltip>
     );
-  });
+  }
+  return (
+    <IconButton
+      label={tooltipLabel}
+      onClick={action.onClick}
+      active={action.active}
+      disabled={action.disabled}
+      severity={action.severity}
+      icon={action.icon}
+      size="md"
+      variant="outline"
+      className={cn(action.collapseOnNarrow && "action-bar__action--collapse-narrow")}
+    />
+  );
+});
+
+function renderActionItems(actions: ActionBarAction[]) {
+  return actions.map((action) => <ActionBarItem key={action.id ?? action.label} action={action} />);
 }
 
 function renderRightLeading(rightLeading: ReactNode) {
@@ -241,35 +250,42 @@ function renderSideMenus({
   const both = wideMenu.length > 0 && narrowMenu.length > 0;
   return (
     <>
-      {wideMenu.length > 0
-        ? renderCompactDropdown(
-            wideMenu,
-            label,
-            icon,
-            align,
-            cn("action-bar__menu", both && "action-bar__menu--wide"),
-          )
-        : null}
-      {narrowMenu.length > 0
-        ? renderCompactDropdown(
-            narrowMenu,
-            label,
-            icon,
-            align,
-            "action-bar__menu action-bar__menu--narrow",
-          )
-        : null}
+      {wideMenu.length > 0 ? (
+        <ActionBarMenu
+          actions={wideMenu}
+          label={label}
+          icon={icon}
+          align={align}
+          className={cn("action-bar__menu", both && "action-bar__menu--wide")}
+        />
+      ) : null}
+      {narrowMenu.length > 0 ? (
+        <ActionBarMenu
+          actions={narrowMenu}
+          label={label}
+          icon={icon}
+          align={align}
+          className="action-bar__menu action-bar__menu--narrow"
+        />
+      ) : null}
     </>
   );
 }
 
-function renderCompactDropdown(
-  actions: ActionBarAction[],
-  label: string,
-  icon: ReactNode,
-  align: "start" | "end",
-  className: string,
-) {
+/** The More menu; renders again only when its actions, label or icon change. */
+const ActionBarMenu = memo(function ActionBarMenu({
+  actions,
+  label,
+  icon,
+  align,
+  className,
+}: {
+  actions: ActionBarAction[];
+  label: string;
+  icon: ReactNode;
+  align: "start" | "end";
+  className: string;
+}) {
   return (
     <div className={className}>
       <DropdownMenu
@@ -308,7 +324,7 @@ function renderCompactDropdown(
       />
     </div>
   );
-}
+});
 
 export function ActionBar({
   onBack,
@@ -321,17 +337,24 @@ export function ActionBar({
   rightLeadingPlacement = "start",
   leftMenuLabel = "More actions",
   rightMenuLabel = "More actions",
-  leftMenuIcon = <MoreHorizontal />,
-  rightMenuIcon = <MoreHorizontal />,
+  leftMenuIcon = MORE_ICON,
+  rightMenuIcon = MORE_ICON,
   left,
   right,
   className,
 }: ActionBarProps) {
-  const hasLeftActions = (leftActions?.length ?? 0) > 0;
-  const hasRightActions = (rightActions?.length ?? 0) > 0;
-  const hasRightChrome = hasRightActions || right != null || rightLeading != null;
-  const leftSplit = hasLeftActions ? partitionActions(leftActions!, collapseActions) : null;
-  const rightSplit = hasRightActions ? partitionActions(rightActions!, collapseActions) : null;
+  // Callers rebuild their actions every render; these stay the same while they draw the same.
+  const stableLeft = useSameArray(useStableItems(leftActions, actionKey));
+  const stableRight = useSameArray(useStableItems(rightActions, actionKey));
+  const hasRightChrome = (stableRight?.length ?? 0) > 0 || right != null || rightLeading != null;
+  const leftSplit = useMemo(
+    () => (stableLeft?.length ? partitionActions(stableLeft, collapseActions) : null),
+    [stableLeft, collapseActions],
+  );
+  const rightSplit = useMemo(
+    () => (stableRight?.length ? partitionActions(stableRight, collapseActions) : null),
+    [stableRight, collapseActions],
+  );
 
   return (
     <nav className={cn("action-bar", !collapseActions && "action-bar--expanded", className)}>
