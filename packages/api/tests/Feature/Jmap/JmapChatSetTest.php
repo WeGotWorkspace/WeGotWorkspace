@@ -240,6 +240,28 @@ final class JmapChatSetTest extends WgwDatabaseTestCase
         RateLimiter::clear($key);
     }
 
+    public function test_the_write_budget_runs_across_the_set_calls_of_one_request(): void
+    {
+        $channelId = $this->personalChannel('bob');
+        $key = md5(WgwApiRateLimiters::API.'user:bob');
+        RateLimiter::clear($key);
+        for ($i = 1; $i < WgwApiRateLimiters::API_REQUESTS_PER_MINUTE; $i++) {
+            RateLimiter::hit($key, 60);
+        }
+
+        $create = fn (string $call): array => ['ChatMessage/set', ['accountId' => 'bob', 'create' => [
+            $call => ['channelId' => $channelId, 'id' => (string) Str::ulid(), 'body' => $call],
+        ]], $call];
+        $response = $this->asUser('bob')->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::CHAT],
+            'methodCalls' => [$create('a'), $create('b')],
+        ])->assertOk();
+
+        $this->assertArrayHasKey('a', $response->json('methodResponses.0.1.created'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.1.1.notCreated.b.type'));
+        RateLimiter::clear($key);
+    }
+
     /**
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>

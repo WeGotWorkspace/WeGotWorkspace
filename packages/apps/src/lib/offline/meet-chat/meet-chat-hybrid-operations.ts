@@ -9,6 +9,7 @@ import type {
   MeetChannelWriteInput,
   MeetChatOperations,
 } from "@/lib/models/meet-types";
+import { pendingChatImage } from "@/lib/chat/pending-chat-images";
 import { openChatFileRefs } from "@/lib/files/chat-file-refs";
 import type { ChatSendFile } from "@/lib/models/chat-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
@@ -126,6 +127,25 @@ function shouldQueueChatWrite(error: unknown, signal?: AbortSignal): boolean {
   const status = meetChatHttpStatus(error);
   if (status === 401 || status === 403) return false;
   return isServerUnreachableError(error);
+}
+
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** A queued image that only has a blob keeps its bytes, so a flush after the blob expired can upload again. */
+async function withQueuedImageBytes(attachments: ChatAttachment[]) {
+  return Promise.all(
+    attachments.map(async (attachment) => {
+      const image = attachment.nodeId ? undefined : pendingChatImage(attachment.blobId);
+      return image ? { ...attachment, dataUrl: await readAsDataUrl(image) } : attachment;
+    }),
+  );
 }
 
 function buildOptimisticMessage(
@@ -302,7 +322,7 @@ export function createHybridMeetChatOperations(
         body: optimistic.body,
         parentId,
         ...(mentions.length ? { mentions } : {}),
-        ...(attachments.length ? { attachments } : {}),
+        ...(attachments.length ? { attachments: await withQueuedImageBytes(attachments) } : {}),
         ...(previewIds.length ? { previewIds } : {}),
       });
       notifyMeetChatCacheChanged(username);

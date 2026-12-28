@@ -413,6 +413,19 @@ export async function uploadChatImage(
   return { nodeId: "", blobId, name: file.name, type, size: file.size };
 }
 
+/**
+ * Uploads a queued image again, from the bytes the outbox row kept (`dataUrl`): the first
+ * blob expires a day after the upload when nothing references it. Returns the fresh blob id.
+ */
+export async function reuploadChatImage(
+  dataUrl: string,
+  type: string,
+  opts?: MeetChatRequestOpts,
+): Promise<string> {
+  const bytes = await (await fetch(dataUrl)).blob();
+  return uploadJmapBlob(await driveJmapSession(), bytes, type, opts?.signal);
+}
+
 export async function patchChatMessage(
   messageId: string,
   patch: ChatMessagePatch,

@@ -71,7 +71,6 @@ final class ChatChannelSetMethod implements JmapMethodInterface
         $oldState = JmapAccountStateCodec::compose($this->channels->channelSyncTokens($username));
         $this->guardIfInState($args, $oldState);
         [$create, $update, $destroy] = $this->setOperations($args);
-        $this->resetChargedEntries();
 
         $created = [];
         $notCreated = [];
