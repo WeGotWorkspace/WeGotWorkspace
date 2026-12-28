@@ -53,8 +53,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE notifications/push/subscriptions' => 'push for own account',
         // Drive: what a guest opens comes from share grants (DriveShareAuthorizer); the personal
         // root and the drive roots are refused in StoragePaths / DriveShareAuthorizer.
-        'GET files' => 'grant-checked; personal root refused in StoragePaths',
-        'GET files/context' => 'grant-checked',
         'GET files/node' => 'grant-checked; Docs opens by id',
         'POST files/rooms' => 'collab room of a readable file',
         'GET files/shared-with-me' => 'the guest landing lists this',
@@ -85,9 +83,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST files/shares/{shareId}/invites' => 'owner only',
         'POST files/shares/{shareId}/invites/{inviteId}/resend' => 'owner only',
         'DELETE files/shares/{shareId}/invites/{inviteId}' => 'owner only',
-        'POST files/star' => 'own stars on readable files',
-        'DELETE files/star' => 'own stars',
-        'GET files/starred' => 'own stars',
         'GET files/threads' => 'Docs comments, grant-checked',
         'POST files/threads' => 'Docs comments, grant-checked (comment access)',
         'GET files/threads/changes' => 'Docs comments, grant-checked',

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
+use Tests\Support\InteractsWithFileNodeStars;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
 final class FilesEndpointsTest extends WgwDatabaseTestCase
 {
+    use InteractsWithFileNodeStars;
+
     private string $dataDir = '';
 
     protected function setUp(): void
@@ -39,15 +43,17 @@ final class FilesEndpointsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_files_context_listing_and_star_flow(): void
+    public function test_drive_context_listing_and_star_flow(): void
     {
         $token = $this->issueBearerToken();
 
-        $user = $this->withBearer($token)->getJson('/api/v1/files/context');
-        $user->assertOk()
-            ->assertJsonPath('data.username', 'alice')
-            ->assertJsonPath('data.name', 'Alice')
-            ->assertJsonPath('data.roots', ['/users', '/groups']);
+        // The Drive context rides on the JMAP Session since #3222.
+        $session = $this->withBearer($token)->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertSame('alice', $session->json('username'));
+        $context = $session->json('accounts.alice.accountCapabilities')[JmapCapabilities::DRIVE_CONTEXT];
+        $this->assertSame('Alice', $context['name']);
+        $this->assertSame(['/users', '/groups'], $context['roots']);
+        $this->withBearer($token)->getJson('/api/v1/files/context')->assertNotFound();
 
         app(WgwStorage::class)->files()->put('users/alice/.welcome.txt.yjs', 'yjs-bytes');
 
@@ -57,12 +63,8 @@ final class FilesEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonFragment(['name' => 'welcome.txt', 'type' => 'file'])
             ->assertJsonMissing(['name' => '.welcome.txt.yjs']);
 
-        $star = $this->withBearer($token)->postJson('/api/v1/files/star?path=/users/alice/welcome.txt');
-        $star->assertOk()->assertJsonPath('data', 'Updated');
-
-        $stars = $this->withBearer($token)->getJson('/api/v1/files/starred');
-        $stars->assertOk()
-            ->assertJsonPath('data.paths', ['/users/alice/welcome.txt']);
+        $this->assertStarSet($token, 'alice', '/users/alice/welcome.txt', true);
+        $this->assertSame(['/users/alice/welcome.txt'], $this->starredPaths($token, 'alice'));
     }
 
     public function test_files_content_downloads_by_plain_path_query(): void
@@ -97,9 +99,9 @@ final class FilesEndpointsTest extends WgwDatabaseTestCase
             ->assertNotFound();
         $this->withBearer($token)
             ->patchJson('/api/v1/files?path=/users/alice/welcome.txt', ['name' => 'hello.txt'])
-            ->assertStatus(405);
+            ->assertNotFound();
         $this->withBearer($token)
             ->deleteJson('/api/v1/files?path=/users/alice/welcome.txt')
-            ->assertStatus(405);
+            ->assertNotFound();
     }
 }

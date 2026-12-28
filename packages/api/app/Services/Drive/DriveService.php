@@ -6,7 +6,6 @@ namespace App\Services\Drive;
 
 use App\Events\EventDispatch;
 use App\Http\Support\RangeResponder;
-use App\Models\Principal;
 use App\Services\Auth\AdminRoleResolver;
 use App\Services\Collab\CollabSidecarPaths;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
@@ -31,7 +30,6 @@ final class DriveService
         private DriveShareAuthorizer $authorizer,
         private DriveShareService $shares,
         private DriveSessionStore $session,
-        private DriveStarService $stars,
         private AdminRoleResolver $adminRoles,
         private FileNodeIndexService $fileNodes,
         private DriveTrashNames $trashNames,
@@ -56,22 +54,6 @@ final class DriveService
         if (! (bool) ($cfg[WgwSettings::FILES_ENABLED] ?? true)) {
             throw new \RuntimeException('WebDAV files are disabled for this site.');
         }
-    }
-
-    /**
-     * @return array{username: string, name: string, role: string, roots: list<string>}
-     */
-    public function userContext(string $username): array
-    {
-        $this->assertFilesEnabled();
-        $principal = Principal::query()->where('uri', 'principals/'.$username)->first();
-
-        return [
-            'username' => $username,
-            'name' => (string) ($principal?->displayname ?: $username),
-            'role' => $this->adminRoles->isAdmin($username) ? 'admin' : 'user',
-            'roots' => ['/users', '/groups'],
-        ];
     }
 
     /**
@@ -241,34 +223,6 @@ final class DriveService
         }
 
         return 'Deleted';
-    }
-
-    /**
-     * The caller's stars on items they may still view. A star on an item they lost access to stays hidden.
-     *
-     * @param  array{username: string, role: string}  $principal
-     * @return list<string>
-     */
-    public function listStarredPaths(array $principal): array
-    {
-        $this->assertFilesEnabled();
-
-        return $this->stars->listPaths($principal['username'], fn (string $path): bool => $this->authorizer->mayView($path, $principal));
-    }
-
-    /**
-     * A star is per user, so anyone who may view the item may star or unstar it for themselves.
-     *
-     * @param  array{username: string, role: string}  $principal
-     */
-    public function updateStar(array $principal, string $path, bool $starred): string
-    {
-        $this->assertFilesEnabled();
-        $path = $this->paths->normalizeVirtualPath($path);
-        $this->authorizer->assertMayRead($path, $principal);
-        $this->stars->setStarred($principal['username'], $path, $starred);
-
-        return 'Updated';
     }
 
     /**

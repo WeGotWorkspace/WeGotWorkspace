@@ -5,6 +5,7 @@
 import { tasksOnList, writeNewTask } from "./helpers/tasks-jmap";
 import { expect, test, type Page } from "./helpers/live-test";
 import { putDriveFile } from "./helpers/drive-seed";
+import { setStarOverJmap, starredPathsOverJmap, type JmapSend } from "./helpers/drive-stars-jmap";
 import { E2E_USERNAME } from "./helpers/notes-live";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -33,27 +34,26 @@ function rowOf(page: Page, name: string) {
     .last();
 }
 
-async function apiRequest(page: Page, method: string, path: string): Promise<Response> {
-  const token = await page.evaluate(() => localStorage.getItem("wgw.api.access_token"));
-  return fetch(`${API}/api/v1${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}` },
-  });
-}
-
-async function apiGet(page: Page, path: string): Promise<unknown> {
-  return (await apiRequest(page, "GET", path)).json();
+/** JMAP as the signed-in page's user. */
+function jmapAsPage(page: Page): JmapSend {
+  return async (body) => {
+    const token = await page.evaluate(() => localStorage.getItem("wgw.api.access_token"));
+    const res = await fetch(`${API}/api/v1/jmap`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
 }
 
 async function isStarredOnServer(page: Page, name: string): Promise<boolean> {
-  const body = (await apiGet(page, "/files/starred")) as { list?: string[] };
-  return (body.list ?? []).some((path) => path.includes(name));
+  const paths = await starredPathsOverJmap(jmapAsPage(page));
+  return paths.some((path) => path.includes(name));
 }
 
 async function setStarOnServer(page: Page, name: string, starred: boolean): Promise<void> {
-  const path = encodeURIComponent(`users/${E2E_USERNAME}/${name}`);
-  const res = await apiRequest(page, starred ? "POST" : "DELETE", `/files/star?path=${path}`);
-  expect(res.ok, `${starred ? "star" : "unstar"} ${name}: ${res.status}`).toBe(true);
+  await setStarOverJmap(jmapAsPage(page), `users/${E2E_USERNAME}/${name}`, starred);
 }
 
 /** A second file that stays starred, so the starred view always has a row to wait for. */

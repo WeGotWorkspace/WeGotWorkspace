@@ -48,6 +48,8 @@ final class JmapCapabilitySet
         FileNodeClientModifiedCapabilityProvider::class,
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
+        FileNodeStarsCapabilityProvider::class,
+        DriveContextCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
     ];
 

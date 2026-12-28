@@ -6076,81 +6076,15 @@
         "x-wgw-access": "user"
       }
     },
-    "/files": {
-      "get": {
-        "operationId": "listFiles",
-        "tags": [
-          "Files"
-        ],
-        "summary": "Search files",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "search",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Opaque cursor: the `nextCursor` of the previous page."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Results",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveSearchResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
     "/files/children": {
       "get": {
         "operationId": "listFilesChildren",
+        "deprecated": true,
         "tags": [
           "Files"
         ],
         "summary": "List directory children",
+        "description": "Deprecated (#3222): signed-in members list a folder with FileNode/query { parentId } and FileNode/get. It stays for share-link guest sessions without an upload grant, which have no JMAP account yet, and for the CLI command `files ls`.",
         "security": [
           {
             "bearerAuth": []
@@ -7793,6 +7727,7 @@
     "/files/content": {
       "get": {
         "operationId": "getFilesContent",
+        "deprecated": true,
         "tags": [
           "Files"
         ],
@@ -7974,7 +7909,7 @@
           }
         },
         "x-wgw-access": "guest",
-        "description": "Streams with a single `Range` request honoured (206 / 416), `If-Range` and `If-None-Match` against the file's validators, and `Content-Length` from the file at stream time (#1500)."
+        "description": "Streams with a single `Range` request honoured (206 / 416), `If-Range` and `If-None-Match` against the file's validators, and `Content-Length` from the file at stream time (#1500).\n\nDeprecated (#3222): signed-in members read content through the JMAP blob download (the FileNode `blobId`). It stays for share-link guest sessions without an upload grant, which have no JMAP account yet, and for the upload probe (HEAD without a path)."
       }
     },
     "/files/download-tickets": {
@@ -8084,50 +8019,15 @@
         }
       }
     },
-    "/files/context": {
-      "get": {
-        "operationId": "getFilesContext",
-        "tags": [
-          "Files"
-        ],
-        "summary": "User file context",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
-            },
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveContextDataResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
     "/files/node": {
       "get": {
         "operationId": "getFilesNode",
+        "deprecated": true,
         "tags": [
           "Files"
         ],
         "summary": "Locate a file by FileNode id or path",
-        "description": "Returns the FileNode id and current path of a file the caller may read. Pass `id` (FileNode id `fn-` + 32 hex) to find where a file lives now, or `path` to learn its stable id. `id` wins when both are set. A directory, a file in product trash, or a missing file is 404. Signed-in users only; public share guests keep using paths.",
+        "description": "Returns the FileNode id and current path of a file the caller may read. Pass `id` (FileNode id `fn-` + 32 hex) to find where a file lives now, or `path` to learn its stable id. `id` wins when both are set. A directory, a file in product trash, or a missing file is 404. Signed-in users only; public share guests keep using paths.\n\nDeprecated (#3222): it stays until #1751 resolves a path to a FileNode id inside JMAP; Docs and chat links open by id through it.",
         "security": [
           {
             "bearerAuth": []
@@ -9178,160 +9078,6 @@
                 }
               }
             }
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/files/star": {
-      "post": {
-        "operationId": "createFilesStar",
-        "tags": [
-          "Files"
-        ],
-        "summary": "Star path",
-        "description": "Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "path",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
-            },
-            "description": "Starred",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveUpdatedResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "files star" }
-      },
-      "delete": {
-        "operationId": "deleteFilesStar",
-        "tags": [
-          "Files"
-        ],
-        "summary": "Unstar path",
-        "description": "Removes the caller's own star. Allowed on any path the caller may view.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "path",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
-            },
-            "description": "Unstarred",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveUpdatedResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Unknown path, or a path the caller may not read. The answer is the same for both.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "files unstar" }
-      }
-    },
-    "/files/starred": {
-      "get": {
-        "operationId": "listFilesStarred",
-        "tags": [
-          "Files"
-        ],
-        "summary": "List starred paths",
-        "description": "The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "headers": {
-              "Deprecation": { "$ref": "#/components/headers/Deprecation" }
-            },
-            "description": "Paths",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveStarredDataResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-wgw-access": "user"

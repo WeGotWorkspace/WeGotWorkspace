@@ -86,6 +86,7 @@ final class FileNodeSetService
         private readonly FileNodeBlobAttacher $attacher,
         private readonly FileNodeVersionCheck $versionCheck,
         private readonly FileNodeClientModified $clientModified,
+        private readonly FileNodeStars $starsExtension,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
         private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
@@ -318,7 +319,7 @@ final class FileNodeSetService
             throw new FileNodeSetError(['type' => 'notFound', 'description' => 'FileNode not found.']);
         }
 
-        $unsupported = array_diff(array_keys($patch), $this->clientModified->supportedUpdateProps($this->versionCheck->supportedUpdateProps(self::SUPPORTED_UPDATE_PROPS)));
+        $unsupported = array_diff(array_keys($patch), $this->starsExtension->supportedUpdateProps($this->clientModified->supportedUpdateProps($this->versionCheck->supportedUpdateProps(self::SUPPORTED_UPDATE_PROPS))));
         if ($unsupported !== []) {
             throw new FileNodeSetError($this->invalidProperties(
                 'Unsupported update properties: '.implode(', ', array_map(strval(...), $unsupported)).'.',
@@ -337,6 +338,7 @@ final class FileNodeSetService
         if ($modified !== null && ! $this->mapper->rightsFor((string) $node->storage_key, $principal)['mayModifyContent']) {
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the modification time.']);
         }
+        $starred = $this->starsExtension->requested($patch);
         $tagDelta = $this->tags->patch($patch);
         if ($tagDelta !== null && ! $this->mayChangeTags((string) $node->storage_key, $principal)) {
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the tags of this node.']);
@@ -481,6 +483,9 @@ final class FileNodeSetService
         }
         if ($tagDelta !== null || ($modified !== null && ! $wantsContent)) {
             $this->index->recordMetadataChange($node);
+        }
+        if ($starred !== null) {
+            $this->starsExtension->apply($node, $principal, $this->mapper->rightsFor((string) $node->storage_key, $principal), $starred);
         }
 
         return $serverSet === [] ? null : $serverSet;

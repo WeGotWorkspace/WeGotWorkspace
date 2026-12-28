@@ -9,8 +9,6 @@ use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\CollabLogHttp;
 use App\Http\Support\ListResponse;
-use App\Http\Support\OffsetCursor;
-use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
 use App\Services\Collab\CollabRoomPolicy;
@@ -40,49 +38,12 @@ final class FilesController
         private FilesCollabLogController $collabLog,
     ) {}
 
-    public function context(Request $request): JsonResponse
-    {
-        $principal = $this->principal($request);
-
-        return $this->driveCall(fn (): JsonResponse => ResourceResponse::withLegacyData($this->drive->userContext($principal['username'])));
-    }
-
     public function children(Request $request): JsonResponse
     {
         $path = $this->requireDrivePath($request);
         $principal = $this->principal($request);
 
         return $this->jsonListing(fn () => $this->drive->listDirectory($principal, $path));
-    }
-
-    public function index(Request $request): JsonResponse
-    {
-        $principal = $this->principal($request);
-        if ($request->query('search') === null) {
-            throw new ApiHttpException(400, 'Missing search query parameter.', 'bad_request');
-        }
-
-        $offset = OffsetCursor::decode($request->query('cursor'));
-
-        return $this->driveCall(function () use ($request, $principal, $offset): JsonResponse {
-            $found = $this->drive->search(
-                $principal['username'],
-                (string) $request->query('search', ''),
-                max(1, min(100, (int) $request->query('limit', 50))),
-                $offset,
-            );
-            $nextOffset = $found['nextOffset'];
-            unset($found['nextOffset']);
-
-            return ListResponse::json(
-                $found['files'],
-                extra: [
-                    'location' => $found['location'],
-                    'nextCursor' => $nextOffset === null ? null : OffsetCursor::encode($nextOffset),
-                ],
-                legacy: ['data' => $found],
-            );
-        });
     }
 
     public function content(Request $request): Response
@@ -302,31 +263,6 @@ final class FilesController
         return $payload;
     }
 
-    public function star(Request $request): JsonResponse
-    {
-        $path = $this->requireDrivePath($request);
-
-        return $this->starAnswer($request, $path, true);
-    }
-
-    public function unstar(Request $request): JsonResponse
-    {
-        $path = $this->requireDrivePath($request);
-
-        return $this->starAnswer($request, $path, false);
-    }
-
-    public function starred(Request $request): JsonResponse
-    {
-        $principal = $this->principal($request);
-
-        return $this->driveCall(function () use ($principal): JsonResponse {
-            $paths = $this->drive->listStarredPaths($principal);
-
-            return ResourceResponse::deprecated(ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]));
-        });
-    }
-
     /**
      * The room id is handed out only to a caller who may join the room: the
      * same room check and read check as the join itself. Anything else is a
@@ -359,15 +295,6 @@ final class FilesController
             $listing = $callback();
 
             return ListResponse::json($listing['files'], extra: ['location' => $listing['location']], legacy: ['data' => $listing]);
-        });
-    }
-
-    private function starAnswer(Request $request, string $path, bool $starred): JsonResponse
-    {
-        return $this->driveCall(function () use ($request, $path, $starred): JsonResponse {
-            $legacy = $this->drive->updateStar($this->principal($request), $path, $starred);
-
-            return ResourceResponse::withLegacyData(['starred' => $starred], legacy: $legacy);
         });
     }
 

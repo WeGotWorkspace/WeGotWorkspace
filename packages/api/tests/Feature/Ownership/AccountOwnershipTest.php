@@ -482,11 +482,12 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('username'));
     }
 
-    public function test_files_context_ignores_a_requested_principal(): void
+    /** The Drive context rides on the JMAP Session since #3222. */
+    public function test_the_drive_context_ignores_a_requested_principal(): void
     {
-        $response = $this->requestAs(Actor::Member, 'GET', '/files/context?username=carol&principal=principals/carol&path=/users/carol')->assertOk();
+        $response = $this->requestAs(Actor::Member, 'GET', '/jmap/session?username=carol&principal=principals/carol&path=/users/carol')->assertOk();
 
-        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('username') ?? $response->json('data.username'));
+        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('username'));
         $this->assertStringNotContainsString('"carol"', (string) $response->getContent());
     }
 

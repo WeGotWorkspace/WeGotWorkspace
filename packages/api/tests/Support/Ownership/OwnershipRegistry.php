@@ -178,7 +178,6 @@ final class OwnershipRegistry
 
         $selfOnly = [
             'GET /me' => 'Returns the caller principal.',
-            'GET /files/context' => 'Returns the caller drive context.',
             'GET /settings/state' => 'Returns the caller settings.',
             'PUT /settings/profile' => 'Updates the caller profile.',
             'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',

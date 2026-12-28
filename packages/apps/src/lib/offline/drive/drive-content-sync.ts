@@ -1,4 +1,11 @@
 import { wgwFetch } from "@/lib/api/wgw/http";
+import {
+  driveJmapSession,
+  fileNodeDownloadPath,
+  FileNodeNotFoundError,
+  resolveDownloadableFileNode,
+  UnsupportedDrivePathError,
+} from "@/lib/api/wgw/drive-jmap";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { normalizeApiVirtualPath } from "@/lib/files/drive-path-utils";
 import {
@@ -121,17 +128,34 @@ export async function migrateDriveContentBlobPath(
  */
 export class DriveContentHttpError extends Error {
   constructor(readonly status: number) {
-    super(`GET /files/content failed (${status})`);
+    super(`GET /jmap/download failed (${status})`);
     this.name = "DriveContentHttpError";
   }
 }
 
+/** Through the JMAP blob download (#3222): the node's `blobId`, then its bytes. */
 async function fetchFileBlob(apiPath: string, signal?: AbortSignal): Promise<Blob> {
   const normalized = normalizeApiVirtualPath(apiPath);
-  const res = await wgwFetch(`/files/content?path=${encodeURIComponent(normalized)}`, { signal });
+  const session = await driveJmapSession();
+  let node: Awaited<ReturnType<typeof resolveDownloadableFileNode>>;
+  try {
+    node = await resolveDownloadableFileNode(
+      session,
+      normalized,
+      session.driveUser.username,
+      signal,
+    );
+  } catch (error) {
+    // The path no longer names a readable file: a refusal of the file itself.
+    if (error instanceof FileNodeNotFoundError || error instanceof UnsupportedDrivePathError) {
+      throw new DriveContentHttpError(404);
+    }
+    throw error;
+  }
+  const res = await wgwFetch(fileNodeDownloadPath(session, node), { signal });
   if (res.status === 429) {
     throw new BackgroundSyncRateLimitedError(
-      "GET /files/content failed (429)",
+      "GET /jmap/download failed (429)",
       parseRetryAfterMs(res.headers.get("Retry-After")),
     );
   }

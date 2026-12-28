@@ -110,12 +110,15 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
             $this->assertNotContains($file->node_id, $ids);
         }
 
-        // REST: not in the Team Drive listing, not found by Drive search.
+        // REST: not in the Team Drive listing. Drive search (FileNode/query on the name, #3222) finds nothing.
         $listing = $this->asUser('bob')->getJson('/api/v1/files/children?path='.urlencode('/groups/t1'))->assertOk()->json();
         $this->assertStringNotContainsString('project-archive', (string) json_encode($listing));
         $this->asUser('bob')->getJson('/api/v1/files/children?path='.urlencode('/groups/t1/.project-archive/launch'))->assertNotFound();
-        $found = $this->asUser('bob')->getJson('/api/v1/files?search=plan')->assertOk()->json();
-        $this->assertStringNotContainsString('plan.md', (string) json_encode($found));
+        $found = $this->asUser('bob')->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::FILENODE],
+            'methodCalls' => [['FileNode/query', ['accountId' => 'bob', 'filter' => ['nameMatch' => '*plan*']], 'q0']],
+        ])->assertOk()->json('methodResponses.0.1.ids');
+        $this->assertNotContains($file->node_id, $found);
 
         // Every other Drive path: the path check refuses the tree.
         $this->assertFalse(app(StoragePaths::class)->isPathAllowed('/groups/t1/.project-archive/launch/plan.md', 'bob', ['t1'], false));

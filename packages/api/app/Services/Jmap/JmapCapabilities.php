@@ -66,6 +66,20 @@ final class JmapCapabilities
     public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14 (#3222): the per-user FileNode
+     * property `isStarred`, set with FileNode/set and matched by the FileNode/query
+     * filter condition `isStarred`. Replaces the REST `files/star` and `files/starred`.
+     */
+    public const FILENODE_STARS = 'https://wegotworkspace.org/jmap/filenode-stars';
+
+    /**
+     * WGW extension (#3222): the account capability carries the Drive context of the
+     * signed-in user (`name`, `role`, `roots`), so the client reads it from the Session
+     * instead of the REST `files/context`.
+     */
+    public const DRIVE_CONTEXT = 'https://wegotworkspace.org/jmap/drive-context';
+
+    /**
      * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
      */
     public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
