@@ -71,6 +71,18 @@ export type JmapNoteChangesPull = {
   notes: JmapNote[];
 };
 
+/** Every notebook and every note, as opening Notes reads them. */
+export type JmapNotesOpenLists = {
+  notebooks: GetResponse<JmapNotebook>;
+  notes: JmapNote[];
+  /** The Note state of the first page: a change made while later pages load is in the next `/changes`. */
+  noteState: JmapState;
+  total: number;
+};
+
+/** A listing whose `queryState` moved between pages is started again this often. */
+const MAX_OPEN_ATTEMPTS = 3;
+
 /**
  * Typed Notebook / Note methods over {@link JmapClient}.
  */
@@ -269,6 +281,95 @@ export class JmapNotesClient {
    * one request (two back-referenced `Note/get`s). When the changed ids pass
    * `maxObjectsInGet`, the notes are fetched in chunks after it.
    */
+  /**
+   * The lists Notes opens with, in one request while the notes fit one page:
+   * `Notebook/get`, `Note/query` (one page) and `Note/get` of that page by
+   * back-reference. Further pages follow one request each, so the count grows
+   * with the number of notes, never with the number of notebooks.
+   */
+  async openLists(accountId: JmapId, opts?: { pageSize?: number }): Promise<JmapNotesOpenLists> {
+    const max = maxObjectsInGet(this.client.session);
+    const pageSize = Math.max(1, Math.min(opts?.pageSize ?? max, max));
+    for (let attempt = 1; attempt <= MAX_OPEN_ATTEMPTS; attempt++) {
+      const first = await this.#notesPage(accountId, 0, pageSize, true);
+      const notes = [...first.notes];
+      let position = first.ids.length;
+      let moved = false;
+      while (position < first.total && first.ids.length > 0) {
+        const page = await this.#notesPage(accountId, position, pageSize, false);
+        if (page.queryState !== first.queryState) {
+          moved = true;
+          break;
+        }
+        if (page.ids.length === 0) break;
+        notes.push(...page.notes);
+        position += page.ids.length;
+      }
+      if (moved) continue;
+      const notebooks = first.notebooks!;
+      this.client.recordGetState(accountId, NOTEBOOK_TYPE, notebooks.state, null);
+      this.client.setState(accountId, NOTE_TYPE, first.noteState);
+      return { notebooks, notes, noteState: first.noteState, total: first.total };
+    }
+    throw new JmapRequestError(`${NOTE_TYPE}/query kept changing while it was paged`);
+  }
+
+  /** One request: a page of `Note/query` and its `Note/get` (and `Notebook/get` with the first). */
+  async #notesPage(
+    accountId: JmapId,
+    position: number,
+    limit: number,
+    withNotebooks: boolean,
+  ): Promise<{
+    notebooks?: GetResponse<JmapNotebook>;
+    ids: JmapId[];
+    notes: JmapNote[];
+    total: number;
+    queryState: JmapState;
+    noteState: JmapState;
+  }> {
+    const calls: JmapInvocation[] = [];
+    const notebookCall = withNotebooks ? this.client.nextCallId() : "";
+    if (withNotebooks) calls.push([`${NOTEBOOK_TYPE}/get`, { accountId, ids: null }, notebookCall]);
+    const queryCall = this.client.nextCallId();
+    const getCall = this.client.nextCallId();
+    calls.push(
+      [`${NOTE_TYPE}/query`, { accountId, position, limit, calculateTotal: true }, queryCall],
+      [
+        `${NOTE_TYPE}/get`,
+        { accountId, "#ids": { resultOf: queryCall, name: `${NOTE_TYPE}/query`, path: "/ids" } },
+        getCall,
+      ],
+    );
+    const response = await this.client.request(calls, NOTES_USING);
+    const query = invocation(response, `${NOTE_TYPE}/query`, queryCall) as {
+      ids: JmapId[];
+      total?: number;
+      queryState: JmapState;
+    };
+    const got = invocation(
+      response,
+      `${NOTE_TYPE}/get`,
+      getCall,
+    ) as unknown as GetResponse<JmapNote>;
+    return {
+      ...(withNotebooks
+        ? {
+            notebooks: invocation(
+              response,
+              `${NOTEBOOK_TYPE}/get`,
+              notebookCall,
+            ) as unknown as GetResponse<JmapNotebook>,
+          }
+        : {}),
+      ids: query.ids,
+      notes: got.list,
+      total: query.total ?? position + query.ids.length,
+      queryState: query.queryState,
+      noteState: got.state,
+    };
+  }
+
   async pullNoteChanges(accountId: JmapId, sinceState: JmapState): Promise<JmapNoteChangesPull> {
     const changesCall = this.client.nextCallId();
     const calls: JmapInvocation[] = [

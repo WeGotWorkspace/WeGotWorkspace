@@ -208,6 +208,24 @@ export async function pullNoteChanges(
 }
 
 /** Every note the caller can read, or those of one notebook (`Note/query` + `Note/get`). */
+/**
+ * Every notebook and every note, as Notes opens: one JMAP request while the
+ * notes fit one page (`Notebook/get` + `Note/query` + `Note/get`), then one
+ * request per further page, whatever the number of notebooks.
+ */
+export async function openNotesLists(): Promise<{
+  notebooks: NotesVjournalNotebook[];
+  notes: NotesVjournalNote[];
+}> {
+  return withNotes(async ({ notes, accountId }) => {
+    const lists = await notes.openLists(accountId);
+    return {
+      notebooks: lists.notebooks.list.map(notebookFromJmap),
+      notes: lists.notes.map(vjournalNoteFromJmap),
+    };
+  });
+}
+
 export async function listNotes(opts?: {
   notebookId?: string;
   signal?: AbortSignal;
@@ -488,8 +506,9 @@ export async function fetchNotesVjournalBootstrap(): Promise<NotesAppBootstrap> 
       groups = mapTaskProjectGroups(settings.groups);
     }
   }
-  const notebooks = await listNotebooks();
-  const notes: Note[] = (await listNotes()).map((item) => noteFromVjournal(item, notebooks));
+  const lists = await openNotesLists();
+  const notebooks = lists.notebooks;
+  const notes: Note[] = lists.notes.map((item) => noteFromVjournal(item, notebooks));
   const tags = [...new Set(notes.flatMap((note) => note.tags))];
   const ownedNames = notebooks
     .filter((notebook) => !notebook.isSharee)

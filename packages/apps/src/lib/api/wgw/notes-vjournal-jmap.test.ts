@@ -7,6 +7,7 @@ import {
   deleteNotebook,
   getNote,
   listNotebookChanges,
+  openNotesLists,
   patchNote,
   patchNotebook,
   pullNoteChanges,
@@ -307,5 +308,69 @@ describe("notes reads over JMAP", () => {
     answer = ([[, , id]]) => [["error", { type: "cannotCalculateChanges" }, id]];
 
     await expect(pullNoteChanges("old")).rejects.toMatchObject({ code: "cannotCalculateChanges" });
+  });
+});
+
+describe("opening Notes over JMAP", () => {
+  /** Answers a lists request: notebooks, then the page of `ids` the query asks for. */
+  function listsServer(allIds: string[], queryState = () => "q1") {
+    return (calls: Call[]): Call[] =>
+      calls.map(([name, args, id]) => {
+        if (name === "Notebook/get") {
+          return [name, { state: "nb1", list: [{ id: "notes-general" }, { id: "group-x" }] }, id];
+        }
+        if (name === "Note/query") {
+          const position = Number(args.position ?? 0);
+          const limit = Number(args.limit);
+          const ids = allIds.slice(position, position + limit);
+          return [name, { queryState: queryState(), ids, position, total: allIds.length }, id];
+        }
+        // Note/get by back-reference: the server resolves `#ids`; here, the last query's page.
+        const query = calls.find(([n]) => n === "Note/query")!;
+        const position = Number(query[1].position ?? 0);
+        const page = allIds.slice(position, position + Number(query[1].limit));
+        return [name, { state: "n1", list: page.map((noteId) => note({ id: noteId })) }, id];
+      });
+  }
+
+  it("reads every notebook and note in one request, whatever the number of notebooks", async () => {
+    answer = listsServer(["a", "b", "c"]);
+
+    const lists = await openNotesLists();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.map(([name]) => name)).toEqual(["Notebook/get", "Note/query", "Note/get"]);
+    expect(sent[0]![1]![1]).toMatchObject({ position: 0, limit: 500, calculateTotal: true });
+    expect(sent[0]![2]![1]).toMatchObject({
+      "#ids": { resultOf: sent[0]![1]![2], name: "Note/query", path: "/ids" },
+    });
+    expect(lists.notebooks.map((n) => n.id)).toEqual(["notes-general", "group-x"]);
+    expect(lists.notes.map((n) => n.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("asks for one page at a time past the first", async () => {
+    const ids = Array.from({ length: 1200 }, (_, i) => `n${i}`);
+    answer = listsServer(ids);
+
+    const lists = await openNotesLists();
+
+    expect(sent).toHaveLength(3);
+    expect(sent.map((calls) => calls.find(([n]) => n === "Note/query")![1].position)).toEqual([
+      0, 500, 1000,
+    ]);
+    expect(sent.slice(1).every((calls) => !calls.some(([n]) => n === "Notebook/get"))).toBe(true);
+    expect(lists.notes).toHaveLength(1200);
+  });
+
+  it("starts again when the notes change between pages", async () => {
+    const ids = Array.from({ length: 600 }, (_, i) => `n${i}`);
+    const states = ["q1", "q2", "q2", "q2"];
+    answer = listsServer(ids, () => states.shift() ?? "q2");
+
+    const lists = await openNotesLists();
+
+    // First listing: page 1 at q1, page 2 at q2 (moved). Second listing: both at q2.
+    expect(sent).toHaveLength(4);
+    expect(lists.notes).toHaveLength(600);
   });
 });

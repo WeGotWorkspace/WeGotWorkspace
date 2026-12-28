@@ -227,7 +227,7 @@ export function wgwNoteMetadataFromNote(
 
 // --- live bootstrap ----------------------------------------------------------------------------
 
-/** Load notes + notebooks from CalDAV VJOURNAL REST. */
+/** Load notes + notebooks over JMAP (one request while the notes fit one page). */
 export async function fetchNotesLiveBootstrap(): Promise<NotesAppBootstrap> {
   return fetchNotesVjournalBootstrap();
 }
