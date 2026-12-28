@@ -56,6 +56,6 @@ final class TasksPushSource extends AbstractPushSource
 
     public function note(): string
     {
-        return 'JMAP Tasks (draft-ietf-jmap-tasks-07). The state equals `TaskList/get` and the REST task-list changes state.';
+        return 'JMAP Tasks (draft-ietf-jmap-tasks-07). `TaskList` and `Task` share one account state: the value `TaskList/get`, `Task/get` and `Task/changes` return.';
     }
 }

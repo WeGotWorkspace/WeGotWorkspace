@@ -51,9 +51,9 @@ The list, item and capabilities routes remain until chunk F of #3170. These thre
 - Converters: `app/Services/Tasks/Conversion/`; JMAP shape: `app/Services/Tasks/JmapTaskMapper.php`, `JmapTaskReader.php`, `JmapTaskWriter.php`
 - Persistence: Sabre CalDAV PDO (`calendarobjects`, `calendarinstances`)
 - Feature gate: `tasks_enabled` setting (mirror `contacts_enabled`)
-- Default task list: VTODO-only CalDAV collection uri `tasks-inbox` (display name "Inbox", `wgw:role: inbox`), provisioned on install and upgrade via `InboxTaskListProvisioner` / `wgw:tasks:provision-inbox`. The CalDAV name `inbox` is reserved for the RFC 6638 schedule-inbox.
+- Default task list: VTODO-only CalDAV collection uri `tasks-inbox` (display name "Personal", `wgw:role: inbox`), provisioned on install and upgrade via `InboxTaskListProvisioner` / `wgw:tasks:provision-inbox`. The CalDAV name `inbox` is reserved for the RFC 6638 schedule-inbox.
 - Strict separation: task lists are **VTODO-only** collections; calendars are **VEVENT** collections only
-- Provisioning: `home` / `work` VEVENT calendars plus `tasks-home` / `tasks-work` / `tasks-inbox` VTODO lists (display names Home, Work, Inbox) via `UserCalendarCollectionsProvisioner` / migration `2026_07_07_000150_wgw_provision_user_calendar_collections`
+- Provisioning: `home` / `work` VEVENT calendars and the `tasks-inbox` VTODO list (display name Personal) via `UserCalendarCollectionsProvisioner`; fresh installs do not create `tasks-home` / `tasks-work`
 - Legacy mixed `default` calendar: migration `2026_07_07_000140_wgw_migrate_default_mixed_calendar_vtodos` moves VTODOs to `tasks-inbox` and strips VTODO from `default`
 - Pre-#482 instances with VTODO uri `inbox` are renamed to `tasks-inbox` by `InboxTaskListProvisioner` / migration `2026_08_19_000240_wgw_rename_tasks_inbox_uri`
 - Task list sharing: `TaskList/set` `shareWith` uses the same collection-ACL extract as Calendar (`CalendarShareInvites` / `calendar_share_dismissals`). Inbox can be shared; a shared Inbox is never the recipient's default.
