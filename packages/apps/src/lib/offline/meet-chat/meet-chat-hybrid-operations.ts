@@ -630,13 +630,12 @@ async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<Mee
     chatReadAll<WgwChatChannel, WgwChatMessage>(),
     fetchMeetChatDirectory(),
   ]);
-  const histories = [messages.map(chatMessageFromWire)];
   return {
     ...base,
     data: {
       ...base.data,
       channels: channels.map(meetChannelFromWire),
-      messages: histories.flat(),
+      messages: messages.map(chatMessageFromWire),
       directory,
       groups,
     },
