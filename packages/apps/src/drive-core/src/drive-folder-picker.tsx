@@ -9,8 +9,7 @@ import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
 import { DriveShareIndicators } from "@/drive-core/src/drive-browser-indicators";
 import { driveFileKey } from "@/drive-core/src/drive-list-rows";
 import { DestinationPickerList } from "@/destination-picker/src/destination-picker-list";
-import { listSortAria } from "@/lib/list-sort";
-import { SortableColumnHeader } from "@/ui/sortable-column-header";
+import { drivePickerListColumns } from "@/drive-core/src/drive-picker-list-columns";
 import { driveFileFromEntry, optimisticDriveFolder } from "@/drive-core/src/drive-file-utils";
 import { DrivePickerNewFolderRow } from "@/drive-core/src/drive-picker-new-folder";
 import {
@@ -40,12 +39,9 @@ import { refocusListAfterNavigation } from "@/hooks/list-item-focus";
 import { handlePickerListKeyDown } from "@/hooks/picker-list-keydown";
 import { useListSort } from "@/hooks/use-list-sort";
 import {
-  DRIVE_KIND_LABEL,
   DRIVE_LIST_DEFAULT_SORT,
   DRIVE_LIST_SORT_COLUMNS,
-  formatDriveModified,
   sortDriveFiles,
-  type DriveListSortKey,
 } from "@/drive-core/src/drive-list-sort";
 import { useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { DriveViewIcon, withDriveRootIcons } from "@/drive-core/src/drive-view-icons";
@@ -689,22 +685,13 @@ export function DriveFolderPicker({
     />
   );
 
-  // Column heads sort a folder's contents; the drive roots keep their given order.
-  const sortable = !atPickerRoots;
-  const sortHead = (key: DriveListSortKey, label: string, end = false) =>
-    sortable ? (
-      <SortableColumnHeader
-        label={label}
-        sortKey={key}
-        sort={listSort}
-        onSort={toggleListSort}
-        firstDirection={DRIVE_LIST_SORT_COLUMNS[key]}
-        align={end ? "end" : "start"}
-      />
-    ) : (
-      label
-    );
-  const ariaSort = (key: DriveListSortKey) => (sortable ? listSortAria(listSort, key) : undefined);
+  const pickerColumns = drivePickerListColumns({
+    labels,
+    sortable: !atPickerRoots,
+    sort: listSort,
+    onSort: toggleListSort,
+    fileSelect,
+  });
 
   return (
     <DestinationPickerFrame
@@ -749,37 +736,9 @@ export function DriveFolderPicker({
               <DriveShareIndicators file={file} labels={labels} />
             </>
           )}
-          nameHead={sortHead("name", labels.listColumnName)}
-          nameAriaSort={ariaSort("name")}
-          columns={[
-            {
-              key: "modified",
-              head: sortHead("modified", labels.listColumnLastModified, !fileSelect),
-              ariaSort: ariaSort("modified"),
-              align: fileSelect ? "start" : "end",
-              width: "9rem",
-              cell: (file) => formatDriveModified(file),
-            },
-            ...(fileSelect
-              ? [
-                  {
-                    key: "kind",
-                    head: sortHead("kind", labels.listColumnKind),
-                    ariaSort: ariaSort("kind"),
-                    width: "6.5rem",
-                    cell: (file: DriveFile) => DRIVE_KIND_LABEL[file.kind],
-                  },
-                  {
-                    key: "size",
-                    head: sortHead("size", labels.listColumnSize, true),
-                    ariaSort: ariaSort("size"),
-                    align: "end" as const,
-                    width: "6rem",
-                    cell: (file: DriveFile) => file.size,
-                  },
-                ]
-              : []),
-          ]}
+          nameHead={pickerColumns.nameHead}
+          nameAriaSort={pickerColumns.nameAriaSort}
+          columns={pickerColumns.columns}
           activeId={fileSelect ? (selectedFile?.id ?? null) : null}
           selectedIds={fileSelect && selectedFile ? [selectedFile.id] : selectedDestinationIds}
           isDisabled={
