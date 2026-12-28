@@ -86,16 +86,21 @@ final class MailFetcher
                 $this->schedule($account, self::RETRY_SECONDS);
             }
             foreach ($synced as $account) {
-                if (microtime(true) - $started < $budget) {
-                    $this->fill($account, min($started + $budget, microtime(true) + $slice));
+                try {
+                    if (microtime(true) - $started < $budget) {
+                        $this->fill($account, min($started + $budget, microtime(true) + $slice));
+                    }
+                    $current = MailAccount::query()->find($account->id);
+                    if ($current === null) {
+                        continue;
+                    }
+                    $this->schedule($current, $this->syncer->unfinished($current)->exists()
+                        ? self::BACKFILL_SECONDS
+                        : self::INTERVAL_SECONDS + random_int(0, 30));
+                } catch (\Throwable $e) {
+                    Log::warning('Mail index fill crashed.', ['account' => $account->id, 'exception' => $e::class]);
+                    $this->schedule($account, self::RETRY_SECONDS);
                 }
-                $current = MailAccount::query()->find($account->id);
-                if ($current === null) {
-                    continue;
-                }
-                $this->schedule($current, $this->syncer->unfinished($current)->exists()
-                    ? self::BACKFILL_SECONDS
-                    : self::INTERVAL_SECONDS + random_int(0, 30));
             }
         } finally {
             $this->pool->closeAll();

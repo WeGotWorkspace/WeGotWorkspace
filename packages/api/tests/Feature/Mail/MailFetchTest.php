@@ -109,6 +109,16 @@ final class MailFetchTest extends WgwDatabaseTestCase
         $this->assertGreaterThan(time(), (int) MailAccount::query()->value('next_fetch_at'));
     }
 
+    public function test_a_crash_while_filling_the_index_reschedules_the_account(): void
+    {
+        $this->connectMailAccount('bob', 'bob');
+        $this->partialMock(MailSyncer::class)->shouldReceive('backfill')->andThrow(new \RuntimeException('index insert failed'));
+        MailAccount::query()->update(['next_fetch_at' => time() - 1, 'last_fetched_at' => null]);
+
+        $this->assertSame(1, app(MailFetcher::class)->fetchDue());
+        $this->assertGreaterThan(time(), (int) MailAccount::query()->value('next_fetch_at'));
+    }
+
     public function test_an_account_that_needs_attention_is_skipped(): void
     {
         $this->connectMailAccount('bob', 'bob');
