@@ -1,0 +1,165 @@
+import { useEffect } from "react";
+import * as Y from "yjs";
+import type * as awarenessProtocol from "y-protocols/awareness";
+import {
+  noteServerHolds,
+  noteServerSeedOnly,
+  noteServerStateRead,
+  onServerSaveLanded,
+  onServerStateRead,
+  serverBaseOf,
+  snapshotCovers,
+  snapshotTag,
+} from "@/lib/collab/collab-server-base";
+import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
+import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+import type { DocsCollabSessionRefs } from "./docs-collab-types";
+
+/**
+ * Saving typing whose author left before saving it (#3215).
+ *
+ * A tab saves only its own edits. When it types and goes away inside the save delay (a reload,
+ * a close), the other tabs hold the text but never send it, and it is lost once they close
+ * too. So after a quiet spell each tab compares its document with what the server is known to
+ * hold (`collab-server-base`). Content the server may lack is saved, unless a live peer
+ * reports in its awareness state that its last save carried exactly this document.
+ *
+ * Normally the author saves within the save delay and publishes that tag, so the others see it
+ * and send nothing: no extra requests. Tabs are staggered by awareness client id, so the first
+ * one saves and the rest see its tag. A save that does overlap is safe: `If-Match` sends the
+ * late one through the usual 412 merge.
+ */
+
+/** Longer than a save's own delay and round trip, so a live author has saved and said so. */
+export const ORPHAN_SAVE_QUIET_MS = 8_000;
+/** The gap between tabs, by awareness rank: enough for the first tab's save to land. */
+export const ORPHAN_SAVE_STAGGER_MS = 3_000;
+/** The awareness field that carries the tag of what this tab's last save carried. */
+export const SAVED_TAG_FIELD = "savedTag";
+
+export type OrphanSaveVerdict = "covered" | "peer-saved" | "save";
+
+/** What to do with a document no local edit of this tab is pending in. */
+export function orphanSaveVerdict(
+  base: Y.Snapshot,
+  local: Y.Snapshot,
+  peerSavedTags: readonly string[],
+): OrphanSaveVerdict {
+  if (snapshotCovers(base, local)) return "covered";
+  if (peerSavedTags.length > 0 && peerSavedTags.includes(snapshotTag(local))) return "peer-saved";
+  return "save";
+}
+
+/** This tab's place among the tabs on the document, lowest client id first. */
+export function orphanSaveRank(selfId: number, liveIds: Iterable<number>): number {
+  return [...liveIds].filter((id) => id < selfId).length;
+}
+
+/** A snapshot read from the server: its entity tag, and its state as the server base. */
+export function rememberServerSnapshot(
+  room: string,
+  ydoc: Y.Doc,
+  snapshot: { etag: string | null; update?: Uint8Array | null },
+): void {
+  rememberSidecarEtag(room, snapshot.etag);
+  if (snapshot.update) noteServerStateRead(ydoc, snapshot.update);
+}
+
+/**
+ * The server has no stored state, only text: the base is that text's seed. Not when the text
+ * failed to load, since then nobody knows what the server holds.
+ */
+export function rememberAbsentSnapshot(
+  room: string,
+  ydoc: Y.Doc,
+  load: { markdown: string; markdownError?: unknown },
+  seed: (target: Y.Doc, markdown: string) => void,
+): void {
+  rememberSidecarEtag(room, null);
+  if (!load.markdownError) noteServerSeedOnly(ydoc, (target) => seed(target, load.markdown));
+}
+
+type OrphanSaveSession = { ydoc: Y.Doc; awareness: awarenessProtocol.Awareness } | null;
+
+type OrphanSaveOptions = {
+  refs: DocsCollabSessionRefs;
+  session: OrphanSaveSession;
+  persistToServer: () => Promise<boolean>;
+  scheduleSave: () => void;
+};
+
+export function useDocsCollabOrphanSave({
+  refs,
+  session,
+  persistToServer,
+  scheduleSave,
+}: OrphanSaveOptions): void {
+  useEffect(() => {
+    if (!session) return undefined;
+    const { ydoc, awareness } = session;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const check = () => {
+      timer = null;
+      if (refs.ydocRef.current !== ydoc || !getConnectivitySnapshot()) return;
+      if (refs.externalWriteHoldRef.current) return;
+      if (refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY) return;
+      // This tab's own save carries the whole document.
+      if (refs.localDirtySinceLastSaveRef.current || refs.pendingServerSaveRef.current) return;
+      if (refs.saveInFlightRef.current) {
+        arm();
+        return;
+      }
+      const base = serverBaseOf(ydoc);
+      if (!base) return;
+      const local = Y.snapshot(ydoc);
+      const verdict = orphanSaveVerdict(base, local, peerSavedTags(awareness));
+      if (verdict === "peer-saved") noteServerHolds(ydoc, local);
+      if (verdict !== "save") return;
+      refs.localDirtySinceLastSaveRef.current = true;
+      void persistToServer().then((again) => again && scheduleSave(), scheduleSave);
+    };
+
+    function arm() {
+      if (timer !== null) clearTimeout(timer);
+      const rank = orphanSaveRank(awareness.clientID, awareness.getStates().keys());
+      timer = setTimeout(check, ORPHAN_SAVE_QUIET_MS + rank * ORPHAN_SAVE_STAGGER_MS);
+    }
+
+    const onUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) arm();
+    };
+    // A peer that left can no longer save what it typed.
+    const onAwarenessChange = ({ removed }: { removed: number[] }) => {
+      if (removed.length > 0) arm();
+    };
+    ydoc.on("update", onUpdate);
+    awareness.on("change", onAwarenessChange);
+    const offSaved = onServerSaveLanded(ydoc, (sent) => {
+      if (awareness.getLocalState() !== null) {
+        awareness.setLocalStateField(SAVED_TAG_FIELD, snapshotTag(sent));
+      }
+    });
+    // A (re)load: the local copy may hold typing a reload cut off before its save.
+    const offRead = onServerStateRead(ydoc, arm);
+    if (serverBaseOf(ydoc)) arm();
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      ydoc.off("update", onUpdate);
+      awareness.off("change", onAwarenessChange);
+      offSaved();
+      offRead();
+    };
+  }, [persistToServer, refs, scheduleSave, session]);
+}
+
+function peerSavedTags(awareness: awarenessProtocol.Awareness): string[] {
+  const tags: string[] = [];
+  for (const [clientId, state] of awareness.getStates()) {
+    if (clientId === awareness.clientID) continue;
+    const tag = (state as Record<string, unknown>)[SAVED_TAG_FIELD];
+    if (typeof tag === "string") tags.push(tag);
+  }
+  return tags;
+}

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
+import { noteServerSaveLanded } from "@/lib/collab/collab-server-base";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import {
   isTextFieldsDoc,
@@ -28,8 +29,8 @@ export type CollabSaveBody = {
   textFields: boolean;
   /** Typing landed while the save was on its way. */
   editedSince: (saved: string, latest: (() => string) | null) => boolean;
-  /** Called before the request; records `base` once the save lands. */
-  startSave: () => { landed: (saved: string) => Promise<void> } | null;
+  /** Called before the request; records what the save carried once it lands. */
+  startSave: () => { landed: (saved: string) => Promise<void> };
 };
 
 export function collabSaveBody(
@@ -71,7 +72,17 @@ export function collabSaveBody(
       if (shape) return shape.read(ydoc) !== saved;
       return latest ? markdownForSave(ydoc, latest()) !== saved : false;
     },
-    startSave: () => (textFields ? textFieldsSaveBase(ydoc) : null),
+    startSave: () => {
+      // What the server holds once this save lands (#3215): at least the state sent now.
+      const sent = Y.snapshot(ydoc);
+      const textFieldsBase = textFields ? textFieldsSaveBase(ydoc) : null;
+      return {
+        landed: async (saved) => {
+          noteServerSaveLanded(ydoc, sent);
+          await textFieldsBase?.landed(saved);
+        },
+      };
+    },
   };
 }
 
