@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem } from "@/ui/select";
-import { workspaceAppIconInlineMarkup } from "@/lib/workspace-app-icon-svgs";
+import { WorkspaceAppIcon } from "@/lib/workspace-app-icon";
 import {
   MCP_ACCESS_LEVEL_LABEL,
   MCP_CONSENT_GROUP_APP_ID,
@@ -88,11 +88,9 @@ export function McpConsentAccessList({
               label={group.label}
               icon={
                 appId ? (
-                  <span
-                    className="mcp-consent-access__app-icon"
-                    aria-hidden
-                    dangerouslySetInnerHTML={{ __html: workspaceAppIconInlineMarkup(appId) }}
-                  />
+                  <span className="mcp-consent-access__app-icon" aria-hidden>
+                    <WorkspaceAppIcon appId={appId} variant="tile" />
+                  </span>
                 ) : undefined
               }
             >

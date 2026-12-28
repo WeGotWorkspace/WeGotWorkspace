@@ -21,12 +21,9 @@
   color: var(--workspace-label-color);
 }
 
+/* The suite app tile (WorkspaceAppIcon `tile`, corners 1/6 of the size), at row size. */
 .mcp-consent-access__app-icon {
-  @apply inline-flex size-6 shrink-0 overflow-hidden rounded-md;
-}
-
-.mcp-consent-access__app-icon svg {
-  @apply block size-full;
+  @apply inline-flex size-6 shrink-0;
 }
 
 .mcp-consent-access .field-label-row--inline {
