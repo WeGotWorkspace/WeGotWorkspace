@@ -6,7 +6,8 @@ namespace Tests\Feature\Tasks;
 
 use App\Models\CalendarObject;
 use App\Services\Tasks\InboxTaskListProvisioner;
-use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -16,6 +17,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskSubtasksTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const LIST = InboxTaskListProvisioner::URI;
@@ -40,9 +42,8 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
         $stored = $this->stored((string) $child->json('id'));
         $this->assertStringContainsString('RELATED-TO;RELTYPE=PARENT:'.$parentUid."\r\n", $stored);
 
-        $rows = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items?taskListId='.self::LIST)
-            ->assertOk()
+        $rows = $this->tasksAs('bob')->tasksIn(self::LIST)
+            ->assertSucceeded()
             ->json('list');
         $row = collect($rows)->firstWhere('id', $child->json('id'));
         $this->assertIsArray($row);
@@ -52,14 +53,12 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
     public function test_patch_sets_and_clears_the_parent(): void
     {
         $child = $this->create(['title' => 'Loose task']);
-        $url = '/api/v1/tasks/items/'.rawurlencode((string) $child->json('id'));
+        $taskId = (string) $child->json('id');
 
-        $this->patchTask($url, ['relatedTo' => ['p-1' => ['relation' => ['parent' => true]]]])
-            ->assertOk()
+        $this->patchTask($taskId, ['relatedTo' => ['p-1' => ['relation' => ['parent' => true]]]])
             ->assertJsonPath('relatedTo.p-1.relation.parent', true);
 
-        $this->patchTask($url, ['relatedTo' => null])
-            ->assertOk()
+        $this->patchTask($taskId, ['relatedTo' => null])
             ->assertJsonMissingPath('relatedTo');
         $this->assertStringNotContainsString('RELATED-TO', $this->stored((string) $child->json('id')));
     }
@@ -69,48 +68,47 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
         $task = $this->create(['title' => 'Loop']);
         $id = (string) $task->json('id');
         $uid = (string) $task->json('uid');
-        $url = '/api/v1/tasks/items/'.rawurlencode($id);
         $before = $this->stored($id);
 
-        $this->patchTask($url, ['relatedTo' => [$uid => ['relation' => ['parent' => true]]]])->assertStatus(400);
+        $this->patchTask($id, ['relatedTo' => [$uid => ['relation' => ['parent' => true]]]])->assertSetError('invalidProperties');
         // A self-link mixed with a real parent refuses the whole write.
-        $this->patchTask($url, ['relatedTo' => [
+        $this->patchTask($id, ['relatedTo' => [
             'p-1' => ['relation' => ['parent' => true]],
             $uid => ['relation' => ['parent' => true]],
-        ]])->assertStatus(400);
+        ]])->assertSetError('invalidProperties');
 
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, [
+        $etag = (string) $this->tasksAs('bob')->task($id)->assertSucceeded()->json('etag');
+        $this->tasksAs('bob')->replace($id, [
             'taskListIds' => [self::LIST => true],
             'title' => 'Loop',
             'relatedTo' => [$uid => ['relation' => ['parent' => true]]],
-        ])->assertStatus(400);
+        ], $etag)->assertSetError('invalidProperties');
 
         $this->assertSame($before, $this->stored($id));
     }
 
     public function test_invalid_related_to_is_refused(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [self::LIST => true],
-                'title' => 'Bad',
-                'relatedTo' => ['p-1' => ['relation' => ['parent' => 'yes']]],
-            ])
-            ->assertStatus(400);
+        $this->tasksAs('bob')->create([
+            'taskListIds' => [self::LIST => true],
+            'title' => 'Bad',
+            'relatedTo' => ['p-1' => ['relation' => ['parent' => 'yes']]],
+        ])
+            ->assertSetError('invalidProperties');
 
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [self::LIST => true],
-                'uid' => 'me-1',
-                'title' => 'Self',
-                'relatedTo' => ['me-1' => ['relation' => ['parent' => true]]],
-            ])
-            ->assertStatus(400);
+        // Task/set does not refuse a self-link on create (REST answered 400);
+        // the converter's last guard keeps it out of the stored object.
+        $self = $this->tasksAs('bob')->create([
+            'taskListIds' => [self::LIST => true],
+            'uid' => 'me-1',
+            'title' => 'Self',
+            'relatedTo' => ['me-1' => ['relation' => ['parent' => true]]],
+        ])->assertSucceeded();
+        $this->assertStringNotContainsString('RELATED-TO', $this->stored((string) $self->json('id')));
 
         $child = $this->create(['title' => 'Fine']);
-        $this->patchTask('/api/v1/tasks/items/'.rawurlencode((string) $child->json('id')), ['relatedTo' => ['not', 'a', 'map']])
-            ->assertStatus(400);
+        $this->patchTask((string) $child->json('id'), ['relatedTo' => ['not', 'a', 'map']])
+            ->assertSetError('invalidProperties');
     }
 
     public function test_a_caldav_subtask_shows_its_parent(): void
@@ -119,9 +117,7 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
             ."DTSTAMP:20260101T000000Z\r\nSUMMARY:Send invoice\r\nRELATED-TO:p-1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'c-1.ics', $ics);
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.rawurlencode($taskId))
-            ->assertOk()
+        $this->tasksAs('bob')->task($taskId)
             ->assertJsonPath('relatedTo.p-1.relation.parent', true)
             ->assertJsonMissingPath('icsProps.RELATED-TO');
     }
@@ -132,8 +128,7 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
             ."DTSTAMP:20260101T000000Z\r\nSUMMARY:Old\r\nRELATED-TO;RELTYPE=PARENT:s-1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 's-1.ics', $ics);
 
-        $this->patchTask('/api/v1/tasks/items/'.rawurlencode($taskId), ['title' => 'x'])
-            ->assertOk()
+        $this->patchTask($taskId, ['title' => 'x'])
             ->assertJsonPath('title', 'x')
             ->assertJsonMissingPath('relatedTo');
     }
@@ -146,14 +141,13 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
             ."BEGIN:VTODO\r\nUID:m-1\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260106T090000Z\r\n"
             ."SUMMARY:Series (moved)\r\nDUE:20260106T100000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'm-1.ics', $ics);
-        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $etag = (string) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json('etag');
 
-        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, [
+        // Task/set refuses `icsProps`, so the REST case that also sent a raw RELATED-TO is gone.
+        $this->tasksAs('bob')->replace($taskId, [
             'taskListIds' => [self::LIST => true],
             'title' => 'Series renamed',
-            'icsProps' => ['RELATED-TO' => 'c-1'],
-        ])->assertOk();
+        ], $etag)->assertSucceeded();
 
         $stored = $this->stored($taskId);
         $this->assertSame(1, substr_count($stored, "RELATED-TO;RELTYPE=PARENT:p-1\r\n"));
@@ -164,21 +158,18 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
     /**
      * @param  array<string, mixed>  $body
      */
-    private function create(array $body): TestResponse
+    private function create(array $body): TasksJmapResult
     {
-        return $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', ['taskListIds' => [self::LIST => true], ...$body])
-            ->assertCreated();
+        return $this->tasksAs('bob')->create(['taskListIds' => [self::LIST => true], ...$body])
+            ->assertSucceeded();
     }
 
     /**
      * @param  array<string, mixed>  $body
      */
-    private function patchTask(string $url, array $body): TestResponse
+    private function patchTask(string $id, array $body): TasksJmapResult
     {
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-
-        return $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->patchJson($url, $body);
+        return $this->tasksAs('bob')->patch($id, $body, $this->tasksAs('bob')->etag($id));
     }
 
     private function stored(string $taskId): string

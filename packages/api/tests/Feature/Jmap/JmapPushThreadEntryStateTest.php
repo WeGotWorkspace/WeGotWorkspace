@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -16,6 +17,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class JmapPushThreadEntryStateTest extends WgwDatabaseTestCase
 {
     use InteractsWithJmapEventSource;
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private string $groceries = '';
@@ -94,7 +96,7 @@ final class JmapPushThreadEntryStateTest extends WgwDatabaseTestCase
         $this->comment('bob', $this->groceriesTask, 'Seen')->assertCreated();
         $carol = $this->firstId('carol');
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->groceries, ['shareWith' => ['carol' => null]])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->groceries, ['shareWith' => ['carol' => null]])->assertSucceeded();
 
         $this->assertChanged('carol', $carol);
     }

@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Tasks\TasksJmapClient;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -42,6 +44,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     use FederationHostFixtures;
     use GuestTestFixtures;
     use ProjectsWorld;
+    use TasksOverJmap;
 
     private const ULID = '01JZ0000000000000000000002';
 
@@ -90,16 +93,16 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     {
         $listId = $this->resources()['taskListId'];
 
-        $this->as('dave')->postJson('/api/v1/tasks/items', [
+        $this->tasksAs('dave')->create([
             'taskListIds' => [$listId => true],
             'title' => 'Outside help',
             'participants' => ['u:'.$this->guest => ['@type' => 'Participant', 'roles' => ['attendee']]],
-        ])->assertCreated()->assertJsonPath('participants.u:'.$this->guest.'.username', $this->guest);
-        $this->as($this->guest)->postJson('/api/v1/tasks/items', [
+        ])->assertJsonPath('participants.u:'.$this->guest.'.username', $this->guest);
+        $this->collaboratorTasks($this->guest)->create([
             'taskListIds' => [$listId => true],
             'title' => 'Inside help',
             'participants' => ['u:dave' => ['@type' => 'Participant', 'roles' => ['attendee']]],
-        ])->assertCreated()->assertJsonPath('participants.u:dave.username', 'dave');
+        ])->assertJsonPath('participants.u:dave.username', 'dave');
     }
 
     public function test_the_channel_roster_and_mentions_include_the_collaborator(): void
@@ -442,6 +445,12 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         sort($usernames);
 
         return $usernames;
+    }
+
+    /** Guests have no password, so the token comes from the service, as in as(). */
+    private function collaboratorTasks(string $username): TasksJmapClient
+    {
+        return $this->tasksAs($username, (string) $this->app->make(AuthTokenService::class)->issueForUsername($username)['access_token']);
     }
 
     private function as(string $username): static

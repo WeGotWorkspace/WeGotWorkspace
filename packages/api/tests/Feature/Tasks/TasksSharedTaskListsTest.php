@@ -7,6 +7,7 @@ namespace Tests\Feature\Tasks;
 use App\Models\Principal;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -15,6 +16,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TasksSharedTaskListsTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const TEAM = 'team';
@@ -31,10 +33,9 @@ final class TasksSharedTaskListsTest extends WgwDatabaseTestCase
 
     public function test_list_includes_personal_and_group_task_lists(): void
     {
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('bob')->taskLists();
 
-        $response->assertOk();
+        $response->assertSucceeded();
         $lists = collect($response->json('list'));
 
         $inbox = $lists->firstWhere('id', InboxTaskListProvisioner::URI);
@@ -53,10 +54,9 @@ final class TasksSharedTaskListsTest extends WgwDatabaseTestCase
 
     public function test_non_member_does_not_see_group_task_list(): void
     {
-        $response = $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('carol')->taskLists();
 
-        $response->assertOk();
+        $response->assertSucceeded();
         $ids = collect($response->json('list'))->pluck('id')->all();
         $this->assertNotContains(CalendarCollectionUris::groupTaskListApiId(self::TEAM), $ids);
     }
@@ -64,23 +64,19 @@ final class TasksSharedTaskListsTest extends WgwDatabaseTestCase
     public function test_member_can_create_task_in_group_list(): void
     {
         $listId = CalendarCollectionUris::groupTaskListApiId(self::TEAM);
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$listId => true],
-                'title' => 'Shared task',
-            ]);
+        $response = $this->tasksAs('bob')->create([
+            'taskListIds' => [$listId => true],
+            'title' => 'Shared task',
+        ]);
 
-        $response->assertCreated()
-            ->assertJsonPath('taskListId', $listId)
+        $response->assertJsonPath('taskListId', $listId)
             ->assertJsonPath('title', 'Shared task');
     }
 
     public function test_show_group_task_list(): void
     {
         $listId = CalendarCollectionUris::groupTaskListApiId(self::TEAM);
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertOk()
+        $this->tasksAs('bob')->taskList($listId)
             ->assertJsonPath('id', $listId)
             ->assertJsonPath('scope', 'group')
             ->assertJsonPath('groupSlug', self::TEAM);

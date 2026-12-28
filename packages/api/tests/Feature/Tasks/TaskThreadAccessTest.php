@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Tasks;
 
 use App\Models\ThreadIndex;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -14,6 +15,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskThreadAccessTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private string $listId;
@@ -75,15 +77,15 @@ final class TaskThreadAccessTest extends WgwDatabaseTestCase
     public function test_read_only_retry_of_the_callers_own_ulid_returns_200_or_already_stored(): void
     {
         $errands = $this->createList('bob', 'Errands');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$errands, ['shareWith' => ['carol' => ['mayWriteAll' => false]]])->assertOk();
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => ['carol' => ['mayWriteAll' => true]]])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($errands, ['shareWith' => ['carol' => ['mayWriteAll' => false]]])->assertSucceeded();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => ['carol' => ['mayWriteAll' => true]]])->assertSucceeded();
         $id = $this->ulid();
         $this->comment('carol', $this->taskId, 'Written with write access', ['id' => $id])->assertCreated();
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => ['carol' => ['mayWriteAll' => false]]])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => ['carol' => ['mayWriteAll' => false]]])->assertSucceeded();
 
         $this->comment('carol', $this->taskId, 'Written with write access', ['id' => $id])->assertOk()->assertJsonPath('id', $id);
 
-        $this->moveTask('bob', $this->taskId, $errands)->assertOk();
+        $this->moveTask('bob', $this->taskId, $errands)->assertSucceeded();
         $this->comment('carol', $this->taskId, 'Written with write access', ['id' => $id])
             ->assertStatus(409)
             ->assertJsonPath('code', 'already_stored');
@@ -96,7 +98,7 @@ final class TaskThreadAccessTest extends WgwDatabaseTestCase
         $this->comment('alice', $this->taskId, 'For the shared list only')->assertCreated();
         $private = $this->createList('bob', 'Private');
 
-        $this->moveTask('bob', $this->taskId, $private)->assertOk();
+        $this->moveTask('bob', $this->taskId, $private)->assertSucceeded();
 
         $entries = $this->entries('bob', $this->taskId);
         $this->assertSame(['activity'], array_column($entries, 'kind'));
@@ -108,7 +110,7 @@ final class TaskThreadAccessTest extends WgwDatabaseTestCase
     {
         $old = $this->comment('bob', $this->taskId, 'Left behind')->assertCreated()->json('id');
         $private = $this->createList('bob', 'Private');
-        $this->moveTask('bob', $this->taskId, $private)->assertOk();
+        $this->moveTask('bob', $this->taskId, $private)->assertSucceeded();
         $before = $this->entryCount();
 
         $this->asUser('bob')->postJson($this->threadUrl($this->taskId, 'entries/'.$old.'/reactions'), ['emoji' => '👍'])->assertNotFound();
@@ -122,7 +124,7 @@ final class TaskThreadAccessTest extends WgwDatabaseTestCase
     public function test_activity_entries_are_read_only(): void
     {
         $private = $this->createList('bob', 'Private');
-        $this->moveTask('bob', $this->taskId, $private)->assertOk();
+        $this->moveTask('bob', $this->taskId, $private)->assertSucceeded();
         $activity = $this->entries('bob', $this->taskId)[0]['id'];
 
         $this->asUser('bob')->patchJson($this->threadUrl($this->taskId, 'entries/'.$activity), ['body' => 'x'])->assertStatus(409);

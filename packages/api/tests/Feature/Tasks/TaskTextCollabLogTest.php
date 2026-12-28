@@ -14,6 +14,8 @@ use App\Services\Collab\Log\CollabUpdateLog;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\SendsCollabLog;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -25,6 +27,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 {
     use SendsCollabLog;
     use SendsFramedCollaboration;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const STATE = "\x00\x01\x02\xff";
@@ -136,10 +139,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
         // Deleting one task drops its log and leaves the other's.
         $this->taskId = 'multi#multi-second';
-        $this->withBearer($this->bob())
-            ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
-            ->deleteJson($this->taskUrl())
-            ->assertNoContent();
+        $this->tasksAs('bob')->delete($this->taskId, (string) $this->showTask()->json('etag'))->assertSucceeded();
         $this->assertSame(1, CollabUpdateLogEntry::query()->count());
         $this->taskId = 'multi#multi-first';
         $this->assertSame(["\x02first"], self::readLogFrame((string) $this->load()->getContent())['entries']);
@@ -150,10 +150,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->firstSave('Plan', 'Typed')->assertNoContent();
         $this->append("\x02a")->assertCreated();
 
-        $this->withBearer($this->bob())
-            ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
-            ->deleteJson($this->taskUrl())
-            ->assertNoContent();
+        $this->tasksAs('bob')->delete($this->taskId, (string) $this->showTask()->json('etag'))->assertSucceeded();
 
         $this->assertSame(0, CollabUpdateLogEntry::query()->count());
         $this->assertSame(0, CollabEpoch::query()->count());
@@ -167,17 +164,14 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $documentId = CollabLogIds::task($sourceId, self::UID);
         app(CollabUpdateLog::class)->compact($documentId, 'e0', 'e0000000000000001', 1, self::STATE, sha1('next'), 0, $sourceId);
         $this->assertSame(1, CollabEpochArchive::query()->count());
-        $workId = (string) $this->withBearer($this->bob())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Work'])
-            ->assertCreated()
+        $workId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Work'])
+            ->assertSucceeded()
             ->json('id');
 
         // A move makes a new calendar object, so the document id changes. The state
         // does not move (#2208), and its log and archives go with it.
-        $this->withBearer($this->bob())
-            ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
-            ->putJson($this->taskUrl(), ['taskListIds' => [$workId => true], 'title' => 'Plan', 'description' => 'Typed'])
-            ->assertOk()
+        $this->tasksAs('bob')->replace($this->taskId, ['taskListIds' => [$workId => true], 'title' => 'Plan', 'description' => 'Typed'], (string) $this->showTask()->json('etag'))
+            ->assertSucceeded()
             ->assertJsonPath('taskListId', $workId);
         $this->flushHeaders();
 
@@ -253,9 +247,9 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         return $this->withBearer($this->bob())->getJson($this->textUrl());
     }
 
-    private function showTask(): TestResponse
+    private function showTask(): TasksJmapResult
     {
-        return $this->withBearer($this->bob())->getJson($this->taskUrl())->assertOk();
+        return $this->tasksAs('bob')->task($this->taskId)->assertSucceeded();
     }
 
     private function bob(): string
@@ -263,13 +257,8 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         return $this->issueBearerTokenFor('bob');
     }
 
-    private function taskUrl(): string
-    {
-        return '/api/v1/tasks/items/'.rawurlencode($this->taskId);
-    }
-
     private function textUrl(): string
     {
-        return $this->taskUrl().'/text';
+        return '/api/v1/tasks/items/'.rawurlencode($this->taskId).'/text';
     }
 }

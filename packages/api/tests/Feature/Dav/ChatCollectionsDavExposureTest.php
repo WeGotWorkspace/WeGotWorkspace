@@ -10,6 +10,7 @@ use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 
@@ -37,6 +38,8 @@ use Tests\Support\WgwInstallFixture;
  */
 final class ChatCollectionsDavExposureTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -191,10 +194,9 @@ final class ChatCollectionsDavExposureTest extends WgwDatabaseTestCase
     public function test_thread_pool_is_dav_invisible(): void
     {
         $this->setAppSetting(WgwSettings::TASKS_ENABLED, true);
-        $listId = (string) $this->asUser('alice')->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated()->json('id');
-        $taskId = (string) $this->asUser('alice')
-            ->postJson('/api/v1/tasks/items', ['title' => 'Bins', 'taskListIds' => [$listId => true]])
-            ->assertCreated()
+        $listId = (string) $this->tasksAs('alice')->createTaskList(['name' => 'Chores'])->assertSucceeded()->json('id');
+        $taskId = (string) $this->tasksAs('alice')->create(['title' => 'Bins', 'taskListIds' => [$listId => true]])
+            ->assertSucceeded()
             ->json('id');
         $entryId = '01J6Y6M0R2V9GKJ4W1T8Q3ZBF1';
         $this->asUser('alice')->postJson('/api/v1/threads/task/'.rawurlencode($taskId).'/entries', ['id' => $entryId, 'body' => 'a comment'])

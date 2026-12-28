@@ -32,6 +32,7 @@ const CALENDARS = "urn:ietf:params:jmap:calendars";
 const CONTACTS = "urn:ietf:params:jmap:contacts";
 const FILENODE = "urn:ietf:params:jmap:filenode";
 const NOTES = "urn:wgw:jmap:notes";
+const TASKS = "urn:ietf:params:jmap:tasks";
 const NOTEBOOK = "notes-general";
 const TASK_INBOX = "tasks-inbox";
 
@@ -215,8 +216,9 @@ async function seed() {
   ]]);
   const noteId = createdId(note, "n1");
 
-  // JmapCapabilities registers no tasks URN, and JmapMethodDispatcher has no
-  // Task/* method. The Tasks app creates VTODOs with POST /tasks/items.
+  // Seeding runs on the old release, which has no Task/* JMAP methods, so the
+  // task goes in over the Tasks REST create it still has. The new release
+  // reads it back over JMAP (#3170 removed the REST routes).
   const task = await request("/api/v1/tasks/items", {
     method: "POST",
     token,
@@ -411,9 +413,14 @@ async function verify() {
     fail("Note/get lost the seeded note", methodBody(notes, "Note/get"));
   }
 
-  const task = await request(`/api/v1/tasks/items/${encodeURIComponent(manifest.taskId)}`, { token });
-  if (task?.id !== manifest.taskId || task?.title !== manifest.taskTitle) {
-    fail("GET /tasks/items lost the seeded task", task);
+  const tasks = await jmap(token, [CORE, TASKS], [[
+    "Task/get",
+    { accountId: account, ids: [manifest.taskId] },
+    "c0",
+  ]]);
+  const task = (methodBody(tasks, "Task/get").list ?? []).find((item) => item.id === manifest.taskId);
+  if (!task || task.title !== manifest.taskTitle) {
+    fail("Task/get lost the seeded task", methodBody(tasks, "Task/get"));
   }
 
   const files = await jmap(token, [CORE, FILENODE], [[

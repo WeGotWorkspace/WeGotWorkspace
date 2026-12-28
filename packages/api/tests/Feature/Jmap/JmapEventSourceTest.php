@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -29,6 +30,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use InteractsWithJmapEventSource;
+    use TasksOverJmap;
 
     protected function setUp(): void
     {
@@ -152,7 +154,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $token = $this->userBearerToken();
         $this->readEventSource($token);
         $this->assertFalse(CalendarInstance::query()->where('uri', CalendarCollectionUris::NOTE_GENERAL)->exists());
-        $this->withBearer($token)->getJson('/api/v1/tasks/tasklists/changes')->assertOk();
+        $this->tasksAs('bob', $token)->state();
         $this->seedEventViaPdo('bob', 'standup.ics', $this->sampleIcs('Standup'));
         $changed = $this->changedStates($this->readEventSource($token), 'bob');
 
@@ -174,7 +176,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
             $this->assertSame($state, $changed[$type], $type);
         }
 
-        $taskListState = $this->withBearer($token)->getJson('/api/v1/tasks/tasklists/changes')->assertOk()->json('newState');
+        $taskListState = $this->tasksAs('bob', $token)->state('TaskList');
         $this->assertSame($taskListState, $changed['TaskList']);
         $this->assertSame($taskListState, $changed['Task']);
         $this->assertSame('0', $changed['Notification']);

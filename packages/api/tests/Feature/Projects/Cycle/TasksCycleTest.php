@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Projects\Cycle;
 
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -11,6 +12,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TasksCycleTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use WalksTheMembershipCycle;
 
     public function test_the_membership_cycle_in_tasks(): void
@@ -20,6 +22,6 @@ final class TasksCycleTest extends WgwDatabaseTestCase
 
     protected function seesProjectContent(string $user): ?bool
     {
-        return in_array($this->resource('taskListId'), $this->idsOf($user, '/api/v1/tasks/tasklists'), true);
+        return in_array($this->resource('taskListId'), array_column($this->tasksAs($user)->taskLists()->json('list') ?? [], 'id'), true);
     }
 }

@@ -20,7 +20,7 @@ See property mapping in [docs/architecture/tasks.md](../../../../docs/architectu
 
 ## Multi-VTODO composite IDs
 
-| Scenario | REST `Task.id` |
+| Scenario | `Task.id` (JMAP, same as the former REST id) |
 |----------|----------------|
 | Single VTODO per `.ics` (create) | `{objectUri}` (no `.ics` suffix) |
 | Multiple VTODO per `.ics` (read) | `{objectUri}#{vtodoUid}` |
@@ -29,9 +29,9 @@ See property mapping in [docs/architecture/tasks.md](../../../../docs/architectu
 
 **Architecture decision:** JMAP `recurrenceOverrides` / RECURRENCE-ID round-trip — **not** in-place master mutation on complete. Align with Calendar [recurrenceOverrides](../calendars/) ([#139](https://github.com/WeGotWorkspace/wegotworkspace/issues/139)).
 
-## workflowStatus ↔ STATUS
+## progress ↔ STATUS
 
-| JMAP `workflowStatus` | VTODO `STATUS` |
+| JMAP `progress` (app model: `workflowStatus`) | VTODO `STATUS` |
 |-----------------------|----------------|
 | `needs-action` | `NEEDS-ACTION` |
 | `in-process` | `IN-PROCESS` |
