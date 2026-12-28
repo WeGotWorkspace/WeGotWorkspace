@@ -383,6 +383,10 @@ const ALLOWED = {
     "local-ui",
     "no network: decoded-frame count and stall check",
   ],
+  "meet-core/src/meet-frames-stall.ts::loop(check)": [
+    "local-ui",
+    "no network: re-arming timeout that compares the last presented frame time to find a stalled video (#3027)",
+  ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",
     "no network: video metrics",
