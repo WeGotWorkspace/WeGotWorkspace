@@ -6432,7 +6432,9 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6587,7 +6589,9 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6808,7 +6812,9 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"
@@ -6959,7 +6965,9 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "format": "date-time",
+                        "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)."
                     },
                     "showWithoutTime": {
                         "type": "boolean"

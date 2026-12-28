@@ -6438,6 +6438,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6477,6 +6481,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6543,6 +6551,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6580,6 +6592,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;

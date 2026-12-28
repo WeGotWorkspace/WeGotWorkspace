@@ -27,7 +27,7 @@ final class SpecConventions
         'enum-case' => 'Write our own enum values in lowercase snake_case, like error codes (#3140). A value a standard fixes (iCalendar, JSContact, JOSE, OAuth) goes in SpecConventions::STANDARD_ENUM_VALUES; an old value kept for one release goes under a schema marked "deprecated": true.',
         'nullable' => 'Write a field that can be null as "type": ["string", "null"] (OpenAPI 3.1). The 3.0 keyword "nullable" is ignored by 3.1 validators and generators.',
         'path-parameter' => 'Name a path parameter after its thing: {projectId}, {taskId} for an id, {teamSlug} for a slug. A value that is not an id keeps its own name only if SpecConventions::NAMED_PATH_PARAMETERS lists it.',
-        'date-time' => 'Send a moment as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement. A wall-clock start/end/due is not a moment: it refers to JmapLocalDateTime and travels with its timeZone (RFC 8984), never converted to UTC; a clock time of day has a "pattern".',
+        'date-time' => 'Send a moment as an ISO 8601 UTC string with "format": "date-time" (a date alone: "format": "date"). Name it …At on our own objects; JSContact and JSCalendar objects keep created/updated, and the completed time of a task is a moment too. A Unix number may stay only while it is marked "deprecated" next to its ISO replacement. A wall-clock start/end/due is not a moment: it refers to JmapLocalDateTime and travels with its timeZone (RFC 8984), never converted to UTC; a clock time of day has a "pattern".',
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
@@ -550,6 +550,10 @@ final class SpecConventions
                     if (in_array($name, ['start', 'end', 'due'], true) && ! $this->saysWhichTime($property)) {
                         $found[] = "{$at}.{$name}";
                     }
+                    // A completed string is the moment the task was done (iCalendar COMPLETED is UTC).
+                    if ($name === 'completed' && in_array('string', (array) ($property['type'] ?? []), true) && ! $this->saysWhichTime($property)) {
+                        $found[] = "{$at}.{$name}";
+                    }
                     $this->dateTimeBreaks($property, "{$at}.{$name}", $found);
                 }
             } elseif ($key === 'items') {
@@ -560,15 +564,32 @@ final class SpecConventions
         }
     }
 
-    /** @param  array<mixed>  $property */
-    private function saysWhichTime(array $property): bool
+    /**
+     * A time says which kind it is: its own "format" or "pattern", or a $ref, allOf,
+     * anyOf or oneOf option that does (JmapLocalDateTime counts: its timeZone says how to read it).
+     *
+     * @param  array<mixed>  $property
+     */
+    private function saysWhichTime(array $property, int $depth = 0): bool
     {
-        if (isset($property['$ref']) || isset($property['format']) || isset($property['pattern'])) {
+        if ($depth > 5) {
+            return false;
+        }
+        if (isset($property['format']) || isset($property['pattern'])) {
             return true;
         }
-        foreach ((array) ($property['anyOf'] ?? $property['oneOf'] ?? []) as $option) {
-            if (is_array($option) && isset($option['$ref'])) {
+        if (isset($property['$ref'])) {
+            if (str_ends_with((string) $property['$ref'], '/JmapLocalDateTime')) {
                 return true;
+            }
+
+            return $this->saysWhichTime($this->resolve($property), $depth + 1);
+        }
+        foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
+            foreach ((array) ($property[$keyword] ?? []) as $option) {
+                if (is_array($option) && $this->saysWhichTime($option, $depth + 1)) {
+                    return true;
+                }
             }
         }
 
