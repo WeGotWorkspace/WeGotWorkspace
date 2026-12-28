@@ -12,6 +12,7 @@ import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
 import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
 import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
+import { loadMailComposeForm } from "@/mail-core/src/mail-compose-form-loader";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
 
 const toast = vi.hoisted(() => ({
@@ -67,7 +68,9 @@ function answer(name: "Reply" | "Reply all" | "Forward") {
   fireEvent.click(buttons[buttons.length - 1]);
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The app fetches the compose form once the list is idle; here it is ready from the start.
+  await loadMailComposeForm();
   // Radix positions menus with these; jsdom has none of them.
   globalThis.ResizeObserver ??= class {
     observe() {}

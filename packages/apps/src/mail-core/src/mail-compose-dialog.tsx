@@ -1,8 +1,12 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
+import {
+  LazyMailComposeForm,
+  loadedMailComposeForm,
+  loadMailComposeForm,
+} from "@/mail-core/src/mail-compose-form-loader";
 import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import { Tag } from "@/tag/src/tag";
-import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
 import { useMailComposeView, type MailComposeStore } from "@/mail-core/src/mail-compose-store";
 import { canSendDraft, type MailComposeDraft } from "@/mail-core/src/mail-compose-model";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
@@ -17,6 +21,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
+
+/** Fetches the compose form (and its editor) in the background; see `MailComposeWindow`. */
+function preloadMailComposeForm(): void {
+  void loadMailComposeForm().catch(() => {
+    // Offline before it was cached: opening compose tries again.
+  });
+}
 
 export type MailComposeDialogProps = {
   /** Open while a draft is set. */
@@ -67,6 +78,10 @@ export function MailComposeDialog({
   onSaveDraft,
 }: MailComposeDialogProps) {
   const { confirmDialog, requestConfirm } = useConfirmDialog();
+  // Once loaded, the form renders directly: going through Suspense again would hold it back
+  // (React shows suspended content in steps of up to 300 ms). Chosen once per compose window,
+  // so a form that was still loading is not swapped (and remounted) mid-edit.
+  const [MailComposeForm] = useState(() => loadedMailComposeForm() ?? LazyMailComposeForm);
   const [error, setError] = useState<string | null>(null);
   const saving = useRef(false);
   // The form's changes go up through one stable callback, so the editor is not rendered again.
@@ -132,19 +147,21 @@ export function MailComposeDialog({
                   {L.composeBodyPlaceholder}
                 </DialogDescription>
               </DialogHeader>
-              <MailComposeForm
-                draft={draft}
-                latestDraft={latestDraft}
-                onChange={onFormChange}
-                accounts={accounts}
-                contacts={contacts}
-                L={L}
-                error={error ?? saveError}
-                // A reply starts in the text, a new message or a forward at its recipients.
-                autoFocusBody={
-                  draft.mode === "reply" || draft.mode === "replyAll" || draft.to.length > 0
-                }
-              />
+              <Suspense fallback={<div className="mail-compose__loading" />}>
+                <MailComposeForm
+                  draft={draft}
+                  latestDraft={latestDraft}
+                  onChange={onFormChange}
+                  accounts={accounts}
+                  contacts={contacts}
+                  L={L}
+                  error={error ?? saveError}
+                  // A reply starts in the text, a new message or a forward at its recipients.
+                  autoFocusBody={
+                    draft.mode === "reply" || draft.mode === "replyAll" || draft.to.length > 0
+                  }
+                />
+              </Suspense>
               <DialogFooter
                 start={
                   <DialogDangerButton
@@ -189,6 +206,15 @@ export type MailComposeWindowProps = Omit<
 /** The compose window on the open draft's store: a keystroke re-renders this window, never the workspace around it. */
 export function MailComposeWindow({ store, ...props }: MailComposeWindowProps) {
   const compose = useMailComposeView(store);
+  useEffect(() => {
+    // After the list is on screen: fetch the form while nothing else is going on.
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preloadMailComposeForm, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preloadMailComposeForm, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const latestDraft = useCallback(() => store.current?.draft ?? null, [store]);
   return (
     <MailComposeDialog
