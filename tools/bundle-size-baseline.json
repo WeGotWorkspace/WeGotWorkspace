@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 339416,
-    "brotli": 212883,
-    "reason": "Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 338698."
+    "gzip": 340400,
+    "brotli": 213700,
+    "reason": "Main measured 338869 gzip (2026-12-28); Mail (#401) adds ~1.4 KiB of shared chunks to this route (CI measured 340135 on integration/401-mail before main's +254 B). Set on the merge of main into #3060, 2026-12-28."
   },
   "route:contacts": {
     "gzip": 122220,

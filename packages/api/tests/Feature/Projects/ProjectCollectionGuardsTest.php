@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Server;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\DAV\SimpleCollection;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
 {
     use ProjectsWorld;
+    use TasksOverJmap;
 
     protected function tearDown(): void
     {
@@ -35,10 +37,12 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch', '#22c55e');
         $ids = $project['resources'];
 
+        // Over JMAP the REST 403 `project_item` is the `forbidden` SetError.
+        foreach ([['name' => 'Mine'], ['color' => '#000000'], ['groupSlug' => null]] as $patch) {
+            $this->tasksAs('bob')->updateTaskList($ids['taskListId'], $patch)->assertSetError('forbidden');
+        }
+        $this->tasksAs('bob')->deleteTaskList($ids['taskListId'])->assertSetError('forbidden');
         foreach ([
-            ['tasks/tasklists/'.$ids['taskListId'], ['name' => 'Mine']],
-            ['tasks/tasklists/'.$ids['taskListId'], ['color' => '#000000']],
-            ['tasks/tasklists/'.$ids['taskListId'], ['groupSlug' => null]],
             ['notes/notebooks/'.$ids['notebookId'], ['name' => 'Mine']],
             ['chat/channels/'.$ids['channelId'], ['name' => 'Mine']],
         ] as [$path, $patch]) {
@@ -46,31 +50,30 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
                 ->assertForbidden()
                 ->assertJsonPath('code', 'project_item');
         }
-        foreach (['tasks/tasklists/'.$ids['taskListId'], 'notes/notebooks/'.$ids['notebookId'], 'chat/channels/'.$ids['channelId']] as $path) {
+        foreach (['notes/notebooks/'.$ids['notebookId'], 'chat/channels/'.$ids['channelId']] as $path) {
             $this->asUser('bob')->deleteJson('/api/v1/'.$path)->assertForbidden()->assertJsonPath('code', 'project_item');
         }
 
         // The current value sent back is no change; other properties stay writable.
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['name' => 'Launch', 'color' => '#22C55E', 'description' => 'Plan'])
-            ->assertOk()
+        $this->tasksAs('bob')->updateTaskList($ids['taskListId'], ['name' => 'Launch', 'color' => '#22C55E', 'description' => 'Plan'])
             ->assertJsonPath('description', 'Plan');
         $this->asUser('bob')->patchJson('/api/v1/chat/channels/'.$ids['channelId'], ['topic' => 'Kick-off'])->assertOk();
-        $this->assertSame('Launch', $this->asUser('dave')->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertOk()->json('name'));
+        $this->assertSame('Launch', $this->tasksAs('dave')->taskList($ids['taskListId'])->assertSucceeded()->json('name'));
     }
 
     public function test_responses_carry_the_project_and_the_rights(): void
     {
         $project = $this->createProject('bob', 't1', 'Launch');
         $ids = $project['resources'];
-        $loose = $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', ['name' => 'Loose', 'groupSlug' => 't1'])->assertCreated()->json();
+        $loose = $this->tasksAs('bob')->createTaskList(['name' => 'Loose', 'groupSlug' => 't1'])->assertSucceeded()->json();
 
-        $lists = collect($this->asUser('bob')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))->keyBy('id');
+        $lists = collect($this->tasksAs('bob')->taskLists()->assertSucceeded()->json('list'))->keyBy('id');
         $this->assertSame($project['id'], $lists[$ids['taskListId']]['projectId']);
         $this->assertFalse($lists[$ids['taskListId']]['myRights']['mayDelete']);
-        $this->assertFalse($lists[$ids['taskListId']]['myRights']['mayRename']);
+        $this->assertFalse($lists[$ids['taskListId']]['mayRename']);
         $this->assertNull($lists[$loose['id']]['projectId']);
         $this->assertTrue($lists[$loose['id']]['myRights']['mayDelete']);
-        $this->assertTrue($lists[$loose['id']]['myRights']['mayRename']);
+        $this->assertTrue($lists[$loose['id']]['mayRename']);
 
         $notebook = $this->asUser('dave')->getJson('/api/v1/notes/notebooks/'.$ids['notebookId'])->assertOk();
         $notebook->assertJsonPath('projectId', $project['id'])->assertJsonPath('myRights.mayRename', false);
@@ -83,8 +86,8 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
         $this->assertFalse($calendars[$ids['calendarId']]['myRights']['mayDelete']);
 
         // A collection in no Project behaves as before.
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$loose['id'], ['name' => 'Loose 2'])->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$loose['id'])->assertNoContent();
+        $this->tasksAs('bob')->updateTaskList($loose['id'], ['name' => 'Loose 2'])->assertSucceeded();
+        $this->tasksAs('bob')->deleteTaskList($loose['id'])->assertSucceeded();
     }
 
     public function test_jmap_calendar_and_notebook_set_are_refused(): void
@@ -115,7 +118,7 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch', 'color' => '#3b82f6'])->assertOk();
 
-        $list = $this->asUser('dave')->getJson('/api/v1/tasks/tasklists/'.$project['resources']['taskListId'])->assertOk();
+        $list = $this->tasksAs('dave')->taskList($project['resources']['taskListId'])->assertSucceeded();
         $list->assertJsonPath('name', 'Big launch');
         $this->assertSame('#3b82f6', CalendarColorPalette::normalize($list->json('color')));
         $this->asUser('dave')->getJson('/api/v1/chat/channels/'.$project['resources']['channelId'])->assertJsonPath('name', 'Big launch');

@@ -14,6 +14,8 @@ use App\Support\WgwSettings;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -22,6 +24,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
+    use TasksOverJmap;
 
     private ?string $notebookId = null;
 
@@ -135,7 +138,7 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
             'notes' => $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$this->notebookId(), [
                 'shareWith' => ['alice' => null],
             ]),
-            'tasks' => $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->taskListId(), [
+            'tasks' => $this->tasksAs('bob')->updateTaskList($this->taskListId(), [
                 'shareWith' => ['alice' => null],
             ]),
             default => $this->jmapAs('bob', [
@@ -148,7 +151,7 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
         $response->assertOk()->assertHeaderMissing(NotifiedRecipients::HEADER);
     }
 
-    private function shareCollectionResponse(string $domain, string $sharee): TestResponse
+    private function shareCollectionResponse(string $domain, string $sharee): TestResponse|TasksJmapResult
     {
         $grant = [$sharee => ['mayReadItems' => true]];
 
@@ -156,9 +159,9 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
             'notes' => $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$this->notebookId(), [
                 'shareWith' => $grant,
             ])->assertOk(),
-            'tasks' => $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->taskListId(), [
+            'tasks' => $this->tasksAs('bob')->updateTaskList($this->taskListId(), [
                 'shareWith' => $grant,
-            ])->assertOk(),
+            ])->assertSucceeded(),
             default => $this->jmapAs('bob', [
                 ['Calendar/set', ['accountId' => 'bob', 'update' => ['default' => [
                     'shareWith' => $grant,
@@ -189,9 +192,9 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
             'notes' => $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$this->notebookId(), [
                 'shareWith' => [$sharee => null],
             ])->assertOk(),
-            'tasks' => $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->taskListId(), [
+            'tasks' => $this->tasksAs('bob')->updateTaskList($this->taskListId(), [
                 'shareWith' => [$sharee => null],
-            ])->assertOk(),
+            ])->assertSucceeded(),
             default => $this->fail('unknown domain '.$domain),
         };
     }
@@ -215,9 +218,9 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
 
     private function shareTaskList(string $sharee): void
     {
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->taskListId(), [
+        $this->tasksAs('bob')->updateTaskList($this->taskListId(), [
             'shareWith' => [$sharee => ['mayReadItems' => true]],
-        ])->assertOk();
+        ])->assertSucceeded();
     }
 
     private function notebookId(): string
@@ -235,9 +238,8 @@ final class CollectionSharedNotifyTest extends WgwDatabaseTestCase
     private function taskListId(): string
     {
         if ($this->taskListId === null) {
-            $this->taskListId = (string) $this->asUser('bob')
-                ->postJson('/api/v1/tasks/tasklists', ['name' => 'Shared Projects'])
-                ->assertCreated()
+            $this->taskListId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Shared Projects'])
+                ->assertSucceeded()
                 ->json('id');
         }
 

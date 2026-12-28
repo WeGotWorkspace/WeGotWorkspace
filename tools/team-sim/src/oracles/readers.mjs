@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { USING, jmap1 } from "../client/jmap.mjs";
+import { USING, getTask, jmap1 } from "../client/jmap.mjs";
 import { baseName, parentOf } from "../actors/api/paths.mjs";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
@@ -46,11 +46,9 @@ export function createReaders({ client, origin }) {
       return readers.message(p, o);
     },
     async task(p, o) {
-      const res = await c(p).request("GET", `/api/v1/tasks/items/${encodeURIComponent(o.ids.taskId)}`);
-      if (gone(res)) return absent;
-      if (!res.ok) throw new Error(`task HTTP ${res.status}`);
-      const t = res.json;
-      const state = { title: t.title, status: t.workflowStatus ?? null, due: t.due ?? null };
+      const t = await getTask(c(p), p, o.ids.taskId, ["title", "progress", "due"]);
+      if (!t) return absent;
+      const state = { title: t.title, status: t.progress ?? null, due: t.due ?? null };
       const want = { done: "completed", archived: "cancelled" }[o.status];
       return { state, mismatch: want && state.status !== want ? `status is ${state.status}, expected ${want}` : undefined };
     },

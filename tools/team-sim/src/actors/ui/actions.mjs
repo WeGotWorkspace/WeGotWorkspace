@@ -1,4 +1,4 @@
-import { USING, jmap1, setOk } from "../../client/jmap.mjs";
+import { USING, getTask, jmap1, setOk, tasksOnList } from "../../client/jmap.mjs";
 import { roomCode } from "../../client/ids.mjs";
 import { need } from "../api/collab.mjs";
 import { HarnessDoubt } from "../doubt.mjs";
@@ -180,7 +180,7 @@ export const uiActions = {
     });
     await settle(page, 2000);
     const c = ctx.client(a.persona);
-    const { list: items } = await c.get(`/api/v1/tasks/items?taskListId=${encodeURIComponent(list.ids.listId)}`);
+    const items = await tasksOnList(c, a.persona, list.ids.listId, ["id", "title", "created"]);
     const task = items.filter((t) => t.title === a.params.title).sort((x, y) => String(y.created ?? "").localeCompare(String(x.created ?? "")))[0];
     if (!task) throw new Error("task added in the browser is not on the server");
     const ids = { taskId: task.id, listId: list.ids.listId };
@@ -401,8 +401,7 @@ async function assignInBrowser(b, ctx, a, taskId) {
   const email = ctx.world.email(mate.id).toLowerCase();
   const assigned = await b.wait("assignee on the server", () =>
     pollFor(async () => {
-      const res = await c.request("GET", `/api/v1/tasks/items/${encodeURIComponent(taskId)}`);
-      const task = res.ok ? res.json : null;
+      const task = await getTask(c, a.persona, taskId, ["participants"]).catch(() => null);
       return Object.entries(task?.participants ?? {}).some(([k, p]) => k !== "org" && (k === `u:${mate.id}` || String(p?.email ?? "").toLowerCase() === email));
     }, 30000),
   );

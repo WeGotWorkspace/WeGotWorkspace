@@ -8,11 +8,13 @@ use App\Models\Principal;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Support\WgwSettings;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -23,67 +25,42 @@ final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
 
     public function test_create_update_and_delete_task_list(): void
     {
-        $token = $this->userBearerToken();
+        $bob = $this->tasksAs('bob');
 
-        $created = $this->withBearer($token)
-            ->postJson('/api/v1/tasks/tasklists', [
-                'name' => 'Side project',
-                'color' => '#336699',
-            ])
-            ->assertCreated()
+        $created = $bob->createTaskList([
+            'name' => 'Side project',
+            'color' => '#336699',
+        ])
             ->assertJsonPath('name', 'Side project')
             ->assertJsonPath('color', '#336699');
 
         $listId = (string) $created->json('id');
         $this->assertNotSame('', $listId);
 
-        $this->withBearer($token)
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'name' => 'Renamed project',
-                'color' => '#ff5500',
-            ])
-            ->assertOk()
+        $bob->updateTaskList($listId, [
+            'name' => 'Renamed project',
+            'color' => '#ff5500',
+        ])
             ->assertJsonPath('name', 'Renamed project')
             ->assertJsonPath('color', '#ff5500');
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertNoContent();
+        $bob->deleteTaskList($listId)->assertSucceeded();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertNotFound();
+        $bob->taskList($listId)->assertSetError('notFound');
     }
 
     public function test_cannot_delete_inbox_task_list(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI)
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('bob')->deleteTaskList(InboxTaskListProvisioner::URI)->assertSetError('forbidden');
     }
 
-    public function test_create_answers_409_when_another_collection_holds_the_id(): void
+    public function test_a_name_whose_id_another_collection_holds_gets_a_suffix(): void
     {
         $token = $this->userBearerToken();
         $this->withBearer($token)->postJson('/api/v1/notes/notebooks', ['name' => 'Side project', 'id' => 'side-project'])->assertCreated();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Side project', 'id' => 'side-project'])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'alreadyExists');
-        $this->withBearer($token)
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Side project'])
-            ->assertCreated()
+        $this->tasksAs('bob', $token)->createTaskList(['name' => 'Side project'])
             ->assertJsonPath('id', 'side-project-2');
-    }
-
-    public function test_create_answers_409_for_an_id_reserved_for_chat(): void
-    {
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Standup', 'id' => 'chat-standup'])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'alreadyExists');
     }
 
     public function test_create_group_scoped_task_list(): void
@@ -93,14 +70,13 @@ final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
         $bob = Principal::forUsername('bob');
         $this->assertNotNull($bob);
         $this->addPrincipalToGroup($team, $bob);
+        $tasks = $this->tasksAs('bob');
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', [
-                'name' => 'Roadmap',
-                'color' => '#22c55e',
-                'groupSlug' => 'team',
-            ])
-            ->assertCreated()
+        $response = $tasks->createTaskList([
+            'name' => 'Roadmap',
+            'color' => '#22c55e',
+            'groupSlug' => 'team',
+        ])
             ->assertJsonPath('name', 'Roadmap')
             ->assertJsonPath('color', '#22c55e')
             ->assertJsonPath('scope', 'group')
@@ -110,9 +86,7 @@ final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
         $listId = (string) $response->json('id');
         $this->assertNotSame('', $listId);
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertOk()
+        $tasks->taskList($listId)
             ->assertJsonPath('scope', 'group')
             ->assertJsonPath('groupSlug', 'team');
     }
@@ -124,21 +98,16 @@ final class TasksTaskListsCrudTest extends WgwDatabaseTestCase
         $bob = Principal::forUsername('bob');
         $this->assertNotNull($bob);
         $this->addPrincipalToGroup($team, $bob);
+        $tasks = $this->tasksAs('bob');
 
-        $created = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', [
-                'name' => 'Roadmap',
-                'color' => '#22c55e',
-            ])
-            ->assertCreated();
+        $listId = (string) $tasks->createTaskList([
+            'name' => 'Roadmap',
+            'color' => '#22c55e',
+        ])->assertSucceeded()->json('id');
 
-        $listId = (string) $created->json('id');
-
-        $this->withBearer($this->userBearerToken())
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'groupSlug' => 'team',
-            ])
-            ->assertOk()
+        $tasks->updateTaskList($listId, [
+            'groupSlug' => 'team',
+        ])
             ->assertJsonPath('id', $listId)
             ->assertJsonPath('scope', 'group')
             ->assertJsonPath('groupSlug', 'team');

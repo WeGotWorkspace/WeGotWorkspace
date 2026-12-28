@@ -10,6 +10,8 @@ use App\Services\Teams\TeamRoles;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\LegacyAdministratorsTeam;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -21,6 +23,8 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TeamCollectionRoleTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
+
     private const TEAM = 'crew';
 
     private const ADD = 'Only a team admin can add a collection to a team.';
@@ -56,7 +60,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
     public static function restCollections(): array
     {
         return [
-            'task list' => ['/api/v1/tasks/tasklists', []],
+            'task list' => ['TaskList', []],
             'notebook' => ['/api/v1/notes/notebooks', []],
             'channel' => ['/api/v1/chat/channels', ['kind' => 'channel']],
         ];
@@ -71,43 +75,44 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         // Add by creating.
         foreach (['dave', 'alice'] as $notTeamAdmin) {
             $this->assertTeamAdminOnly(
-                $this->asUser($notTeamAdmin)->postJson($path, ['name' => 'Crew things', 'groupSlug' => self::TEAM, ...$extra]),
+                $this->collection($notTeamAdmin, $path, 'create', null, ['name' => 'Crew things', 'groupSlug' => self::TEAM, ...$extra]),
                 self::ADD,
             );
         }
-        $created = $this->asUser('bob')->postJson($path, ['name' => 'Crew things', 'groupSlug' => self::TEAM, ...$extra])
-            ->assertCreated()->json();
+        $created = $this->collection('bob', $path, 'create', null, ['name' => 'Crew things', 'groupSlug' => self::TEAM, ...$extra])
+            ->assertSuccessful()->json();
         $id = (string) $created['id'];
         $this->assertTrue($created['myRights']['mayDelete']);
 
         // Every member still uses and renames it; only the team admin is offered delete.
         foreach (['dave' => false, 'alice' => false, 'bob' => true] as $username => $mayDelete) {
-            $this->asUser($username)->getJson($path.'/'.$id)->assertOk()
+            $this->collection($username, $path, 'get', $id)->assertOk()
                 ->assertJsonPath('groupSlug', self::TEAM)
                 ->assertJsonPath('myRights.mayDelete', $mayDelete);
         }
-        $this->asUser('dave')->patchJson($path.'/'.$id, ['name' => 'Crew renamed'])->assertOk()
+        $this->collection('dave', $path, 'patch', $id, ['name' => 'Crew renamed'])->assertOk()
             ->assertJsonPath('name', 'Crew renamed');
 
         // Add by moving a personal one in.
-        $personal = (string) $this->asUser('dave')->postJson($path, ['name' => 'Mine', ...$extra])->assertCreated()->json('id');
+        $personal = (string) $this->collection('dave', $path, 'create', null, ['name' => 'Mine', ...$extra])->assertSuccessful()->json('id');
         $this->assertTeamAdminOnly(
-            $this->asUser('dave')->patchJson($path.'/'.$personal, ['groupSlug' => self::TEAM]),
+            $this->collection('dave', $path, 'patch', $personal, ['groupSlug' => self::TEAM]),
             self::ADD,
         );
-        $this->asUser('dave')->getJson($path.'/'.$personal)->assertOk()->assertJsonPath('groupSlug', null);
+        $this->collection('dave', $path, 'get', $personal)->assertOk()->assertJsonPath('groupSlug', null);
 
         // Move out and delete.
         foreach (['dave', 'alice'] as $notTeamAdmin) {
             $this->assertTeamAdminOnly(
-                $this->asUser($notTeamAdmin)->patchJson($path.'/'.$id, ['groupSlug' => null]),
+                $this->collection($notTeamAdmin, $path, 'patch', $id, ['groupSlug' => null]),
                 self::MOVE_OUT,
             );
-            $this->assertTeamAdminOnly($this->asUser($notTeamAdmin)->deleteJson($path.'/'.$id), self::DELETE);
+            $this->assertTeamAdminOnly($this->collection($notTeamAdmin, $path, 'delete', $id), self::DELETE);
         }
-        $this->asUser('dave')->getJson($path.'/'.$id)->assertOk();
-        $this->asUser('bob')->deleteJson($path.'/'.$id)->assertNoContent();
-        $this->asUser('dave')->getJson($path.'/'.$id)->assertNotFound();
+        $this->collection('dave', $path, 'get', $id)->assertOk();
+        $this->collection('bob', $path, 'delete', $id)->assertSuccessful();
+        $gone = $this->collection('dave', $path, 'get', $id);
+        $gone instanceof TasksJmapResult ? $gone->assertSetError('notFound') : $gone->assertNotFound();
     }
 
     public function test_only_a_team_admin_adds_and_deletes_a_team_calendar(): void
@@ -135,17 +140,17 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
     public function test_personal_collections_and_team_meetings_are_unchanged(string $path, array $extra): void
     {
         // A plain member creates, renames and deletes their own collections as before.
-        $id = (string) $this->asUser('dave')->postJson($path, ['name' => 'Mine', ...$extra])->assertCreated()->json('id');
-        $this->asUser('dave')->patchJson($path.'/'.$id, ['name' => 'Still mine'])->assertOk();
-        $this->asUser('dave')->deleteJson($path.'/'.$id)->assertNoContent();
+        $id = (string) $this->collection('dave', $path, 'create', null, ['name' => 'Mine', ...$extra])->assertSuccessful()->json('id');
+        $this->collection('dave', $path, 'patch', $id, ['name' => 'Still mine'])->assertOk();
+        $this->collection('dave', $path, 'delete', $id)->assertSuccessful();
 
         // A meeting room started with the Team is not a Team collection.
         $this->asUser('dave')->postJson('/api/v1/chat/channels', [
             'name' => 'Stand-up', 'kind' => 'meeting', 'groupSlug' => self::TEAM,
-        ])->assertCreated()->assertJsonPath('groupSlug', self::TEAM);
+        ])->assertSuccessful()->assertJsonPath('groupSlug', self::TEAM);
         $room = (string) $this->asUser('dave')->postJson('/api/v1/chat/channels', [
             'name' => 'Stand-up 2', 'kind' => 'meeting', 'groupSlug' => self::TEAM,
-        ])->assertCreated()->json('id');
+        ])->assertSuccessful()->json('id');
 
         // As before: only an organization admin deletes or moves out a Team meeting room.
         $this->asUser('dave')->deleteJson('/api/v1/chat/channels/'.$room)->assertForbidden();
@@ -161,7 +166,7 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
         // A member moves their own meeting room into their Team.
         $mine = (string) $this->asUser('dave')->postJson('/api/v1/chat/channels', [
             'name' => 'Mine', 'kind' => 'meeting',
-        ])->assertCreated()->json('id');
+        ])->assertSuccessful()->json('id');
         $this->asUser('dave')->patchJson('/api/v1/chat/channels/'.$mine, ['groupSlug' => self::TEAM])->assertOk()
             ->assertJsonPath('groupSlug', self::TEAM);
 
@@ -180,8 +185,40 @@ final class TeamCollectionRoleTest extends WgwDatabaseTestCase
             ->assertJsonPath('error', 'Not a member of this team.');
     }
 
-    private function assertTeamAdminOnly(TestResponse $response, string $message): void
+    /**
+     * A REST collection route, or TaskList over JMAP (task lists left REST in #3170).
+     *
+     * @param  array<string, mixed>  $body
+     */
+    private function collection(string $username, string $path, string $verb, ?string $id, array $body = []): TestResponse|TasksJmapResult
     {
+        if ($path === 'TaskList') {
+            $tasks = $this->tasksAs($username);
+
+            return match ($verb) {
+                'create' => $tasks->createTaskList($body),
+                'get' => $tasks->taskList((string) $id),
+                'patch' => $tasks->updateTaskList((string) $id, $body),
+                'delete' => $tasks->deleteTaskList((string) $id),
+            };
+        }
+
+        return match ($verb) {
+            'create' => $this->asUser($username)->postJson($path, $body),
+            'get' => $this->asUser($username)->getJson($path.'/'.$id),
+            'patch' => $this->asUser($username)->patchJson($path.'/'.$id, $body),
+            'delete' => $this->asUser($username)->deleteJson($path.'/'.$id),
+        };
+    }
+
+    /** Over JMAP the REST 403 `team_admin_only` is the `forbidden` SetError, with the same text. */
+    private function assertTeamAdminOnly(TestResponse|TasksJmapResult $response, string $message): void
+    {
+        if ($response instanceof TasksJmapResult) {
+            $response->assertSetError('forbidden', $message);
+
+            return;
+        }
         $response->assertForbidden()
             ->assertJsonPath('code', 'team_admin_only')
             ->assertJsonPath('error', $message);

@@ -8,6 +8,7 @@ use App\Models\GroupMember;
 use App\Models\Principal;
 use App\Services\Tasks\Threads\TaskThreadSubject;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures as BaseTaskFixtures;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -20,6 +21,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskThreadSecurityTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private string $listId;
@@ -42,7 +44,7 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
     {
         $listId = $this->createList('bob', 'Crew jobs');
         $taskId = $this->putTaskWithAttendees('bob', $this->listUriOf('bob', 'Crew jobs'), ['alice', 'carol']);
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$listId, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, ['groupSlug' => 'crew'])->assertSucceeded();
         $entryId = (string) $this->comment('alice', $taskId, 'For the crew')->assertCreated()->json('id');
         $this->assertSame(['alice', 'carol'], $this->followersAs('bob', $taskId));
         $state = (string) $this->asUser('carol')->getJson($this->threadUrl($taskId, 'changes'))->assertOk()->json('newState');
@@ -61,7 +63,7 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $entryId = (string) $this->comment('bob', $taskId, 'Shared')->assertCreated()->json('id');
 
-        $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$this->listIdFor('alice', 'Groceries'), ['isSubscribed' => false])->assertOk();
+        $this->tasksAs('alice')->updateTaskList($this->listIdFor('alice', 'Groceries'), ['isSubscribed' => false])->assertSucceeded();
 
         $this->assertEveryThreadRouteIs404('alice', $taskId, $entryId);
         $this->assertSame(['Shared'], array_column($this->entries('bob', $taskId), 'body'));
@@ -73,7 +75,7 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
         $state = (string) $this->asUser('alice')->getJson($this->threadUrl($taskId, 'changes'))->assertOk()->json('newState');
         $later = (string) $this->comment('bob', $taskId, 'After alice left')->json('id');
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => ['alice' => null]])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => ['alice' => null]])->assertSucceeded();
 
         $this->asUser('alice')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
             ->assertNotFound()
@@ -109,7 +111,7 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $entryId = (string) $this->comment('bob', $taskId, 'Team pool')->assertCreated()->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
         $this->assertSame(['Team pool'], array_column($this->entries('alice', $taskId), 'body'));
 
         $home = $this->davAt('alice', 'PROPFIND', '/calendars/groups/crew/', ['HTTP_DEPTH' => '1']);

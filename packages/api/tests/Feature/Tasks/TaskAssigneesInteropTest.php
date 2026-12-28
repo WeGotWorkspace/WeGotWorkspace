@@ -6,6 +6,7 @@ namespace Tests\Feature\Tasks;
 
 use App\Models\CalendarObject;
 use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -22,6 +23,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class TaskAssigneesInteropTest extends WgwDatabaseTestCase
 {
     use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const THUNDERBIRD = __DIR__.'/../../fixtures/Interop/Assignees/thunderbird-shaped-todo.ics';
@@ -37,31 +39,29 @@ final class TaskAssigneesInteropTest extends WgwDatabaseTestCase
         $this->seedInboxTaskListFor('alice');
         $this->seedSharedTeam('crew', 'bob', 'alice', 'carol');
 
-        $this->listId = (string) $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Office'])
-            ->assertCreated()
+        $this->listId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Office'])
+            ->assertSucceeded()
             ->json('id');
-        $this->withBearer($this->userBearerToken())->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => true],
-        ]])->assertOk();
+        ]])->assertSucceeded();
     }
 
     public function test_thunderbird_attendees_read_as_stable_ids_and_survive_an_assign(): void
     {
         $original = $this->fixture(self::THUNDERBIRD);
         $taskId = $this->seedTaskViaPdo('bob', 'tb-desks.ics', $original, $this->listId);
-        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
 
-        $task = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json();
+        $task = $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json();
         $this->assertSame(['org', 'u:alice', 'e:guest@outside.test'], array_keys($task['participants']));
         $this->assertSame(['owner'], $task['participants']['org']['roles']);
         $this->assertSame('alice', $task['participants']['u:alice']['username']);
         $this->assertNull($task['participants']['e:guest@outside.test']['username']);
 
-        $this->withBearer($this->userBearerToken())->patchJson($url, ['participants' => [
+        $this->tasksAs('bob')->patch($taskId, ['participants' => [
             'u:carol' => ['@type' => 'Participant', 'roles' => ['attendee']],
-        ]], $this->withIfMatch((string) $task['etag']))->assertOk();
+        ]], (string) $task['etag'])->assertSucceeded();
 
         $stored = $this->stored('tb-desks.ics');
         foreach ([
@@ -76,7 +76,7 @@ final class TaskAssigneesInteropTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('X-WGW-USERNAME=carol', $stored);
         $this->assertSame(3, substr_count($stored, "\r\nATTENDEE"));
 
-        $after = $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('participants');
+        $after = $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json('participants');
         $this->assertSame(['org', 'u:alice', 'e:guest@outside.test', 'u:carol'], array_keys($after));
     }
 
@@ -84,12 +84,11 @@ final class TaskAssigneesInteropTest extends WgwDatabaseTestCase
     {
         $objectUri = '7D77CEB3-3D5D-47A8-B7B6-D8E66232CAA1.ics';
         $taskId = $this->seedTaskViaPdo('bob', $objectUri, $this->fixture(self::REMINDERS), $this->listId);
-        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $etag = (string) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json('etag');
 
-        $this->withBearer($this->userBearerToken())->patchJson($url, ['participants' => [
+        $this->tasksAs('bob')->patch($taskId, ['participants' => [
             'u:alice' => ['@type' => 'Participant', 'roles' => ['attendee']],
-        ]], $this->withIfMatch($etag))->assertOk();
+        ]], $etag)->assertSucceeded();
 
         $stored = $this->stored($objectUri);
         $this->assertStringContainsString("PRODID:-//Apple Inc.//iOS 26.6.2//EN\r\n", $stored);
@@ -110,9 +109,8 @@ final class TaskAssigneesInteropTest extends WgwDatabaseTestCase
             ."ATTENDEE;X-WGW-USERNAME=alice;CN=Carol:mailto:carol@example.test\r\n"
             ."END:VTODO\r\nEND:VCALENDAR\r\n", $this->listId);
 
-        $participants = $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->getJson('/api/v1/tasks/items/'.rawurlencode($taskId))
-            ->assertOk()
+        $participants = $this->tasksAs('carol')->task($taskId)
+            ->assertSucceeded()
             ->json('participants');
 
         // One person, shown as who the account is: never as carol.

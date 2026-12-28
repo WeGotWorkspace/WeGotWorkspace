@@ -16,6 +16,7 @@ use App\Services\Mail\Index\MailChangeLog;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -39,6 +40,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use DriveTestFixtures;
+    use TasksOverJmap;
 
     /**
      * Sources whose state is proved with fixtures of their own: source name => the test class.
@@ -155,7 +157,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
         return [
             'calendars' => [fn () => $this->seedEventViaPdo('bob', 'conf.ics', $this->sampleIcs('Conf', 'conformance-uid', '20300101T100000Z', '20300101T110000Z')), ['bob']],
             'notes' => [fn () => $this->withBearer($bob())->postJson('/api/v1/notes/notebooks', ['name' => 'Ideas'])->assertCreated(), ['bob']],
-            'tasks' => [fn () => $this->withBearer($bob())->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated(), ['bob']],
+            'tasks' => [fn () => $this->tasksAs('bob', $bob())->createTaskList(['name' => 'Chores'])->assertSucceeded(), ['bob']],
             'contacts' => [fn () => $this->addCardFor('bob'), ['bob']],
             'chat' => [fn () => app(ChatChannelRepository::class)->openDm('bob', 'alice'), ['bob', 'alice']],
             'files' => [fn () => $this->createDriveFile($bob(), '/users/bob', 'a.md'), ['bob']],

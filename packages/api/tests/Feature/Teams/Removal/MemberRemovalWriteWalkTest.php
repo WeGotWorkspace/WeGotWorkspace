@@ -70,8 +70,8 @@ final class MemberRemovalWriteWalkTest extends WgwDatabaseTestCase
             'dav contact' => $ok($this->dav($user, 'PUT', '/addressbooks/'.$user.'/team~t1~default/'.$uid.'.vcf', $vcard, ['CONTENT_TYPE' => 'text/vcard'])->getStatusCode()),
             'dav file' => $ok($this->dav($user, 'PUT', '/files/groups/t1/Launch/'.$uid.'.md', '# '.$uid, ['CONTENT_TYPE' => 'text/markdown'])->getStatusCode()),
             'dav file delete' => $ok($this->dav($user, 'DELETE', '/files/groups/t1/Launch/'.$uid.'.md')->getStatusCode()),
-            'rest task' => $ok($this->asUser($user)->postJson('/api/v1/tasks/items', ['title' => $uid, 'taskListIds' => [$this->resource('taskListId') => true]])->status()),
-            'rest task edit' => $ok($this->asUser($user)->patchJson('/api/v1/tasks/items/'.rawurlencode($this->made['task']), ['title' => 'Walk task'], ['If-Match' => $etag])->status()),
+            'jmap task' => $this->tasksAs($user)->create(['title' => $uid, 'taskListIds' => [$this->resource('taskListId') => true]])->succeeded(),
+            'jmap task edit' => $this->tasksAs($user)->patch($this->made['task'], ['title' => 'Walk task'], $etag)->succeeded(),
             'rest note' => $ok($this->asUser($user)->postJson('/api/v1/notes/items', ['notebookId' => $this->resource('notebookId'), 'title' => $uid, 'body' => $uid])->status()),
             'rest chat message' => $ok($this->asUser($user)->postJson('/api/v1/chat/channels/'.$this->resource('channelId').'/messages', ['id' => (string) Str::ulid(), 'body' => $uid])->status()),
             'rest doc comment' => $ok($this->asUser($user)->postJson('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md'), ['id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $uid, 'anchorText' => 'Walk'])->status()),
@@ -120,6 +120,6 @@ final class MemberRemovalWriteWalkTest extends WgwDatabaseTestCase
 
     private function taskEtag(): string
     {
-        return (string) $this->asUser('bob')->getJson('/api/v1/tasks/items/'.rawurlencode($this->made['task']))->headers->get('ETag');
+        return (string) $this->tasksAs('bob')->task($this->made['task'])->json('etag');
     }
 }
