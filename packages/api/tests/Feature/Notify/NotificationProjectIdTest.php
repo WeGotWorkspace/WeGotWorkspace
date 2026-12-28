@@ -17,6 +17,7 @@ use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Tests\Feature\Projects\ProjectsWorld;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -29,6 +30,7 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use ProjectsWorld;
+    use TasksOverJmap;
 
     protected function setUp(): void
     {
@@ -102,16 +104,15 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $listId = (string) $project['resources']['taskListId'];
 
-        $taskId = (string) $this->asUser('bob')->postJson('/api/v1/tasks/items', [
+        $taskId = (string) $this->tasksAs('bob')->create([
             'taskListIds' => [$listId => true],
             'title' => 'Write plan',
             'due' => '2026-06-15T09:00:00',
-        ])->assertCreated()->json('id');
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = (string) $this->asUser('bob')->getJson($url)->assertOk()->json('etag');
-        $this->asUser('bob')->patchJson($url, [
+        ])->assertSucceeded()->json('id');
+        $etag = (string) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json('etag');
+        $this->tasksAs('bob')->patch($taskId, [
             'participants' => ['u:dave' => ['@type' => 'Participant', 'roles' => ['attendee']]],
-        ], ['If-Match' => $etag])->assertOk();
+        ], $etag)->assertSucceeded();
 
         $row = Notification::query()->where('principal', 'dave')->where('action', 'assigned')->firstOrFail();
         $this->assertSame($project['id'], $row->project_id);

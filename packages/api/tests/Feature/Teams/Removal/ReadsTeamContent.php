@@ -57,8 +57,9 @@ trait ReadsTeamContent
         $has = static fn ($response, string $needle): bool => $response->status() === 200 && str_contains((string) $response->getContent(), $needle);
 
         return [
-            'tasks item' => $get('/api/v1/tasks/items/'.rawurlencode($this->made['task']))->status() === 200,
-            'tasks list' => in_array($this->resource('taskListId'), $this->idsOf($user, '/api/v1/tasks/tasklists'), true),
+            // Tasks are read over JMAP since #3170; the keys stay so the walks compare as before.
+            'tasks item' => $this->tasksAs($user)->task($this->made['task'])->succeeded(),
+            'tasks list' => in_array($this->resource('taskListId'), array_column($this->tasksAs($user)->taskLists()->json('list') ?? [], 'id'), true),
             'notes item' => $get('/api/v1/notes/items/'.rawurlencode($this->made['note']))->status() === 200,
             'notes list' => in_array($this->resource('notebookId'), $this->idsOf($user, '/api/v1/notes/notebooks'), true),
             'chat messages' => $has($get('/api/v1/chat/channels/'.$this->resource('channelId').'/messages'), 'walk message'),

@@ -142,7 +142,6 @@ final class OwnershipRegistry
             'POST /installer/action' => 'Pre-install wizard action, guarded by the installer session.',
             'GET /dav/capabilities' => 'Static DAV capabilities.',
             'GET /notifications/push/vapid-public-key' => 'Public VAPID key.',
-            'GET /tasks/capabilities' => 'Static tasks capabilities.',
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',

@@ -7,14 +7,14 @@ namespace Tests\Feature\Jmap;
 use App\Models\CalendarObject;
 use App\Services\Jmap\JmapCapabilities;
 use Tests\Support\CalendarsTestFixtures;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class JmapOptimisticConcurrencyTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -98,42 +98,24 @@ final class JmapOptimisticConcurrencyTest extends WgwDatabaseTestCase
     public function test_task_stale_if_match_returns_412(): void
     {
         $taskId = $this->seedTaskViaPdo('bob', 'buy-milk.ics', $this->sampleTodoIcs('Buy milk'));
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $staleEtag = $this->fetchEtagFromGet($url);
+        $staleEtag = $this->tasksAs('bob')->etag($taskId);
 
-        $this->withBearer($this->userBearerToken())
-            ->patchJson($url, ['title' => 'First update'], $this->withIfMatch($staleEtag))
-            ->assertOk();
+        $this->tasksAs('bob')->patch($taskId, ['title' => 'First update'], $staleEtag)
+            ->assertSucceeded();
 
-        $this->withBearer($this->userBearerToken())
-            ->patchJson($url, ['title' => 'Lost update'], $this->withIfMatch($staleEtag))
-            ->assertStatus(412)
-            ->assertJsonPath('code', 'precondition_failed');
+        $this->tasksAs('bob')->patch($taskId, ['title' => 'Lost update'], $staleEtag)
+            ->assertSetError('wgw:etagMismatch');
     }
 
     public function test_task_delete_requires_matching_if_match(): void
     {
         $taskId = $this->seedTaskViaPdo('bob', 'buy-milk.ics', $this->sampleTodoIcs('Buy milk'));
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = $this->fetchEtagFromGet($url);
+        $etag = $this->tasksAs('bob')->etag($taskId);
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson($url, [], $this->withIfMatch('"wrong-etag"'))
-            ->assertStatus(412)
-            ->assertJsonPath('code', 'precondition_failed');
+        $this->tasksAs('bob')->delete($taskId, '"wrong-etag"')
+            ->assertSetError('wgw:etagMismatch');
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson($url, [], $this->withIfMatch($etag))
-            ->assertNoContent();
-    }
-
-    public function test_mutation_without_precondition_header_returns_412(): void
-    {
-        $taskId = $this->seedTaskViaPdo('bob', 'buy-milk.ics', $this->sampleTodoIcs('Buy milk'));
-
-        $this->withBearer($this->userBearerToken())
-            ->patchJson('/api/v1/tasks/items/'.$taskId, ['title' => 'No precondition'])
-            ->assertStatus(412)
-            ->assertJsonPath('code', 'precondition_failed');
+        $this->tasksAs('bob')->delete($taskId, $etag)
+            ->assertSucceeded();
     }
 }

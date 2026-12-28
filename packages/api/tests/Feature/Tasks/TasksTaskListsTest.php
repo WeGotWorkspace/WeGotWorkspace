@@ -8,11 +8,13 @@ use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Support\Facades\DB;
 use Sabre\CalDAV\Backend\PDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class TasksTaskListsTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -23,11 +25,9 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
 
     public function test_list_task_lists_returns_vtodo_capable_calendars(): void
     {
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('bob')->taskLists();
 
-        $response->assertOk()
-            ->assertJsonCount(1, 'list')
+        $response->assertJsonCount(1, 'list')
             ->assertJsonPath('list.0.id', InboxTaskListProvisioner::URI)
             ->assertJsonPath('list.0.role', 'inbox')
             ->assertJsonPath('list.0.name', InboxTaskListProvisioner::DISPLAY_NAME)
@@ -45,10 +45,9 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VTODO', 'VJOURNAL']),
         ]);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('bob')->taskLists();
 
-        $response->assertOk();
+        $response->assertSucceeded();
         $ids = collect($response->json('list'))->pluck('id')->all();
         $this->assertContains(InboxTaskListProvisioner::URI, $ids);
         $this->assertNotContains('legacy-mixed', $ids);
@@ -62,10 +61,9 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VJOURNAL']),
         ]);
 
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('bob')->taskLists();
 
-        $response->assertOk();
+        $response->assertSucceeded();
         $ids = collect($response->json('list'))->pluck('id')->all();
         $this->assertContains(InboxTaskListProvisioner::URI, $ids);
         $this->assertNotContains('events-only', $ids);
@@ -80,9 +78,9 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
             app(InboxTaskListProvisioner::class)->hasInboxCalendar('principals/legacy-only'),
         );
 
-        $response = $this->withBearer($token)->getJson('/api/v1/tasks/tasklists');
+        $response = $this->tasksAs('legacy-only', $token)->taskLists();
 
-        $response->assertOk();
+        $response->assertSucceeded();
         $ids = collect($response->json('list'))->pluck('id')->all();
         $this->assertContains(InboxTaskListProvisioner::URI, $ids);
         $this->assertNotContains('tasks-home', $ids);
@@ -98,11 +96,9 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
 
     public function test_show_task_list(): void
     {
-        $response = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI);
+        $response = $this->tasksAs('bob')->taskList(InboxTaskListProvisioner::URI);
 
-        $response->assertOk()
-            ->assertJsonPath('id', InboxTaskListProvisioner::URI)
+        $response->assertJsonPath('id', InboxTaskListProvisioner::URI)
             ->assertJsonPath('id', 'tasks-inbox')
             ->assertJsonPath('role', 'inbox')
             ->assertJsonPath('scope', 'personal')
@@ -112,8 +108,6 @@ final class TasksTaskListsTest extends WgwDatabaseTestCase
 
     public function test_show_missing_task_list_returns_not_found(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/tasklists/missing')
-            ->assertNotFound();
+        $this->tasksAs('bob')->taskList('missing')->assertSetError('notFound');
     }
 }

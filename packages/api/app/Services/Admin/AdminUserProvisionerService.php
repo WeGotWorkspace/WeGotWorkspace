@@ -21,6 +21,7 @@ use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Identity\ReservedUsername;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Mcp\McpConsentRecorder;
 use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
@@ -222,6 +223,7 @@ final class AdminUserProvisionerService
         $this->mfa->forget($username);
         GuestIdentity::query()->where('username', $username)->delete();
         GuestSignInLink::query()->where('username', $username)->delete();
+        app(McpConsentRecorder::class)->forgetUser($username);
 
         $userFiles = rtrim($this->paths->dataDir(), '/').'/files/users/'.$username;
         if (is_dir($userFiles)) {

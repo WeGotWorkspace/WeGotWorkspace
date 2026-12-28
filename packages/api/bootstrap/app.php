@@ -17,6 +17,7 @@ use App\Http\Middleware\LogSlowRequest;
 use App\Http\Middleware\MarkChatRestWriteDeprecated;
 use App\Http\Middleware\McpCors;
 use App\Http\Middleware\ProtectMcpConsent;
+use App\Http\Middleware\RecordMcpConsent;
 use App\Http\Middleware\RejectSpaJwtOnMcp;
 use App\Http\Middleware\ReplayMcpConsentDecision;
 use App\Http\Middleware\RequireGuestSession;
@@ -110,6 +111,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             WgwSecurityHeaders::class,
             ProtectMcpConsent::class,
             ReplayMcpConsentDecision::class,
+            RecordMcpConsent::class,
             FilterMcpConsentScopes::class,
         ]);
         $middleware->appendToGroup('api', [

@@ -7,6 +7,7 @@ namespace Tests\Feature\Tasks;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Support\WgwSettings;
 use Tests\Support\CalDavCollectionSharingInterop;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -17,6 +18,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class TasksCalDavSharingTest extends WgwDatabaseTestCase
 {
     use CalDavCollectionSharingInterop;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -42,13 +44,11 @@ final class TasksCalDavSharingTest extends WgwDatabaseTestCase
 
     protected function createSharingCollection(string $username, string $name, string $uri): string
     {
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/tasklists', [
-                'name' => $name,
-                'id' => $uri,
-            ])
-            ->assertCreated()
-            ->json('id');
+        // TaskList/set picks the id from the name; the URIs callers pass are those slugs.
+        $id = (string) $this->tasksAs($username)->createTaskList(['name' => $name])->assertSucceeded()->json('id');
+        $this->assertSame($uri, $id);
+
+        return $id;
     }
 
     protected function shareCollectionViaApp(string $owner, string $collectionId, string $sharee, bool $write): void
@@ -57,27 +57,24 @@ final class TasksCalDavSharingTest extends WgwDatabaseTestCase
             ? ['mayWriteAll' => true]
             : ['mayReadItems' => true];
 
-        $this->asUser($owner)
-            ->patchJson('/api/v1/tasks/tasklists/'.$collectionId, [
-                'shareWith' => [$sharee => $rights],
-            ])
-            ->assertOk();
+        $this->tasksAs($owner)->updateTaskList($collectionId, [
+            'shareWith' => [$sharee => $rights],
+        ])
+            ->assertSucceeded();
     }
 
     protected function revokeCollectionViaApp(string $owner, string $collectionId, string $sharee): void
     {
-        $this->asUser($owner)
-            ->patchJson('/api/v1/tasks/tasklists/'.$collectionId, [
-                'shareWith' => [$sharee => null],
-            ])
-            ->assertOk();
+        $this->tasksAs($owner)->updateTaskList($collectionId, [
+            'shareWith' => [$sharee => null],
+        ])
+            ->assertSucceeded();
     }
 
     protected function ownerCollectionShareWith(string $username, string $collectionId): ?array
     {
-        $shareWith = $this->asUser($username)
-            ->getJson('/api/v1/tasks/tasklists/'.$collectionId)
-            ->assertOk()
+        $shareWith = $this->tasksAs($username)->taskList($collectionId)
+            ->assertSucceeded()
             ->json('shareWith');
 
         return is_array($shareWith) ? $shareWith : null;
@@ -85,7 +82,7 @@ final class TasksCalDavSharingTest extends WgwDatabaseTestCase
 
     protected function collectionNamedForViewer(string $username, string $name): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $list = $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list');
         $row = collect($list)->first(static fn (array $item): bool => ($item['name'] ?? '') === $name);
         $this->assertIsArray($row, "Expected {$username} to see task list {$name}");
 
@@ -94,7 +91,7 @@ final class TasksCalDavSharingTest extends WgwDatabaseTestCase
 
     protected function collectionNamesForViewer(string $username): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $list = $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list');
 
         return array_values(array_map(
             static fn (array $row): string => (string) $row['name'],
@@ -105,14 +102,5 @@ final class TasksCalDavSharingTest extends WgwDatabaseTestCase
     protected function sharingObjectIcs(string $summary): string
     {
         return $this->sampleTodoIcs($summary);
-    }
-
-    private function asUser(string $username)
-    {
-        $token = $username === 'bob'
-            ? $this->userBearerToken()
-            : $this->issueBearerTokenFor($username);
-
-        return $this->withBearer($token);
     }
 }

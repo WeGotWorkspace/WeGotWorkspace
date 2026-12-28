@@ -30,7 +30,7 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DocsTestFixtures;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -46,7 +46,7 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use DocsTestFixtures;
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     /** For {@see TaskThreadFixtures::ulid()}. */
@@ -247,8 +247,8 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
         $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$notebook, ['shareWith' => $grant])->assertOk();
         $this->assertMigratesLikeNew('alice', $this->row('alice', 'notes', 'shared'), ['internalCalendarId', 'actorUsername']);
 
-        $list = (string) $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated()->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$list, ['shareWith' => $grant])->assertOk();
+        $list = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Chores'])->assertSucceeded()->json('id');
+        $this->tasksAs('bob')->updateTaskList($list, ['shareWith' => $grant])->assertSucceeded();
         $this->assertMigratesLikeNew('alice', $this->row('alice', 'tasks', 'list_shared'), ['internalCalendarId', 'actorUsername']);
     }
 
@@ -577,9 +577,8 @@ final class NotificationReferencesMigrationTest extends WgwDatabaseTestCase
      */
     private function patchTask(string $username, string $taskId, array $patch): void
     {
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = (string) $this->asUser($username)->getJson($url)->assertOk()->json('etag');
-        $this->asUser($username)->patchJson($url, $patch, $this->withIfMatch($etag))->assertOk();
+        $etag = (string) $this->tasksAs($username)->task($taskId)->assertSucceeded()->json('etag');
+        $this->tasksAs($username)->patch($taskId, $patch, $etag)->assertSucceeded();
     }
 
     private function remind(): void

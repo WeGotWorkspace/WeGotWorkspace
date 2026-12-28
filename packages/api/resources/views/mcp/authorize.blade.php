@@ -47,7 +47,7 @@
     </div>
     <header class="consent-header-block">
         <h1 class="consent-title">Connect {{ $host }}</h1>
-        <p class="consent-lead">This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → Connected assistants.</p>
+        <p class="consent-lead">This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → AI assistants.</p>
     </header>
     <form method="post" action="{{ url('/oauth/authorize') }}">
         <input type="hidden" name="auth_token" value="{{ $authToken }}">

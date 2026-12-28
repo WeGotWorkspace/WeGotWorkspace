@@ -817,147 +817,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tasks/capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tasks JMAP capability subset */
-        get: operations["getTasksCapabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Incremental task list collection changes */
-        get: operations["listTasksTasklistsChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List task lists */
-        get: operations["listTasksTasklists"];
-        put?: never;
-        /** Create a task list */
-        post: operations["createTasksTasklist"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists/{taskListId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Fetch a task list */
-        get: operations["getTasksTasklist"];
-        put?: never;
-        post?: never;
-        /** Delete a task list */
-        delete: operations["deleteTasksTasklist"];
-        options?: never;
-        head?: never;
-        /** Update a task list */
-        patch: operations["updateTasksTasklist"];
-        trace?: never;
-    };
-    "/tasks/items/query": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Query task item ids */
-        post: operations["queryTasksItems"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List tasks in a task list
-         * @description Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry.
-         */
-        get: operations["listTasksItems"];
-        put?: never;
-        /**
-         * Create a task
-         * @description Per-object iCalendar caps: 512 KiB serialized size; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        post: operations["createTasksItem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/items/{taskId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Fetch a task
-         * @description HTTP 413 payload_too_large means the stored iCalendar object exceeds the per-object size cap (512 KiB), not that the HTTP request body was too large. Component/property complexity uses 400 payload_too_complex.
-         */
-        get: operations["getTasksItem"];
-        /**
-         * Replace a task
-         * @description A `taskListIds` that names another writable list moves the task there; the task keeps its id and the answer carries the new `taskListId`. 409 when the task shares its iCalendar object with other tasks, or the target list already holds an object with its id. Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        put: operations["replaceTasksItem"];
-        post?: never;
-        /** Delete a task */
-        delete: operations["deleteTasksItem"];
-        options?: never;
-        head?: never;
-        /**
-         * Partially update a task
-         * @description Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        patch: operations["updateTasksItem"];
-        trace?: never;
-    };
     "/contacts/cards/import": {
         parameters: {
             query?: never;
@@ -4685,7 +4544,7 @@ export interface components {
             /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
             isAdmin: boolean;
             logoutUrl: string;
-            /** @description Whether Connected assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
             mcpEnabled: boolean;
             mfa: components["schemas"]["MfaStatus"];
         };
@@ -6517,11 +6376,6 @@ export interface components {
         JmapUTCDateTime: string;
         /** @description A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead. */
         JmapLocalDateTime: string;
-        TasksCapabilitiesResponse: {
-            enabled: boolean;
-            jmapCapability: string;
-            supportedTaskProperties: string[];
-        };
         TaskListRights: {
             mayReadItems: boolean;
             mayWriteAll: boolean;
@@ -6564,9 +6418,6 @@ export interface components {
             /** @description True when this instance is an inbound ACL share (access 2 or 3), not the owner or group-collection member. */
             isSharee?: boolean;
             myRights: components["schemas"]["TaskListRights"];
-        };
-        TaskTaskListListResponse: {
-            list: components["schemas"]["TaskList"][];
         };
         TaskAlertOffsetTrigger: {
             /** @constant */
@@ -6696,12 +6547,6 @@ export interface components {
             };
             /** @description iCalendar SEQUENCE: goes up by one on each change that matters to attendees. */
             sequence?: number;
-        };
-        /** @description REST list for GET /tasks/items. This response has no total. Tasks whose stored iCalendar exceeds the per-object payload or component cap (512 KiB / 64 combined VEVENT+VTODO+VALARM) are omitted from list; the response stays 200. */
-        TaskListResponse: {
-            list: components["schemas"]["Task"][];
-            /** @description Present with `limit`: pass it as `cursor` for the next page; null when this was the last page. */
-            nextCursor?: string | null;
         };
         TaskCreate: {
             taskListIds: {
@@ -6853,31 +6698,6 @@ export interface components {
             shareWith?: {
                 [key: string]: components["schemas"]["CalendarRights"] | null;
             } | null;
-        };
-        TaskListDeleteOptions: {
-            /** @default false */
-            onDestroyRemoveContents: boolean;
-        };
-        TaskItemQueryFilter: {
-            inTaskList: components["schemas"]["JmapId"];
-            uid?: string;
-        };
-        TaskItemQueryRequest: {
-            filter: components["schemas"]["TaskItemQueryFilter"];
-            limit?: number;
-        };
-        TaskItemQueryResponse: {
-            ids: components["schemas"]["JmapId"][];
-            total: number;
-        };
-        JmapTaskListChangesResponse: {
-            oldState: string;
-            newState: string;
-            created: components["schemas"]["JmapId"][];
-            updated: components["schemas"]["JmapId"][];
-            destroyed: components["schemas"]["JmapId"][];
-            /** @description Always false: one answer covers every task list. */
-            hasMoreChanges: boolean;
         };
         ContactCardImportError: {
             index: number;
@@ -8103,8 +7923,23 @@ export interface components {
             clientId: string;
             clientName: string;
             clientOrigin: string;
-            /** Format: date-time */
+            /**
+             * @description How the client registered: `cimd` = client ID metadata document (name and origin come from the vendor's HTTPS metadata), `dcr` = dynamic client registration (name chosen by the client itself; a new client per registration).
+             * @enum {string}
+             */
+            clientRegistration: "cimd" | "dcr";
+            /**
+             * Format: date-time
+             * @description When the user connected this client: the recorded approval, else the first token issued for it.
+             */
             connectedAt: string;
+            /**
+             * Format: date-time
+             * @description When the user approved this client on the consent page. Null for grants approved before approvals were recorded.
+             */
+            approvedAt: string | null;
+            /** @description User agent of the browser the user approved this client in (max 512 characters). No IP address is stored. */
+            approvedUserAgent: string | null;
             scopes: string[];
             /** Format: date-time */
             lastUsedAt?: string | null;
@@ -12319,447 +12154,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    getTasksCapabilities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tasks capabilities */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TasksCapabilitiesResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    listTasksTasklistsChanges: {
-        parameters: {
-            query?: {
-                since?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list changes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JmapTaskListChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    listTasksTasklists: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list collection */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskTaskListListResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    createTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskListCreate"];
-            };
-        };
-        responses: {
-            /** @description Created task list */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    getTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    deleteTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["TaskListDeleteOptions"];
-            };
-        };
-        responses: {
-            /** @description Task list deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    updateTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskListPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated task list */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    queryTasksItems: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskItemQueryRequest"];
-            };
-        };
-        responses: {
-            /** @description Matching task ids */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskItemQueryResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listTasksItems: {
-        parameters: {
-            query: {
-                taskListId: string;
-                /** @description Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned. */
-                limit?: number;
-                /** @description The `nextCursor` of the previous page. */
-                cursor?: string;
-                /** @description `list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`. */
-                fields?: "list";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list items. Over-cap stored tasks are omitted; this response has no total. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskListResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createTasksItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskCreate"];
-            };
-        };
-        responses: {
-            /** @description The task a repeated create with the same `uid` in the same list already made */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            /** @description Created task */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getTasksItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-        };
-    };
-    replaceTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskCreate"];
-            };
-        };
-        responses: {
-            /** @description Updated task */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the delete is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            412: components["responses"]["JmapPreconditionFailed"];
-        };
-    };
-    updateTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated task */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
         };
     };
     importContactsCards: {

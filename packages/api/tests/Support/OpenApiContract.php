@@ -261,17 +261,8 @@ final class OpenApiContract
         if ($openApiPath === '/calendars/calendars/changes' && $method === 'GET') {
             return 'since=0';
         }
-        if ($openApiPath === '/tasks/items' && $method === 'GET') {
-            return 'taskListId=inbox';
-        }
-        if ($openApiPath === '/tasks/tasklists/changes' && $method === 'GET') {
-            return 'since=0';
-        }
         if ($openApiPath === '/tasks/items/import' && $method === 'POST') {
             return 'taskListId=inbox';
-        }
-        if ($openApiPath === '/tasks/items/query' && $method === 'POST') {
-            return '';
         }
 
         return '';
