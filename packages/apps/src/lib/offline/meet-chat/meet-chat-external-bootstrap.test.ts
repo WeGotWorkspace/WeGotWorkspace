@@ -41,7 +41,7 @@ vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
 }));
 
 vi.mock("@/lib/api/wgw/meet", () => ({

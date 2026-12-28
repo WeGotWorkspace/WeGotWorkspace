@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, ServerUnavailableError } from "@/lib/api/api-error";
 import type { ChatMessage } from "@/lib/models/meet-types";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
@@ -32,7 +33,8 @@ vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
-  isFetchNetworkError: vi.fn((error: unknown) => {
+  isServerUnreachableError: vi.fn((error: unknown) => {
+    if (error instanceof ServerUnavailableError) return true;
     if (error instanceof TypeError) {
       return error.message.toLowerCase().includes("network");
     }
@@ -535,8 +537,20 @@ describe("createHybridMeetChatOperations", () => {
     expect(await listMeetChatOutbox(username)).toHaveLength(0);
   });
 
-  it("queues reactions on 5xx and returns the optimistic toggle", async () => {
-    vi.mocked(toggleChatReaction).mockRejectedValue(new MeetChatRequestError("oops", 503));
+  it("throws a plain 500 and the app's JSON 503 instead of queueing them", async () => {
+    for (const error of [
+      new ApiError("boom", 500),
+      new ApiError("lock unavailable", 503, "lock_unavailable"),
+    ]) {
+      vi.mocked(sendChatMessage).mockRejectedValueOnce(error);
+      const operations = createHybridMeetChatOperations(username, author);
+      await expect(operations.sendMessage!("chat-general", "not queued")).rejects.toBe(error);
+    }
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
+  });
+
+  it("queues reactions when the host answers 503 and returns the optimistic toggle", async () => {
+    vi.mocked(toggleChatReaction).mockRejectedValue(new ServerUnavailableError(503));
     const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FAX");
     await upsertChatMessageInCache(username, synced, false);
 

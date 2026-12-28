@@ -19,7 +19,7 @@ import { meetCallAwake } from "@/lib/jmap-client/push/meet-call-awake";
 import { browserWebLocks } from "@/lib/jmap-client/push/web-locks-leader";
 import {
   getConnectivitySnapshot,
-  isFetchNetworkError,
+  isServerUnreachableError,
   reportReachability,
   setPushHealthy,
   subscribeBrowserOnline,
@@ -140,7 +140,7 @@ function createHub(): JmapPushHub {
         // A push response is the online check; a push that never reached the server feeds the probe backoff (#2296).
         onResponse: () => reportReachability(true),
         onRequestError: (error) => {
-          if (isFetchNetworkError(error)) reportReachability(false);
+          if (isServerUnreachableError(error)) reportReachability(false);
         },
         connectivity: {
           online: getConnectivitySnapshot,

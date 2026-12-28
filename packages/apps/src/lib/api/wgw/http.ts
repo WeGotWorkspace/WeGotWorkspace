@@ -7,11 +7,11 @@ import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { markDeviceAnswerPending } from "@/lib/offline/core/storage-policy";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
-import { sendWgwRequest, type WgwRequestInit } from "@/lib/api/wgw/send-with-upload-progress";
+import { sendWgwApiRequest, type WgwRequestInit } from "@/lib/api/wgw/send-api-request";
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
@@ -219,11 +219,11 @@ export function clearWgwSession(reason: WgwSessionClearReason): void {
 }
 
 async function postJson(path: string, body: unknown, auth?: string): Promise<Response> {
-  const base = wgwApiBaseUrl();
-  const url = `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const p = path.startsWith("/") ? path : `/${path}`;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (auth) headers.Authorization = `Bearer ${auth}`;
-  return fetch(url, {
+  // A host answer that the server is down fails as ServerUnavailableError (#3194).
+  return sendWgwApiRequest(`${wgwApiBaseUrl()}${p}`, p, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -609,7 +609,7 @@ function failRefresh(error: unknown): false {
     noteRefreshFailure();
     maybeClearOnRetryCap();
   }
-  refreshUnreachable = http === null && isFetchNetworkError(error);
+  refreshUnreachable = http === null && isServerUnreachableError(error);
   const reason = http !== null ? "http" : refreshUnreachable ? "network" : "error";
   appendRefreshFailure(reason, {
     status: http?.status ?? null,
@@ -714,7 +714,7 @@ export async function wgwFetch(path: string, init: WgwRequestInit = {}): Promise
   const doOnce = (token: string) => {
     const headers = new Headers(requestInit.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    return sendWgwRequest(url, { ...requestInit, headers });
+    return sendWgwApiRequest(url, p, { ...requestInit, headers });
   };
 
   const token = accessToken!;
