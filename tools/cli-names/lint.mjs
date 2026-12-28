@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * CLI name lint (#3088): no two operations or JMAP methods get one command name,
- * no command is also a group, and table hints (rows, columns) name real fields. Reads the manifest from
- * packages/api/scripts/cli-manifest.php on stdin, or from a file.
+ * no command is also a group, and table hints (rows, columns) name real fields.
+ * Reads the manifest from packages/api/scripts/cli-manifest.php on stdin, or from a file.
  *
  *   php packages/api/scripts/cli-manifest.php | node tools/cli-names/lint.mjs
  */

@@ -317,8 +317,9 @@ function hintProblems(doc, jmap) {
 }
 
 /**
- * Names that clash, and table hints that point at nothing. REST and JMAP are checked apart: a JMAP command whose name REST
- * already has is not an error, REST wins and the overlap is listed.
+ * Names that clash, and table hints that point at nothing. REST and JMAP are
+ * checked apart: a JMAP command whose name REST already has is not an error,
+ * REST wins and the overlap is listed.
  *
  * @param {any} doc
  * @param {{ methods: Record<string, string>, cli?: Record<string, any> }} jmap
