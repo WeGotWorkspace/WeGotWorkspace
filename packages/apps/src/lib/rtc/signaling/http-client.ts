@@ -243,6 +243,8 @@ export class HttpSignalingClient {
       keepalive: true,
     });
     const text = await res.text();
+    // A leave answers 204 No Content (#3143): only an error has a body to read.
+    if (res.ok && text === "") return undefined as T;
     return this.parseJsonResponse<T>(res, action, text);
   }
 

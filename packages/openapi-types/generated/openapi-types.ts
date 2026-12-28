@@ -702,7 +702,7 @@ export interface paths {
         get: operations["listRoomEvents"];
         put?: never;
         /** Send event */
-        post: operations["createRoomEvent"];
+        post: operations["sendRoomEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,7 +719,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chat message */
-        post: operations["createRoomMessage"];
+        post: operations["sendRoomMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -739,7 +739,7 @@ export interface paths {
          * Join participant
          * @description Join a meeting, collaboration, or principal room. The response never carries relay credentials: a peer asks for them with `POST /rooms/{roomId}/relay`.
          */
-        post: operations["createRoomParticipant"];
+        post: operations["joinRoom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -757,7 +757,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Leave room */
-        delete: operations["deleteRoomParticipant"];
+        delete: operations["leaveRoom"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1951,7 +1951,7 @@ export interface paths {
          * Request relay credentials
          * @description Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
          */
-        post: operations["createRoomRelay"];
+        post: operations["requestRoomRelay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3964,9 +3964,6 @@ export interface components {
         GenericObject: Record<string, never>;
         /** Format: binary */
         BinaryPayload: string;
-        OkResponse: {
-            ok?: boolean;
-        };
         HealthResponse: {
             /** @enum {string} */
             status: "ok";
@@ -4502,7 +4499,6 @@ export interface components {
         };
         AdminSavedSettingKeyList: string[];
         AdminSettingsSaveResponse: {
-            ok: boolean;
             /** @description The setting keys that were saved. */
             saved: string[];
         };
@@ -4937,16 +4933,6 @@ export interface components {
         MeetPollResponse: {
             peers: components["schemas"]["MeetPeerList"];
             messages: components["schemas"]["MeetSignalEnvelopeList"];
-        };
-        MeetSendResponse: {
-            ok: boolean;
-        };
-        MeetLeaveResponse: {
-            ok: boolean;
-        };
-        MeetChatResponse: {
-            ok: boolean;
-            delivered: number;
         };
         HomeStateResponse: {
             username?: string;
@@ -6452,6 +6438,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6491,6 +6481,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6557,6 +6551,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6594,6 +6592,10 @@ export interface components {
             description?: string | null;
             start?: components["schemas"]["JmapLocalDateTime"] | null;
             due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -8070,10 +8072,6 @@ export interface components {
             list: components["schemas"]["Notification"][];
             unreadCount: number;
         };
-        NotificationOkResponse: {
-            /** @constant */
-            ok: true;
-        };
         VapidPublicKeyResponse: {
             /** @description URL-safe base64 VAPID public key for pushManager.subscribe. */
             publicKey: string;
@@ -8250,8 +8248,6 @@ export interface components {
         RtcRelayResponse: {
             turn: components["schemas"]["RtcTurnCredentials"];
         };
-        /** @description The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll. */
-        RtcSendEventResponse: components["schemas"]["OkResponse"] & components["schemas"]["RtcPollResponse"];
         AdminAppUrlSaveRequest: {
             /** @description Public http or https address. The path may be empty or the install base. No user info or query. */
             url: string;
@@ -8718,9 +8714,6 @@ export interface components {
         TeamMemberCandidateListResponse: {
             list: components["schemas"]["TeamMemberCandidate"][];
         };
-        TeamWriteResponse: {
-            ok: boolean;
-        };
         /** @description The API ids of what the Project bundles. `null` while an item is missing (ensure repairs it on the next read) and, for `driveFolderId`, until the Project folder exists. The default Project has no Drive folder: its Drive view is the whole Team Drive. */
         ProjectResources: {
             calendarId: string | null;
@@ -9090,7 +9083,6 @@ export interface components {
         };
         /** @description Body of a successful `PUT /files/collaboration`. */
         FileVersionCollabSaveResponse: {
-            ok: boolean;
             /** @description The document's current version after this save: the open head, or the newest sealed version when no head is open. The browser keeps it with `contentSha256` as the base for offline checkpoints. Sent once version recording is on (Epic #2399 chunk A1); null for a file that is not versioned. */
             versionId?: string | null;
             /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
@@ -9763,8 +9755,6 @@ export interface components {
             state: components["schemas"]["UpdateProgress"];
         };
         UpdateLog: {
-            /** @description Present after clearing the log. */
-            ok?: boolean;
             /** @description Log lines, oldest first. */
             lines: string[];
         };
@@ -10323,13 +10313,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Log cleared */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["UpdateLog"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11731,7 +11719,7 @@ export interface operations {
             };
         };
     };
-    createRoomEvent: {
+    sendRoomEvent: {
         parameters: {
             query?: never;
             header?: never;
@@ -11752,7 +11740,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RtcSendEventResponse"];
+                    "application/json": components["schemas"]["RtcPollResponse"];
                 };
             };
             /** @description `bad_type` or `invalid_peer` */
@@ -11811,7 +11799,7 @@ export interface operations {
             };
         };
     };
-    createRoomMessage: {
+    sendRoomMessage: {
         parameters: {
             query?: never;
             header?: never;
@@ -11822,14 +11810,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delivered */
-            200: {
+            /** @description Delivered to everyone in the room who may read chat */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description `empty_text` or `invalid_peer` */
             400: {
@@ -11887,7 +11873,7 @@ export interface operations {
             };
         };
     };
-    createRoomParticipant: {
+    joinRoom: {
         parameters: {
             query?: never;
             header?: never;
@@ -11968,7 +11954,7 @@ export interface operations {
             };
         };
     };
-    deleteRoomParticipant: {
+    leaveRoom: {
         parameters: {
             query?: never;
             header?: never;
@@ -11981,13 +11967,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Authentication required (`auth_required`) */
             401: {
@@ -15061,7 +15045,7 @@ export interface operations {
             403: components["responses"]["JmapForbidden"];
         };
     };
-    createRoomRelay: {
+    requestRoomRelay: {
         parameters: {
             query?: never;
             header?: never;
@@ -19004,7 +18988,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        ok: boolean;
                         deletedProjects: number;
                     };
                 };

@@ -72,9 +72,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/updates/log')
-            ->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('lines', []);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->getJson('/api/v1/admin/updates/state')
@@ -92,7 +90,6 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
                 'values' => ['timezone' => 'Europe/Amsterdam'],
             ])
             ->assertOk()
-            ->assertJsonPath('ok', true)
             ->assertJsonFragment(['saved' => ['timezone']]);
 
         $this->withBearer($token)
@@ -103,8 +100,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
                     'rtc_turn_secret' => 'rtc-secret',
                 ],
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->getJson('/api/v1/admin/state')

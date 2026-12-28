@@ -68,7 +68,7 @@ final class CollabRoomAccessTest extends WgwDatabaseTestCase
         $this->revokeShare();
 
         $this->assertDenied($this->leave($this->carolBearerToken(), $bobPeer));
-        $this->leave($this->carolBearerToken(), $carolPeer)->assertOk()->assertJson(['ok' => true]);
+        $this->leave($this->carolBearerToken(), $carolPeer)->assertNoContent();
         $this->assertFalse(CollabPeer::query()->where('owner_user', 'u:carol')->exists());
         $this->assertTrue(CollabPeer::query()->where('peer_id', $bobPeer)->exists());
     }
