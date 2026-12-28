@@ -517,7 +517,10 @@ export interface paths {
         };
         /** Load collaboration document */
         get: operations["getFilesCollaboration"];
-        /** Save collaboration document */
+        /**
+         * Save collaboration document
+         * @description With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
+         */
         put: operations["updateFilesCollaboration"];
         post?: never;
         delete?: never;
@@ -702,7 +705,7 @@ export interface paths {
         get: operations["listRoomEvents"];
         put?: never;
         /** Send event */
-        post: operations["createRoomEvent"];
+        post: operations["sendRoomEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,7 +722,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chat message */
-        post: operations["createRoomMessage"];
+        post: operations["sendRoomMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -739,7 +742,7 @@ export interface paths {
          * Join participant
          * @description Join a meeting, collaboration, or principal room. The response never carries relay credentials: a peer asks for them with `POST /rooms/{roomId}/relay`.
          */
-        post: operations["createRoomParticipant"];
+        post: operations["joinRoom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -757,7 +760,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Leave room */
-        delete: operations["deleteRoomParticipant"];
+        delete: operations["leaveRoom"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1572,7 +1575,7 @@ export interface paths {
         get: operations["getNotesItem"];
         /**
          * Save a note's collaborative state
-         * @description Writes DESCRIPTION from the markdown block and the Yjs block in one transaction. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header, then the markdown bytes, then the Yjs bytes. The header is NoteCollaborativePut. Guarded by the state ETag from GET ?format=yjs, not the VJOURNAL ETag. Optional title in the header updates SUMMARY when the document has adopted a title.
+         * @description Writes DESCRIPTION from the markdown block and the Yjs block in one transaction. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header, then the markdown bytes, then the Yjs bytes. The header is NoteCollaborativePut. Guarded by the state ETag from GET ?format=yjs, not the VJOURNAL ETag. Optional title in the header updates SUMMARY when the document has adopted a title. With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
          */
         put: operations["replaceNotesItem"];
         post?: never;
@@ -1951,7 +1954,7 @@ export interface paths {
          * Request relay credentials
          * @description Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
          */
-        post: operations["createRoomRelay"];
+        post: operations["requestRoomRelay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2329,7 +2332,7 @@ export interface paths {
         get: operations["getTasksItemText"];
         /**
          * Save a task's live text
-         * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag.
+         * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag. With `X-Wgw-Collab-Epoch` (#2446) the body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, foldsThrough, yjsLen, textLen?, textMatch?}` (text fields may add `title`): a fold replaces the base with the merged state through `foldsThrough` and drops those entries; later entries stay and `lastSeq` keeps its value. With `compactFrom` (the current epoch) and `compactedBytes` (v1 length of the rebuilt base) it is a compaction to the new `epoch`: the old base and its entries are archived under the old epoch id; `foldsThrough` must be the old `lastSeq`. `If-Match` (the base tag `baseEtag` from the load header, not the document tag) or `If-None-Match: *` for the first base is required (428 without, 412 when stale). A text part needs `textMatch`, the content tag last seen; a stale one keeps the base and skips the text (`textWritten: false`). Refusals of a fold or compaction are problem details.
          */
         put: operations["updateTasksItemText"];
         post?: never;
@@ -3917,6 +3920,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/collaboration/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendFilesCollaborationUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/collaboration/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getFilesCollaborationArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/items/{taskId}/text/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a task text collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`, plus `title` for the task title; the text part is the description. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendTasksItemTextUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/items/{taskId}/text/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived task text collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getTasksItemTextArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/items/{noteId}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append a note collaboration update
+         * @description Incremental collab saves (#2446): store one Yjs v2 update after the last one, under the document lock. The body is the log frame `[uint16 headerLen][JSON header][Yjs][text?]` with header `{epoch, yjsLen, textLen?, textMatch?}`, plus `title` for the note title. The Yjs part may be at most 256 KiB as received (gzip included); the cap is checked before anything is written. Appends commute, so the update takes no `If-Match`. A text part needs `textMatch` (the content tag last seen): a stale one stores the update, skips the text and answers `textWritten: false` with the current `contentTag`. Refused with 409 `epochs_disabled` while the phase setting is off (phase 1), and with 409 `external_write` while the text is flagged as written outside unless `X-Wgw-External-Write` names it.
+         */
+        post: operations["appendNotesItemUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/items/{noteId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load an archived note collaboration epoch
+         * @description Incremental collab saves (#2446): the final state of an old epoch, framed like a `format=yjs_log` load: the archived base plus the entries that remained (`lastSeq` is the old epoch's `foldsThrough`). A peer still on that epoch rebases from it. Same auth and room policy as the load. Archives are kept while they are among the newest 3 of the document or younger than 30 days.
+         */
+        get: operations["getNotesItemArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mail/account": {
         parameters: {
             query?: never;
@@ -3969,6 +4092,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/image-senders/{senderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop always loading remote images from a sender
+         * @description Removes a row of the caller's list by id, so no address is in the URL. An id that is not the caller's, or already gone, answers the same.
+         */
+        delete: operations["deleteMailImageSender"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mail/images": {
         parameters: {
             query?: never;
@@ -3982,6 +4125,26 @@ export interface paths {
          */
         get: operations["getMailImage"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/account/drive-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Drive folder for my mailbox's attachments
+         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts.
+         */
+        put: operations["updateMailAccountDriveFolder"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4009,7 +4172,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mail/image-senders/{senderId}": {
+    "/mail/account/discover": {
         parameters: {
             query?: never;
             header?: never;
@@ -4018,12 +4181,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
         /**
-         * Stop always loading remote images from a sender
-         * @description Removes a row of the caller's list by id, so no address is in the URL. An id that is not the caller's, or already gone, answers the same.
+         * Find and connect my mail account
+         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.
          */
-        delete: operations["deleteMailImageSender"];
+        post: operations["discoverMailAccount"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4057,46 +4220,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamSlug}/mail/account/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Test the Team's mail account
-         * @description Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
-         */
-        post: operations["testTeamMailAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/mail/account/drive-folder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Choose the Drive folder for my mailbox's attachments
-         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts.
-         */
-        put: operations["updateMailAccountDriveFolder"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/teams/{teamSlug}/mail/account/drive-folder": {
         parameters: {
             query?: never;
@@ -4117,7 +4240,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mail/account/discover": {
+    "/teams/{teamSlug}/mail/account/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -4127,10 +4250,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Find and connect my mail account
-         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.
+         * Test the Team's mail account
+         * @description Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
          */
-        post: operations["discoverMailAccount"];
+        post: operations["testTeamMailAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4206,9 +4329,6 @@ export interface components {
         GenericObject: Record<string, never>;
         /** Format: binary */
         BinaryPayload: string;
-        OkResponse: {
-            ok?: boolean;
-        };
         HealthResponse: {
             /** @enum {string} */
             status: "ok";
@@ -4744,7 +4864,6 @@ export interface components {
         };
         AdminSavedSettingKeyList: string[];
         AdminSettingsSaveResponse: {
-            ok: boolean;
             /** @description The setting keys that were saved. */
             saved: string[];
         };
@@ -5179,16 +5298,6 @@ export interface components {
         MeetPollResponse: {
             peers: components["schemas"]["MeetPeerList"];
             messages: components["schemas"]["MeetSignalEnvelopeList"];
-        };
-        MeetSendResponse: {
-            ok: boolean;
-        };
-        MeetLeaveResponse: {
-            ok: boolean;
-        };
-        MeetChatResponse: {
-            ok: boolean;
-            delivered: number;
         };
         HomeStateResponse: {
             username?: string;
@@ -6610,7 +6719,7 @@ export interface components {
          * @description UTC date-time (ISO 8601).
          */
         JmapUTCDateTime: string;
-        /** @description Local or UTC date-time without required Z suffix. */
+        /** @description A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead. */
         JmapLocalDateTime: string;
         TasksCapabilitiesResponse: {
             enabled: boolean;
@@ -6692,8 +6801,12 @@ export interface components {
         TaskRecurrenceOverride: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6731,8 +6844,12 @@ export interface components {
             uid: string | null;
             title?: string | null;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6752,8 +6869,13 @@ export interface components {
             /** Format: date-time */
             updated?: string | null;
             etag?: components["schemas"]["DavEtag"];
-            /** @description RRULE-only; clients expand instances per JMAP Tasks draft. */
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145). */
+            recurrenceRules?: components["schemas"]["CalendarRecurrenceRule"][];
+            /**
+             * @deprecated
+             * @description Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes.
+             */
+            recurrenceRulesLegacy?: components["schemas"]["TaskRecurrenceRule"][];
             /** @description EXDATE values for excluded recurrence instances. */
             excludedRecurrenceDates?: string[];
             /** @description Per-instance patches keyed by recurrence id (RECURRENCE-ID). */
@@ -6792,8 +6914,12 @@ export interface components {
             uid?: string;
             title: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6806,7 +6932,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
+            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -6828,8 +6955,12 @@ export interface components {
         TaskPatch: {
             title?: string;
             description?: string | null;
-            start?: string | null;
-            due?: string | null;
+            start?: components["schemas"]["JmapLocalDateTime"] | null;
+            due?: components["schemas"]["JmapLocalDateTime"] | null;
+            /**
+             * Format: date-time
+             * @description When the task was completed: a UTC moment (iCalendar COMPLETED).
+             */
             completed?: string | null;
             showWithoutTime?: boolean;
             timeZone?: string | null;
@@ -6844,7 +6975,8 @@ export interface components {
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
-            recurrenceRules?: components["schemas"]["TaskRecurrenceRule"][];
+            /** @description RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form. */
+            recurrenceRules?: (components["schemas"]["CalendarRecurrenceRule"] | components["schemas"]["TaskRecurrenceRule"])[];
             excludedRecurrenceDates?: string[];
             recurrenceOverrides?: {
                 [key: string]: components["schemas"]["TaskRecurrenceOverride"];
@@ -7302,7 +7434,7 @@ export interface components {
              */
             data?: components["schemas"]["DriveSharedWithMeEntry"][];
         };
-        DriveShareConflictError: components["schemas"]["Error"] & {
+        DriveShareConflictError: components["schemas"]["ProblemDetails"] & {
             /** @constant */
             code: "share_conflict";
         };
@@ -7725,8 +7857,15 @@ export interface components {
             title: string;
             organizerEmail: string | null;
             organizerName?: string | null;
-            /** @description UTC start instant when DTSTART is a date-time. */
+            /**
+             * Format: date-time
+             * @description The event's DTSTART as a UTC moment, for the notification copy; the event itself keeps its local time and timeZone.
+             */
             start?: string | null;
+            /**
+             * Format: date-time
+             * @description The event's DTEND as a UTC moment.
+             */
             end?: string | null;
             location?: string | null;
             /**
@@ -8298,10 +8437,6 @@ export interface components {
             list: components["schemas"]["Notification"][];
             unreadCount: number;
         };
-        NotificationOkResponse: {
-            /** @constant */
-            ok: true;
-        };
         VapidPublicKeyResponse: {
             /** @description URL-safe base64 VAPID public key for pushManager.subscribe. */
             publicKey: string;
@@ -8478,8 +8613,6 @@ export interface components {
         RtcRelayResponse: {
             turn: components["schemas"]["RtcTurnCredentials"];
         };
-        /** @description The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll. */
-        RtcSendEventResponse: components["schemas"]["OkResponse"] & components["schemas"]["RtcPollResponse"];
         AdminAppUrlSaveRequest: {
             /** @description Public http or https address. The path may be empty or the install base. No user info or query. */
             url: string;
@@ -8644,7 +8777,7 @@ export interface components {
         };
         /** @description One busy occurrence, close to the standard Principal/getAvailability BusyPeriod. Time fields are read like the same fields of a CalendarEvent: `start` is a UTC date-time with `Z` (timeZone null), a local date-time with an IANA `timeZone`, a floating local date-time (timeZone null), or a bare date when `showWithoutTime`. `title` and `location` appear only for an event on a personal calendar the owner shares with `details` that is not private or confidential; a location holding a URL is dropped and the title is cut at 200 characters. */
         CalendarAvailabilityBusyPeriod: {
-            start: string;
+            start: components["schemas"]["JmapLocalDateTime"];
             timeZone: string | null;
             /** @description ISO 8601 duration, e.g. PT1H or P1D. */
             duration: string;
@@ -8945,9 +9078,6 @@ export interface components {
         };
         TeamMemberCandidateListResponse: {
             list: components["schemas"]["TeamMemberCandidate"][];
-        };
-        TeamWriteResponse: {
-            ok: boolean;
         };
         /** @description The API ids of what the Project bundles. `null` while an item is missing (ensure repairs it on the next read) and, for `driveFolderId`, until the Project folder exists. The default Project has no Drive folder: its Drive view is the whole Team Drive. */
         ProjectResources: {
@@ -9310,7 +9440,7 @@ export interface components {
             blobId: string;
         };
         /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
-        FileVersionRebaseError: components["schemas"]["Error"] & {
+        FileVersionRebaseError: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
             code: "base_missing" | "base_changed";
             /** @description The current sealed head of the document. */
@@ -9318,7 +9448,6 @@ export interface components {
         };
         /** @description Body of a successful `PUT /files/collaboration`. */
         FileVersionCollabSaveResponse: {
-            ok: boolean;
             /** @description The document's current version after this save: the open head, or the newest sealed version when no head is open. The browser keeps it with `contentSha256` as the base for offline checkpoints. Sent once version recording is on (Epic #2399 chunk A1); null for a file that is not versioned. */
             versionId?: string | null;
             /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
@@ -9921,16 +10050,29 @@ export interface components {
             /** @description The device that asks. */
             current: boolean;
         };
-        /** @description RFC 9457 problem details, sent as application/problem+json. The JMAP request-level errors use it (RFC 8620 §3.6.1); the REST routes move to it in phase 1 of #3085. */
+        /** @description Every API error: RFC 9457 problem details on application/problem+json (#3142, .agents/skills/api/rest-design.md). Clients classify on the HTTP status and `code`; `detail` is for a person. The JMAP request-level errors use it too (RFC 8620 §3.6.1), without `code`. */
         ProblemDetails: {
-            /** @description A URI that names the problem type. */
+            /** @description A URI that names the problem type; about:blank when the status says it all. */
             type: string;
+            /** @description The status text, the same for every occurrence. */
             title?: string;
             /** @description The HTTP status code. */
             status: number;
             /** @description A sentence about this occurrence, for a person. */
             detail?: string;
             instance?: string;
+            /** @description Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field. */
+            code?: string;
+            /**
+             * @deprecated
+             * @description Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`.
+             */
+            error?: string;
+            /**
+             * @deprecated
+             * @description Old realtime error body, kept one release (#3142): the sentence now in `detail`.
+             */
+            message?: string;
         };
         /** @description Outcome of the last search reindex. */
         AdminSearchReindexResult: {
@@ -9978,8 +10120,6 @@ export interface components {
             state: components["schemas"]["UpdateProgress"];
         };
         UpdateLog: {
-            /** @description Present after clearing the log. */
-            ok?: boolean;
             /** @description Log lines, oldest first. */
             lines: string[];
         };
@@ -10057,7 +10197,7 @@ export interface components {
             };
         };
         /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
-        CalendarEventImportFailed: components["schemas"]["Error"] & {
+        CalendarEventImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["CalendarEventImportError"][];
             skipped?: {
@@ -10066,11 +10206,14 @@ export interface components {
             };
         };
         /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
-        ContactCardImportFailed: components["schemas"]["Error"] & {
+        ContactCardImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["ContactCardImportError"][];
         };
-        /** @description Task recurrence in the pre-RFC-8984 wire form tasks have always used: byDay as iCalendar weekday strings ("MO", "1MO", "-1FR") and byMonth as numbers, no byHour/byMinute/bySecond. Calendar events use the RFC 8984 form (CalendarRecurrenceRule); moving tasks to it is a later breaking change. */
+        /**
+         * @deprecated
+         * @description Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings ("MO", "1MO", "-1FR") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146.
+         */
         TaskRecurrenceRule: {
             /** @constant */
             "@type": "RecurrenceRule";
@@ -10089,7 +10232,7 @@ export interface components {
             firstDayOfWeek?: string;
         };
         /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
-        TaskImportFailed: components["schemas"]["Error"] & {
+        TaskImportFailed: components["schemas"]["ProblemDetails"] & {
             list?: unknown[];
             errors?: components["schemas"]["TaskImportError"][];
             skipped?: {
@@ -10110,6 +10253,48 @@ export interface components {
         DriveSearchResponse: components["schemas"]["DriveListingResponse"] & {
             /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
             nextCursor: string | null;
+        };
+        /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
+        CollabLogProblem: components["schemas"]["ProblemDetails"] & {
+            /** @description `epoch_changed`, `epochs_disabled`, `client_outdated`, `epoch_archive_gone`, `collab_update_too_large`, `collab_log_full`, `collab_base_too_large`, `markdown_too_large`, `precondition_failed`, `precondition_required`, `external_write`, `invalid_body`, `invalid_fold`, `invalid_epoch`, `not_found`, `forbidden`, `title_required`, or another code of the shared collab save. */
+            code: string;
+            /**
+             * @deprecated
+             * @description Deprecated: the same value as `code`.
+             */
+            error: string;
+            epoch?: string;
+            archived?: boolean;
+        };
+        /** @description Body of a stored append (#2446). */
+        CollabLogAppendResponse: {
+            epoch: string;
+            /** @description The sequence number this update got. It is also the document's new `lastSeq`. */
+            seq: number;
+            /** @description The new document tag `"<base sha1>.<epoch>.<lastSeq>"`. */
+            etag: string;
+            /** @description Only with a text part: false when `textMatch` no longer named the stored text, so the text was skipped and the update kept. */
+            textWritten?: boolean;
+            /** @description Only with a text part: the content tag of the stored text after this request. */
+            contentTag?: string;
+            /** @description Version history (Epic #2399), Docs and Sheets only, when the text was written. */
+            versionId?: string | null;
+            contentSha256?: string | null;
+        };
+        /** @description Body of a fold or compaction (#2446): a `PUT` that sent `X-Wgw-Collab-Epoch`. */
+        CollabLogFoldResponse: {
+            /** @description The current epoch: the new one after a compaction. */
+            epoch: string;
+            /** @description Unchanged by a fold; 0 after a compaction. */
+            lastSeq: number;
+            /** @description The new document tag `"<base sha1>.<epoch>.<lastSeq>"`. */
+            etag: string;
+            /** @description The tag of the new base (sha1 of its bytes, quoted): the next fold's `If-Match`. */
+            baseEtag: string;
+            textWritten?: boolean;
+            contentTag?: string;
+            versionId?: string | null;
+            contentSha256?: string | null;
         };
         MailAccountServer: {
             host: string;
@@ -10144,6 +10329,16 @@ export interface components {
             /** @description Where Save to Drive puts attachments by default; null means "Mail attachments". */
             driveFolder: components["schemas"]["MailAccountDriveFolder"] | null;
         };
+        MailAccountDriveFolder: {
+            /** @description FileNode id of the folder. */
+            id: string;
+            /** @description Its path inside the mailbox's Drive, as "Projects / Receipts"; empty for the top. */
+            path: string;
+        };
+        MailAccountDriveFolderUpdate: {
+            /** @description A folder in the mailbox's own Drive, or null for "Mail attachments". */
+            folderId: string | null;
+        };
         MailAccountState: {
             account: components["schemas"]["MailAccount"] | null;
         };
@@ -10163,16 +10358,6 @@ export interface components {
             email: string;
             imap: components["schemas"]["MailAccountServerUpdate"];
             smtp: components["schemas"]["MailAccountServerUpdate"];
-        };
-        MailAccountDriveFolder: {
-            /** @description FileNode id of the folder. */
-            id: string;
-            /** @description Its path inside the mailbox's Drive, as "Projects / Receipts"; empty for the top. */
-            path: string;
-        };
-        MailAccountDriveFolderUpdate: {
-            /** @description A folder in the mailbox's own Drive, or null for "Mail attachments". */
-            folderId: string | null;
         };
         MailAccountDiscoverRequest: {
             /** @description Name shown as the sender. */
@@ -10219,7 +10404,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Forbidden */
@@ -10228,7 +10413,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Resource not found */
@@ -10237,7 +10422,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Conflict with current resource state */
@@ -10246,7 +10431,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Payload too large */
@@ -10255,7 +10440,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Precondition failed */
@@ -10264,7 +10449,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description No valid session or token. */
@@ -10273,7 +10458,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The caller may not do this. */
@@ -10282,7 +10467,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The request is malformed or a field is invalid. */
@@ -10291,7 +10476,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The resource does not exist or is not visible to the caller. */
@@ -10300,7 +10485,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The request conflicts with the current state. */
@@ -10309,7 +10494,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The request body is too large. */
@@ -10318,7 +10503,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The resource is locked. */
@@ -10327,7 +10512,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description Too many requests; retry later. */
@@ -10336,7 +10521,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The server failed to handle the request. */
@@ -10345,7 +10530,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
         /** @description The service is temporarily unavailable. */
@@ -10354,7 +10539,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["ProblemDetails"];
             };
         };
     };
@@ -10464,7 +10649,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -10473,7 +10658,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many login attempts */
@@ -10482,7 +10667,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description JWT not configured */
@@ -10491,7 +10676,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -10522,7 +10707,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized. The response expires wgw_refresh so a dead token is not presented again. */
@@ -10533,7 +10718,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -10548,13 +10733,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revocation result */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
         };
@@ -10637,13 +10820,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Log cleared */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["UpdateLog"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -10699,7 +10880,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -10923,7 +11104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11012,13 +11193,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Group created */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -11026,7 +11205,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11036,7 +11215,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             500: components["responses"]["ServerError"];
@@ -11052,7 +11231,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The reindex job started or is already running. */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11171,13 +11350,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User created */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -11185,7 +11362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11195,7 +11372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11212,13 +11389,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -11228,7 +11403,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description User not found */
@@ -11237,7 +11412,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11254,13 +11429,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description User updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
             400: {
@@ -11268,7 +11441,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11278,7 +11451,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description User not found */
@@ -11287,7 +11460,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11348,7 +11521,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11357,13 +11530,16 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
-                format?: "markdown" | "yjs";
+                /** @description `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "markdown" | "yjs" | "yjs_log";
                 /** @description Only with `format=yjs`. `markdown`: when there is no Yjs sidecar, answer 200 with the markdown and `X-Wgw-Collab-Fallback: markdown` instead of 204, so a client needs one request per document. Without it, no sidecar is still 204. */
                 fallback?: "markdown";
             };
             header?: {
                 /** @description Entity tag from an earlier load of this same representation. The markdown tag is sha1 of the markdown bytes. The `?format=yjs` tag is sha1 of the Yjs sidecar. Those tags are not interchangeable. The server answers 304 when that representation still matches. A `?format=yjs` read whose markdown changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11416,7 +11592,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
@@ -11425,9 +11601,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     updateFilesCollaboration: {
@@ -11450,6 +11636,8 @@ export interface operations {
                 "X-Wgw-Editors"?: string;
                 /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
                 "X-Wgw-Merges-Checkpoint"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11464,16 +11652,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
+                    "application/json": components["schemas"]["FileVersionCollabSaveResponse"] | components["schemas"]["CollabLogFoldResponse"];
                 };
             };
-            /** @description Malformed body or `node` */
+            /** @description Malformed body or `node` Malformed log frame (`invalid_body`) or `invalid_fold`. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11483,7 +11671,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description Unknown path, a path the caller may not read (the answer is the same for both), or the file named by `node` is no longer at `path` */
@@ -11492,34 +11680,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. */
+            /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description The stored document moved on — reload and merge */
+            /** @description The stored document moved on — reload and merge Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
             412: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description `payload_too_large` */
+            /** @description `payload_too_large` `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description `version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written. */
@@ -11528,16 +11716,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match */
+            /** @description A yjs write over an existing sidecar carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             503: components["responses"]["ServiceUnavailable"];
@@ -11611,7 +11799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unsatisfiable range; `Content-Range: bytes *\/size`. */
@@ -11621,7 +11809,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11675,7 +11863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -11686,7 +11874,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11721,7 +11909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11755,7 +11943,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11812,7 +12000,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal. */
@@ -11821,7 +12009,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description expiresAt is not in the future */
@@ -11830,7 +12018,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11861,7 +12049,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             429: components["responses"]["TooManyRequests"];
@@ -11898,7 +12086,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own. */
@@ -11907,7 +12095,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not reserved */
@@ -11916,7 +12104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -11950,7 +12138,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The actor may not read this room */
@@ -11959,7 +12147,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown room */
@@ -11968,7 +12156,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -11977,7 +12165,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12021,7 +12209,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Peer not owned by the calling actor */
@@ -12030,7 +12218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown peer — refresh and join again */
@@ -12039,7 +12227,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -12048,12 +12236,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
     };
-    createRoomEvent: {
+    sendRoomEvent: {
         parameters: {
             query?: never;
             header?: never;
@@ -12074,7 +12262,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RtcSendEventResponse"];
+                    "application/json": components["schemas"]["RtcPollResponse"];
                 };
             };
             /** @description `bad_type` or `invalid_peer` */
@@ -12083,7 +12271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Authentication required (`auth_required`) */
@@ -12092,7 +12280,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Peer not owned by the calling actor */
@@ -12101,7 +12289,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown peer — refresh and join again */
@@ -12110,7 +12298,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `payload_too_large` */
@@ -12119,7 +12307,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -12128,12 +12316,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
     };
-    createRoomMessage: {
+    sendRoomMessage: {
         parameters: {
             query?: never;
             header?: never;
@@ -12144,14 +12332,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delivered */
-            200: {
+            /** @description Delivered to everyone in the room who may read chat */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description `empty_text` or `invalid_peer` */
             400: {
@@ -12159,7 +12345,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Authentication required (`auth_required`) */
@@ -12168,7 +12354,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Guests cannot join this conversation */
@@ -12177,7 +12363,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Chat is only supported in meeting rooms */
@@ -12186,7 +12372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `payload_too_large` */
@@ -12195,7 +12381,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -12204,12 +12390,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
     };
-    createRoomParticipant: {
+    joinRoom: {
         parameters: {
             query?: never;
             header?: never;
@@ -12240,7 +12426,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Authentication required (`auth_required`) */
@@ -12249,7 +12435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim. */
@@ -12258,7 +12444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Room not active */
@@ -12267,7 +12453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `peer_id_taken` when the peer id belongs to another actor, `room_full` when the room is at `maxPeers` */
@@ -12276,7 +12462,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -12285,12 +12471,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
     };
-    deleteRoomParticipant: {
+    leaveRoom: {
         parameters: {
             query?: never;
             header?: never;
@@ -12303,13 +12489,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Authentication required (`auth_required`) */
             401: {
@@ -12317,7 +12501,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Peer not owned by the calling actor */
@@ -12326,7 +12510,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests — per-actor room throttle */
@@ -12335,7 +12519,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12589,15 +12773,11 @@ export interface operations {
         };
         responses: {
             /** @description Task list deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -12740,7 +12920,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12814,7 +12994,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12836,13 +13016,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Task deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -12893,7 +13071,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -12928,7 +13106,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContactCardImportFailed"];
+                    "application/problem+json": components["schemas"]["ContactCardImportFailed"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -12965,7 +13143,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -12974,7 +13152,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `share_unavailable`: no public link has this token. */
@@ -12983,7 +13161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `share_unavailable`: the link was revoked by its owner, or it is past `expiresAt`. */
@@ -12992,7 +13170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests */
@@ -13001,7 +13179,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13066,7 +13244,7 @@ export interface operations {
         };
         responses: {
             /** @description Share created */
-            200: {
+            201: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
                     Deprecation: components["headers"]["Deprecation"];
@@ -13109,7 +13287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
@@ -13118,7 +13296,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13151,7 +13329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
@@ -13160,7 +13338,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13199,7 +13377,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
@@ -13208,7 +13386,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Share conflict */
@@ -13217,7 +13395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriveShareConflictError"];
+                    "application/problem+json": components["schemas"]["DriveShareConflictError"];
                 };
             };
         };
@@ -13249,7 +13427,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
@@ -13258,7 +13436,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13279,7 +13457,7 @@ export interface operations {
         };
         responses: {
             /** @description Invite created */
-            200: {
+            201: {
                 headers: {
                     "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
                     Deprecation: components["headers"]["Deprecation"];
@@ -13295,7 +13473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -13305,7 +13483,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
@@ -13314,7 +13492,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Guest already has access on this share */
@@ -13323,7 +13501,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriveShareConflictError"];
+                    "application/problem+json": components["schemas"]["DriveShareConflictError"];
                 };
             };
         };
@@ -13357,7 +13535,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share or invite, or a share the caller neither owns nor holds a grant on. */
@@ -13366,7 +13544,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13571,7 +13749,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13633,7 +13811,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
@@ -13695,7 +13873,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid bearer token */
@@ -13704,7 +13882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             403: components["responses"]["JmapForbidden"];
@@ -13716,7 +13894,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13794,7 +13972,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -13805,7 +13983,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13827,13 +14005,11 @@ export interface operations {
         };
         responses: {
             /** @description Generic acknowledgement (no user/email enumeration) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -13841,7 +14017,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many password reset requests */
@@ -13850,7 +14026,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -13873,13 +14049,11 @@ export interface operations {
         };
         responses: {
             /** @description Password updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid or expired token, or password too short */
             400: {
@@ -13887,7 +14061,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -14098,7 +14272,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -14220,7 +14394,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -14255,7 +14429,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CalendarEventImportFailed"];
+                    "application/problem+json": components["schemas"]["CalendarEventImportFailed"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -14335,13 +14509,11 @@ export interface operations {
         };
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14412,12 +14584,14 @@ export interface operations {
     getNotesItem: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. */
-                format?: "yjs";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the note JSON. The state is not a field on the note JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description State entity tag from an earlier GET ?format=yjs (sha1 of the Yjs bytes). The JSON note's VJOURNAL ETag is a different representation and does not match here. The server answers 304 when the state tag still matches and the stored state is still an ancestor of the journal. A journal whose SUMMARY or DESCRIPTION changed outside the collab path answers 200 with X-Wgw-External-Write instead of 304, so the signal is not hidden. A 204 (no stored state) carries no tag. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 noteId: string;
@@ -14459,6 +14633,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
         };
     };
     replaceNotesItem: {
@@ -14471,6 +14654,8 @@ export interface operations {
                 "If-None-Match"?: string;
                 /** @description The note's `contentEtag` from `GET /notes/items/{noteId}`, after the person saw an outside edit. Required to save while SUMMARY or DESCRIPTION is not the text the stored state was written from; without it, with a tag for older content, or with a wildcard `*`, the save is refused with 409 `external_write`. */
                 "X-Wgw-External-Write"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 noteId: string;
@@ -14484,41 +14669,86 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. ETag is the sha1 of the stored Yjs state. */
+            /** @description Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogFoldResponse"];
+                };
+            };
+            /** @description Saved. ETag is the sha1 of the stored Yjs state. */
+            204: {
                 headers: {
                     /** @description State entity tag (sha1 of the Yjs bytes). This is the tag If-Match checks on the next collaborative save. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Invalid request Malformed log frame (`invalid_body`) or `invalid_fold`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. */
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `external_write` — SUMMARY or DESCRIPTION changed outside the app since the state was written, and the request did not name that content in `X-Wgw-External-Write`. Nothing is written. A tag, move, or archive alone does not refuse. `note_archived` — the note is archived (STATUS:CANCELLED). Nothing is written; restore the note first. Both codes are in `error` and `code`. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match */
+            /** @description Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Payload too large `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description A yjs write over an existing state carried neither If-Match nor If-None-Match Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
         };
@@ -14540,13 +14770,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14577,6 +14805,8 @@ export interface operations {
             /** @description Updated note */
             200: {
                 headers: {
+                    /** @description Sent when the request carried the JSON `yjs` array (#2446): use the framed body of `PUT /notes/items/{noteId}` instead. Accepted for one more release. */
+                    Deprecation?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14587,13 +14817,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
-            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. */
+            /** @description `alreadyExists` — a move would put the note in a notebook that already holds its UID. `note_archived` — the note is archived (STATUS:CANCELLED) and the patch carries `title`, `body`, `categories`, `categoriesAdd`, `categoriesRemove`, `notebookId`, or `yjs`. Nothing is written. A patch with only `status` (restore, or archive again) is accepted. The code is in `error` and `code`. Phase 2 (#2446): `client_outdated` for a `yjs` state on a note with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             412: components["responses"]["JmapPreconditionFailed"];
@@ -14613,13 +14843,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Starred */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14638,13 +14866,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Unstarred */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -14764,13 +14990,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14897,13 +15121,11 @@ export interface operations {
         };
         responses: {
             /** @description Read marker stored */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14952,13 +15174,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -15033,7 +15253,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15099,13 +15319,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Grant revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -15115,7 +15333,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15277,7 +15495,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15413,7 +15631,7 @@ export interface operations {
             403: components["responses"]["JmapForbidden"];
         };
     };
-    createRoomRelay: {
+    requestRoomRelay: {
         parameters: {
             query?: never;
             header?: never;
@@ -15443,7 +15661,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `auth_required` */
@@ -15452,7 +15670,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `relay_denied` */
@@ -15461,7 +15679,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown peer or target */
@@ -15470,7 +15688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many relay requests */
@@ -15479,7 +15697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `relay_unavailable` — no relay secret configured */
@@ -15488,7 +15706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15524,7 +15742,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Address is not http or https, or includes user info, a query, or a path other than the install base */
@@ -15533,7 +15751,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15569,7 +15787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many reports from this address */
@@ -15578,7 +15796,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15614,7 +15832,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Channel is not stable, beta, or edge */
@@ -15623,7 +15841,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15674,7 +15892,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown blob, a blob the account cannot read, or accountId does not match the principal. */
@@ -15683,7 +15901,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15760,7 +15978,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Rate limited */
@@ -15769,7 +15987,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15788,13 +16006,11 @@ export interface operations {
         };
         responses: {
             /** @description Local deliveries acknowledged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -15840,7 +16056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description A write the batch needed was refused because the disk or hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). */
@@ -15920,7 +16136,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The share link's request budget or byte budget is spent (code guest_upload_budget for bytes). Retry-After says when to try again. */
@@ -15929,7 +16145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The disk or the account's hosting quota is full (problem+json, type https://wegotworkspace.org/jmap/problem/insufficient-storage). Nothing is stored. */
@@ -15981,7 +16197,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid access token. */
@@ -15990,7 +16206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `session_required`: a signed-in access token without session binding. */
@@ -15999,7 +16215,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description No readable file at path: outside the share, a folder, missing, or the share session ended. */
@@ -16008,7 +16224,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16062,7 +16278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not a live directory the account can read (or, for `nodeIds`, any id is not a live, visible item the account can read), or accountId does not match the principal. */
@@ -16071,7 +16287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16140,7 +16356,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -16150,7 +16366,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description No such file, a file the caller may not read, a directory, or a file in trash. The answer is the same for all of them. */
@@ -16159,7 +16375,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16217,7 +16433,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16252,7 +16468,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TaskImportFailed"];
+                    "application/problem+json": components["schemas"]["TaskImportFailed"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -16314,7 +16530,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many logins in the window; `Retry-After` says when to try again */
@@ -16323,7 +16539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16376,7 +16592,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The mailbox could not be opened; `code` as for PUT */
@@ -16385,7 +16601,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many logins in the window */
@@ -16394,7 +16610,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16413,13 +16629,11 @@ export interface operations {
         };
         responses: {
             /** @description Notifications marked read */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -16454,12 +16668,14 @@ export interface operations {
     getTasksItemText: {
         parameters: {
             query?: {
-                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. */
-                format?: "yjs";
+                /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. `format=yjs_log` (#2446): one framed body `[uint16 headerLen][JSON header][base][entries…]`. The header is `{epoch, parent, baseEtag, lastSeq, contentTag, compactedBytes, mode, baseLen, entries}`: `mode` is `fold` while the phase setting is off (every save is a fold) and `append` when it is on; `baseLen` and `entries` are the byte lengths of the base and of each log entry in seq order. The base is a Yjs v1 update (possibly gzipped), the entries Yjs v2 updates. The ETag is the document tag `"<base sha1>.<epoch>.<lastSeq>"`; `If-None-Match` with it answers 304, except while the text is flagged as written outside: then 200 with `X-Wgw-External-Write: 1`. */
+                format?: "yjs" | "yjs_log";
             };
             header?: {
                 /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */
                 "If-None-Match"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
@@ -16509,6 +16725,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+            /** @description Phase 2 (#2446): `client_outdated`, an old-client `?format=yjs` load of a document with a log or past `e0`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
         };
     };
     updateTasksItemText: {
@@ -16521,6 +16746,8 @@ export interface operations {
                 "If-None-Match"?: string;
                 /** @description A content tag from GET /tasks/items/{taskId}/text. Required on a save with no stored state (the tag the room seeded from; 428 without it), and on a save while the text changed outside the room since the state was written. A tag for older text, or `*`, is refused with 409 `external_write`. */
                 "X-Wgw-External-Write"?: string;
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
             };
             path: {
                 /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
@@ -16535,40 +16762,77 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. */
+            /** @description Fold or compaction saved (#2446): a request with `X-Wgw-Collab-Epoch`. A save without it answers 204. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogFoldResponse"];
+                };
+            };
+            /** @description Saved. */
+            204: {
                 headers: {
                     /** @description State tag (sha1 of the Yjs bytes) for the next If-Match. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Invalid request Malformed log frame (`invalid_body`) or `invalid_fold`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. */
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. `epoch_changed` (with `epoch` and `archived`), `epochs_disabled` (phase setting off, or a compaction), `external_write`, or `client_outdated` for an old client on a document with a log. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            412: components["responses"]["JmapPreconditionFailed"];
-            /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). */
+            /** @description Precondition failed Fold or compaction: the base changed (`precondition_failed`), or entries were appended after `foldsThrough`. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). `collab_update_too_large` (append, 256 KiB Yjs part), `collab_log_full`, `collab_base_too_large` (Docs 8 MiB, Sheets 16 MiB, text fields 2 MiB), or `markdown_too_large`. */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
             /** @description `title_required`: the title is blank. */
@@ -16577,16 +16841,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
-            /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. */
+            /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. Fold or compaction without `If-Match` or `If-None-Match`. */
             428: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
                 };
             };
         };
@@ -16693,7 +16957,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16807,7 +17071,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16894,7 +17158,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -16904,7 +17168,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
@@ -16913,7 +17177,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -16924,7 +17188,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -16939,13 +17203,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description All app passwords revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -16963,13 +17225,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description App password revoked */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -16979,7 +17239,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17050,13 +17310,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Reset */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
@@ -17065,7 +17323,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description User not found (`not_found`) */
@@ -17074,7 +17332,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17107,7 +17365,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17117,7 +17375,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Two-factor is already on (`mfa_already_enabled`) */
@@ -17126,7 +17384,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many sign-in attempts (`throttled`) */
@@ -17135,7 +17393,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17154,13 +17412,11 @@ export interface operations {
         };
         responses: {
             /** @description Two-factor is off */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Code missing */
             400: {
@@ -17168,7 +17424,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17178,7 +17434,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Two-factor is not on (`mfa_not_enabled`) */
@@ -17187,7 +17443,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -17196,7 +17452,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17229,7 +17485,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17239,7 +17495,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Two-factor is already on (`mfa_already_enabled`) */
@@ -17248,7 +17504,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -17257,7 +17513,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17290,7 +17546,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17300,7 +17556,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Two-factor is not on (`mfa_not_enabled`) */
@@ -17309,7 +17565,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -17318,7 +17574,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17458,7 +17714,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17499,7 +17755,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Busy time could not be worked out completely */
@@ -17508,7 +17764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17541,7 +17797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many forks from this client (10 per minute). */
@@ -17550,7 +17806,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17591,7 +17847,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17601,7 +17857,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17620,7 +17876,7 @@ export interface operations {
         };
         responses: {
             /** @description The named version */
-            200: {
+            201: {
                 headers: {
                     Deprecation: components["headers"]["Deprecation"];
                     [name: string]: unknown;
@@ -17635,7 +17891,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17645,7 +17901,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
@@ -17654,7 +17910,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17688,7 +17944,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17698,7 +17954,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
@@ -17707,7 +17963,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileVersionRebaseError"];
+                    "application/problem+json": components["schemas"]["FileVersionRebaseError"];
                 };
             };
             /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
@@ -17716,7 +17972,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
@@ -17725,7 +17981,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
@@ -17734,7 +17990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17770,7 +18026,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17780,7 +18036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
@@ -17789,7 +18045,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17833,7 +18089,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `version_corrupt`: the stored version does not rebuild to its sha256. No text is returned. */
@@ -17842,7 +18098,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17874,7 +18130,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17884,7 +18140,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
@@ -17893,7 +18149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
@@ -17902,7 +18158,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17942,7 +18198,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -17975,7 +18231,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -17986,7 +18242,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
@@ -17995,7 +18251,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
@@ -18006,7 +18262,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18047,7 +18303,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18154,7 +18410,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -18218,7 +18474,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -18237,13 +18493,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18253,7 +18507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18287,7 +18541,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many callbacks from this address (`rate_limited`). Carries `Retry-After`. */
@@ -18296,7 +18550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18332,7 +18586,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -18341,7 +18595,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18374,7 +18628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid token */
@@ -18383,7 +18637,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -18392,7 +18646,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -18401,7 +18655,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The workspace could not be used */
@@ -18410,7 +18664,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests */
@@ -18419,7 +18673,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18455,7 +18709,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18532,13 +18786,11 @@ export interface operations {
         };
         responses: {
             /** @description Generic acknowledgement (no enumeration) */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -18546,7 +18798,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many sign-in link requests */
@@ -18555,7 +18807,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18593,7 +18845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests */
@@ -18602,7 +18854,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description JWT not configured */
@@ -18611,7 +18863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18646,7 +18898,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown, used or revoked invitation, or a blocked guest. */
@@ -18655,7 +18907,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way. */
@@ -18664,7 +18916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
@@ -18673,7 +18925,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many requests from this client. */
@@ -18682,7 +18934,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18716,7 +18968,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown share or pending invitation. */
@@ -18725,7 +18977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18807,7 +19059,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18836,7 +19088,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18869,7 +19121,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts from this address */
@@ -18878,7 +19130,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Token signing is not configured */
@@ -18887,7 +19139,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18908,13 +19160,11 @@ export interface operations {
         };
         responses: {
             /** @description Signed out; the answer is the same for an unknown token */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description `refresh_token` is missing */
             400: {
@@ -18922,7 +19172,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts from this address */
@@ -18931,7 +19181,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -18970,13 +19220,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Device signed out */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -18986,7 +19234,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19043,7 +19291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown value (`invalid_request`) */
@@ -19052,7 +19300,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19086,7 +19334,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19128,15 +19376,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Purged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
@@ -19145,7 +19389,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Project not found */
@@ -19154,7 +19398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not archived, or the default Project */
@@ -19163,7 +19407,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             500: components["responses"]["ServerError"];
@@ -19337,7 +19581,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19354,14 +19598,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
@@ -19386,7 +19628,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        ok: boolean;
                         deletedProjects: number;
                     };
                 };
@@ -19399,7 +19640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Group not found */
@@ -19408,7 +19649,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19425,13 +19666,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Group updated */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -19439,7 +19678,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -19449,7 +19688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Group not found */
@@ -19458,7 +19697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19495,7 +19734,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid token */
@@ -19504,7 +19743,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19513,7 +19752,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19522,7 +19761,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19531,7 +19770,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19562,7 +19801,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19571,7 +19810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19580,7 +19819,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19589,7 +19828,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19606,15 +19845,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             /** @description Missing or invalid token */
             401: {
@@ -19622,7 +19857,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19631,7 +19866,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19640,7 +19875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19678,7 +19913,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19687,7 +19922,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19696,7 +19931,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19731,7 +19966,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid token */
@@ -19740,7 +19975,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19749,7 +19984,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19758,7 +19993,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19767,7 +20002,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19804,7 +20039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing or invalid token */
@@ -19813,7 +20048,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19822,7 +20057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19831,7 +20066,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19840,7 +20075,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19871,7 +20106,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19880,7 +20115,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19889,7 +20124,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19898,7 +20133,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19915,15 +20150,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ok?: boolean;
-                    };
-                };
+                content?: never;
             };
             /** @description Missing or invalid token */
             401: {
@@ -19931,7 +20162,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19940,7 +20171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -19949,7 +20180,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict with the current state */
@@ -19958,7 +20189,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -19989,7 +20220,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -19998,7 +20229,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -20007,7 +20238,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20038,7 +20269,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */
@@ -20047,7 +20278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not found */
@@ -20056,7 +20287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20074,13 +20305,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Membership added */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20100,13 +20329,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Membership removed */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20144,7 +20371,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Wrong or already used code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
@@ -20153,7 +20380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown, expired, used or `oauth` challenge (`not_found`) */
@@ -20162,7 +20389,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -20171,7 +20398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The stored secret cannot be read (`mfa_unavailable`); an admin reset fixes it */
@@ -20180,7 +20407,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20217,7 +20444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
@@ -20226,7 +20453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown, expired, used, `oauth` or non-`replace` challenge (`not_found`) */
@@ -20235,7 +20462,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
@@ -20244,7 +20471,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             503: components["responses"]["ServiceUnavailable"];
@@ -20282,7 +20509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
@@ -20291,7 +20518,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
@@ -20300,7 +20527,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
@@ -20309,7 +20536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`) */
@@ -20318,7 +20545,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20351,7 +20578,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description The time to skip has ended (`mfa_setup_required`) */
@@ -20360,7 +20587,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
@@ -20369,7 +20596,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too many attempts (`throttled`) */
@@ -20378,7 +20605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20436,7 +20663,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -20448,7 +20675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20465,14 +20692,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20491,14 +20716,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20509,7 +20732,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20526,14 +20749,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20544,7 +20765,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20561,14 +20782,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Done */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TeamWriteResponse"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -20579,7 +20798,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -20697,18 +20916,472 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Local delivery acknowledged */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["NotificationOkResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
             404: components["responses"]["JmapNotFound"];
+        };
+    };
+    appendFilesCollaborationUpdate: {
+        parameters: {
+            query: {
+                path: string;
+                /** @description FileNode id of the document the client opened (#1751). When that file is no longer at `path` (renamed or moved elsewhere, or another file took the path) the save is refused with 404 and nothing is written. Without it a save may create the file. */
+                node?: string;
+            };
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getFilesCollaborationArchive: {
+        parameters: {
+            query: {
+                path: string;
+                epoch: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    appendTasksItemTextUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getTasksItemTextArchive: {
+        parameters: {
+            query: {
+                epoch: string;
+            };
+            header?: never;
+            path: {
+                /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    appendNotesItemUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
+                "X-Wgw-Collab-Epoch"?: string;
+                /** @description The content tag of the outside text the client saw, to write while the document is flagged. */
+                "X-Wgw-External-Write"?: string;
+            };
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    /** @description The new document tag. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabLogAppendResponse"];
+                };
+            };
+            /** @description Malformed log frame (`invalid_body`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No edit access (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, one the caller may not read, or the opened node is no longer at the path (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epochs_disabled`, `epoch_changed` (with `epoch` and `archived`), or `external_write`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `collab_update_too_large`, `collab_log_full` (fold first), or `markdown_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Tasks: a text write without a title (`title_required`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getNotesItemArchive: {
+        parameters: {
+            query: {
+                epoch: string;
+            };
+            header?: never;
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived epoch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or malformed `epoch`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed to open this document. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description Unknown document, or one the caller may not read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            /** @description `epoch_archive_gone`: that epoch is not (or no longer) kept. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollabLogProblem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getMailAccount: {
@@ -20868,6 +21541,28 @@ export interface operations {
             };
         };
     };
+    deleteMailImageSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                senderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not on the caller's list any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getMailImage: {
         parameters: {
             query: {
@@ -20901,6 +21596,58 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    updateMailAccountDriveFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            /** @description Not a folder id, or not a folder the caller sees */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The folder is outside the mailbox's own Drive */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No mail account is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     testMailAccount: {
@@ -20952,26 +21699,40 @@ export interface operations {
             };
         };
     };
-    deleteMailImageSender: {
+    discoverMailAccount: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                senderId: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDiscoverRequest"];
+            };
+        };
         responses: {
-            /** @description Not on the caller's list any more. */
-            204: {
+            /** @description What discovery found; the account when connected */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MailAccountDiscovery"];
+                };
             };
+            400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getTeamMailAccount: {
@@ -21070,109 +21831,6 @@ export interface operations {
             404: components["responses"]["JmapNotFound"];
         };
     };
-    testTeamMailAccount: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The mail account */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MailAccountState"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            /** @description No mail account is connected */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description A server refused the login */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Too many logins in the window */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    updateMailAccountDriveFolder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
-            };
-        };
-        responses: {
-            /** @description The mail account */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MailAccountState"];
-                };
-            };
-            /** @description Not a folder id, or not a folder the caller sees */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description The folder is outside the mailbox's own Drive */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No mail account is connected */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     updateTeamMailAccountDriveFolder: {
         parameters: {
             query?: never;
@@ -21227,32 +21885,47 @@ export interface operations {
             };
         };
     };
-    discoverMailAccount: {
+    testTeamMailAccount: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                teamSlug: string;
+            };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MailAccountDiscoverRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description What discovery found; the account when connected */
+            /** @description The mail account */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MailAccountDiscovery"];
+                    "application/json": components["schemas"]["MailAccountState"];
                 };
             };
-            400: components["responses"]["JmapBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["JmapForbidden"];
-            /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+            /** @description No mail account is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A server refused the login */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many logins in the window */
             429: {
                 headers: {
                     [name: string]: unknown;

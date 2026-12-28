@@ -1,9 +1,7 @@
 import {
-  fetchTasksLiveBootstrap,
+  fetchTasksLiveBootstrapWithState,
   isTasksCannotCalculateChanges,
-  listTaskListChanges,
-  listTaskLists,
-  listTasks,
+  pullTasksChanges,
 } from "@/lib/api/wgw/tasks";
 import { withOutboxLock, withOutboxLockIfFree } from "@/lib/offline/core/connectivity-sync-runner";
 import { isCrossTabLockTimeout } from "@/lib/offline/core/cross-tab-lock";
@@ -11,14 +9,15 @@ import { inSyncScope, syncPassAllowed, syncScope } from "@/lib/offline/core/lean
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import {
+  ingestRemoteTaskChanges,
   ingestRemoteTaskList,
   ingestRemoteTaskListDestroyed,
   readTasksPendingWrites,
-  reconcileTaskListResync,
   reconcileTasksSnapshot,
   type TaskFilter,
 } from "@/lib/offline/tasks/tasks-inbound";
 import {
+  listCachedTasksForList,
   readTasksChangesState,
   writeTasksChangesState,
 } from "@/lib/offline/tasks/tasks-offline-store";
@@ -58,18 +57,17 @@ async function taskFilter(username: string): Promise<TaskFilter> {
 /**
  * Full snapshot after `cannotCalculateChanges` (or with no stored state):
  * the existing bootstrap load, reconciled so queued local writes survive.
+ * The state comes from the snapshot's own request, read before the tasks.
  */
 async function fullResync(username: string): Promise<TasksInboundSyncResult> {
-  // Taken before the snapshot: a change in between shows up again next pull.
-  const { newState } = await listTaskListChanges(null);
-  const snapshot = await fetchTasksLiveBootstrap();
+  const { bootstrap, state } = await fetchTasksLiveBootstrapWithState();
   await reconcileTasksSnapshot(
     username,
-    snapshot.data.taskLists,
-    snapshot.data.tasks,
+    bootstrap.data.taskLists,
+    bootstrap.data.tasks,
     await taskFilter(username),
   );
-  await writeTasksChangesState(username, newState);
+  await writeTasksChangesState(username, state);
   return { changed: true, usedFullResync: true };
 }
 
@@ -79,47 +77,57 @@ async function pull(username: string): Promise<TasksInboundSyncResult> {
   const since = await readTasksChangesState(username);
   if (since === null) return fullResync(username);
 
+  // One request: what changed in lists and tasks, and the changed records.
+  // A failed request leaves the cache as it is.
   let delta;
   try {
-    delta = await listTaskListChanges(since);
+    delta = await pullTasksChanges(since);
   } catch (error) {
     if (!isTasksCannotCalculateChanges(error)) throw error;
     return fullResync(username);
   }
 
-  const touched = [...new Set([...delta.created, ...delta.updated])];
-  if (touched.length === 0 && delta.destroyed.length === 0) {
+  const { lists, tasks } = delta;
+  if (
+    lists.records.length +
+      lists.destroyed.length +
+      tasks.records.length +
+      tasks.destroyed.length ===
+    0
+  ) {
     if (delta.newState !== since) await writeTasksChangesState(username, delta.newState);
     return { changed: false, usedFullResync: false };
   }
 
-  // Fetch everything first, so a failed request leaves the cache as it is.
-  const remoteLists = touched.length > 0 ? await listTaskLists() : [];
-  const listsById = new Map(remoteLists.map((list) => [list.id, list]));
-  // A list gone between the two requests is reported destroyed next pull.
-  const relisted = await Promise.all(
-    touched
-      .filter((id) => listsById.has(id))
-      .map(async (taskListId) => ({ taskListId, tasks: await listTasks({ taskListId }) })),
-  );
-
-  const accepts = await taskFilter(username);
-  for (const { taskListId, tasks } of relisted) {
-    const pending = await readTasksPendingWrites(username);
-    await ingestRemoteTaskList(username, listsById.get(taskListId)!, pending);
-    await reconcileTaskListResync(username, taskListId, tasks, pending, accepts);
+  const pending = await readTasksPendingWrites(username);
+  for (const list of lists.records) {
+    await ingestRemoteTaskList(username, list, pending);
   }
-  for (const taskListId of delta.destroyed) {
-    await ingestRemoteTaskListDestroyed(username, taskListId);
+  // The tasks of a list that is gone are reported destroyed too; the list's own
+  // removal below handles them (and their clashes) once.
+  const inGoneLists = new Set<string>();
+  for (const taskListId of lists.destroyed) {
+    for (const task of await listCachedTasksForList(username, taskListId)) inGoneLists.add(task.id);
+  }
+  // A task this device already holds stays fresh, also outside the `lean` window.
+  await ingestRemoteTaskChanges(
+    username,
+    tasks.records,
+    tasks.destroyed.filter((id) => !inGoneLists.has(id)),
+    pending,
+    await taskFilter(username),
+  );
+  for (const taskListId of lists.destroyed) {
+    await ingestRemoteTaskListDestroyed(username, taskListId, pending);
   }
   await writeTasksChangesState(username, delta.newState);
   return { changed: true, usedFullResync: false };
 }
 
 /**
- * Pull server changes into the Tasks cache: `GET tasks/tasklists/changes`
- * since the stored state, then re-list and reconcile each created or updated
- * list and drop destroyed ones. Runs under the outbox lock so it never races a
+ * Pull server changes into the Tasks cache: `TaskList/changes` and
+ * `Task/changes` since the stored state with the changed records, in one JMAP
+ * request; upsert what changed and drop what was destroyed. Runs under the outbox lock so it never races a
  * flush. Returns undefined when the lock was busy (`waitForLock` false) or did
  * not come free in time; throws when a request fails (the cache is untouched).
  */

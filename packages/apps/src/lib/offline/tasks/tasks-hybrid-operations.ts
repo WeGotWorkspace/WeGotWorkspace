@@ -16,19 +16,19 @@ import {
   deleteTaskList,
   fetchTasksAccountPart,
   fetchTasksLiveBootstrap,
+  fetchTasksLiveBootstrapWithState,
   getTask,
   importTasksLive,
-  listTaskListChanges,
   listTaskListMembers,
+  moveTask,
   patchTask,
   patchTaskList,
-  putTask,
+  readTasksState,
 } from "@/lib/api/wgw/tasks";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   applyTaskPatch,
-  taskCreateFromTask,
   taskEtag,
   withExplicitAlertsClear,
 } from "@/lib/offline/tasks/tasks-patch-merge";
@@ -380,10 +380,7 @@ export function createHybridTasksOperations(username: string): TasksAPIOperation
       }
       const etag = concurrencyEtag(existing, opts);
       try {
-        const task = await putTask(taskId, taskCreateFromTask(existing, taskListId), {
-          ...opts,
-          ifMatch: etag,
-        });
+        const task = await moveTask(taskId, taskListId, { ...opts, ifMatch: etag });
         await upsertTaskInCache(username, task, false);
         await runner.flush();
         return task;
@@ -545,11 +542,15 @@ export async function fetchTasksHybridBootstrap(): Promise<
 > {
   const knownUsername = readOfflineTasksUsername();
   const expectedStored = knownUsername ? await readTasksChangesState(knownUsername) : undefined;
-  // Taken before the snapshot: a change in between shows up again next pull.
-  const changesState = await listTaskListChanges(null).then(
-    (delta) => delta.newState,
-    () => null,
-  );
+  // With a cache to reuse, one small read tells whether anything changed since it.
+  // Without one, the snapshot reads its own state and this request is not needed.
+  const changesState =
+    knownUsername && expectedStored
+      ? await readTasksState().then(
+          (state) => state,
+          () => null,
+        )
+      : null;
   // The server's list state is what the cache was last reconciled to: nothing changed,
   // so another tab (or this one a moment ago) already holds every list and task.
   // Only the account part (shared reads, no request) is taken fresh.
@@ -569,7 +570,8 @@ export async function fetchTasksHybridBootstrap(): Promise<
       }
     }
   }
-  const bootstrap = await fetchTasksLiveBootstrap();
+  // The snapshot's state is read before its tasks: a change in between shows up again next pull.
+  const { bootstrap, state: snapshotState } = await fetchTasksLiveBootstrapWithState();
   const username = bootstrap.session.user.username;
   if (!username) {
     throw new Error("Tasks bootstrap missing username");
@@ -580,7 +582,7 @@ export async function fetchTasksHybridBootstrap(): Promise<
   const written = await writeTasksSnapshotWithState(
     username,
     bootstrap,
-    changesState,
+    snapshotState,
     // Only meaningful when the remembered account is the one signing in.
     knownUsername === username ? expectedStored : undefined,
   );

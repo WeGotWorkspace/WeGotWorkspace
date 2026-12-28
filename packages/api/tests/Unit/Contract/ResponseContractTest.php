@@ -22,17 +22,17 @@ final class ResponseContractTest extends TestCase
             'GET',
             self::LIST,
             404,
-            'application/json',
-            '{"error":"Task list not found.","code":"notFound"}',
+            'application/problem+json',
+            '{"type":"about:blank","title":"Not Found","status":404,"detail":"Task list not found.","code":"not_found","error":"Task list not found."}',
         ));
     }
 
     public function test_a_body_that_misses_a_required_property_does_not_match(): void
     {
-        $mismatch = ResponseContract::shared()->mismatch('GET', self::LIST, 404, 'application/json', '{}');
+        $mismatch = ResponseContract::shared()->mismatch('GET', self::LIST, 404, 'application/problem+json', '{}');
 
         $this->assertNotNull($mismatch);
-        $this->assertStringContainsString('error', $mismatch);
+        $this->assertStringContainsString('type', $mismatch);
     }
 
     public function test_a_status_the_operation_does_not_document_does_not_match(): void
@@ -65,8 +65,9 @@ final class ResponseContractTest extends TestCase
     public function test_the_baseline_only_names_operations_in_the_contract(): void
     {
         $contract = ResponseContract::shared();
-        $this->addToAssertionCount(1); // the baseline may be empty
-        foreach (array_keys(ContractRecorder::baselineMismatches()) as $key) {
+        $keys = array_keys(ContractRecorder::baselineMismatches());
+        $this->assertSame(count($keys), count(array_unique($keys)));
+        foreach ($keys as $key) {
             [$method, $path] = explode(' ', $key);
             $this->assertTrue($contract->hasOperation($method, $path), $key);
         }

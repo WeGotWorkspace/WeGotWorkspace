@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Oidc;
 
+use App\Http\Support\ApiProblem;
 use App\Models\OidcFlow;
 use App\Support\Net\SafeFetchException;
 use App\Support\PublicAppUrl;
@@ -248,7 +249,7 @@ final class OidcRelyingParty
     {
         $response = $handler instanceof OidcPurposeHandler
             ? $handler->fail($reason, $flow instanceof OidcFlow ? $this->contextOf($flow) : null, $request)
-            : response()->json(['error' => 'Sign-in could not be completed.', 'code' => 'oidc_failed'], 400);
+            : ApiProblem::response(400, 'Sign-in could not be completed.', 'oidc_failed');
 
         return $this->withoutCookie($response);
     }

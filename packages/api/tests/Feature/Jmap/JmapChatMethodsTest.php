@@ -140,7 +140,7 @@ final class JmapChatMethodsTest extends WgwDatabaseTestCase
 
         // Delete is a tombstone: arrives as updated (never destroyed), and
         // /get returns deletedAt set with an empty body.
-        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$messageId)->assertNoContent();
         $afterDelete = $this->jmap('alice', [
             ['ChatMessage/changes', ['accountId' => 'alice', 'sinceState' => $afterEdit['newState']], 'c0'],
             ['ChatMessage/get', ['accountId' => 'alice', 'ids' => [$messageId]], 'c1'],
@@ -296,7 +296,7 @@ final class JmapChatMethodsTest extends WgwDatabaseTestCase
             ['ChatMessage/get', ['accountId' => 'alice', 'ids' => []], 'c0'],
         ])->assertOk()->json('methodResponses.0.1.state');
 
-        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
 
         // Channel-level destroyed is the client's cue to prune the channel's
         // cached messages; ChatMessage/changes drops the channel silently.

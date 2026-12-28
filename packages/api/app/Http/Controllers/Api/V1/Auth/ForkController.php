@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Resources\Api\V1\AuthTokenResource;
+use App\Http\Support\ApiProblem;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\RefreshCookie;
 use Illuminate\Http\JsonResponse;
@@ -45,7 +46,7 @@ final class ForkController
 
     private function unauthorized(string $message): JsonResponse
     {
-        return response()->json(['error' => $message, 'code' => 'unauthorized'], 401)
+        return ApiProblem::response(401, $message, 'unauthorized')
             ->withCookie($this->refreshCookie->forget());
     }
 }

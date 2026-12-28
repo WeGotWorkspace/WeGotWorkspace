@@ -37,7 +37,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->postJson('/api/v1/admin/search/jobs')
-            ->assertOk()
+            ->assertAccepted()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('message', 'Search reindex completed.');
 
@@ -58,7 +58,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->postJson('/api/v1/admin/search/jobs')
-            ->assertOk()
+            ->assertAccepted()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('message', 'Search reindex completed.');
 
@@ -158,7 +158,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->postJson('/api/v1/admin/search/jobs')
-            ->assertOk()
+            ->assertAccepted()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('message', 'Search reindex completed.');
     }

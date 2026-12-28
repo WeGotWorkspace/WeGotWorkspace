@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\ApiProblem;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,9 +87,6 @@ final class CspReportBodyLimit
 
     private function tooLarge(): JsonResponse
     {
-        return response()->json([
-            'error' => 'CSP report is larger than 8 KiB.',
-            'code' => 'post_too_large',
-        ], 413);
+        return ApiProblem::response(413, 'CSP report is larger than 8 KiB.', 'post_too_large');
     }
 }

@@ -44,7 +44,7 @@ final class NotesCollabEmptyBodyTest extends WgwDatabaseTestCase
             self::STATE,
             ['If-None-Match' => '*'],
             'Only a title',
-        )->assertOk();
+        )->assertNoContent();
 
         $this->asBob()->getJson('/api/v1/notes/items/'.$id)
             ->assertOk()

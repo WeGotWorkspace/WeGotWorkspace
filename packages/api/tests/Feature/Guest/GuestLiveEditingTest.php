@@ -50,7 +50,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->shareId = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     protected function tearDown(): void
@@ -130,13 +130,13 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $otherShare = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/workspace/other.md',
             'kind' => 'member',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
         [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
         $this->flushHeaders();
         $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$otherShare.'/invites', [
             'email' => 'gina@outside.example',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $token = null;
         Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$token): bool {
             preg_match('~#token=([a-f0-9]{64})~', $mail->outbound->textBody, $m);
@@ -188,7 +188,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$this->shareId.'/invites', [
             'email' => $email,
             'access' => $access,
-        ])->assertOk();
+        ])->assertCreated();
         $token = null;
         Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$token): bool {
             preg_match('~#token=([a-f0-9]{64})~', $mail->outbound->textBody, $m);

@@ -13,7 +13,7 @@ use Tests\Support\Contract\SpecConventions;
  */
 final class SpecConventionsRulesTest extends TestCase
 {
-    private const ERROR = ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]];
+    private const ERROR = ['content' => ['application/problem+json' => ['schema' => ['$ref' => '#/components/schemas/ProblemDetails']]]];
 
     public function test_a_clean_operation_breaks_no_rule(): void
     {
@@ -31,7 +31,7 @@ final class SpecConventionsRulesTest extends TestCase
             '/tasks/items/{taskId}' => ['patch' => [
                 'operationId' => 'updateTask',
                 'parameters' => [['in' => 'header', 'name' => 'If-Match', 'schema' => ['type' => 'string']]],
-                'responses' => ['204' => ['description' => 'Saved'], '412' => self::ERROR, '409' => $this->json(['allOf' => [['$ref' => '#/components/schemas/Error']]])],
+                'responses' => ['204' => ['description' => 'Saved'], '412' => self::ERROR, '409' => ['description' => 'Conflict', 'content' => ['application/problem+json' => ['schema' => ['allOf' => [['$ref' => '#/components/schemas/ProblemDetails']]]]]]],
             ]],
         ]);
 
@@ -68,7 +68,47 @@ final class SpecConventionsRulesTest extends TestCase
             'data-wrapper' => [],
             'camel-case' => [],
             'paging' => [],
+            'status-code' => [],
         ], $violations);
+    }
+
+    public function test_a_status_code_says_what_happened(): void
+    {
+        $ok = ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/OkResponse']]]];
+
+        $violations = $this->check([
+            '/tasks/items' => ['post' => ['operationId' => 'createTask', 'responses' => ['200' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/items/{taskId}' => [
+                'delete' => ['operationId' => 'deleteTask', 'responses' => ['200' => $ok]],
+                'put' => ['operationId' => 'replaceTask', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean']]])]],
+            ],
+            '/tasks/lists' => ['post' => ['operationId' => 'createTaskList', 'responses' => ['201' => $this->json(['$ref' => '#/components/schemas/Task'])]]],
+            '/tasks/lists/{taskListId}' => ['delete' => ['operationId' => 'deleteTaskList', 'responses' => ['204' => ['description' => 'Gone']]]],
+            '/auth/token' => ['post' => ['operationId' => 'createAuthToken', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/things' => ['post' => ['operationId' => 'createAdminThing', 'responses' => ['204' => ['description' => 'Done']]]],
+            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['200' => $this->json(['type' => 'object'])]]],
+            '/admin/update-jobs' => ['post' => ['operationId' => 'startUpdateJob', 'responses' => ['202' => $this->json(['type' => 'object'])]]],
+        ]);
+
+        $this->assertSame([
+            'DELETE /tasks/items/{taskId} 200 OkResponse',
+            'POST /admin/search/jobs job start without 202',
+            'POST /admin/things create without 201',
+            'POST /tasks/items create without 201',
+            'PUT /tasks/items/{taskId} 200 ok-only body',
+        ], $violations['status-code']);
+    }
+
+    public function test_a_success_body_drops_ok_next_to_its_data(): void
+    {
+        $okAndSaved = $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean'], 'saved' => ['type' => 'array']]]);
+        $violations = $this->check([
+            '/admin/settings' => ['put' => ['operationId' => 'replaceAdminSettings', 'responses' => ['200' => $okAndSaved]]],
+            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['202' => $okAndSaved]]],
+            '/admin/settings/state' => ['get' => ['operationId' => 'getSettingsState', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['saved' => ['type' => 'array']]])]]],
+        ]);
+
+        $this->assertSame(['PUT /admin/settings 200 ok field'], $violations['status-code']);
     }
 
     public function test_a_single_resource_comes_back_without_a_data_wrapper(): void
@@ -222,6 +262,72 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['Entry.editedAt', 'Entry.modifiedAt', 'Entry.updated'], (new SpecConventions($doc))->violations()['date-time']);
     }
 
+    public function test_a_start_end_or_due_says_which_kind_of_time_it_is(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Event' => ['type' => 'object', 'properties' => [
+                    'start' => ['$ref' => '#/components/schemas/JmapLocalDateTime'],
+                    'end' => ['type' => 'string'],
+                    'due' => ['anyOf' => [['$ref' => '#/components/schemas/JmapLocalDateTime'], ['type' => 'null']]],
+                ]],
+                'Notice' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => ['string', 'null'], 'format' => 'date-time'],
+                    'due' => ['type' => ['string', 'null']],
+                ]],
+                'Day' => ['type' => 'object', 'properties' => [
+                    'start' => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Event.end', 'Notice.due'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
+    public function test_a_time_reference_points_at_a_time(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Clock' => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$'],
+                'Label' => ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]],
+                'Slot' => ['type' => 'object', 'properties' => [
+                    'start' => ['$ref' => '#/components/schemas/Clock'],
+                    'end' => ['$ref' => '#/components/schemas/Label'],
+                    'due' => ['allOf' => [['$ref' => '#/components/schemas/JmapUTCDateTime']]],
+                ]],
+                'Window' => ['type' => 'object', 'properties' => [
+                    'start' => ['anyOf' => [['type' => 'string', 'format' => 'date-time'], ['type' => 'null']]],
+                    'end' => ['anyOf' => [['$ref' => '#/components/schemas/Label'], ['type' => 'null']]],
+                ]],
+                'JmapUTCDateTime' => ['type' => 'string', 'format' => 'date-time'],
+            ]],
+        ];
+
+        $this->assertSame(['Slot.end', 'Window.end'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
+    public function test_a_completed_time_is_a_date_time(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Task' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => ['string', 'null']],
+                ]],
+                'Done' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => ['string', 'null'], 'format' => 'date-time'],
+                ]],
+                'Progress' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => 'integer'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Task.completed'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
     public function test_a_path_parameter_is_named_after_its_thing(): void
     {
         $op = fn (string $id): array => ['get' => ['operationId' => $id, 'responses' => ['204' => ['description' => 'Done']]]];
@@ -310,11 +416,13 @@ final class SpecConventionsRulesTest extends TestCase
                     '404' => $problem(['type' => 'object']),
                     '409' => $this->json(['$ref' => '#/components/schemas/ProblemDetails']),
                     '422' => $problem(['$ref' => '#/components/schemas/Error']),
+                    '401' => $this->json(['$ref' => '#/components/schemas/Error']),
                 ],
             ]],
         ]);
 
-        $this->assertSame(['POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
+        // The old { error, code } body on application/json no longer counts (#3142).
+        $this->assertSame(['POST /jmap 401', 'POST /jmap 404', 'POST /jmap 409', 'POST /jmap 422'], $violations['error-schema']);
     }
 
     public function test_the_openapi_3_0_nullable_keyword_is_named_wherever_it_hides(): void

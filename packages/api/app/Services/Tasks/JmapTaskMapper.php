@@ -6,6 +6,7 @@ namespace App\Services\Tasks;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarObject;
+use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
 
 /**
  * The draft-ietf-jmap-tasks-07 wire shape of a task (#3170, spec decision 3),
@@ -17,7 +18,8 @@ use App\Models\CalendarObject;
  * `percentComplete`, the shared list tags (VTODO CATEGORIES) become
  * `keywords`, and `useDefaultAlerts` is always false. `etag` and `icsProps`
  * are not sent: concurrency uses JMAP states, and unknown properties stay in
- * the stored ICS.
+ * the stored ICS. `recurrenceRules` is RFC 8984 as in REST; the REST-only
+ * legacy copy (`recurrenceRulesLegacy`, #3145) is not sent.
  *
  * Write: {@see self::toRestPayload()} turns a (partial) JMAP Task into the
  * REST payload the repository writes, so every write keeps the one VTODO
@@ -35,7 +37,9 @@ final class JmapTaskMapper
     public const DEFAULT_PROGRESS = 'needs-action';
 
     /** REST-only fields: never sent over JMAP, refused on a JMAP write. */
-    private const REST_ONLY_FIELDS = ['taskListId', 'workflowStatus', 'categories', 'etag', 'icsProps'];
+    private const REST_ONLY_FIELDS = [
+        'taskListId', 'workflowStatus', 'categories', 'etag', 'icsProps', IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES,
+    ];
 
     public function __construct(
         private readonly TaskMapper $tasks,
@@ -83,7 +87,7 @@ final class JmapTaskMapper
                 'recurrenceOverrides' => $jmap[$key] = is_array($value)
                     ? array_map(static fn ($patch) => is_array($patch) ? self::overrideFromRest($patch) : $patch, $value)
                     : $value,
-                'etag', 'icsProps' => null,
+                'etag', 'icsProps', IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES => null,
                 default => $jmap[$key] = $value,
             };
         }

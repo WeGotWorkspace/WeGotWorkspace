@@ -23,19 +23,9 @@ use App\Services\Mcp\McpOAuthSubscriber;
 use App\Services\Mcp\McpRedirectUris;
 use App\Services\Mcp\McpScopes;
 use App\Services\Mcp\PassportKeyStore;
-use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\MinishlinkWebPushSender;
-use App\Services\Notify\NotificationSource;
 use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
-use App\Services\Notify\Sources\AlertDueNotificationSource;
-use App\Services\Notify\Sources\CalendarSchedulingNotificationSource;
-use App\Services\Notify\Sources\ChatNotificationSource;
-use App\Services\Notify\Sources\CollectionSharedNotificationSource;
-use App\Services\Notify\Sources\DocsNotificationSource;
-use App\Services\Notify\Sources\MeetNotificationSource;
-use App\Services\Notify\Sources\TaskMentionNotificationSource;
-use App\Services\Notify\Sources\TaskNoticeNotificationSource;
 use App\Services\Notify\WebPushSender;
 use App\Services\Principal\PrincipalSignalingService;
 use App\Services\Rtc\MeetVideoFramesGate;
@@ -67,15 +57,8 @@ class AppServiceProvider extends ServiceProvider
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
         $this->app->scoped(SubscriptionCalendars::class);
-        // Each kind that stores references names its source here (#3034).
-        $this->app->tag([AlertDueNotificationSource::class, CalendarSchedulingNotificationSource::class, ChatNotificationSource::class, CollectionSharedNotificationSource::class, DocsNotificationSource::class, MeetNotificationSource::class, TaskMentionNotificationSource::class, TaskNoticeNotificationSource::class], NotificationSource::TAG);
-        // Who is from outside is asked once per request or job: the inbox and its views share it (#3034).
-        $this->app->scoped(ExternalNotifications::class);
-        // Resolved sources are kept for one request or job (#3034).
-        $this->app->scoped(NotificationViews::class, static fn ($app): NotificationViews => new NotificationViews(
-            $app->tagged(NotificationSource::TAG),
-            $app->make(ExternalNotifications::class),
-        ));
+        // Notification sources and the views that read them (#3034).
+        NotificationViews::register($this->app);
         $this->app->singleton(DavPayloadCodec::class, PlainDavPayloadCodec::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(MailImageCache::class, static fn (): MailImageCache => MailImageCache::fromConfig());

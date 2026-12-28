@@ -10,6 +10,7 @@ use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Projects of the caller's Teams (#817). Reading needs membership of the Team;
@@ -68,11 +69,11 @@ final class ProjectsController
     }
 
     /** Purge: a team admin deletes an archived Project for good (#819). */
-    public function destroy(Request $request, string $project): JsonResponse
+    public function destroy(Request $request, string $project): Response
     {
         $this->lifecycle->purge($this->username($request), $project);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /** @return array<string, mixed> */

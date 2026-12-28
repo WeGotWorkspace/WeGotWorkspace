@@ -58,7 +58,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('http://attacker.example/api/v1/auth/password-resets', ['identifier' => 'bob'])
-            ->assertOk();
+            ->assertNoContent();
 
         $bodies = [];
         Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$bodies): bool {
@@ -83,7 +83,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'bob'])
-            ->assertOk();
+            ->assertNoContent();
 
         Mail::assertNothingSent();
     }
@@ -99,7 +99,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('/api/v1/auth/password-resets', ['identifier' => 'bob'])
-            ->assertOk();
+            ->assertNoContent();
 
         Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail): bool {
             $this->assertStringContainsString('https://host.example/wgw/login/reset?token=', (string) $mail->outbound->textBody);
@@ -147,7 +147,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         // carol (second admin) demotes alice.
         $this->withBearer($this->login('carol')['access_token'])
             ->patchJson('/api/v1/admin/users/alice', ['isAdmin' => false])
-            ->assertOk();
+            ->assertNoContent();
 
         $refreshed = $this->postRefresh($alice['refresh_token']);
         if ($refreshed->status() === 401) {
@@ -177,7 +177,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->login('carol')['access_token'])
             ->patchJson('/api/v1/admin/users/alice', ['isAdmin' => false])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->withBearer($alice['access_token'])
             ->getJson('/api/v1/admin/state')

@@ -176,8 +176,7 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
 
         $this->asUser('alice')
             ->deleteJson($taskUrl, [], $this->withIfMatch($this->fetchEtagFromGetAs('alice', $taskUrl)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
     }
 
     public function test_owner_can_change_permission_and_revoke(): void
@@ -254,8 +253,7 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
 
         $this->asUser('alice')
             ->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->assertTrue(
             CalendarShareDismissal::query()->where('username', 'alice')->exists(),
@@ -409,8 +407,7 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
 
         $this->asUser('bob')
             ->deleteJson($taskUrl, [], $this->withIfMatch($this->fetchEtagFromGetAs('bob', $taskUrl)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
     }
 
     public function test_task_resolves_through_the_listed_instance_when_equal_shares_overlap(): void

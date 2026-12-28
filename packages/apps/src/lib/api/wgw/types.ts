@@ -47,18 +47,16 @@ import type {
   DriveSearchRequest,
   DriveContextDataResponse,
 } from "@wgw/openapi-types/drive-types";
+import type { components } from "@wgw/openapi-types/openapi-types";
 import type {
   MeetChatRequest,
-  MeetChatResponse,
   MeetJoinRequest,
   MeetJoinResponse,
   MeetLeaveRequest,
-  MeetLeaveResponse,
   MeetPeer,
   MeetPollRequest,
   MeetPollResponse,
   MeetSendRequest,
-  MeetSendResponse,
   MeetSignalEnvelope,
 } from "@wgw/openapi-types/meet-types";
 import type {
@@ -279,11 +277,10 @@ export type WgwMeetJoinResponse = MeetJoinResponse;
 export type WgwMeetPollRequest = MeetPollRequest;
 export type WgwMeetPollResponse = MeetPollResponse;
 export type WgwMeetSendRequest = MeetSendRequest;
-export type WgwMeetSendResponse = MeetSendResponse;
+/** `POST /rooms/{roomId}/events` answers the sender's pending mailbox, like a poll. */
+export type WgwMeetSendResponse = components["schemas"]["RtcPollResponse"];
 export type WgwMeetLeaveRequest = MeetLeaveRequest;
-export type WgwMeetLeaveResponse = MeetLeaveResponse;
 export type WgwMeetChatRequest = MeetChatRequest;
-export type WgwMeetChatResponse = MeetChatResponse;
 export type WgwInstallerStep = InstallerStep;
 export type WgwInstallerDbDriver = InstallerDbDriver;
 export type WgwInstallerDbState = InstallerDbState;

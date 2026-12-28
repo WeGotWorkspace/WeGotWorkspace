@@ -31,6 +31,5 @@ export type NotesCapabilitiesResponse = components["schemas"]["NotesCapabilities
 export type NotesItemsResponse = components["schemas"]["NotesItemsResponse"];
 export type NoteTagList = components["schemas"]["NoteTagList"];
 export type NoteUpsertRequest = components["schemas"]["NoteUpsertRequest"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

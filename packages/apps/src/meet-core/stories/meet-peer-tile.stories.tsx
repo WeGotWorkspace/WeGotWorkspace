@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { MeetPeerTile } from "@/meet-core/src/meet-peer-tile";
 import {
   meetStoryParameters,
@@ -133,5 +134,87 @@ export const PeerMuted: Story = {
     compact: true,
     disclosedMedia: { camera: true, mic: false },
     onMuteParticipant: STORY_NOOP,
+  },
+};
+
+/**
+ * A camera that draws for `liveMs`, then stops drawing while its track stays
+ * live: what a locked phone sends (#3027).
+ */
+function useFreezingCamera(liveMs: number): MediaStream | null {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  useEffect(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 360;
+    const context = canvas.getContext("2d");
+    if (!context || typeof canvas.captureStream !== "function") return;
+    const next = canvas.captureStream(30);
+    const started = performance.now();
+    let frameId = 0;
+    const draw = (at: number) => {
+      const x = ((at - started) / 4) % canvas.width;
+      context.fillStyle = "#20223a";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = "#4f7cff";
+      context.fillRect(x, 140, 80, 80);
+      if (at - started < liveMs) frameId = requestAnimationFrame(draw);
+    };
+    frameId = requestAnimationFrame(draw);
+    setStream(next);
+    return () => {
+      cancelAnimationFrame(frameId);
+      next.getTracks().forEach((track) => track.stop());
+    };
+  }, [liveMs]);
+  return stream;
+}
+
+function FrozenVideoTile() {
+  const stream = useFreezingCamera(1000);
+  return (
+    <MeetStoryScope variant="in-call">
+      <div className="h-80 w-full max-w-3xl p-4">
+        <div className="meet-call-stage h-full">
+          <ul className="meet-call-stage__grid h-full" data-columns="1">
+            <li className="meet-call-stage__grid-item">
+              <MeetPeerTile
+                name="Alex Morgan"
+                userId="alex"
+                remoteId="alex"
+                stream={stream}
+                spotlight
+                disclosedMedia={{ camera: true, mic: true }}
+                onMuteParticipant={STORY_NOOP}
+              />
+            </li>
+          </ul>
+        </div>
+      </div>
+    </MeetStoryScope>
+  );
+}
+
+/**
+ * Video on, but the frames stopped (a locked phone, #3027): after about three
+ * seconds the tile shows the same avatar as camera off, not the frozen frame.
+ */
+export const FrozenVideo: Story = {
+  name: "Frozen video",
+  tags: ["vitest-ci"],
+  args: { name: "Alex Morgan", stream: null },
+  render: () => <FrozenVideoTile />,
+  play: async ({ canvasElement }) => {
+    const tile = canvasElement.querySelector<HTMLElement>(".meet-peer-tile")!;
+    // Live first: the first frame replaces the avatar with the picture.
+    await waitFor(() => expect(tile.querySelector(".meet-peer-tile__fill")).toBeNull(), {
+      timeout: 4000,
+    });
+    // Then the frames stop, and the avatar comes back.
+    await waitFor(
+      () => expect(tile.querySelector(".meet-peer-tile__fill .user-avatar")).not.toBeNull(),
+      { timeout: 8000 },
+    );
+    await expect(tile.querySelector(".meet-peer-tile__fill .meet-peer-tile__caption")).toBeNull();
   },
 };

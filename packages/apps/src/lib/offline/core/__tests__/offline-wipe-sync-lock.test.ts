@@ -14,12 +14,10 @@ import {
 
 vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/wgw/tasks")>()),
-  listTaskListChanges: vi.fn(),
-  listTaskLists: vi.fn(),
-  listTasks: vi.fn(),
+  pullTasksChanges: vi.fn(),
 }));
 
-const { listTaskListChanges, listTaskLists, listTasks } = await import("@/lib/api/wgw/tasks");
+const { pullTasksChanges } = await import("@/lib/api/wgw/tasks");
 
 /**
  * Web Locks in one process, in request order: an exclusive request waits for every earlier
@@ -82,24 +80,21 @@ describe("domain wipe and a running pull", () => {
       { id: "a", name: "A" },
       { id: "b", name: "B" },
     ]);
-    vi.mocked(listTaskListChanges).mockResolvedValue({
-      oldState: "s1",
-      newState: "s2",
-      created: ["a"],
-      updated: [],
-      destroyed: [],
-    } as never);
     let release: () => void = () => {};
-    vi.mocked(listTaskLists).mockImplementation(
+    vi.mocked(pullTasksChanges).mockImplementation(
       () =>
         new Promise((resolve) => {
-          release = () => resolve([{ id: "a", name: "A" }] as never);
+          release = () =>
+            resolve({
+              newState: "s2",
+              lists: { records: [{ id: "a", name: "A" }] as never, destroyed: [] },
+              tasks: { records: [], destroyed: [] },
+            });
         }),
     );
-    vi.mocked(listTasks).mockResolvedValue([] as never);
 
     const pull = syncTasksInbound("alice", { waitForLock: true });
-    await vi.waitFor(() => expect(listTaskLists).toHaveBeenCalled());
+    await vi.waitFor(() => expect(pullTasksChanges).toHaveBeenCalled());
     const wipe = wipeOfflineDomain("tasks");
     // The wipe has to queue behind the pull, not clear under it.
     await new Promise((resolve) => setTimeout(resolve, 20));

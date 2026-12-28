@@ -13,6 +13,7 @@ use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\CardTextIndex;
@@ -50,6 +51,7 @@ use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use App\Support\Cache\ExpiredCacheEntryPruner;
 use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
@@ -639,6 +641,13 @@ Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $ima
     return Command::SUCCESS;
 })->purpose('Delete outside link preview images and icons that no message used for 180 days');
 
+Artisan::command('wgw:collab:prune', function (CollabUpdateLog $log): int {
+    $deleted = $log->prune();
+    $this->info(sprintf('Deleted %d collab epoch archive(s).', $deleted));
+
+    return Command::SUCCESS;
+})->purpose('Delete collab epoch archives outside the newest 3 of their document and older than 30 days, and unreferenced collab log blobs');
+
 Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
     $deleted = $retention->prune();
     $this->info(sprintf('Deleted %d notification(s) older than %d days.', $deleted, NotificationRetention::KEEP_DAYS));
@@ -664,6 +673,14 @@ Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePrun
 
     return Command::SUCCESS;
 })->purpose('Delete expired Team availability cache files that are never read again');
+
+Artisan::command('wgw:cache:prune-expired', function (ExpiredCacheEntryPruner $pruner): int {
+    $store = config('cache.default');
+    $result = $pruner->prune(is_string($store) ? $store : 'file');
+    $this->info(sprintf('Deleted %d expired cache entr(ies); kept %d.', $result['deleted'], $result['kept']));
+
+    return Command::SUCCESS;
+})->purpose('Delete expired entries of the default cache store (file or database) that are never read again');
 
 Artisan::command('wgw:jmap:blobs-gc {--max-seconds= : Stop starting hash steps after this many seconds (default: the step time limit, 60 on the CLI)}', function (JmapBlobMaintenance $maintenance): int {
     $maxSeconds = $this->option('max-seconds');

@@ -133,7 +133,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'comment'],
                 'carol' => ['access' => 'comment'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $rootId = $this->ulid('AD');
         $this->asAlice()->postJson($this->threadsPath(), [
@@ -192,7 +192,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'alice' => ['access' => 'comment'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function threadsPath(): string

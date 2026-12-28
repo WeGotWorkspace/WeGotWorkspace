@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 642426,
-    "brotli": 529724,
-    "reason": "Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 652641,
+    "brotli": 540229,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:admin": {
     "gzip": 33437,
@@ -15,24 +15,19 @@
     "reason": "Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 338698."
   },
   "route:contacts": {
-    "gzip": 121028,
-    "brotli": 107617,
-    "reason": "The Contacts cache reader left the entry for a lazy chunk shared with Home (#2934); Contacts now counts it in its route (+0.9 KiB gzip over main, no new code in Contacts). Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 122220,
+    "brotli": 108706,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:docs": {
-    "gzip": 455792,
-    "brotli": 390131,
-    "reason": "Rendering docs comments through the shared markdown view pulls in markdown-it (+4.7 KiB gzip, #2813, 2026-12-14)."
+    "gzip": 459204,
+    "brotli": 392946,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:drive": {
-    "gzip": 122468,
-    "brotli": 109560,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
-  },
-  "route:mail": {
-    "gzip": 334176,
-    "brotli": 282049,
-    "reason": "Offline drafts (#401): drafts kept on the device and replayed from the outbox, the draft queue, and the save state in the composer (+4.0 KiB gzip over 330041). Measured in the CI build of run 52105474929 on 2026-12-27. Earlier: The Mail send belt (#401): the per-note send lock, the pending-send rows with noteId, and the held-in-Sent $draft handling in the outbox and JMAP source (+3.5 KiB gzip over 326501). Measured in the CI build of run 51555167230 on 2026-12-24. Earlier: The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
+    "gzip": 125828,
+    "brotli": 112403,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:meet": {
     "gzip": 511965,
@@ -50,18 +45,23 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 646571,
-    "brotli": 552777,
-    "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
+    "gzip": 649941,
+    "brotli": 555472,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:tasks": {
-    "gzip": 476279,
-    "brotli": 408137,
-    "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.5 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 479145,
+    "brotli": 410562,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "total": {
-    "gzip": 2986387,
-    "brotli": 2443452,
-    "reason": "The Mail client (#401) adds its route (+36 KiB gzip over integration/401-mail at 2949341, which already had the Mail API layer). Measured in a local production build of feat/401-mail-app on 2026-12-23."
+    "gzip": 3046655,
+    "brotli": 2495566,
+    "reason": "Mail (#401) lands from integration/401-mail (#3060): the Mail client and its shared helpers (+82.4 KiB gzip over main; the Mail route itself is lazy, 90.6 KiB). Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+  },
+  "route:mail": {
+    "gzip": 92759,
+    "brotli": 82352,
+    "reason": "Mail (#401) lands on main (#3060): its own lazy chunk after Rollup moved the helpers it shares with other apps into shared chunks. Measured locally on the merged build, 2026-12-28."
   }
 }

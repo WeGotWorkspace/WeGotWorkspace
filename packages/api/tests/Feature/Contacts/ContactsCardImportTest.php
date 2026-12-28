@@ -320,7 +320,7 @@ VCARD;
             '',
         )
             ->assertStatus(400)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('error', 'vCard body is required.');
     }
 
@@ -341,7 +341,7 @@ VCARD;
             '',
         )
             ->assertStatus(413)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('code', 'post_too_large');
     }
 
@@ -362,7 +362,7 @@ VCARD;
             '',
         )
             ->assertStatus(413)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('code', 'post_too_large')
             ->assertJsonFragment(['code' => 'post_too_large']);
     }

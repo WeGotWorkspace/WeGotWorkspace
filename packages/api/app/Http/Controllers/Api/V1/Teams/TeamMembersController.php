@@ -8,6 +8,7 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Teams\TeamMemberDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Member management for a team admin of the Team, or an organization admin (#2278).
@@ -32,32 +33,32 @@ final class TeamMembersController
         ]);
     }
 
-    public function store(Request $request, string $team, string $username): JsonResponse
+    public function store(Request $request, string $team, string $username): Response
     {
         $this->directory->setMembership($this->username($request), $team, $username, true);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function destroy(Request $request, string $team, string $username): JsonResponse
+    public function destroy(Request $request, string $team, string $username): Response
     {
         $this->directory->setMembership($this->username($request), $team, $username, false);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function appoint(Request $request, string $team, string $username): JsonResponse
+    public function appoint(Request $request, string $team, string $username): Response
     {
         $this->directory->setTeamAdmin($this->username($request), $team, $username, true);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function dismiss(Request $request, string $team, string $username): JsonResponse
+    public function dismiss(Request $request, string $team, string $username): Response
     {
         $this->directory->setTeamAdmin($this->username($request), $team, $username, false);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     private function username(Request $request): string

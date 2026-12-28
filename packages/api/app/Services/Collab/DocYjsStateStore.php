@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Collab;
 
 use App\Models\DocYjsState;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabLogPosition;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 use Illuminate\Database\Eloquent\Collection;
@@ -19,12 +22,18 @@ use Illuminate\Support\Facades\Log;
  * index hash on `jmap_file_nodes` is not used, because a DAV write clears it.
  *
  * Keys are document storage keys, never sidecar keys.
+ *
+ * #2446: the row links the text to the triple (base sha1, epoch, last seq)
+ * of the document's update log, not to the base bytes alone. An append that
+ * writes text leaves the base unchanged, and must not read back as an
+ * outside write. A null `epoch` / `log_seq` is `e0` and seq 0.
  */
 final class DocYjsStateStore
 {
     public function __construct(
         private readonly WgwStorage $storage,
         private readonly StoragePaths $paths,
+        private readonly CollabUpdateLog $log,
     ) {}
 
     public static function contentEtag(string $markdown): string
@@ -40,17 +49,20 @@ final class DocYjsStateStore
             [
                 'storage_key' => $documentKey,
                 'content_etag' => self::contentEtag($markdown),
-                'sidecar_etag' => sha1($sidecarBytes),
+                ...$this->triple($documentKey, $sidecarBytes),
             ],
         );
     }
 
-    /** A yjs-only save. Without a row there is no markdown to link it to. */
+    /**
+     * A collab write without text: the triple moves forward, the text link
+     * stays. Without a row there is no markdown to link it to.
+     */
     public function recordSidecar(string $documentKey, string $sidecarBytes): void
     {
         DocYjsState::query()
             ->where('storage_key_hash', self::keyHash($documentKey))
-            ->update(['sidecar_etag' => sha1($sidecarBytes)]);
+            ->update($this->triple($documentKey, $sidecarBytes));
     }
 
     /**
@@ -72,6 +84,8 @@ final class DocYjsStateStore
             'storage_key_hash' => self::keyHash($documentKey),
             'content_etag' => $this->storedHash('sha256', $documentKey),
             'sidecar_etag' => $this->storedHash('sha1', $sidecarKey),
+            'epoch' => ($position = $this->positionFor($documentKey))->epoch,
+            'log_seq' => $position->lastSeq,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -84,7 +98,7 @@ final class DocYjsStateStore
      * state would keep it. Taken before the destroy, put back after it: the
      * new bytes are then an outside write like any other.
      *
-     * @return array{sidecar: string, content_etag: string, sidecar_etag: string}|null
+     * @return array{sidecar: string, content_etag: string, sidecar_etag: string, epoch: string|null, log_seq: int|null}|null
      */
     public function holdForReplace(string $documentKey): ?array
     {
@@ -100,10 +114,12 @@ final class DocYjsStateStore
             'sidecar' => (string) $disk->read($sidecarKey),
             'content_etag' => (string) $row->content_etag,
             'sidecar_etag' => (string) $row->sidecar_etag,
+            'epoch' => $row->epoch,
+            'log_seq' => $row->log_seq === null ? null : (int) $row->log_seq,
         ];
     }
 
-    /** @param  array{sidecar: string, content_etag: string, sidecar_etag: string}  $held */
+    /** @param  array{sidecar: string, content_etag: string, sidecar_etag: string, epoch: string|null, log_seq: int|null}  $held */
     public function restoreAfterReplace(string $documentKey, array $held): void
     {
         $sidecarKey = $this->sidecarKeyFor($documentKey);
@@ -117,6 +133,8 @@ final class DocYjsStateStore
                 'storage_key' => $documentKey,
                 'content_etag' => $held['content_etag'],
                 'sidecar_etag' => $held['sidecar_etag'],
+                'epoch' => $held['epoch'],
+                'log_seq' => $held['log_seq'],
             ],
         );
     }
@@ -130,7 +148,7 @@ final class DocYjsStateStore
     public function isExternalWrite(string $documentKey, string $sidecarBytes): bool
     {
         $row = $this->find($documentKey);
-        if ($row === null || ! hash_equals($row->sidecar_etag, sha1($sidecarBytes))) {
+        if ($row === null || ! $this->linksTo($row, $documentKey, $sidecarBytes)) {
             return false;
         }
 
@@ -144,11 +162,67 @@ final class DocYjsStateStore
     public function savedContentHash(string $documentKey, string $sidecarBytes): string
     {
         $row = $this->find($documentKey);
-        if ($row !== null && hash_equals($row->sidecar_etag, sha1($sidecarBytes))) {
+        if ($row !== null && $this->linksTo($row, $documentKey, $sidecarBytes)) {
             return (string) $row->content_etag;
         }
 
         return $this->storedHash('sha256', $documentKey);
+    }
+
+    /** The content tag of the stored text (sha256), the value `textMatch` names (#2446). */
+    public function storedContentTag(string $documentKey): string
+    {
+        return $this->storedHash('sha256', $documentKey);
+    }
+
+    /**
+     * A directory copy carried the base sidecar (#2446): the destination
+     * gets the source's link row, so a flagged source stays flagged.
+     */
+    public function copyWithDocument(string $fromKey, string $toKey): void
+    {
+        $row = $this->find($fromKey);
+        if ($row === null || $fromKey === $toKey) {
+            return;
+        }
+        DocYjsState::query()->updateOrCreate(
+            ['storage_key_hash' => self::keyHash($toKey)],
+            [
+                'storage_key' => $toKey,
+                'content_etag' => (string) $row->content_etag,
+                'sidecar_etag' => (string) $row->sidecar_etag,
+                'epoch' => $row->epoch,
+                'log_seq' => $row->log_seq,
+            ],
+        );
+    }
+
+    /** The row's triple matches the base bytes and the log position now. */
+    private function linksTo(DocYjsState $row, string $documentKey, string $sidecarBytes): bool
+    {
+        if (! hash_equals((string) $row->sidecar_etag, sha1($sidecarBytes))) {
+            return false;
+        }
+        $position = $this->positionFor($documentKey);
+
+        return ($row->epoch ?? CollabLogPosition::GENESIS) === $position->epoch
+            && (int) ($row->log_seq ?? 0) === $position->lastSeq;
+    }
+
+    /** @return array{sidecar_etag: string, epoch: string, log_seq: int} */
+    private function triple(string $documentKey, string $sidecarBytes): array
+    {
+        $position = $this->positionFor($documentKey);
+
+        return ['sidecar_etag' => sha1($sidecarBytes), 'epoch' => $position->epoch, 'log_seq' => $position->lastSeq];
+    }
+
+    /** A document the index has not seen has no log: `e0` at seq 0. */
+    private function positionFor(string $documentKey): CollabLogPosition
+    {
+        $nodeId = CollabLogIds::fileNodeAt($documentKey);
+
+        return $nodeId === null ? new CollabLogPosition : $this->log->position($nodeId);
     }
 
     /** The entity tag of the markdown representation: sha1 of the stored bytes. */

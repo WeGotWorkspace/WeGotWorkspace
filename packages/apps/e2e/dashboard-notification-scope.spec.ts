@@ -31,7 +31,7 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
   );
   let appointed = false;
   if (me && !me.isTeamAdmin) {
-    expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(200);
+    expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(204);
     appointed = true;
   }
   const created = await api(OWNER, "POST", "/projects", { teamSlug: TEAM, name });

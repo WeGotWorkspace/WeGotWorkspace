@@ -265,8 +265,7 @@ final class TasksTasksTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->userBearerToken())
             ->deleteJson($url, [], $this->withIfMatch($this->fetchEtagFromGet($url)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/tasks/items/'.$taskId)
@@ -310,10 +309,56 @@ final class TasksTasksTest extends WgwDatabaseTestCase
                 ],
             ]);
 
+        // #3145: sent in the legacy form, read back in the RFC 8984 form; the
+        // legacy form stays one release under recurrenceRulesLegacy.
         $response->assertCreated()
             ->assertJsonCount(1, 'recurrenceRules')
             ->assertJsonPath('recurrenceRules.0.frequency', 'weekly')
-            ->assertJsonPath('recurrenceRules.0.byDay.0', 'MO');
+            ->assertJsonPath('recurrenceRules.0.byDay.0', ['@type' => 'NDay', 'day' => 'mo'])
+            ->assertJsonPath('recurrenceRulesLegacy.0.byDay.0', 'MO');
+    }
+
+    public function test_create_task_with_rfc_8984_recurrence(): void
+    {
+        $response = $this->withBearer($this->userBearerToken())
+            ->postJson('/api/v1/tasks/items', [
+                'taskListIds' => [InboxTaskListProvisioner::URI => true],
+                'title' => 'Quarterly close',
+                'due' => '2026-03-27T10:00:00',
+                'recurrenceRules' => [
+                    [
+                        '@type' => 'RecurrenceRule',
+                        'frequency' => 'yearly',
+                        'byDay' => [['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]],
+                        'byMonth' => ['3', '6'],
+                        'byHour' => [10],
+                    ],
+                ],
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('recurrenceRules.0.byDay', [['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]])
+            ->assertJsonPath('recurrenceRules.0.byMonth', ['3', '6'])
+            ->assertJsonPath('recurrenceRules.0.byHour', [10])
+            ->assertJsonPath('recurrenceRulesLegacy.0.byDay', ['-1FR'])
+            ->assertJsonPath('recurrenceRulesLegacy.0.byMonth', [3, 6]);
+    }
+
+    public function test_lean_list_carries_both_recurrence_forms(): void
+    {
+        $this->withBearer($this->userBearerToken())
+            ->postJson('/api/v1/tasks/items', [
+                'taskListIds' => [InboxTaskListProvisioner::URI => true],
+                'title' => 'Weekly review',
+                'recurrenceRules' => [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => ['MO']]],
+            ])
+            ->assertCreated();
+
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI.'&fields=list')
+            ->assertOk()
+            ->assertJsonPath('list.0.recurrenceRules.0.byDay.0.day', 'mo')
+            ->assertJsonPath('list.0.recurrenceRulesLegacy.0.byDay.0', 'MO');
     }
 
     private function findBobTaskObject(string $taskId): ?CalendarObject

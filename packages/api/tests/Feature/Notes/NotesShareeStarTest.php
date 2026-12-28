@@ -46,14 +46,14 @@ final class NotesShareeStarTest extends WgwDatabaseTestCase
     {
         $this->shareWithAlice();
 
-        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertOk();
+        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNoContent();
 
         $this->assertSame([$this->noteId], $this->starredIds('alice'));
         $this->asUser('alice')->getJson('/api/v1/notes/items/'.$this->noteId)
             ->assertOk()
             ->assertJsonPath('starred', true);
 
-        $this->asUser('alice')->deleteJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNoContent();
 
         $this->assertSame([], $this->starredIds('alice'));
     }
@@ -62,7 +62,7 @@ final class NotesShareeStarTest extends WgwDatabaseTestCase
     {
         $this->shareWithAlice();
 
-        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertOk();
+        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNoContent();
 
         $this->assertSame([], $this->starredIds('bob'));
         $this->asUser('bob')->getJson('/api/v1/notes/items/'.$this->noteId)
@@ -83,7 +83,7 @@ final class NotesShareeStarTest extends WgwDatabaseTestCase
     public function test_losing_access_hides_the_star_and_regaining_access_shows_it_again(): void
     {
         $this->shareWithAlice();
-        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertOk();
+        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNoContent();
 
         $this->asUser('bob')->patchJson('/api/v1/notes/notebooks/'.$this->notebookId, [
             'shareWith' => ['alice' => null],
@@ -99,11 +99,11 @@ final class NotesShareeStarTest extends WgwDatabaseTestCase
     public function test_dismissing_the_share_hides_the_star_and_restoring_it_shows_it_again(): void
     {
         $this->shareWithAlice();
-        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertOk();
+        $this->asUser('alice')->postJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNoContent();
         $sharedId = (string) collect($this->asUser('alice')->getJson('/api/v1/notes/notebooks')->assertOk()->json('list'))
             ->firstWhere('name', 'Team Notes')['id'];
 
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$sharedId)->assertNoContent();
 
         $this->assertSame([], $this->starredIds('alice'));
         $this->asUser('alice')->deleteJson('/api/v1/notes/items/'.$this->noteId.'/star')->assertNotFound();

@@ -90,7 +90,7 @@ final class RoomSessionController
         };
     }
 
-    public function destroyParticipant(Request $request, string $roomId, string $participantId): JsonResponse
+    public function destroyParticipant(Request $request, string $roomId, string $participantId): Response
     {
         $decoded = $this->decodeRoom($roomId);
         $body = $this->bodyWithRoom($request, $decoded['room']);
@@ -98,11 +98,13 @@ final class RoomSessionController
             ? ($body['peerId'] ?? $request->query('peerId'))
             : $participantId;
 
-        return match ($decoded['channel']) {
-            'meet' => response()->json($this->meet->leave($request, $body)),
-            'collab' => response()->json($this->collab->leave($request, $body)),
-            'principal' => response()->json($this->principal->leave($request, $body)),
+        match ($decoded['channel']) {
+            'meet' => $this->meet->leave($request, $body),
+            'collab' => $this->collab->leave($request, $body),
+            'principal' => $this->principal->leave($request, $body),
         };
+
+        return response()->noContent();
     }
 
     public function configuration(Request $request, string $roomId): JsonResponse
@@ -132,7 +134,7 @@ final class RoomSessionController
         };
     }
 
-    public function storeMessage(Request $request, string $roomId): JsonResponse
+    public function storeMessage(Request $request, string $roomId): Response
     {
         $decoded = $this->decodeRoom($roomId);
         if ($decoded['channel'] !== 'meet') {
@@ -141,7 +143,9 @@ final class RoomSessionController
 
         $body = $this->bodyWithRoom($request, $decoded['room']);
 
-        return response()->json($this->meet->chat($request, $body));
+        $this->meet->chat($request, $body);
+
+        return response()->noContent();
     }
 
     /**

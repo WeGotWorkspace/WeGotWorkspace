@@ -369,8 +369,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('/api/v1/auth/password-resets/'.$token, ['password' => 'newpassword12'])
-            ->assertOk()
-            ->assertJsonMissingPath('access_token');
+            ->assertNoContent();
 
         $this->signInWithPassword('bob', 'newpassword12')->assertOk()->assertJsonPath('status', 'mfa_required');
         $this->dav('bob', 'newpassword12')->assertStatus(401);

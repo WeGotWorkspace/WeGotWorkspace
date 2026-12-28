@@ -34,7 +34,7 @@ final class DriveShareSessionRateLimitTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
             'password' => 'correct-password',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
 

@@ -30,8 +30,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
             'payload' => $offerPayload,
             'sessionKey' => $guest['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $poll = $this->getJson($this->meetRoomPath('/events?peerId=host-peer&sessionKey='.$host['sessionKey']));
         $poll->assertOk();
@@ -77,7 +76,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
             'sessionKey' => $guest['sessionKey'],
         ])
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'bad_type', 'code' => 'bad_type']);
+            ->assertProblem('bad_type', 'bad_type');
     }
 
     public function test_leave_removes_peer_from_roster(): void
@@ -87,7 +86,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
 
         $this->deleteJson($this->meetRoomPath('/participants/guest-peer'), [
             'sessionKey' => $guest['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         $poll = $this->getJson($this->meetRoomPath('/events?peerId=host-peer&sessionKey='.$host['sessionKey']));
         $poll->assertOk();
@@ -158,8 +157,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
             'peerId' => 'solo-peer',
             'sessionKey' => $guest['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
     }
 
     public function test_send_piggybacks_pending_messages_without_consuming_them(): void
@@ -183,7 +181,7 @@ final class MeetSignalingExchangeTest extends WgwDatabaseTestCase
             'payload' => ['type' => 'answer', 'sdp' => 'v=0'],
             'sessionKey' => $guest['sessionKey'],
         ]);
-        $sent->assertOk()->assertJsonPath('ok', true);
+        $sent->assertOk();
         $sent->assertJsonPath('messages.0.type', 'offer');
         $sent->assertJsonPath('messages.0.payload', $offer);
 

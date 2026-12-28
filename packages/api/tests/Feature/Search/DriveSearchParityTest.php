@@ -281,8 +281,7 @@ final class DriveSearchParityTest extends WgwDatabaseTestCase
         $key = 'users/bob/collab-new.md';
         $this->withBearer($this->userBearerToken())
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode('/'.$key), "# Collab\n")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->assertNotNull(
             JmapFileNode::query()->where('storage_key', $key)->whereNull('deleted_at')->first(),
