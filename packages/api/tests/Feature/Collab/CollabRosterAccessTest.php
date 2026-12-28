@@ -99,7 +99,8 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
 
         $peer = CollabPeer::query()->where('owner_user', 'u:bob')->firstOrFail();
         $this->assertSame($browserId, $peer->browser_id);
-        $this->assertSame('yjs-http,since-ack', $peer->caps);
+        // Stored under the new names (#3144), whichever name the client sent.
+        $this->assertSame('yjs_http,since_ack', $peer->caps);
         $this->assertSame('open', $peer->net);
     }
 

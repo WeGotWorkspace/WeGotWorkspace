@@ -74,15 +74,17 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
         ])->assertOk();
 
         $peer = MeetPeer::query()->where('peer_id', 'alice-peer')->firstOrFail();
-        $this->assertSame('bin,ice-batch', $peer->caps);
-        $this->assertSame('udp-blocked', $peer->net);
+        // Stored under the new names (#3144), whichever name the client sent.
+        $this->assertSame('bin,ice_batch', $peer->caps);
+        $this->assertSame('udp_blocked', $peer->net);
 
         $roster = $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'bob-peer',
             'name' => 'Bob',
         ])->json('peers');
         $alice = collect($roster)->firstWhere('id', 'alice-peer');
-        $this->assertSame(['bin', 'ice-batch'], $alice['caps']);
+        // Until #3146 the roster names a renamed cap both ways and keeps the old net class name.
+        $this->assertSame(['bin', 'ice_batch', 'ice-batch'], $alice['caps']);
         $this->assertSame('udp-blocked', $alice['net']);
     }
 
