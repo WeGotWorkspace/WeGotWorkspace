@@ -207,7 +207,6 @@ export async function pullNoteChanges(
   });
 }
 
-/** Every note the caller can read, or those of one notebook (`Note/query` + `Note/get`). */
 /**
  * Every notebook and every note, as Notes opens: one JMAP request while the
  * notes fit one page (`Notebook/get` + `Note/query` + `Note/get`), then one
@@ -226,6 +225,7 @@ export async function openNotesLists(): Promise<{
   });
 }
 
+/** Every note the caller can read, or those of one notebook (`Note/query` + `Note/get`). */
 export async function listNotes(opts?: {
   notebookId?: string;
   signal?: AbortSignal;

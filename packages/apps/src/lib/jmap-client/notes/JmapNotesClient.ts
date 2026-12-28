@@ -277,11 +277,6 @@ export class JmapNotesClient {
   }
 
   /**
-   * `Note/changes` since `sinceState` and the created and updated notes, in
-   * one request (two back-referenced `Note/get`s). When the changed ids pass
-   * `maxObjectsInGet`, the notes are fetched in chunks after it.
-   */
-  /**
    * The lists Notes opens with, in one request while the notes fit one page:
    * `Notebook/get`, `Note/query` (one page) and `Note/get` of that page by
    * back-reference. Further pages follow one request each, so the count grows
@@ -370,6 +365,11 @@ export class JmapNotesClient {
     };
   }
 
+  /**
+   * `Note/changes` since `sinceState` and the created and updated notes, in
+   * one request (two back-referenced `Note/get`s). When the changed ids pass
+   * `maxObjectsInGet`, the notes are fetched in chunks after it.
+   */
   async pullNoteChanges(accountId: JmapId, sinceState: JmapState): Promise<JmapNoteChangesPull> {
     const changesCall = this.client.nextCallId();
     const calls: JmapInvocation[] = [
