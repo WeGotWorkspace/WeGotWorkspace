@@ -21,6 +21,8 @@
 //   sender the relay, rung and codec this tab receives;
 // - the page: animation frames per second, long tasks, CPU pressure where the
 //   browser reports it, visibility;
+// - the local tracks (`cam`: kind, state, capture size and rate) and their
+//   state changes since the last summary (`cev`);
 // - events since the last summary: a tile's first frame, its frame size
 //   changing, and its size on screen changing (a pin, a speaker switch).
 import { probeMeetStatsCaps, type MeetStatsCaps } from "@/meet-core/src/meet-stats-caps";
