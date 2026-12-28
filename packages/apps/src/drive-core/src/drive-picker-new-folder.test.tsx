@@ -122,7 +122,7 @@ describe("picker New folder", () => {
 
     expect(create).toHaveBeenCalledWith({ cwd: "/users/alice", name: "Invoices" });
     const row = (await screen.findByText("Invoices")).closest("tr");
-    expect(row?.className).toContain("drive-list-row--selected");
+    expect(row?.getAttribute("aria-selected")).toBe("true");
 
     const confirm = screen.getByRole("button", { name: driveLabels.moveDialogConfirm });
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));

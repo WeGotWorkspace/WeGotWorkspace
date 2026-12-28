@@ -110,9 +110,7 @@ describe("DriveFolderPicker", () => {
 
     view.rerender(<DriveFolderPicker {...props} moveIds={[]} />);
 
-    expect(screen.getByText("Personal").closest("tr")?.className).toContain(
-      "drive-list-row--selected",
-    );
+    expect(screen.getByText("Personal").closest("tr")?.getAttribute("aria-selected")).toBe("true");
     expect(onDestinationChange).toHaveBeenLastCalledWith("My Drive");
   });
 
@@ -138,7 +136,7 @@ describe("DriveFolderPicker", () => {
 
     expect(onDestinationChange).toHaveBeenCalledWith("Groups/engineering");
     const row = screen.getByText("engineering").closest("tr");
-    expect(row?.className).toContain("drive-list-row--selected");
+    expect(row?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("sets Docs listing theme only when requested", () => {
@@ -196,7 +194,7 @@ describe("DriveFolderPicker", () => {
       </TooltipProvider>,
     );
 
-    expect(document.querySelector(".drive-list-table")).toBeTruthy();
+    expect(document.querySelector(".destination-picker-list")).toBeTruthy();
     expect(document.querySelector(".drive-grid")).toBeNull();
     expect(screen.getByText("Studio Assets")).toBeTruthy();
     expect(screen.getByText("Cover-Photo-Granite.jpg")).toBeTruthy();

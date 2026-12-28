@@ -136,6 +136,6 @@ export const MoveDialog: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await body.findByRole("button", { name: /Open Projects/ }));
-    await expect(await body.findByRole("option", { name: /Acme/ })).toBeVisible();
+    await expect(await body.findByRole("row", { name: /Acme/ })).toBeVisible();
   },
 };
