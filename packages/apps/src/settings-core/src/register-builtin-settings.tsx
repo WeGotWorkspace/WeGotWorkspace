@@ -88,6 +88,11 @@ const SettingsMailAccountPane = lazy(() =>
     default: module.SettingsMailAccountPane,
   })),
 );
+const SettingsMailDeviceCard = lazy(() =>
+  import("@/settings-core/src/settings-mail-device-card").then((module) => ({
+    default: module.SettingsMailDeviceCard,
+  })),
+);
 
 /** Mail's device preferences and image senders, under the mailboxes; loaded with the panel. */
 const SettingsMailPane = lazy(() =>
@@ -347,6 +352,7 @@ export function registerBuiltinSettings(): void {
     render: () => (
       <Suspense fallback={null}>
         <SettingsMailPane continued />
+        <SettingsMailDeviceCard />
       </Suspense>
     ),
   });

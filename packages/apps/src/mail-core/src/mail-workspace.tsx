@@ -116,6 +116,16 @@ function MailWorkspaceScoped({
   useEffect(() => {
     if (filteredOut && composeOpen) closeCompose();
   }, [filteredOut, composeOpen, closeCompose]);
+
+  // A folder view may hold more mail than the device keeps: scrolling to its end asks for it.
+  const olderMailboxId = searching ? null : viewMailboxId(view);
+  const loadOlder = useMemo(
+    () =>
+      olderMailboxId && operations?.loadOlder
+        ? () => operations.loadOlder!(olderMailboxId)
+        : undefined,
+    [olderMailboxId, operations],
+  );
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
@@ -308,6 +318,7 @@ function MailWorkspaceScoped({
                 toggleStar: mutations.toggleStar,
                 archive: mutations.archive,
                 selectionBar: mutations.selectionBar,
+                loadOlder,
               })
         }
         actionBar={(c) =>
