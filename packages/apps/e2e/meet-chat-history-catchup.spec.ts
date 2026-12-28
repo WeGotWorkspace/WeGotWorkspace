@@ -8,11 +8,32 @@ import { api, chatMessageId, openUser, OWNER, TEAMMATE, type Tab } from "./helpe
  * - One failed history read (a 503 from a busy shared host) is pulled again
  *   with a backoff, without a reload. It used to leave the channel empty until
  *   a reload or a new message in that channel.
- * - A message posted while the first pull lists the history is not skipped.
- *   The token used to be read after the history pages, so it jumped past such
- *   a message for good; the live JMAP round could hide that, so this case
- *   blocks it and checks that the stored token still names the message.
+ * - A message posted while the first pull lists the history is not skipped:
+ *   the account cursor is taken before the history read (#3218), so the next
+ *   round from it brings a message the history response did not have.
+ *
+ * Since #3218 the reads are JMAP: every channel's history window goes in one
+ * request (`ChatMessage/query` + `ChatMessage/get` per channel), the opened
+ * channel first.
  */
+
+/** A JMAP request that reads chat history: it has a `ChatMessage/query`. */
+function isHistoryRead(request: import("@playwright/test").Request): boolean {
+  return (
+    request.method() === "POST" &&
+    new URL(request.url()).pathname.endsWith("/api/v1/jmap") &&
+    (request.postData() ?? "").includes('"ChatMessage/query"')
+  );
+}
+
+/** The channels a history read asks for, in call order. */
+function historyChannels(request: import("@playwright/test").Request): string[] {
+  const calls = (request.postDataJSON() as { methodCalls?: [string, Record<string, unknown>][] })
+    .methodCalls;
+  return (calls ?? [])
+    .filter(([method]) => method === "ChatMessage/query")
+    .map(([, args]) => (args.filter as { inChannel?: string } | undefined)?.inChannel ?? "");
+}
 
 const CATCH_UP_BOUND_MS = 10_000;
 
@@ -76,30 +97,6 @@ async function cachedIds(tab: Tab, channelId: string): Promise<string[]> {
   }, channelId);
 }
 
-/** The channel's stored `/changes` token in the tab's offline cache. */
-async function storedToken(tab: Tab, channelId: string): Promise<string | null> {
-  return tab.evaluate(async (channel) => {
-    const user = localStorage.getItem("wgw.offline.meet-chat.username");
-    if (!user) return null;
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(`wgw-offline-${user.trim().toLowerCase()}`);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    if (![...db.objectStoreNames].includes("meta")) {
-      db.close();
-      return null;
-    }
-    const row = await new Promise<{ value?: string } | undefined>((resolve) => {
-      const request = db.transaction("meta").objectStore("meta").get(`meet-chat:state:${channel}`);
-      request.onsuccess = () => resolve(request.result as { value?: string } | undefined);
-      request.onerror = () => resolve(undefined);
-    });
-    db.close();
-    return row?.value ?? null;
-  }, channelId);
-}
-
 async function missingIds(tab: Tab, channelId: string): Promise<string[]> {
   const have = new Set(await cachedIds(tab, channelId));
   return (await serverIds(channelId)).filter((id) => !have.has(id));
@@ -123,17 +120,14 @@ test.describe("meet chat history on a fresh device", () => {
     const context = await openUser(browser, TEAMMATE);
     try {
       let refused = 0;
-      await context.route(
-        `**/api/v1/chat/channels/${encodeURIComponent(channelId)}/messages*`,
-        async (route) => {
-          if (route.request().method() === "GET" && refused === 0) {
-            refused += 1;
-            await route.fulfill({ status: 503, body: "busy" });
-            return;
-          }
-          await route.continue();
-        },
-      );
+      await context.route("**/api/v1/jmap", async (route) => {
+        if (refused === 0 && isHistoryRead(route.request())) {
+          refused += 1;
+          await route.fulfill({ status: 503, body: "busy" });
+          return;
+        }
+        await route.continue();
+      });
       const opened = Date.now();
       const tab = await openChannel(context, channelId);
       await expect
@@ -151,54 +145,35 @@ test.describe("meet chat history on a fresh device", () => {
     }
   });
 
-  test("a message posted while the first pull reads its token is not skipped", async ({
+  test("a message posted while the first pull reads the history is not skipped", async ({
     browser,
   }) => {
     const run = `race${Date.now().toString(36)}`;
     const channelId = await sharedChannel(run, 10);
     const context = await openUser(browser, TEAMMATE);
     try {
-      // The REST path alone: the live JMAP message round would pull the message for it.
+      let lateId = "";
+      // The history answer is computed before the post, so only the account
+      // cursor (taken before the history read) can bring the late message.
       await context.route("**/api/v1/jmap", async (route) => {
-        if (route.request().postData()?.includes('"ChatMessage/')) {
-          await route.fulfill({ status: 503, body: "busy" });
+        if (!lateId && isHistoryRead(route.request())) {
+          const response = await route.fetch();
+          lateId = await post(channelId, `${run} late`);
+          await route.fulfill({ response });
           return;
         }
         await route.continue();
       });
-      let lateId = "";
-      // A message posted while the history pages load: after a token read
-      // first, before one read last.
-      await context.route(
-        `**/api/v1/chat/channels/${encodeURIComponent(channelId)}/messages*`,
-        async (route) => {
-          const response = await route.fetch();
-          if (!lateId && route.request().method() === "GET") {
-            lateId = await post(channelId, `${run} late`);
-          }
-          await route.fulfill({ response });
-        },
-      );
       const tab = await openChannel(context, channelId);
       await expect.poll(() => lateId, { timeout: 30_000 }).not.toBe("");
       await expect
-        .poll(() => storedToken(tab, channelId), {
-          message: "the first pull stored the channel's token",
+        .poll(async () => (await cachedIds(tab, channelId)).includes(lateId), {
+          message: "the late message reached the cache without a reload",
           timeout: 30_000,
+          intervals: [500],
         })
-        .not.toBeNull();
-      // The token the device resumes from must still name the late message, so
-      // the next pull (push, reconnect, reload) brings it.
-      const token = (await storedToken(tab, channelId))!;
-      const next = await api(
-        TEAMMATE,
-        "GET",
-        `/chat/messages/changes?channelId=${encodeURIComponent(channelId)}&since=${encodeURIComponent(token)}`,
-      );
-      expect(
-        (next.json as { created: string[] }).created,
-        "changes from the stored token",
-      ).toContain(lateId);
+        .toBe(true);
+      await expect(tab.getByText(`${run} late`, { exact: true }).first()).toBeVisible();
     } finally {
       await context.close();
     }
@@ -206,30 +181,18 @@ test.describe("meet chat history on a fresh device", () => {
 
   test("the channel list shows before its history is pulled", async ({ browser }) => {
     const run = `list${Date.now().toString(36)}`;
-    const channelId = await sharedChannel(run, 3);
+    await sharedChannel(run, 3);
+    const channelId = await sharedChannel(`${run}x`, 3);
     const context = await openUser(browser, TEAMMATE);
     try {
-      // The REST path alone: the live JMAP message round would pull the history.
-      await context.route("**/api/v1/jmap", async (route) => {
-        if (route.request().postData()?.includes('"ChatMessage/')) {
-          await route.fulfill({ status: 503, body: "busy" });
-          return;
-        }
-        await route.continue();
-      });
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const hold = async (route: import("@playwright/test").Route) => {
-        if (route.request().method() === "GET") await held;
+      await context.route("**/api/v1/jmap", async (route) => {
+        if (isHistoryRead(route.request())) await held;
         await route.continue();
-      };
-      await context.route("**/api/v1/chat/messages/changes*", hold);
-      await context.route(
-        `**/api/v1/chat/channels/${encodeURIComponent(channelId)}/messages*`,
-        hold,
-      );
+      });
       const tab = (await context.newPage()) as Tab;
       tab.tag = "fresh";
       tab.user = TEAMMATE;
@@ -241,7 +204,7 @@ test.describe("meet chat history on a fresh device", () => {
       } finally {
         release();
       }
-      await expect(tab.getByText(`${run} m2`, { exact: true }).first()).toBeVisible({
+      await expect(tab.getByText(`${run}x m2`, { exact: true }).first()).toBeVisible({
         timeout: CATCH_UP_BOUND_MS * 3,
       });
     } finally {
@@ -249,7 +212,7 @@ test.describe("meet chat history on a fresh device", () => {
     }
   });
 
-  test("the opened channel's history comes first, in the foreground, while others wait", async ({
+  test("every channel's history comes in one request, the opened channel first", async ({
     browser,
   }) => {
     const run = `first${Date.now().toString(36)}`;
@@ -258,49 +221,26 @@ test.describe("meet chat history on a fresh device", () => {
     const target = await sharedChannel(run, 5);
     const context = await openUser(browser, TEAMMATE);
     try {
-      // The REST path alone: the live JMAP message round would fill the cache.
-      await context.route("**/api/v1/jmap", async (route) => {
-        if (route.request().postData()?.includes('"ChatMessage/')) {
-          await route.fulfill({ status: 503, body: "busy" });
-          return;
-        }
-        await route.continue();
-      });
-      const held: (() => Promise<void>)[] = [];
-      let release = false;
-      const targetTraffic: (string | undefined)[] = [];
-      await context.route("**/api/v1/chat/messages/changes*", async (route) => {
-        const request = route.request();
-        const channel = new URL(request.url()).searchParams.get("channelId");
-        if (channel === target) {
-          targetTraffic.push(request.headers()["x-wgw-traffic"]);
-          await route.continue();
-          return;
-        }
-        if (release) {
-          await route.continue();
-          return;
-        }
-        held.push(() => route.continue());
+      const reads: string[][] = [];
+      context.on("request", (request) => {
+        if (isHistoryRead(request)) reads.push(historyChannels(request));
       });
       const tab = await openChannel(context, target);
       await expect(tab.getByText(`${run} m4`, { exact: true }).first()).toBeVisible({
         timeout: 30_000,
       });
-      await expect
-        .poll(() => missingIds(tab, target), { timeout: CATCH_UP_BOUND_MS, intervals: [500] })
-        .toEqual([]);
-      expect(held.length, "the other channels' reads are still held").toBeGreaterThan(0);
-      expect(targetTraffic, "the opened channel's read is a foreground read").toContain(
-        "foreground",
-      );
-      release = true;
-      await Promise.all(held.splice(0).map((go) => go()));
-      for (const id of [channelA, channelB]) {
+      for (const id of [target, channelA, channelB]) {
         await expect
-          .poll(() => missingIds(tab, id), { timeout: 30_000, intervals: [500] })
+          .poll(() => missingIds(tab, id), { timeout: CATCH_UP_BOUND_MS, intervals: [500] })
           .toEqual([]);
       }
+      const first = reads[0] ?? [];
+      expect(first[0], "the opened channel is the first call of the first history read").toBe(
+        target,
+      );
+      expect(first, "the other channels ride along in the same request").toEqual(
+        expect.arrayContaining([channelA, channelB]),
+      );
     } finally {
       await context.close();
     }

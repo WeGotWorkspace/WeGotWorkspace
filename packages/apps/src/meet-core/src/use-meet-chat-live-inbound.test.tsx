@@ -11,18 +11,17 @@ import {
 import { CHAT_CHANGES_POLL_MS, useMeetChatLiveInbound } from "./use-meet-chat-live-inbound";
 
 /**
- * Only the network is faked: the real adapter, `useJmapStateChange` and the
- * real per-subscription queue that collapses pushes, so "one coalesced sync"
- * is what production does.
+ * The real adapter, `useJmapStateChange` and the real per-subscription queue that
+ * collapses pushes; the round itself (`syncMeetChatLiveRound`, tested with the mock
+ * JMAP server in `meet-chat-jmap-pull.test.ts`) and the client are faked here.
  */
 const mocks = vi.hoisted(() => ({
   states: new Map<string, string>(),
-  channelChanges: vi.fn(),
-  messageChanges: vi.fn(),
-  getChannels: vi.fn(),
-  getMessages: vi.fn(),
-  ingestRemoteChatMessage: vi.fn(),
-  ingestRemoteChatMessageDestroyed: vi.fn(),
+  cursor: null as null | Record<string, string>,
+  round: vi.fn(),
+  request: vi.fn(),
+  connectFails: false,
+  directoryRefresh: vi.fn(async () => undefined),
   hub: null as null | {
     connected: boolean;
     subscriptions: StateChangeSubscription[];
@@ -30,9 +29,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-// The Project DM rail refresh has its own push subscription; these tests count only the chat ones.
 vi.mock("@/meet-core/src/use-meet-chat-directory-refresh", () => ({
-  useMeetChatDirectoryRefresh: () => async () => undefined,
+  useMeetChatDirectoryRefresh: () => mocks.directoryRefresh,
 }));
 
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
@@ -40,62 +38,30 @@ vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   return { ...actual, wgwLiveApiEnabled: () => true };
 });
 
-/**
- * The adapter sends a round as one JMAP request (#2986). This client answers
- * each call from the per-method mocks, so the tests still count changes and
- * gets per type.
- */
-vi.mock("@/lib/api/wgw/meet-chat-jmap", () => {
-  type Call = [string, Record<string, unknown>, string];
-  const byMethod = (name: string) =>
-    ({
-      "ChatChannel/get": mocks.getChannels,
-      "ChatMessage/get": mocks.getMessages,
-      "ChatChannel/changes": mocks.channelChanges,
-      "ChatMessage/changes": mocks.messageChanges,
-    })[name]!;
-  let callId = 0;
-  return {
-    createMeetChatJmapClient: () => ({
-      isConnected: true,
-      connect: vi.fn(),
-      session: { capabilities: {} },
-      primaryAccountId: () => "bob",
-      nextCallId: () => `c${++callId}`,
-      getState: (_account: string, type: string) => mocks.states.get(type),
-      setState: (_account: string, type: string, state: string) => mocks.states.set(type, state),
-      recordGetState: (_account: string, type: string, state: string) => {
-        if (!mocks.states.has(type)) mocks.states.set(type, state);
+vi.mock("@/lib/api/wgw/meet-chat-jmap", () => ({
+  meetChatJmap: async () => {
+    if (mocks.connectFails) throw new Error("no chat capability");
+    return {
+      accountId: "bob",
+      client: {
+        isConnected: true,
+        connect: vi.fn(),
+        session: { capabilities: {} },
+        primaryAccountId: () => "bob",
+        getState: (_account: string, type: string) => mocks.states.get(type),
+        setState: (_account: string, type: string, state: string) => mocks.states.set(type, state),
+        request: mocks.request,
       },
-      request: async (calls: Call[]) => {
-        const methodResponses: Call[] = [];
-        for (const [name, args, id] of calls) {
-          const ref = args["#ids"] as { resultOf: string; path: string } | undefined;
-          if (ref) {
-            const source = methodResponses.find(([, , sourceId]) => sourceId === ref.resultOf);
-            const ids = (source?.[1] as Record<string, string[]>)[ref.path.slice(1)] ?? [];
-            const result = ids.length ? await byMethod(name)("bob", ids) : { list: [], state: "" };
-            methodResponses.push([name, result, id]);
-          } else if (name.endsWith("/changes")) {
-            methodResponses.push([name, await byMethod(name)("bob", args.sinceState), id]);
-          } else {
-            methodResponses.push([name, await byMethod(name)("bob", args.ids), id]);
-          }
-        }
-        return { methodResponses, sessionState: "s" };
-      },
-    }),
-  };
-});
-
-vi.mock("@/lib/jmap-client/chat/JmapChatClient", () => ({
-  CHAT_USING: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:chat"],
-  JmapChatClient: class {
-    getChannels = mocks.getChannels;
-    getMessages = mocks.getMessages;
-    channelChanges = mocks.channelChanges;
-    messageChanges = mocks.messageChanges;
+    };
   },
+}));
+
+vi.mock("@/lib/offline/meet-chat/meet-chat-jmap-pull", () => ({
+  readMeetChatCursor: async () => mocks.cursor,
+}));
+
+vi.mock("@/lib/offline/meet-chat/meet-chat-inbound-sync", () => ({
+  syncMeetChatLiveRound: mocks.round,
 }));
 
 vi.mock("@/lib/api/wgw/jmap-push", () => ({
@@ -121,48 +87,12 @@ vi.mock("@/lib/api/wgw/jmap-push", () => ({
   },
 }));
 
-vi.mock("@/lib/offline/meet-chat/meet-chat-jmap-inbound", () => ({
-  ingestRemoteChatMessage: mocks.ingestRemoteChatMessage,
-  ingestRemoteChatMessageDestroyed: mocks.ingestRemoteChatMessageDestroyed,
-  ingestRemoteChatChannel: vi.fn(async () => undefined),
-  ingestRemoteChatChannelDestroyed: vi.fn(async () => undefined),
-  reconcileMeetChatSnapshot: vi.fn(async () => undefined),
-}));
-
-vi.mock("@/lib/offline/meet-chat/meet-chat-offline-store", () => ({
-  isChatChannelBackfilled: vi.fn(async () => true),
-}));
-
-vi.mock("@/lib/offline/meet-chat/meet-chat-inbound-sync", () => ({
-  backfillChatChannelHistory: vi.fn(async () => undefined),
-}));
-
-const wireMessage = {
-  id: "m-1",
-  channelId: "general",
-  authorId: "alice",
-  authorName: "Alice",
-  body: "hi",
-  createdAt: "2026-11-04T10:00:00Z",
-  reactions: [],
-  mentions: [],
-};
-
-/** The server moved every channel's sync token to `state`; a message arrived and one was deleted. */
-function serverMovedTo(state: string) {
-  mocks.channelChanges.mockImplementation(async () => {
+/** The round stores the server's states, as `pullMeetChatChanges` does. */
+function serverMovedTo(state: string, destroyedChannels: string[] = []) {
+  mocks.round.mockImplementation(async () => {
     mocks.states.set("ChatChannel", state);
-    return { created: [], updated: [], destroyed: [], newState: state, hasMoreChanges: false };
-  });
-  mocks.messageChanges.mockImplementation(async () => {
     mocks.states.set("ChatMessage", state);
-    return {
-      created: ["m-1"],
-      updated: [],
-      destroyed: ["m-gone"],
-      newState: state,
-      hasMoreChanges: false,
-    };
+    return { changed: true, usedFullResync: false, destroyedChannels };
   });
 }
 
@@ -172,7 +102,7 @@ function push(states: Record<string, string>) {
   for (const subscription of mocks.hub!.subscriptions) subscription.offer("bob", pushed);
 }
 
-/** Lets queued pushes run their sync and the ingests settle. */
+/** Lets queued pushes run their round and its cache writes settle. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 function renderLiveInbound(patchFromCache = vi.fn(async () => undefined)) {
@@ -186,17 +116,13 @@ const subscribedTypes = () => mocks.hub!.subscriptions.map((s) => [...s.types].s
 
 describe("useMeetChatLiveInbound", () => {
   beforeEach(() => {
-    mocks.states = new Map([
-      ["ChatChannel", "s1"],
-      ["ChatMessage", "s1"],
-    ]);
+    mocks.states = new Map();
+    mocks.cursor = { ChatChannel: "s1", ChatMessage: "s1" };
+    mocks.connectFails = false;
     mocks.hub = { connected: false, subscriptions: [], status: new Set() };
-    mocks.getChannels.mockReset().mockResolvedValue({ list: [], state: "s1" });
-    mocks.getMessages.mockReset().mockResolvedValue({ list: [wireMessage], state: "s1" });
-    mocks.channelChanges.mockReset();
-    mocks.messageChanges.mockReset();
-    mocks.ingestRemoteChatMessage.mockReset().mockResolvedValue(undefined);
-    mocks.ingestRemoteChatMessageDestroyed.mockReset().mockResolvedValue(undefined);
+    mocks.round.mockReset();
+    mocks.request.mockReset();
+    mocks.directoryRefresh.mockClear();
     serverMovedTo("s2");
   });
 
@@ -205,7 +131,15 @@ describe("useMeetChatLiveInbound", () => {
     await waitFor(() => expect(subscribedTypes()).toEqual([["ChatChannel", "ChatMessage"]]));
   });
 
-  it("runs one coalesced sync for differing pushed states", async () => {
+  it("starts from the stored cursor, without a request of its own", async () => {
+    renderLiveInbound();
+    await waitFor(() => expect(subscribedTypes()).toHaveLength(1));
+    expect(mocks.states.get("ChatMessage")).toBe("s1");
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mocks.round).not.toHaveBeenCalled();
+  });
+
+  it("runs one coalesced round for differing pushed states and repaints", async () => {
     const { patchFromCache } = renderLiveInbound();
     await waitFor(() => expect(subscribedTypes()).toHaveLength(1));
 
@@ -214,43 +148,33 @@ describe("useMeetChatLiveInbound", () => {
     push({ ChatMessage: "s2" });
     await settle();
 
-    expect(mocks.channelChanges).toHaveBeenCalledTimes(1);
-    expect(mocks.messageChanges).toHaveBeenCalledTimes(1);
-    expect(mocks.getMessages).toHaveBeenLastCalledWith("bob", ["m-1"]);
-    expect(mocks.ingestRemoteChatMessage).toHaveBeenCalledWith(
-      "bob",
-      expect.objectContaining({ id: "m-1", body: "hi" }),
-    );
-    expect(mocks.ingestRemoteChatMessageDestroyed).toHaveBeenCalledWith("bob", "m-gone");
+    expect(mocks.round).toHaveBeenCalledTimes(1);
+    expect(mocks.round).toHaveBeenCalledWith("bob", { reset: false });
     expect(patchFromCache).toHaveBeenCalled();
   });
 
-  it("does not sync when the pushed states equal its own", async () => {
+  it("does not run a round when the pushed states equal the cursor", async () => {
     renderLiveInbound();
     await waitFor(() => expect(subscribedTypes()).toHaveLength(1));
 
     push({ ChatChannel: "s1", ChatMessage: "s1" });
     await settle();
 
-    expect(mocks.channelChanges).not.toHaveBeenCalled();
-    expect(mocks.messageChanges).not.toHaveBeenCalled();
+    expect(mocks.round).not.toHaveBeenCalled();
   });
 
-  it("collapses pushes that arrive during a sync into one next sync", async () => {
+  it("collapses pushes that arrive during a round into one next round", async () => {
     let release: () => void = () => undefined;
-    mocks.channelChanges.mockImplementationOnce(
+    mocks.round.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           release = () => {
             mocks.states.set("ChatChannel", "s2");
-            resolve({ created: [], updated: [], destroyed: [], newState: "s2" });
+            mocks.states.set("ChatMessage", "s2");
+            resolve({ changed: true, usedFullResync: false, destroyedChannels: [] });
           };
         }),
     );
-    mocks.messageChanges.mockImplementationOnce(async () => {
-      mocks.states.set("ChatMessage", "s2");
-      return { created: [], updated: [], destroyed: [], newState: "s2" };
-    });
     renderLiveInbound();
     await waitFor(() => expect(subscribedTypes()).toHaveLength(1));
 
@@ -264,8 +188,18 @@ describe("useMeetChatLiveInbound", () => {
     release();
     await settle();
 
-    expect(mocks.channelChanges).toHaveBeenCalledTimes(2);
-    expect(mocks.messageChanges).toHaveBeenCalledTimes(2);
+    expect(mocks.round).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes who may be messaged when a channel was removed", async () => {
+    serverMovedTo("s2", ["dm-closed"]);
+    renderLiveInbound();
+    await waitFor(() => expect(subscribedTypes()).toHaveLength(1));
+
+    push({ ChatChannel: "s2" });
+    await settle();
+
+    expect(mocks.directoryRefresh).toHaveBeenCalled();
   });
 
   it("polls every 4 s only while push is not healthy", async () => {
@@ -291,7 +225,7 @@ describe("useMeetChatLiveInbound", () => {
   });
 
   it("does not subscribe without the chat capability", async () => {
-    mocks.getChannels.mockRejectedValue(new Error("no chat capability"));
+    mocks.connectFails = true;
     renderLiveInbound();
     await settle();
     expect(subscribedTypes()).toEqual([]);
@@ -302,7 +236,7 @@ describe("useMeetChatLiveInbound", () => {
       useMeetChatLiveInbound({ username: "bob", enabled: false, patchFromCache: vi.fn() }),
     );
     await settle();
-    expect(mocks.getChannels).not.toHaveBeenCalled();
+    expect(mocks.round).not.toHaveBeenCalled();
     expect(subscribedTypes()).toEqual([]);
   });
 });

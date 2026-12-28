@@ -13630,6 +13630,8 @@
     "/chat/channels/changes": {
       "get": {
         "operationId": "listChatChannelsChanges",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/changes. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13676,6 +13678,8 @@
     "/chat/channels": {
       "get": {
         "operationId": "listChatChannels",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13849,6 +13853,8 @@
     "/chat/channels/{channelId}": {
       "get": {
         "operationId": "getChatChannel",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -14000,6 +14006,8 @@
     "/chat/channels/{channelId}/messages": {
       "get": {
         "operationId": "listChatChannelMessages",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/query (filter inChannel; a negative position reads the newest window) with ChatMessage/get. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -14337,6 +14345,8 @@
     "/chat/messages/changes": {
       "get": {
         "operationId": "listChatMessagesChanges",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/changes (one state for every channel). Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
