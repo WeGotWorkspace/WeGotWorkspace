@@ -18,7 +18,7 @@ import { flushNotesOutbox } from "@/lib/offline/notes/notes-outbox-flush";
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => false),
   getConnectivitySnapshot: vi.fn(() => false),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 

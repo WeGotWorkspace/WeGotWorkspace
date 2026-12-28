@@ -1,5 +1,5 @@
 import type { Note } from "@/lib/models/note";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { toDriveFnSrc } from "@/text-editor-core/src/text-editor-image-src";
 import type {
   NotesMarkdownImportOperations,
@@ -66,7 +66,7 @@ export function importErrorStatus(error: unknown): number | undefined {
 
 function isRetryable(error: unknown): boolean {
   const status = importErrorStatus(error);
-  return isFetchNetworkError(error) || (status !== undefined && RETRY_STATUSES.has(status));
+  return isServerUnreachableError(error) || (status !== undefined && RETRY_STATUSES.has(status));
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

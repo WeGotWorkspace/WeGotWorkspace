@@ -2,7 +2,10 @@ import { useCallback, useRef, useState } from "react";
 import { useForm, type DefaultValues, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useFormAutosave } from "@/hooks/use-form-autosave";
-import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isServerUnreachableError,
+} from "@/lib/offline/core/browser-online";
 import type { CrossTabTopic } from "@/lib/offline/core/cross-tab-topic";
 import { notifySettingsSliceSaved, type SettingsSliceSavedEvent } from "@/lib/settings-slice-saved";
 import type { ServerSettingsPhase } from "@/lib/server-settings-load";
@@ -25,7 +28,7 @@ export type ServerSettingsFormController<Settings, Form extends FieldValues> = {
 class ServerSettingsOfflineError extends Error {}
 
 function isOffline(error: unknown): boolean {
-  return error instanceof ServerSettingsOfflineError || isFetchNetworkError(error);
+  return error instanceof ServerSettingsOfflineError || isServerUnreachableError(error);
 }
 
 function sameValues(a: unknown, b: unknown): boolean {
