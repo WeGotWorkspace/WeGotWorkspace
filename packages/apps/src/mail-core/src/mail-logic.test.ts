@@ -128,6 +128,23 @@ describe("search", () => {
     expect(mailSearchIsEmpty(parseMailSearch("  "))).toBe(true);
   });
 
+  it("searches a thread's new text once it changes", () => {
+    const thread = data.threads[0];
+    const query = parseMailSearch("zebracrossing");
+    expect(threadMatchesSearch(thread, query)).toBe(false);
+    const renamed = { ...thread, subject: "Zebracrossing plans" };
+    expect(threadMatchesSearch(renamed, query)).toBe(true);
+    const answered = {
+      ...thread,
+      messages: [
+        ...thread.messages,
+        { ...thread.messages[0], id: "m-new", body: ["a zebracrossing"] },
+      ],
+    };
+    expect(threadMatchesSearch(answered, query)).toBe(true);
+    expect(threadMatchesSearch(thread, query)).toBe(false);
+  });
+
   it("matches people, subject, text, tags and flags", () => {
     expect(run("from:priya")).toEqual(["t-planning"]);
     expect(run("invoice")).toContain("t-invoice");

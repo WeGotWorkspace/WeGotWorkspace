@@ -72,35 +72,71 @@ export function mailSearchIsEmpty(query: MailSearchQuery): boolean {
 const includesAll = (haystack: string, needles: readonly string[]) =>
   needles.every((needle) => haystack.includes(needle));
 
-export function threadMatchesSearch(thread: MailThread, query: MailSearchQuery): boolean {
-  if (query.isUnread && !threadUnread(thread)) return false;
-  if (query.isStarred && !thread.starred) return false;
-  if (query.hasAttachment && !threadHasAttachments(thread)) return false;
+type ThreadSearchText = {
+  messages: MailThread["messages"];
+  subject: string;
+  /** Lowercased, as the query is. */
+  lowerSubject: string;
+  from: string;
+  to: string;
+  text: string;
+};
 
+/**
+ * Each thread's searchable text, built once: a search runs on every key over every thread, and
+ * rebuilding these strings each time was most of its cost. A thread that changes is a new
+ * object (or at least new messages or subject), so its text is built again.
+ */
+const searchTexts = new WeakMap<MailThread, ThreadSearchText>();
+
+function threadSearchText(thread: MailThread): ThreadSearchText {
+  const cached = searchTexts.get(thread);
+  if (cached && cached.messages === thread.messages && cached.subject === thread.subject) {
+    return cached;
+  }
   const people = (pick: "from" | "to") =>
     thread.messages
       .flatMap((message) => (pick === "from" ? [message.from] : [...message.to, ...message.cc]))
       .map((address) => `${addressLabel(address)} ${address.email}`.toLowerCase())
       .join(" ");
-  if (!includesAll(people("from"), query.from)) return false;
-  if (!includesAll(people("to"), query.to)) return false;
-
-  const subject = thread.subject.toLowerCase();
-  if (!includesAll(subject, query.subject)) return false;
-
-  if (!threadMatchesTags(thread, query)) return false;
-
-  if (query.terms.length === 0) return true;
+  const lowerSubject = thread.subject.toLowerCase();
+  const from = people("from");
+  const to = people("to");
   const text = [
-    subject,
-    people("from"),
-    people("to"),
+    lowerSubject,
+    from,
+    to,
     ...thread.messages.flatMap((message) => message.body),
     ...thread.messages.flatMap((message) => message.attachments.map((file) => file.name)),
   ]
     .join(" ")
     .toLowerCase();
-  return includesAll(text, query.terms);
+  const built = {
+    messages: thread.messages,
+    subject: thread.subject,
+    lowerSubject,
+    from,
+    to,
+    text,
+  };
+  searchTexts.set(thread, built);
+  return built;
+}
+
+export function threadMatchesSearch(thread: MailThread, query: MailSearchQuery): boolean {
+  if (query.isUnread && !threadUnread(thread)) return false;
+  if (query.isStarred && !thread.starred) return false;
+  if (query.hasAttachment && !threadHasAttachments(thread)) return false;
+
+  const searchText = threadSearchText(thread);
+  if (!includesAll(searchText.from, query.from)) return false;
+  if (!includesAll(searchText.to, query.to)) return false;
+  if (!includesAll(searchText.lowerSubject, query.subject)) return false;
+
+  if (!threadMatchesTags(thread, query)) return false;
+
+  if (query.terms.length === 0) return true;
+  return includesAll(searchText.text, query.terms);
 }
 
 /** Tags are this device's own: the server cannot check them. */
