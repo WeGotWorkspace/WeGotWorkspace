@@ -47,6 +47,13 @@ final class FakeThreadSubject implements ThreadSubjectType
         return new ThreadSubject(self::TYPE, $subjectId, $subjectId, $note['book'], 'book-'.$note['book'], $note['owner'], $note['readers'][$username]);
     }
 
+    public function resolveByKey(string $username, string $scope, string $localKey): ?ThreadSubject
+    {
+        $note = $this->notes[$localKey] ?? null;
+
+        return $note === null || $note['book'] !== $scope ? null : $this->resolve($username, $localKey);
+    }
+
     public function audience(ThreadSubject $subject): array
     {
         return array_keys($this->notes[$subject->id]['readers'] ?? []);

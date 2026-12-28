@@ -45,6 +45,16 @@ final class DocsThreadDocAccess
         return $path;
     }
 
+    /**
+     * Whether a reader may comment, for the `canPost` of ThreadEntry/query (#3224).
+     *
+     * @param  array{username: string, role: string}  $principal
+     */
+    public function mayComment(string $path, array $principal): bool
+    {
+        return $this->readableRights($this->docPath($path), $principal)['mayComment'];
+    }
+
     private function docPath(string $path): string
     {
         $path = $this->paths->normalizeVirtualPath($path);

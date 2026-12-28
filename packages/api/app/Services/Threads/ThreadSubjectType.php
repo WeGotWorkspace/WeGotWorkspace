@@ -18,6 +18,13 @@ interface ThreadSubjectType
     public function resolve(string $username, string $subjectId): ?ThreadSubject;
 
     /**
+     * The subject stored under `$scope` and `$localKey`, resolved for $username like
+     * {@see resolve()}: null when $username cannot see it now, or when no subject is
+     * there any more. ThreadEntry/get and /set find an entry's subject this way (#3224).
+     */
+    public function resolveByKey(string $username, string $scope, string $localKey): ?ThreadSubject;
+
+    /**
      * Everyone who can see the subject now. Mentions outside it are not stored,
      * and nobody outside it is notified.
      *
