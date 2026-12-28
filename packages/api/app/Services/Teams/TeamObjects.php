@@ -116,14 +116,14 @@ final class TeamObjects
     /**
      * The account's Teams as `principal id => digest`, and the slug of each principal id.
      *
-     * @return array{0: array<string, string>, 1: array<string, string>}
+     * @return array{0: array<int, string>, 1: array<int, string>}
      */
     public function stateMap(string $viewer): array
     {
         $tokens = [];
         $slugs = [];
         foreach ($this->read($viewer, $this->accountTeamSlugs($viewer)) as $slug => $entry) {
-            $key = (string) $entry['principalId'];
+            $key = $entry['principalId'];
             $tokens[$key] = self::digest($entry['team']);
             $slugs[$key] = $slug;
         }
@@ -142,7 +142,7 @@ final class TeamObjects
      * are left out.
      *
      * @param  list<string>  $principalIds
-     * @return array<string, string>
+     * @return array<int, string>
      */
     public function slugsOfPrincipalIds(array $principalIds): array
     {
@@ -154,7 +154,7 @@ final class TeamObjects
         foreach (Principal::query()->whereIn('id', array_map(intval(...), $ids))->get(['id', 'uri']) as $row) {
             $uri = (string) $row->uri;
             if (str_starts_with($uri, AdminConstants::GROUP_PREFIX)) {
-                $out[(string) $row->id] = substr($uri, strlen(AdminConstants::GROUP_PREFIX));
+                $out[(int) $row->id] = substr($uri, strlen(AdminConstants::GROUP_PREFIX));
             }
         }
 
