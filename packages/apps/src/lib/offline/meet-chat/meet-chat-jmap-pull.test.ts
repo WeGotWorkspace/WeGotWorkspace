@@ -330,6 +330,52 @@ describe("chat inbound over JMAP (#3218)", () => {
     const cached = new Set((await listCachedChatMessages(username)).map((row) => row.id));
     const expected = ids.filter((id) => id !== ids[1100]);
     expect(expected.filter((id) => !cached.has(id))).toEqual([]);
+    // Deleting an id already read moves no older position: no restart.
+    expect(server.requestCount).toBe(4);
+  }, 60_000);
+
+  it("a message posted between two windows does not restart the walk", async () => {
+    seedChannels(1, 0);
+    const ids: string[] = [];
+    for (let i = 0; i < 1200; i += 1) {
+      const row = message("chat-0", `m ${i}`);
+      ids.push(row.id);
+      server.seedRecord("ChatMessage", row as never);
+    }
+    const added = message("chat-0", "late");
+    let queries = 0;
+    server.beforeRequest = (calls) => {
+      if (!calls.some(([name]) => name === "ChatMessage/query")) return;
+      queries += 1;
+      if (queries === 2) server.seedRecord("ChatMessage", added as never);
+    };
+
+    await syncMeetChatInbound(username);
+
+    const cached = new Set((await listCachedChatMessages(username)).map((row) => row.id));
+    expect(ids.filter((id) => !cached.has(id))).toEqual([]);
+    expect(server.requestCount).toBe(4);
+  }, 60_000);
+
+  it("a delete of a newer message does not end the walk early", async () => {
+    seedChannels(1, 0);
+    const ids: string[] = [];
+    for (let i = 0; i < 1000; i += 1) {
+      const row = message("chat-0", `m ${i}`);
+      ids.push(row.id);
+      server.seedRecord("ChatMessage", row as never);
+    }
+    let queries = 0;
+    server.beforeRequest = (calls) => {
+      if (!calls.some(([name]) => name === "ChatMessage/query")) return;
+      queries += 1;
+      if (queries === 2) server.remoteDestroyRecord("ChatMessage", ids[999]);
+    };
+
+    await syncMeetChatInbound(username);
+
+    const cached = new Set((await listCachedChatMessages(username)).map((row) => row.id));
+    expect(ids.slice(0, 999).filter((id) => !cached.has(id))).toEqual([]);
   }, 60_000);
 
   it("confirms a mesh preview the server has, in the same request", async () => {
