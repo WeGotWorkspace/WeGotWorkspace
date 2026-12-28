@@ -8,24 +8,15 @@ export type VersionsPaths = {
 };
 
 export type FileVersion = components["schemas"]["FileVersion"];
-export type FileVersionBaseMissingError = components["schemas"]["FileVersionBaseMissingError"];
 export type FileVersionBlobCheckpoint = components["schemas"]["FileVersionBlobCheckpoint"];
 export type FileVersionCheckpoint = components["schemas"]["FileVersionCheckpoint"];
 export type FileVersionCheckpointUploadRequest = components["schemas"]["FileVersionCheckpointUploadRequest"];
-export type FileVersionCheckpointUploadResponse = components["schemas"]["FileVersionCheckpointUploadResponse"];
 export type FileVersionCheckpointUploadResult = components["schemas"]["FileVersionCheckpointUploadResult"];
 export type FileVersionCollabSaveResponse = components["schemas"]["FileVersionCollabSaveResponse"];
-export type FileVersionCreateRequest = components["schemas"]["FileVersionCreateRequest"];
-export type FileVersionDataResponse = components["schemas"]["FileVersionDataResponse"];
 export type FileVersionEditOp = components["schemas"]["FileVersionEditOp"];
 export type FileVersionEditScript = components["schemas"]["FileVersionEditScript"];
 export type FileVersionLabel = components["schemas"]["FileVersionLabel"];
-export type FileVersionList = components["schemas"]["FileVersionList"];
-export type FileVersionListResponse = components["schemas"]["FileVersionListResponse"];
-export type FileVersionRebaseError = components["schemas"]["FileVersionRebaseError"];
-export type FileVersionRestoreResponse = components["schemas"]["FileVersionRestoreResponse"];
 export type FileVersionRestoreResult = components["schemas"]["FileVersionRestoreResult"];
 export type FileVersionScriptCheckpoint = components["schemas"]["FileVersionScriptCheckpoint"];
-export type FileVersionUpdateRequest = components["schemas"]["FileVersionUpdateRequest"];
 
 export type { components, paths };

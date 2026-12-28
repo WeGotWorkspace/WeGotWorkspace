@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   liveFileVersionsSource,
@@ -18,12 +19,14 @@ import type { FileVersion } from "@/lib/versions/types";
  * History data of one file for the history panel (Epic #2399, chunk D reads
  * it; no UI here). Online it lists the server's versions and fills the
  * offline cache of offline files; offline it lists the cached versions. Both
- * add the checkpoints this device made that are not uploaded yet.
+ * add the checkpoints this device made that are not uploaded yet. A
+ * `FileVersion` push (another tab or device saved, named or restored) reloads
+ * the first page while the panel is open (#3225).
  */
 export type UseFileVersionsOptions = {
   /** Drive path of the file, to tell whether it is available offline. */
   path?: string | null;
-  /** Defaults to the REST routes; stories pass `mockFileVersionsSource`. */
+  /** Defaults to the JMAP methods; stories pass `mockFileVersionsSource`. */
   source?: FileVersionsSource;
   /** Load only while true (the panel is open). Default true. */
   enabled?: boolean;
@@ -128,6 +131,15 @@ export function useFileVersions(
     [loadFirstPage, loadLocal, nodeId, online],
   );
 
+  // Only the live source has a push state; stories and tests pass their own source.
+  useLivePull(
+    "Versions",
+    async () => {
+      await loadFirstPage();
+    },
+    { enabled: enabled && !!nodeId && online && source === liveFileVersionsSource, scope: nodeId },
+  );
+
   const loadMore = useCallback(async () => {
     if (!nodeId || !loaded.nextBefore || loaded.source !== "server") return;
     const run = generation.current;
@@ -140,7 +152,8 @@ export function useFileVersions(
     if (run !== generation.current) return;
     setLoaded((prev) => ({
       ...prev,
-      versions: [...prev.versions, ...page.versions],
+      // Pages are positions: a version sealed meanwhile shifts the list by one.
+      versions: appendNew(prev.versions, page.versions),
       hasMore: page.nextBefore !== null,
       nextBefore: page.nextBefore,
     }));
@@ -169,4 +182,9 @@ export function useFileVersions(
     readContent,
     readCheckpointContent: readLocalCheckpointContent,
   };
+}
+
+function appendNew(current: FileVersion[], page: FileVersion[]): FileVersion[] {
+  const seen = new Set(current.map((version) => version.versionId));
+  return [...current, ...page.filter((version) => !seen.has(version.versionId))];
 }

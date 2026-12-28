@@ -9,7 +9,7 @@ import type { FileVersion, FileVersionList, FileVersionRestoreResult } from "@/l
 
 /**
  * Where the history data hook reads versions from. The live source calls the
- * REST routes; the mock source serves the chunk 0 fixtures for Storybook and
+ * JMAP `FileVersion` methods (#3225); the mock source serves the chunk 0 fixtures for Storybook and
  * tests (Epic #2399).
  */
 export type FileVersionsSource = {

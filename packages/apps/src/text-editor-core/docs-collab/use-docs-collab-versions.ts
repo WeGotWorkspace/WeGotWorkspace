@@ -81,7 +81,7 @@ export function useDocsCollabVersions({
     async (versionId: string) => {
       const doc = refs.ydocRef.current;
       if (!doc || !self) throw new Error("The document is not open.");
-      const text = await readRestoreText(urls, versionId, refs.authTokenRef.current);
+      const text = await readRestoreText(urls, versionId);
       const offlineCheckpoint = await prepareOfflineRestoreCheckpoint(room, urls, refs);
       const result = await restoreVersionInEditor({
         ydoc: doc,

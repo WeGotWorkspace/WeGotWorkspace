@@ -48,6 +48,13 @@ use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
 use App\Services\Jmap\Methods\FileNodeTagsMethod;
+use App\Services\Jmap\Methods\FileVersionChangesMethod;
+use App\Services\Jmap\Methods\FileVersionGetMethod;
+use App\Services\Jmap\Methods\FileVersionImportCheckpointsMethod;
+use App\Services\Jmap\Methods\FileVersionQueryChangesMethod;
+use App\Services\Jmap\Methods\FileVersionQueryMethod;
+use App\Services\Jmap\Methods\FileVersionRestoreMethod;
+use App\Services\Jmap\Methods\FileVersionSetMethod;
 use App\Services\Jmap\Methods\IdentityGetMethod;
 use App\Services\Jmap\Methods\JmapCapabilityAliasesInterface;
 use App\Services\Jmap\Methods\JmapForeignAccountMethodInterface;
@@ -147,6 +154,14 @@ final class JmapMethodDispatcher
         FileNodeQueryMethod::class,
         FileNodeQueryChangesMethod::class,
         FileNodeTagsMethod::class,
+        // urn:wgw:jmap:versions (vendor version history of text files, #3225)
+        FileVersionGetMethod::class,
+        FileVersionChangesMethod::class,
+        FileVersionSetMethod::class,
+        FileVersionQueryMethod::class,
+        FileVersionQueryChangesMethod::class,
+        FileVersionRestoreMethod::class,
+        FileVersionImportCheckpointsMethod::class,
         // urn:ietf:params:jmap:blob (RFC 9404, #1500)
         BlobUploadMethod::class,
         BlobGetMethod::class,

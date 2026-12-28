@@ -151,6 +151,13 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Every save of a text file moves its open head, so this rings while someone types: the gap
+  // keeps an open history panel to one page pull per two seconds (#3225).
+  Versions: {
+    pushTypes: ["FileVersion"],
+    coalesce: { minGapMs: 2_000 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

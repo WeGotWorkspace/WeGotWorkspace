@@ -2542,110 +2542,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List versions of a text file
-         * @description Newest `effectiveTime` first; the open head (`sealedAt: null`) is listed first as "Current". Runs only while the history panel is open; nothing polls. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        get: operations["listFilesVersions"];
-        put?: never;
-        /**
-         * Save a named version
-         * @description Seals the head under the given name and returns that version. A named version is never thinned. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        post: operations["createFilesVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/versions/checkpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload offline checkpoints
-         * @description Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. A collab save never waits on this upload: when the offline edits were saved first, a later upload names that save in `mergedInto`. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        post: operations["createFilesVersionCheckpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/versions/{versionId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Rename a version
-         * @description Sets or clears the version's name. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        patch: operations["updateFilesVersion"];
-        trace?: never;
-    };
-    "/files/versions/{versionId}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read a version's full text
-         * @description The full text of the version. For the open head this is the current file. A rebuilt version is checked against its stored sha256 and never returns wrong text. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        get: operations["getFilesVersionContent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/versions/{versionId}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Restore a version on the server
-         * @description For every text file, when no editor is open (the Drive panel, MCP tools, the API). Seals the head as `before_restore`, then writes the version's text through the normal outside-write path and records the result as `restored_from`. For a collab file the next client applies that write as minimal edits (`replaceDocumentWithExternalText`), so offline peers keep their edits. There is no undo step; the `before_restore` version is one click away. An open editor restores in the browser instead and saves with `X-Wgw-Restored-From`. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
-         */
-        post: operations["restoreFilesVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/chat/channels/{channelId}/images": {
         parameters: {
             query?: never;
@@ -9063,128 +8959,53 @@ export interface components {
          * @enum {string}
          */
         FileVersionLabel: "genesis" | "before_overwrite" | "before_restore" | "restored_from" | "offline" | "after_gap";
-        /** @description One recorded state of a file's text. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as "Current". */
+        /** @description The JMAP `FileVersion` record (urn:wgw:jmap:versions, #3225): one recorded state of a file's text, from FileVersion/get. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as "Current". */
         FileVersion: {
-            /** @description Public version id (ULID, 26 characters). */
-            versionId: string;
-            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
-            parentVersionIds: string[];
-            /**
-             * Format: date-time
-             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
-             */
-            effectiveTime: string;
-            /**
-             * Format: date-time
-             * @description When the version was sealed. Null for the open head.
-             */
-            sealedAt: string | null;
-            /**
-             * Format: date-time
-             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
-             */
-            clientTime: string | null;
-            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
-            savedBy: string[];
-            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
-            editedBy: string[];
-            /** @description User-given name. A named version is never thinned. */
-            name: string | null;
-            label: components["schemas"]["FileVersionLabel"] | null;
-            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
-            restoredFrom: string | null;
-            /** @description Size of the full content in bytes. */
-            sizeBytes: number;
-            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
-            gapAfter: boolean;
-        };
-        FileVersionList: {
-            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
-            versions: components["schemas"]["FileVersion"][];
-            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
-            nextBefore: string | null;
-        };
-        FileVersionListResponse: {
-            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
-            list: components["schemas"]["FileVersion"][];
-            /**
-             * @deprecated
-             * @description Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.
-             */
-            nextBefore: string | null;
-            /**
-             * @deprecated
-             * @description Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields.
-             */
-            data?: components["schemas"]["FileVersionList"];
-            /** @description Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page. */
-            nextCursor: string | null;
-        };
-        FileVersionDataResponse: {
-            /** @description Public version id (ULID, 26 characters). */
-            versionId: string;
-            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
-            parentVersionIds: string[];
-            /**
-             * Format: date-time
-             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
-             */
-            effectiveTime: string;
-            /**
-             * Format: date-time
-             * @description When the version was sealed. Null for the open head.
-             */
-            sealedAt: string | null;
-            /**
-             * Format: date-time
-             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
-             */
-            clientTime: string | null;
-            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
-            savedBy: string[];
-            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
-            editedBy: string[];
-            /** @description User-given name. A named version is never thinned. */
-            name: string | null;
-            label: components["schemas"]["FileVersionLabel"] | null;
-            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
-            restoredFrom: string | null;
-            /** @description Size of the full content in bytes. */
-            sizeBytes: number;
-            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
-            gapAfter: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["FileVersion"];
-        };
-        /** @description Save a named version: seals the head under this name. */
-        FileVersionCreateRequest: {
-            /** @description FileNode id of the document. */
+            /** @description JMAP id: the version id (ULID, 26 characters). */
+            id: string;
+            /** @description FileNode id of the file. */
             nodeId: string;
-            name: string;
-        };
-        FileVersionUpdateRequest: {
-            /** @description The new name, or null to clear it. */
+            /** @description The text as a JMAP blob (`fvb-{versionId}-{sha16}`): download it through `/jmap/download`. A sealed version's blob never changes; an open head's id stops resolving once the head holds other text. */
+            blobId: string;
+            /** @description Same value as `id`, kept for clients that store versions by this name. */
+            versionId: string;
+            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
+            parentVersionIds: string[];
+            /**
+             * Format: date-time
+             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
+             */
+            effectiveTime: string;
+            /**
+             * Format: date-time
+             * @description When the version was sealed. Null for the open head.
+             */
+            sealedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
+             */
+            clientTime: string | null;
+            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
+            savedBy: string[];
+            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
+            editedBy: string[];
+            /** @description User-given name. A named version is never thinned. */
             name: string | null;
+            label: components["schemas"]["FileVersionLabel"] | null;
+            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
+            restoredFrom: string | null;
+            /** @description Size of the full content in bytes. */
+            sizeBytes: number;
+            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
+            gapAfter: boolean;
         };
+        /** @description The answer of FileVersion/restore, besides `accountId`, `oldState` and `newState`. */
         FileVersionRestoreResult: {
             /** @description The new version with label `restored_from`. */
             restored: components["schemas"]["FileVersion"];
             /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
             beforeRestoreVersionId: string | null;
-        };
-        FileVersionRestoreResponse: {
-            /** @description The new version with label `restored_from`. */
-            restored: components["schemas"]["FileVersion"];
-            /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
-            beforeRestoreVersionId: string | null;
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["FileVersionRestoreResult"];
         };
         /** @description One op of an edit script: `["k", n]` keeps n base lines, `["d", n]` deletes n base lines, `["i", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF. */
         FileVersionEditOp: [
@@ -9205,7 +9026,7 @@ export interface components {
         };
         /** @description One offline checkpoint. Its content is the previous checkpoint's content (the base version's for the first) with `script` applied, or the uploaded blob `blobId` when the script alone would not fit in a batch. Send exactly one of `script` and `blobId`. */
         FileVersionCheckpoint: components["schemas"]["FileVersionScriptCheckpoint"] | components["schemas"]["FileVersionBlobCheckpoint"];
-        /** @description Offline checkpoints, in order. The server refuses a body over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`) before parsing it and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`. */
+        /** @description The arguments of FileVersion/importCheckpoints besides `accountId` (#3225): offline checkpoints, in order. The server refuses arguments over 2 MiB of JSON (`CHECKPOINT_MAX_BODY_BYTES`, method error `tooLarge`) before parsing them and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`. A moved base is the method error `conflict` with `code` `base_missing` or `base_changed` and the current `headVersionId`: fetch that version's text, diff the first waiting checkpoint against it, and retry once. */
         FileVersionCheckpointUploadRequest: {
             nodeId: string;
             /** @description The version the first checkpoint's script applies to. */
@@ -9216,26 +9037,10 @@ export interface components {
             mergedInto?: string | null;
             checkpoints: components["schemas"]["FileVersionCheckpoint"][];
         };
+        /** @description The answer of FileVersion/importCheckpoints, besides `accountId` and `newState`. */
         FileVersionCheckpointUploadResult: {
             /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
             versionIds: string[];
-        };
-        FileVersionCheckpointUploadResponse: {
-            /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
-            versionIds: string[];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: components["schemas"]["FileVersionCheckpointUploadResult"];
-        };
-        /** @description 409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once. */
-        FileVersionBaseMissingError: {
-            error: string;
-            /** @constant */
-            code: "base_missing";
-            /** @description The current sealed head of the document. */
-            headVersionId: string;
         };
         /** @description A checkpoint sent as a script from the previous checkpoint (the base version for the first). */
         FileVersionScriptCheckpoint: {
@@ -9263,13 +9068,6 @@ export interface components {
             sha256: string;
             /** @description Blob from the chunked upload (`jmap/upload`) holding the full text. */
             blobId: string;
-        };
-        /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
-        FileVersionRebaseError: components["schemas"]["ProblemDetails"] & {
-            /** @enum {string} */
-            code: "base_missing" | "base_changed";
-            /** @description The current sealed head of the document. */
-            headVersionId: string;
         };
         /** @description Body of a successful `PUT /files/collaboration`. */
         FileVersionCollabSaveResponse: {
@@ -11461,7 +11259,7 @@ export interface operations {
                 "X-Wgw-Restored-From"?: string;
                 /** @description Version history (Epic #2399): comma-separated principal ids of the people whose Yjs updates this browser applied since its last save, mapped through awareness. The server keeps only ids with edit access and stores them as `editedBy`, a display hint. The saving principal is always recorded as `savedBy`. */
                 "X-Wgw-Editors"?: string;
-                /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
+                /** @description Version history (Epic #2399): the last version id returned by JMAP `FileVersion/importCheckpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
                 "X-Wgw-Merges-Checkpoint"?: string;
                 /** @description Incremental collab saves (#2446). A client that loads and saves through the update log names the epoch it is on (`e0` or `e` plus 16 hex). On `PUT` it turns the request into a fold or compaction with the log frame body; a request without it is an old client and gets today's behaviour. */
                 "X-Wgw-Collab-Epoch"?: string;
@@ -13225,7 +13023,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, FileVersion. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -17187,358 +16985,6 @@ export interface operations {
                 };
             };
             /** @description Too many forks from this client (10 per minute). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listFilesVersions: {
-        parameters: {
-            query: {
-                /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
-                nodeId: string;
-                /** @description The `nextCursor` of the previous page; leave out for the newest versions. */
-                cursor?: string;
-                /**
-                 * @deprecated
-                 * @description Old name of `cursor`, accepted one release (#3141). Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.
-                 */
-                before?: string;
-                /** @description Page size. The server caps it. */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of versions */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileVersionListResponse"];
-                };
-            };
-            /** @description Malformed `nodeId`, `before` or `limit` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    createFilesVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FileVersionCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description The named version */
-            201: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileVersionDataResponse"];
-                };
-            };
-            /** @description Malformed body, or a name that is empty or longer than 200 characters */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    createFilesVersionCheckpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FileVersionCheckpointUploadRequest"];
-            };
-        };
-        responses: {
-            /** @description The stored version ids, in request order */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileVersionCheckpointUploadResponse"];
-                };
-            };
-            /** @description Malformed body, script or `blobId`, or a script that does not consume every base line */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["FileVersionRebaseError"];
-                };
-            };
-            /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateFilesVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                versionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FileVersionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description The renamed version */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileVersionDataResponse"];
-                };
-            };
-            /** @description Malformed body, or a name that is empty or longer than 200 characters */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getFilesVersionContent: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description An `ETag` from an earlier read. A sealed version never changes, so a match answers 304. */
-                "If-None-Match"?: string;
-            };
-            path: {
-                versionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The text */
-            200: {
-                headers: {
-                    /** @description The sha256 of the content (64 lowercase hex characters), quoted. */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain; charset=utf-8": string;
-                };
-            };
-            /** @description Not modified: `If-None-Match` matches the content. */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `version_corrupt`: the stored version does not rebuild to its sha256. No text is returned. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    restoreFilesVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                versionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Restored */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FileVersionRestoreResponse"];
-                };
-            };
-            /** @description Malformed `versionId` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
             429: {
                 headers: {
                     [name: string]: unknown;
