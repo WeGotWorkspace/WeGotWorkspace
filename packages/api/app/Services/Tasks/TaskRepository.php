@@ -13,6 +13,8 @@ use App\Models\CalendarObject;
 use App\Models\TaskYjsState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
@@ -37,6 +39,7 @@ final class TaskRepository
         private readonly TaskTextFields $textFields,
         private readonly TaskAssigneeGuard $assignees,
         private readonly TaskChangeReactions $changeReactions,
+        private readonly CollabTextLog $textLog,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -565,11 +568,11 @@ final class TaskRepository
                 $this->assertObjectPreconditions($object, $ifMatch, $ifUnmodifiedSince, $requirePrecondition);
 
                 if ($vtodoUid !== null) {
-                    $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-                    $remaining = $this->mapper->removeVtodoFromIcs($raw, $vtodoUid);
+                    $remaining = $this->mapper->removeVtodoFromIcs((string) $object->calendardata, $vtodoUid);
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
+                        $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
 
                         return;
                     }

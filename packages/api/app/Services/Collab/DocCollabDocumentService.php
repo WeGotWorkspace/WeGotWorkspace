@@ -6,6 +6,9 @@ namespace App\Services\Collab;
 
 use App\Events\EventDispatch;
 use App\Exceptions\RealtimeApiException;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabLogProblem;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Versions\CollabVersionSave;
@@ -34,16 +37,20 @@ final class DocCollabDocumentService
 
     private const MAX_MARKDOWN_BYTES = 2_097_152;
 
-    private const MAX_YJS_BYTES = 5_242_880;
+    /**
+     * Hard stored-base caps (#2446): Docs 8 MiB, Sheets 16 MiB, bytes as
+     * stored. They bound the sidecar written by a full save, a fold or a
+     * compaction; appends have their own per-request cap.
+     */
+    public const MAX_BASE_BYTES = 8_388_608;
 
     /**
      * Sheets (Epic #2430, decision 11): a spreadsheet of ~250k cells. The client
-     * gzips the sheet sidecar, so 8 MiB holds it with room to spare; the text
-     * cap is raised for the same size. Docs and Notes keep the caps above.
+     * gzips the sheet sidecar; the text cap is raised for the same size.
      */
     private const MAX_SHEET_TEXT_BYTES = 8_388_608;
 
-    private const MAX_SHEET_YJS_BYTES = 8_388_608;
+    public const MAX_SHEET_BASE_BYTES = 16_777_216;
 
     /** Files the Sheets app saves through this endpoint (shape `ycsv`). */
     private const SHEET_EXTENSIONS = ['ycsv', 'csv'];
@@ -62,6 +69,7 @@ final class DocCollabDocumentService
         private DocYjsStateStore $states,
         private VersionStore $versions,
         private CollabVersionSave $versionSave,
+        private CollabUpdateLog $log,
         private EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -99,6 +107,7 @@ final class DocCollabDocumentService
     public function getYjsSnapshot(Request $request, mixed $room): ?array
     {
         $virtual = $this->resolveReadablePath($request, $room);
+        $this->assertLegacyClientAllowed($this->paths->virtualToStorageKey($virtual));
         $key = $this->paths->virtualToStorageKey($this->yjsSidecarPath($virtual));
         $disk = $this->storage->files();
         if (! $disk->fileExists($key)) {
@@ -190,7 +199,7 @@ final class DocCollabDocumentService
                 $this->fail('invalid_yjs');
             }
             $yjsBytes = $body['yjs'];
-            if (strlen($yjsBytes) > $this->maxYjsBytes($virtual)) {
+            if (strlen($yjsBytes) > $this->maxBaseBytes($virtual)) {
                 $this->fail('yjs_too_large', 413);
             }
         }
@@ -206,6 +215,7 @@ final class DocCollabDocumentService
         $version = [];
         try {
             $this->assertOpenedFileIsStillHere($openedNodeId, $documentKey);
+            $this->assertLegacyClientAllowed($documentKey);
             $this->assertSidecarPrecondition($request, $sidecarKey, $yjsBytes !== null);
             $previousSidecar = $this->readSidecarBytes($sidecarKey);
             $this->assertNoUnseenExternalWrite($request, $documentKey, $previousSidecar);
@@ -216,35 +226,17 @@ final class DocCollabDocumentService
                 $wroteSidecar = true;
             }
             if ($markdown !== null) {
-                $actor = WriteActor::fromUsername($username);
-                // Version pre-write hook, inside the document lock; never the outside-write marker.
-                $this->versionSave->before($documentKey, $actor, $versionOptions);
-                try {
-                    $disk->put($documentKey, $markdown);
-                } catch (\Throwable $e) {
-                    if ($wroteSidecar) {
-                        $this->restoreSidecar($sidecarKey, $previousSidecar);
-                    }
-                    throw $e;
-                }
-                $this->recordSidecarLink($documentKey, $markdown, $yjsBytes);
-                try {
-                    $node = $this->fileNodes->recordContentWrite($documentKey, hash('sha256', $markdown), $actor, WriteKind::Collab, $markdown);
-                    if ($node !== null) {
-                        $this->versionSave->after($node, hash('sha256', $markdown), $versionOptions);
-                    }
-                    $current = $node === null ? null : $this->versions->current((string) $node->node_id);
-                    if ($current !== null) {
-                        $version = ['versionId' => $current->version_id, 'contentSha256' => hash('sha256', $markdown)];
-                    }
-                } catch (\Throwable $e) {
-                    Log::error('file_node_index_sync_failed', ['error' => $e->getMessage(), 'key' => $documentKey]);
-                }
-                $this->eventDispatch->fireMutation(
+                $version = $this->writeText(
                     (string) $username,
-                    'collab',
-                    'written',
-                    'files/'.$documentKey,
+                    $documentKey,
+                    $markdown,
+                    $versionOptions,
+                    function () use ($wroteSidecar, $sidecarKey, $previousSidecar): void {
+                        if ($wroteSidecar) {
+                            $this->restoreSidecar($sidecarKey, $previousSidecar);
+                        }
+                    },
+                    fn () => $this->recordSidecarLink($documentKey, $markdown, $yjsBytes),
                 );
             } elseif ($yjsBytes !== null) {
                 $this->recordSidecarLink($documentKey, null, $yjsBytes);
@@ -256,26 +248,105 @@ final class DocCollabDocumentService
         return ['etag' => $this->storedSidecarEtag($sidecarKey), ...$version];
     }
 
+    /**
+     * Write the text of a collab save, inside the document lock: the version
+     * pre-write hook, the bytes, `$afterPut` (the sidecar link), the index and
+     * version post-write hooks, and the mutation event. `$onPutFailure` puts
+     * back whatever the save wrote before the text.
+     *
+     * @param  array{restoredFrom: string|null, mergesCheckpoint: string|null, editors: list<string>}  $versionOptions  from {@see CollabVersionSave::options()}, read before any write
+     * @return array{versionId?: string, contentSha256?: string}
+     */
+    public function writeText(string $username, string $documentKey, string $markdown, array $versionOptions, callable $onPutFailure, callable $afterPut): array
+    {
+        $actor = WriteActor::fromUsername($username);
+        // Version pre-write hook, inside the document lock; never the outside-write marker.
+        $this->versionSave->before($documentKey, $actor, $versionOptions);
+        try {
+            $this->storage->files()->put($documentKey, $markdown);
+        } catch (\Throwable $e) {
+            $onPutFailure();
+            throw $e;
+        }
+        $afterPut();
+        $version = [];
+        try {
+            $node = $this->fileNodes->recordContentWrite($documentKey, hash('sha256', $markdown), $actor, WriteKind::Collab, $markdown);
+            if ($node !== null) {
+                $this->versionSave->after($node, hash('sha256', $markdown), $versionOptions);
+            }
+            $current = $node === null ? null : $this->versions->current((string) $node->node_id);
+            if ($current !== null) {
+                $version = ['versionId' => $current->version_id, 'contentSha256' => hash('sha256', $markdown)];
+            }
+        } catch (\Throwable $e) {
+            Log::error('file_node_index_sync_failed', ['error' => $e->getMessage(), 'key' => $documentKey]);
+        }
+        $this->eventDispatch->fireMutation($username, 'collab', 'written', 'files/'.$documentKey);
+
+        return $version;
+    }
+
+    /** @return array{restoredFrom: string|null, mergesCheckpoint: string|null, editors: list<string>} */
+    public function versionOptions(Request $request, string $documentKey): array
+    {
+        return $this->versionSave->options($request, $documentKey);
+    }
+
+    /**
+     * The log id of a document (#2446): its FileNode id. A file the index has
+     * not seen yet is indexed first. Null when the key is not indexable.
+     */
+    public function logDocumentId(string $documentKey): ?string
+    {
+        $nodeId = CollabLogIds::fileNodeAt($documentKey);
+        if ($nodeId !== null || ! $this->fileNodes->isIndexableKey($documentKey)) {
+            return $nodeId;
+        }
+        try {
+            $this->fileNodes->recordCreate($documentKey, null, null, WriteKind::Discovered);
+        } catch (\Throwable $e) {
+            Log::error('file_node_index_sync_failed', ['error' => $e->getMessage(), 'key' => $documentKey]);
+        }
+
+        return CollabLogIds::fileNodeAt($documentKey);
+    }
+
+    /**
+     * #2446 phase 2: an old client (no `X-Wgw-Collab-Epoch`) never loads or
+     * replaces the base of a document with a log or past `e0`. Nothing merges.
+     */
+    private function assertLegacyClientAllowed(string $documentKey): void
+    {
+        if (! CollabUpdateLog::epochsEnabled()) {
+            return;
+        }
+        $nodeId = CollabLogIds::fileNodeAt($documentKey);
+        if ($nodeId !== null && ! $this->log->isLegacyCompatible($nodeId)) {
+            throw new CollabLogProblem(409, 'client_outdated');
+        }
+    }
+
     private function isSheetPath(string $virtual): bool
     {
         return in_array(strtolower(pathinfo($virtual, PATHINFO_EXTENSION)), self::SHEET_EXTENSIONS, true);
     }
 
-    private function maxTextBytes(string $virtual): int
+    public function maxTextBytes(string $virtual): int
     {
         return $this->isSheetPath($virtual) ? self::MAX_SHEET_TEXT_BYTES : self::MAX_MARKDOWN_BYTES;
     }
 
-    private function maxYjsBytes(string $virtual): int
+    public function maxBaseBytes(string $virtual): int
     {
-        return $this->isSheetPath($virtual) ? self::MAX_SHEET_YJS_BYTES : self::MAX_YJS_BYTES;
+        return $this->isSheetPath($virtual) ? self::MAX_SHEET_BASE_BYTES : self::MAX_BASE_BYTES;
     }
 
     /**
      * #1751: Docs names the FileNode it opened in `?node=`. Without it a save
      * may create the file (older clients, a doc made offline).
      */
-    private function openedNodeId(Request $request): ?string
+    public function openedNodeId(Request $request): ?string
     {
         $node = $request->query('node');
         if ($node === null || $node === '') {
@@ -293,7 +364,7 @@ final class DocCollabDocumentService
      * file. Writing there would split the document, so the save is 404 and the
      * editor looks the id up again. A file the index has not seen yet passes.
      */
-    private function assertOpenedFileIsStillHere(?string $nodeId, string $documentKey): void
+    public function assertOpenedFileIsStillHere(?string $nodeId, string $documentKey): void
     {
         if ($nodeId === null) {
             return;
@@ -333,7 +404,7 @@ final class DocCollabDocumentService
      * Through the cache store, so app servers sharing the database share the lock.
      * The TTL frees a lock left by a dead request; the wait turns a stuck writer into a 503.
      */
-    private function acquireDocumentLock(string $sidecarKey): Lock
+    public function acquireDocumentLock(string $sidecarKey): Lock
     {
         $lock = Cache::lock(self::documentLockKey($sidecarKey), self::DOCUMENT_LOCK_TTL_SECONDS);
         try {
@@ -350,7 +421,7 @@ final class DocCollabDocumentService
         return 'collab-doc:'.sha1($sidecarKey);
     }
 
-    private function readSidecarBytes(string $sidecarKey): ?string
+    public function readSidecarBytes(string $sidecarKey): ?string
     {
         $disk = $this->storage->files();
         if (! $disk->fileExists($sidecarKey)) {
@@ -362,7 +433,7 @@ final class DocCollabDocumentService
         return is_string($contents) && $contents !== '' ? $contents : null;
     }
 
-    private function restoreSidecar(string $sidecarKey, ?string $previous): void
+    public function restoreSidecar(string $sidecarKey, ?string $previous): void
     {
         $disk = $this->storage->files();
         if ($previous === null) {
@@ -383,7 +454,7 @@ final class DocCollabDocumentService
      * in `X-Wgw-External-Write` (that representation's entity tag). A newer
      * outside edit makes that tag stale, so it is refused again.
      */
-    private function assertNoUnseenExternalWrite(
+    public function assertNoUnseenExternalWrite(
         Request $request,
         string $documentKey,
         ?string $sidecar,
@@ -424,7 +495,7 @@ final class DocCollabDocumentService
      * there to be none. A yjs write over an existing sidecar must carry one of
      * the two; without it the save would blind-overwrite concurrent work.
      */
-    private function assertSidecarPrecondition(
+    public function assertSidecarPrecondition(
         Request $request,
         string $sidecarKey,
         bool $writesSidecar,
@@ -486,19 +557,19 @@ final class DocCollabDocumentService
         return false;
     }
 
-    private function yjsSidecarPath(string $documentVirtualPath): string
+    public function yjsSidecarPath(string $documentVirtualPath): string
     {
         return CollabSidecarPaths::sidecarVirtualPath($this->paths, $documentVirtualPath);
     }
 
     /** Signed-in readers only. A path the caller may not read is not found. */
-    private function resolveReadablePath(Request $request, mixed $room): string
+    public function resolveReadablePath(Request $request, mixed $room): string
     {
         return $this->readableDocument($request, $room)['path'];
     }
 
     /** As {@see resolveReadablePath()}, and a reader without edit rights is forbidden. */
-    private function resolveWritablePath(Request $request, mixed $room): string
+    public function resolveWritablePath(Request $request, mixed $room): string
     {
         $document = $this->readableDocument($request, $room);
         // View-only member grants may load the document/Yjs snapshot read-only. Comment and
