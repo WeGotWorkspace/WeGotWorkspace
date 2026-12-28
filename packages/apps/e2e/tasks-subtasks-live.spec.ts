@@ -10,6 +10,7 @@ import {
   tabCache,
   waitForTasks,
 } from "./helpers/tasks-matrix";
+import { JMAP_ROUTE, taskCreatesIn } from "./helpers/tasks-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
@@ -58,9 +59,10 @@ test("subtasks nest under their parent, survive an offline create and a reload, 
     await expect(row(tab, parent)).toContainText("0/1");
 
     // A second subtask while the create cannot reach the server.
-    const blocked = /\/api\/v1\/tasks\/items$/;
+    // The create is a `Task/set` over JMAP (#3170); everything else goes through.
+    const blocked = JMAP_ROUTE;
     await context.route(blocked, (route) =>
-      route.request().method() === "POST" ? route.abort("failed") : route.fallback(),
+      taskCreatesIn(route.request()).length > 0 ? route.abort("failed") : route.fallback(),
     );
     await addInput.fill(second);
     await addInput.press("Enter");
