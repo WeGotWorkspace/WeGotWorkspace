@@ -4506,7 +4506,7 @@ export interface components {
             /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
             isAdmin: boolean;
             logoutUrl: string;
-            /** @description Whether Connected assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
             mcpEnabled: boolean;
             mfa: components["schemas"]["MfaStatus"];
         };
@@ -7885,8 +7885,23 @@ export interface components {
             clientId: string;
             clientName: string;
             clientOrigin: string;
-            /** Format: date-time */
+            /**
+             * @description How the client registered: `cimd` = client ID metadata document (name and origin come from the vendor's HTTPS metadata), `dcr` = dynamic client registration (name chosen by the client itself; a new client per registration).
+             * @enum {string}
+             */
+            clientRegistration: "cimd" | "dcr";
+            /**
+             * Format: date-time
+             * @description When the user connected this client: the recorded approval, else the first token issued for it.
+             */
             connectedAt: string;
+            /**
+             * Format: date-time
+             * @description When the user approved this client on the consent page. Null for grants approved before approvals were recorded.
+             */
+            approvedAt: string | null;
+            /** @description User agent of the browser the user approved this client in (max 512 characters). No IP address is stored. */
+            approvedUserAgent: string | null;
             scopes: string[];
             /** Format: date-time */
             lastUsedAt?: string | null;

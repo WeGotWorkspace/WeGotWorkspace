@@ -14,7 +14,7 @@ import {
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 
 export const MCP_CONSENT_LEAD =
-  "This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → Connected assistants.";
+  "This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → AI assistants.";
 
 export type McpConsentPageMockProps = {
   clientOrigin: string;
