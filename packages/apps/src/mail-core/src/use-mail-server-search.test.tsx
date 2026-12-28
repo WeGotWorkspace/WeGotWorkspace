@@ -99,3 +99,13 @@ describe("useMailServerSearch", () => {
     expect(result.current.pending).toBe(false);
   });
 });
+
+describe("serverSearchOf scopes", () => {
+  it("sends Body words as text, the server has no body-only condition", () => {
+    expect(serverSearchOf(parseMailSearch("wombat", "body"))?.terms).toEqual(["wombat"]);
+    expect(serverSearchOf(parseMailSearch("priya", "from"))).toMatchObject({
+      terms: [],
+      from: ["priya"],
+    });
+  });
+});

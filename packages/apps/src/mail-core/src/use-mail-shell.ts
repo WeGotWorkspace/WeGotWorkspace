@@ -21,6 +21,7 @@ import { mergeMailLabels, type MailUILabels } from "@/mail-core/src/mail-labels"
 import {
   mailSearchIsEmpty,
   parseMailSearch,
+  type MailSearchScope,
   threadMatchesSearch,
   threadMatchesTags,
 } from "@/mail-core/src/mail-search";
@@ -70,6 +71,7 @@ export function useMailShell({
   useEffect(() => setMailboxes(data.mailboxes), [data.mailboxes]);
   const [view, setViewState] = useState(initialView ?? MAIL_VIEW_ALL_INBOXES);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<MailSearchScope>("all");
   const [filters, setFilters] = useState<MailListFilters>(NO_MAIL_FILTERS);
   const [threaded, setThreaded] = useState(prefs.threaded);
   useEffect(() => setThreaded(prefs.threaded), [prefs.threaded]);
@@ -103,7 +105,10 @@ export function useMailShell({
     [onViewChange],
   );
 
-  const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
+  const query = useMemo(
+    () => parseMailSearch(searchQuery, searchScope),
+    [searchQuery, searchScope],
+  );
   const searching = !mailSearchIsEmpty(query);
   const serverSearch = useMailServerSearch(operations, query);
   const nowKey = nowDate.getTime();
@@ -220,6 +225,8 @@ export function useMailShell({
     serverSearch,
     searchQuery,
     setSearchQuery,
+    searchScope,
+    setSearchScope,
     filters,
     setFilters,
     threaded,

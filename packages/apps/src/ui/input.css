@@ -293,6 +293,11 @@ html[data-modality="pointer"]
   @apply size-4 shrink-0 opacity-60;
 }
 
+/* A control at the search field's end (Mail's scope filter): compact, just after the clear button. */
+.input__search-end {
+  @apply -me-1.5 flex shrink-0 items-center;
+}
+
 .input__clear,
 .input__visibility {
   @apply flex size-6 shrink-0 items-center justify-center rounded-[6px];

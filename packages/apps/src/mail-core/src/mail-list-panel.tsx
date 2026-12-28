@@ -24,6 +24,10 @@ import { ViewHeader } from "@/view-header/src/view-header";
 import { WorkspaceList } from "@/workspace-list/src/workspace-list";
 import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
 import { ListStickyHeader } from "@/list-sticky-header/src/list-sticky-header";
+import { ListFilter } from "lucide-react";
+import { IconButton } from "@/button/src/button";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { MAIL_SEARCH_SCOPES, type MailSearchScope } from "@/mail-core/src/mail-search";
 import { MailListRow } from "@/mail-core/src/mail-list-row";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import "@/mail-core/src/mail-list-panel.css";
@@ -63,6 +67,50 @@ function MailListOlder({ loadOlder }: { loadOlder: () => Promise<boolean> }) {
   return more ? <CollectionListEnd listEndRef={listEndRef} /> : null;
 }
 
+/**
+ * Where plain words look, at the search field's end: a filter icon button, as the list header's
+ * filter, with a menu of All, From, To, Subject and Body. A dot while it is not All.
+ */
+function MailSearchScopeMenu({
+  L,
+  scope,
+  onScope,
+}: {
+  L: MailUILabels;
+  scope: MailSearchScope;
+  onScope: (scope: MailSearchScope) => void;
+}) {
+  const items: DropdownMenuEntry[] = [
+    { type: "heading", id: "scope-heading", label: L.searchScope },
+    ...MAIL_SEARCH_SCOPES.map((option) => ({
+      id: `scope:${option}`,
+      label: L.searchScopes[option],
+      checked: scope === option,
+      onClick: () => onScope(option),
+    })),
+  ];
+  const scoped = scope !== "all";
+  return (
+    <DropdownMenu
+      align="end"
+      items={items}
+      trigger={
+        <IconButton
+          size="sm"
+          label={scoped ? `${L.searchScope}: ${L.searchScopes[scope]}` : L.searchScope}
+          data-filtered={scoped ? "true" : undefined}
+          icon={
+            <span className="mail-list-panel__filter-icon">
+              <ListFilter className="size-4" aria-hidden />
+              {scoped ? <span className="mail-list-panel__filter-dot" aria-hidden /> : null}
+            </span>
+          }
+        />
+      }
+    />
+  );
+}
+
 export type MailListPanelProps = {
   L: MailUILabels;
   sidebarOpen: boolean;
@@ -81,6 +129,8 @@ export type MailListPanelProps = {
   onSetThreaded: (threaded: boolean) => void;
   searchQuery: string;
   setSearchQuery: (value: string) => void;
+  searchScope: MailSearchScope;
+  setSearchScope: (scope: MailSearchScope) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
   selectedIds: string[];
   selectionMode: boolean;
@@ -115,6 +165,8 @@ export function MailListPanel({
   onSetThreaded,
   searchQuery,
   setSearchQuery,
+  searchScope,
+  setSearchScope,
   searchInputRef,
   selectedIds,
   selectionMode,
@@ -202,7 +254,10 @@ export function MailListPanel({
             onSetThreaded={onSetThreaded}
           />
         }
-        searchPlaceholder={L.searchPlaceholder}
+        searchPlaceholder={
+          searchScope === "all" ? L.searchPlaceholder : L.searchScopePlaceholders[searchScope]
+        }
+        searchEnd={<MailSearchScopeMenu L={L} scope={searchScope} onScope={setSearchScope} />}
         searchValue={searchQuery}
         onSearchInput={setSearchQuery}
         searchInputRef={searchInputRef}

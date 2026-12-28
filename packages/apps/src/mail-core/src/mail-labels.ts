@@ -1,3 +1,4 @@
+import type { MailSearchScope } from "@/mail-core/src/mail-search";
 import {
   workspaceDestructiveDialogLabels,
   type WorkspaceDestructiveDialogLabels,
@@ -33,6 +34,12 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   // List
   searchPlaceholder: string;
   searchHint: string;
+  /** Name of the scope select at the search field's end. */
+  searchScope: string;
+  /** Each scope's name in the select. */
+  searchScopes: Record<MailSearchScope, string>;
+  /** The field's placeholder per scope ("all" is `searchPlaceholder`). */
+  searchScopePlaceholders: Record<Exclude<MailSearchScope, "all">, string>;
   listItems: (count: number) => string;
   listSelected: (count: number) => string;
   listLoading: string;
@@ -256,6 +263,14 @@ export const defaultMailLabels: MailUILabels = {
   teamInbox: "Team inbox",
   searchPlaceholder: "Search mail",
   searchHint: "Try from:, subject:, tag:, is:unread, has:attachment",
+  searchScope: "Search in",
+  searchScopes: { all: "All", from: "From", to: "To", subject: "Subject", body: "Body" },
+  searchScopePlaceholders: {
+    from: "Search senders",
+    to: "Search recipients",
+    subject: "Search subjects",
+    body: "Search message text",
+  },
   listItems: (count) => `${count} ${plural(count, "conversation", "conversations")}`,
   listSelected: (count) => `${count} selected`,
   listLoading: "Loading mail",

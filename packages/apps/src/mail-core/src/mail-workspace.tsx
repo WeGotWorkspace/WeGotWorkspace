@@ -329,6 +329,8 @@ function MailWorkspaceScoped({
                 onSetThreaded: shell.setThreaded,
                 searchQuery: shell.searchQuery,
                 setSearchQuery: shell.setSearchQuery,
+                searchScope: shell.searchScope,
+                setSearchScope: shell.setSearchScope,
                 searchInputRef: shell.searchInputRef,
                 selectedIds,
                 selectionMode: list.selectionMode,

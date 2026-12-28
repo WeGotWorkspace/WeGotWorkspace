@@ -152,6 +152,28 @@ describe("search", () => {
     expect(run("is:starred has:attachment").sort()).toEqual(["t-flight", "t-planning"]);
     expect(run("nothing-like-this")).toEqual([]);
   });
+
+  it("a scope sends plain words to one field; operators keep their own", () => {
+    const parsed = parseMailSearch("priya is:unread to:sam", "from");
+    expect(parsed.from).toEqual(["priya"]);
+    expect(parsed.to).toEqual(["sam"]);
+    expect(parsed.terms).toEqual([]);
+    expect(parseMailSearch("agenda", "subject").subject).toEqual(["agenda"]);
+    expect(parseMailSearch("agenda", "body").body).toEqual(["agenda"]);
+    expect(mailSearchIsEmpty(parseMailSearch("agenda", "body"))).toBe(false);
+  });
+
+  it("the Body scope looks in the message text only, not the subject or people", () => {
+    const thread = {
+      ...data.threads[0],
+      subject: "Quokka meeting",
+      messages: [{ ...data.threads[0].messages[0], body: ["see you by the wombat"] }],
+    };
+    expect(threadMatchesSearch(thread, parseMailSearch("wombat", "body"))).toBe(true);
+    expect(threadMatchesSearch(thread, parseMailSearch("quokka", "body"))).toBe(false);
+    expect(threadMatchesSearch(thread, parseMailSearch("quokka", "subject"))).toBe(true);
+    expect(threadMatchesSearch(thread, parseMailSearch("wombat", "subject"))).toBe(false);
+  });
 });
 
 describe("snooze presets", () => {
