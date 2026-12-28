@@ -330,7 +330,7 @@ final class JmapTaskListMethodsTest extends WgwDatabaseTestCase
         $this->assertNull($this->findList('alice', 'Stay away'));
     }
 
-    public function test_push_state_equals_the_jmap_and_rest_state(): void
+    public function test_push_state_equals_the_jmap_state(): void
     {
         $this->createList('bob', 'Zeta');
         $this->createList('bob', 'Alpha');
@@ -340,9 +340,6 @@ final class JmapTaskListMethodsTest extends WgwDatabaseTestCase
         $states = $resolver->resolve('bob', $resolver->enabledTypes(['Task', 'TaskList'], 'bob'))['states'];
         $this->assertSame($jmapState, $states['TaskList']['state']);
         $this->assertSame($jmapState, $states['Task']['state']);
-
-        $rest = $this->withBearer($this->issueBearerTokenFor('bob'))->getJson('/api/v1/tasks/tasklists/changes')->assertOk();
-        $this->assertSame($jmapState, $rest->json('newState'));
     }
 
     private function createList(string $user, string $name): string

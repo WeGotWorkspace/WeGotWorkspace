@@ -1,4 +1,5 @@
 import { ulid, uuid } from "../../client/ids.mjs";
+import { USING, jmap1, setOk, updateTask } from "../../client/jmap.mjs";
 
 /**
  * Chat, Tasks and Notes executors. Each gets (action, ctx) and returns
@@ -70,18 +71,22 @@ export const collabExecutors = {
     const list = need(ctx, a.params.list);
     const assignee = ctx.world.persona(a.params.assignee);
     const due = new Date(Date.parse(`${ctx.date}T16:00:00Z`) + a.params.dueInDays * 86400000).toISOString().slice(0, 19);
-    const task = await ctx.client(a.persona).post("/api/v1/tasks/items", {
-      taskListIds: { [list.ids.listId]: true },
-      title: a.params.title,
-      due,
-      participants: participantFor(ctx, assignee),
-    });
+    const created = setOk(
+      await jmap1(ctx.client(a.persona), USING.tasks, "Task/set", {
+        accountId: a.persona,
+        create: {
+          t: { "@type": "Task", taskListIds: { [list.ids.listId]: true }, title: a.params.title, due, participants: participantFor(ctx, assignee) },
+        },
+      }),
+      "create task",
+    );
+    const task = created.created.t;
     return { ids: { taskId: task.id, listId: list.ids.listId }, extra: { status: "open", assignee: a.params.assignee, title: a.params.title } };
   },
 
   async "task.assign"(a, ctx) {
     const t = need(ctx, a.params.task);
-    await patchTask(ctx.client(a.persona), t.ids.taskId, { participants: participantFor(ctx, ctx.world.persona(a.params.assignee)) });
+    await updateTask(ctx.client(a.persona), a.persona, t.ids.taskId, { "participants/assignee": participantFor(ctx, ctx.world.persona(a.params.assignee)).assignee });
     return { patch: { key: a.params.task, assignee: a.params.assignee } };
   },
 
@@ -104,13 +109,13 @@ export const collabExecutors = {
 
   async "task.complete"(a, ctx) {
     const t = need(ctx, a.params.task);
-    await patchTask(ctx.client(a.persona), t.ids.taskId, { workflowStatus: "completed" });
+    await updateTask(ctx.client(a.persona), a.persona, t.ids.taskId, { progress: "completed" });
     return { patch: { key: a.params.task, status: "done" } };
   },
 
   async "task.archive"(a, ctx) {
     const t = need(ctx, a.params.task);
-    await patchTask(ctx.client(a.persona), t.ids.taskId, { workflowStatus: "cancelled" });
+    await updateTask(ctx.client(a.persona), a.persona, t.ids.taskId, { progress: "cancelled" });
     ctx.friction?.({ what: "Tasks have no archive: closing a project leaves every done task in the list", workaround: "marked cancelled instead", source: "actor-workaround" });
     return { patch: { key: a.params.task, status: "archived" }, note: "Tasks have no archive; marked cancelled" };
   },
@@ -132,9 +137,4 @@ export const collabExecutors = {
 
 function participantFor(ctx, persona) {
   return { assignee: { "@type": "Participant", name: persona.displayName, email: ctx.world.email(persona.id), roles: { attendee: true }, participationStatus: "needs-action" } };
-}
-
-async function patchTask(c, id, body) {
-  const task = await c.get(`/api/v1/tasks/items/${encodeURIComponent(id)}`);
-  return c.patch(`/api/v1/tasks/items/${encodeURIComponent(id)}`, body, { headers: { "if-match": task.etag } });
 }

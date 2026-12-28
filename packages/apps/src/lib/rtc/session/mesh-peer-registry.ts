@@ -27,7 +27,7 @@ export type MeshPeerEntry = {
   offerFailed?: boolean;
   remoteStream?: MediaStream;
   dataChannel?: RTCDataChannel | null;
-  /** Roster capabilities. `yjs-http` selects the HTTP fallback. */
+  /** Roster capabilities. `yjs_http` selects the HTTP fallback. */
   caps?: readonly string[];
 };
 

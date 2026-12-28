@@ -8,7 +8,7 @@ const RANK: Record<NetClass, number> = {
   open: 0,
   unknown: 1,
   symmetric: 2,
-  "udp-blocked": 3,
+  udp_blocked: 3,
 };
 
 export function shouldRequestRelay(
@@ -25,5 +25,5 @@ export function shouldRequestRelay(
 
 /** Own path cannot do direct, so the join asks before any offer goes out. */
 export function needsRelayPrecheck(net: NetClass | undefined): boolean {
-  return net === "symmetric" || net === "udp-blocked";
+  return net === "symmetric" || net === "udp_blocked";
 }

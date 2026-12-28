@@ -27,7 +27,7 @@ final class JmapCliHints
         'ContactCard' => ['name' => 'contacts cards', 'columns' => ['name', 'emails', 'id']],
         'AddressBook' => ['name' => 'contacts address-books', 'columns' => ['name', 'isDefault', 'id']],
         'TaskList' => ['name' => 'tasks lists', 'columns' => ['name', 'color', 'isDefault', 'id']],
-        'FileNode' => ['name' => 'files nodes', 'columns' => ['type', 'name', 'size', 'modified', 'id']],
+        'FileNode' => ['name' => 'files nodes', 'columns' => ['nodeType', 'name', 'size', 'modified', 'id']],
         'TeamMember' => ['name' => 'teams members'],
         'Mailbox' => ['name' => 'mail mailboxes'],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],

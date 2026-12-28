@@ -11,10 +11,16 @@ namespace App\Services\Rtc\Signaling;
 final class RtcNetClass
 {
     /** @var list<string> */
-    public const KNOWN = ['open', 'symmetric', 'udp-blocked', 'unknown'];
+    public const KNOWN = ['open', 'symmetric', 'udp_blocked', 'unknown'];
 
+    /** Canonical name, from either spelling ({@see RtcSignalNames}); '' for anything else. */
     public static function normalize(mixed $value): string
     {
-        return is_string($value) && in_array($value, self::KNOWN, true) ? $value : '';
+        if (! is_string($value)) {
+            return '';
+        }
+        $value = RtcSignalNames::canonical($value);
+
+        return in_array($value, self::KNOWN, true) ? $value : '';
     }
 }

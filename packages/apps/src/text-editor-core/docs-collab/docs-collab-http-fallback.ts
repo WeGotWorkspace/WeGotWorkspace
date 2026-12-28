@@ -1,3 +1,4 @@
+import { hasCap } from "@/lib/rtc/signal-names";
 import { YJS_HTTP_FALLBACK_AFTER_MS, YJS_HTTP_RELAY_AFTER_MS } from "./docs-collab-http-wire";
 
 export type HttpFallbackPeer = {
@@ -9,7 +10,7 @@ export type HttpFallbackPeer = {
 };
 
 function advertises(peer: HttpFallbackPeer, cap: string): boolean {
-  return peer.caps?.includes(cap) === true;
+  return hasCap(peer.caps, cap);
 }
 
 /** Peers that should receive local updates on the mailbox right now. */
@@ -19,7 +20,7 @@ export function httpFallbackPeers(
   immediate: boolean,
 ): HttpFallbackPeer[] {
   return peers.filter((peer) => {
-    if (peer.connected || !advertises(peer, "yjs-http")) return false;
+    if (peer.connected || !advertises(peer, "yjs_http")) return false;
     if (immediate) return true;
     return now - peer.seenAt >= YJS_HTTP_FALLBACK_AFTER_MS;
   });
@@ -27,7 +28,7 @@ export function httpFallbackPeers(
 
 /**
  * `to: "*"` when every peer that is still offline needs this update. A peer
- * without `yjs-http` cannot take the fan-out, so the send stays targeted.
+ * without `yjs_http` cannot take the fan-out, so the send stays targeted.
  */
 export function httpFallbackUsesStar(
   peers: readonly HttpFallbackPeer[],
@@ -48,7 +49,7 @@ export function relayDuePeers(
   requested: ReadonlySet<string>,
 ): HttpFallbackPeer[] {
   return peers.filter((peer) => {
-    if (peer.connected || requested.has(peer.id) || !advertises(peer, "relay-jit")) return false;
+    if (peer.connected || requested.has(peer.id) || !advertises(peer, "relay_jit")) return false;
     if (immediate) return true;
     return now - peer.seenAt >= YJS_HTTP_RELAY_AFTER_MS;
   });

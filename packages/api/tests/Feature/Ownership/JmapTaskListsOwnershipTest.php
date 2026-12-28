@@ -107,6 +107,8 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
             foreach ([Scope::OwnGroup, Scope::OtherGroup, Scope::FormerGroup] as $scope) {
                 $cases[] = OwnershipCase::of(self::SET, $actor, $scope, Outcome::Forbidden)->variant('create');
             }
+            // An existing Team and an unknown slug answer alike, so the refusal reveals nothing.
+            $cases[] = OwnershipCase::of(self::SET, $actor, Scope::OtherGroup, Outcome::Forbidden)->variant('unknown-group');
             // wgw:groupSlug on update moves the actor's own list into a Team it is not in.
             $cases[] = OwnershipCase::of(self::SET, $actor, Scope::OtherGroup, Outcome::Forbidden)->variant('body-target');
 
@@ -149,7 +151,7 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
 
             return;
         }
-        if ($case->operation === self::SET && $case->variant === 'create') {
+        if ($case->operation === self::SET && in_array($case->variant, ['create', 'unknown-group'], true)) {
             $this->runCreate($case);
 
             return;
@@ -249,7 +251,7 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
         $response = $this->assertUnchanged(fn () => $this->ownerSnapshot($target), $send, $case->key());
         $this->assertJmapSetOutcome($response, $operation, $id, $case);
         if ($case->outcome === Outcome::Dismissed) {
-            $names = array_column($this->listRows($this->requestAs($case->actor, 'GET', '/tasks/tasklists')), 'name');
+            $names = array_column($this->taskListRows($this->usernameFor($case->actor)), 'name');
             $this->assertNotContains($target['name'], $names, $case->key().': dismissed list still listed for the actor.');
         }
     }
@@ -272,11 +274,20 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
         $response = $this->actorCall($case, 'TaskList/set', ['create' => ['c' => $payload]], '');
         $this->assertJmapSetOutcome($response, 'create', 'c', $case);
 
+        if ($case->variant === 'unknown-group') {
+            $unknown = $this->actorCall($case, 'TaskList/set', ['create' => ['c' => ['wgw:groupSlug' => 'no-such-group'] + $payload]], '');
+            $this->assertSame(
+                $response->json('methodResponses.0.1.notCreated'),
+                $unknown->json('methodResponses.0.1.notCreated'),
+                $case->key().': existing and unknown Teams differ.',
+            );
+        }
+
         if ($case->outcome !== Outcome::Allowed) {
             $witness = $case->scope === Scope::FormerGroup
                 ? $this->usernameFor($case->actor === Actor::Admin ? Actor::Member : Actor::Admin)
                 : OwnershipPrincipals::CAROL;
-            $names = array_column($this->listRows($this->requestAsUsername($witness, 'GET', '/tasks/tasklists')), 'name');
+            $names = array_column($this->taskListRows($witness), 'name');
             $this->assertNotContains($name, $names, $case->key().': list created in a Team the actor may not add to.');
         }
     }
@@ -289,9 +300,9 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
         $response = $this->actorCall($case, 'TaskList/set', ['update' => [$listId => ['wgw:groupSlug' => OwnershipPrincipals::OUTSIDERS]]], '');
         $this->assertJmapSetOutcome($response, 'update', $listId, $case);
 
-        $names = array_column($this->listRows($this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/tasks/tasklists')), 'name');
+        $names = array_column($this->taskListRows(OwnershipPrincipals::CAROL), 'name');
         $this->assertNotContains('own list for transfer', $names, $case->key().': list moved into the other Team.');
-        $this->requestAsUsername($self, 'GET', '/tasks/tasklists/'.$listId)->assertOk()->assertJsonPath('scope', 'personal');
+        $this->tasksFor($self)->taskList($listId)->assertJsonPath('scope', 'personal');
     }
 
     private function runNotification(OwnershipCase $case): void
@@ -331,14 +342,14 @@ final class JmapTaskListsOwnershipTest extends WgwDatabaseTestCase implements Ow
      */
     private function ownerSnapshot(array $target): array
     {
-        $list = $this->requestAsUsername($target['owner'], 'GET', '/tasks/tasklists/'.$target['ownerListId']);
-        $task = $this->requestAsUsername($target['owner'], 'GET', '/tasks/items/'.$target['taskId']);
+        $list = $this->tasksFor($target['owner'])->taskList($target['ownerListId']);
+        $task = $this->tasksFor($target['owner'])->task($target['taskId']);
 
         return [
-            'status' => $list->getStatusCode(),
+            'status' => $list->succeeded() ? 200 : 404,
             'name' => $list->json('name'),
             'shareWith' => $list->json('shareWith'),
-            'taskStatus' => $task->getStatusCode(),
+            'taskStatus' => $task->succeeded() ? 200 : 404,
             'taskTitle' => $task->json('title'),
         ];
     }

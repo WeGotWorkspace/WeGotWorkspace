@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 /**
  * Contract C4: Yjs updates and state vectors on the collab mailbox.
  *
- * A `yjs` send may target `*` and is then one row per other peer. `yjs-sv`
+ * A `yjs` send may target `*` and is then one row per other peer. `yjs_sv`
  * stays peer-targeted. Readers may ask for state; they may not publish it.
  */
 final class CollabYjsMailbox

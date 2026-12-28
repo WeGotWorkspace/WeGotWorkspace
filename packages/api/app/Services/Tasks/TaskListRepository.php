@@ -246,38 +246,6 @@ final class TaskListRepository
         return ['ok' => true];
     }
 
-    /** @return array<mixed> */
-    public function changes(string $username, ?string $since, bool $provision = true): array
-    {
-        if ($provision) {
-            $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
-        }
-
-        return $this->changesOf($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList), $since);
-    }
-
-    /**
-     * {@see changes()} over the given accessible task list instances.
-     *
-     * @param  iterable<CalendarInstance>  $instances
-     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>, hasMoreChanges: bool}
-     */
-    public function changesOf(iterable $instances, ?string $since): array
-    {
-        $instances = is_array($instances) ? $instances : iterator_to_array($instances, false);
-        $changes = $this->collections->changes(
-            $instances,
-            $since,
-            fn (CalendarInstance $instance): string => $this->apiIdForInstance($instance),
-        );
-        // The same list as the JMAP account state, sorted by id (#3170): the pushed `Task`
-        // state equals what the shipped app stores, so a push does not look stale.
-        // Reading a `since` does not depend on the order.
-        $changes['newState'] = JmapAccountStateCodec::compose($this->syncTokensFor($instances));
-
-        return $changes;
-    }
-
     /**
      * The JMAP account state of TaskList and Task (draft-ietf-jmap-tasks-07): the
      * caller's accessible task lists and their Sabre synctokens. Provisions the Inbox first, so the state matches `TaskList/get`.

@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 335374,
-    "brotli": 209528,
-    "reason": "The Birthdays calendar (#2934): overlay, sidebar row, popover and the shared Contacts download trigger (+2.3 KiB gzip over main), plus the Contacts cache reader that Home now loads lazily and Calendar shares. Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 338869,
+    "brotli": 212515,
+    "reason": "Raised to 338869 gzip (+3.4 KiB) on 2026-12-28: main already builds the calendar route at 338615 (measured at the merge base of #2239), so the baseline was stale; this PR adds 254 B (shared button CSS). Needs code-owner review. Earlier: The Birthdays calendar (#2934): overlay, sidebar row, popover and the shared Contacts download trigger (+2.3 KiB gzip over main), plus the Contacts cache reader that Home now loads lazily and Calendar shares. Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:contacts": {
     "gzip": 121028,

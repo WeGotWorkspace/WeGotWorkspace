@@ -165,12 +165,12 @@ final class TasksJmapOwnershipTest extends WgwDatabaseTestCase implements Owners
      */
     private function ownerView(array $target): array
     {
-        $task = $this->requestAsUsername($target['owner'], 'GET', '/tasks/items/'.$target['taskId']);
-        $items = $this->requestAsUsername($target['owner'], 'GET', '/tasks/items?taskListId='.urlencode($target['ownerListId']));
-        $ids = array_map(static fn (mixed $row): string => is_array($row) ? (string) ($row['id'] ?? '') : '', (array) $items->json('list'));
-        sort($ids);
+        $task = $this->tasksFor($target['owner'])->task($target['taskId']);
 
-        return ['task' => [$task->getStatusCode(), $task->json('title'), $task->json('taskListId')], 'items' => $ids];
+        return [
+            'task' => [$task->succeeded() ? 200 : 404, $task->json('title'), $task->json('taskListId')],
+            'items' => $this->taskIdsIn($target['owner'], $target['ownerListId']),
+        ];
     }
 
     /**
@@ -321,13 +321,12 @@ final class TasksJmapOwnershipTest extends WgwDatabaseTestCase implements Owners
             $this->assertJmapSetOutcome($send(), 'update', $taskId, $case);
             $listId = $case->variant === 'move-into' ? $target['ownerListId'] : $ownListId;
             $owner = $case->variant === 'move-into' ? $target['owner'] : $self;
-            $items = $this->requestAsUsername($owner, 'GET', '/tasks/items?taskListId='.urlencode($listId))->assertOk();
-            $this->assertContains($taskId, self::ids($items->json('list')), $case->key().': task not in the destination.');
+            $this->assertContains($taskId, $this->taskIdsIn($owner, $listId), $case->key().': task not in the destination.');
 
             return;
         }
 
-        $ownItems = fn (): array => self::ids($this->requestAsUsername($self, 'GET', '/tasks/items?taskListId='.urlencode($ownListId))->json('list'));
+        $ownItems = fn (): array => $this->taskIdsIn($self, $ownListId);
         $response = $this->assertUnchanged(
             fn (): array => ['owner' => $this->ownerView($target), 'own' => $ownItems()],
             $send,

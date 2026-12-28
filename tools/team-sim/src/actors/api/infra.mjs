@@ -1,4 +1,5 @@
 import { slugify } from "../../client/ids.mjs";
+import { USING, jmap1, setOk } from "../../client/jmap.mjs";
 import { davUrl, projectFolder } from "./paths.mjs";
 
 /**
@@ -29,12 +30,15 @@ export function createInfra({ world, client, origin, admin }) {
       return { channelId: ch.id };
     }
     if (item.type === "tasklist") {
-      const { list } = await owner.get("/api/v1/tasks/tasklists");
+      const { list } = await jmap1(owner, USING.tasks, "TaskList/get", { accountId: item.owner, ids: null, properties: ["id", "name"] });
       const found = list.find((l) => l.name === item.name);
       if (found) return { listId: found.id };
       await appointOwner(item);
-      const created = await owner.post("/api/v1/tasks/tasklists", { name: item.name, groupSlug: item.scope });
-      return { listId: created.id };
+      const set = setOk(
+        await jmap1(owner, USING.tasks, "TaskList/set", { accountId: item.owner, create: { l: { name: item.name, "wgw:groupSlug": item.scope } } }),
+        `create task list ${item.name}`,
+      );
+      return { listId: set.created.l.id };
     }
     if (item.type === "folder" && item.key.startsWith("folder:team:")) return { path: `/groups/${item.scope}` };
     if (item.type === "folder") {

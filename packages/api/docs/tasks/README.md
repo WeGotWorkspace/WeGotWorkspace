@@ -20,4 +20,4 @@ JMAP Tasks ([draft-ietf-jmap-tasks-07](https://www.ietf.org/archive/id/draft-iet
 
 ## REST paths
 
-The web app uses JMAP. The list, item and capabilities routes (`/tasks/capabilities`, `/tasks/tasklists*`, `/tasks/items*`) are still registered until chunk F of #3170 removes them. These stay after chunk F: import (`POST /tasks/items/import`), live text (`/tasks/items/{taskId}/text`) and the members picker (`GET /tasks/tasklists/{taskListId}/members`). Use **`/tasks/items`**, not `/tasks/tasks`.
+Lists and tasks are JMAP only (`TaskList/*`, `Task/*` over `POST /jmap`). Chunk F of #3170 removed the REST list, item and capabilities routes. Three REST routes stay: import (`POST /tasks/items/import`), live text (`/tasks/items/{taskId}/text`) and the members picker (`GET /tasks/tasklists/{taskListId}/members`).

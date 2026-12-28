@@ -9,6 +9,7 @@ use App\Models\Principal;
 use App\Models\User;
 use App\Services\Calendars\CalendarCollectionUris;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -20,6 +21,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskListMembersTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -170,9 +172,8 @@ final class TaskListMembersTest extends WgwDatabaseTestCase
 
     private function createList(string $username, string $name): string
     {
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/tasklists', ['name' => $name])
-            ->assertCreated()
+        return (string) $this->tasksAs($username)->createTaskList(['name' => $name])
+            ->assertSucceeded()
             ->json('id');
     }
 
@@ -181,9 +182,8 @@ final class TaskListMembersTest extends WgwDatabaseTestCase
      */
     private function share(string $owner, string $listId, array $shareWith): void
     {
-        $this->asUser($owner)
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => $shareWith])
-            ->assertOk();
+        $this->tasksAs($owner)->updateTaskList($listId, ['shareWith' => $shareWith])
+            ->assertSucceeded();
     }
 
     private function removeFromTeam(string $slug, string $username): void
@@ -199,7 +199,7 @@ final class TaskListMembersTest extends WgwDatabaseTestCase
      */
     private function listNamed(string $username, string $name): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $list = $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list');
         $row = collect($list)->first(static fn (array $item): bool => ($item['name'] ?? '') === $name);
         $this->assertIsArray($row, "Expected {$username} to see task list {$name}");
 

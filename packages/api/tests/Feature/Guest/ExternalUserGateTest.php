@@ -20,6 +20,7 @@ use Laravel\Passport\Passport;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -31,6 +32,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
+    use TasksOverJmap;
 
     private GuestIdentity $guest;
 
@@ -52,7 +54,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_1_no_personal_calendars_task_lists_notebooks_or_imports(): void
     {
-        $this->asGuest()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertForbidden();
+        $this->tasksAs($this->guest->username, $this->guestToken)->createTaskList(['name' => 'Mine'])->assertSetError('forbidden');
         $this->asGuest()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/calendars/events/import', [])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/tasks/items/import', [])->assertForbidden();
@@ -72,7 +74,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->assertArrayHasKey('n1', (array) $notebook->json('methodResponses.0.1.notCreated'));
 
         // A member still creates their own.
-        $this->asMember()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertSuccessful();
+        $this->tasksAs('bob')->createTaskList(['name' => 'Mine'])->assertSucceeded();
         $this->asMember()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertSuccessful();
     }
 
@@ -290,7 +292,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_reading_lists_provisions_no_home_collections_for_a_guest(): void
     {
-        $this->asGuest()->getJson('/api/v1/tasks/tasklists')->assertOk();
+        $this->tasksAs($this->guest->username, $this->guestToken)->taskLists()->assertSucceeded();
         $this->asGuest()->getJson('/api/v1/notes/notebooks')->assertOk();
         $this->asGuest()->getJson('/api/v1/chat/channels')->assertOk();
         $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::CALENDARS], [
