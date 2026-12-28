@@ -144,3 +144,29 @@ export const HostileMarkup: Story = {
     await expect(frame.getAttribute("srcdoc")).toContain("Content-Security-Policy");
   },
 };
+
+/** A newsletter that pins its page to the window (html, body height 100%), as many do. */
+const FULL_HEIGHT = `
+  <style>html, body { height: 100%; } .page { height: 100%; }</style>
+  <table class="page" width="100%" height="100%"><tr><td>
+    <h2>Paradox newsletter</h2>
+    <div style="height: 900px; background: #f4f1ea">A long issue</div>
+    <p id="end">The end of the issue.</p>
+  </td></tr></table>`;
+
+/** The frame still grows to the whole message: the sender's 100% height does not pin it. */
+export const FullHeightNewsletter: Story = {
+  tags: ["vitest-ci"],
+  args: { html: FULL_HEIGHT },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const frame = (await canvas.findByTitle("Message content")) as HTMLIFrameElement;
+    await waitFor(() => expect(frame.getBoundingClientRect().height).toBeGreaterThan(900));
+    const end = frame.contentDocument?.getElementById("end");
+    await expect(end).toBeTruthy();
+    // The last line lies inside the frame, not cut off below it.
+    await expect(end!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      frame.getBoundingClientRect().height,
+    );
+  },
+};

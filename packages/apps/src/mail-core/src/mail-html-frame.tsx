@@ -102,13 +102,25 @@ export function MailHtmlFrame({
       // grew (a narrow pane) would never shrink back when the pane widens.
       setHeight(Math.max(1, Math.ceil(root.getBoundingClientRect().height)));
     };
+    let watched: Document | null = null;
+    // An image that arrives later (lazy, or a slow server) can change the height without the
+    // body's box changing first (a fixed-height wrapper); measure again on each one.
+    const onImage = () => measure();
     const attach = () => {
       measure();
-      const body = element.contentDocument?.body;
-      if (body && typeof ResizeObserver !== "undefined") {
+      const doc = element.contentDocument;
+      const body = doc?.body;
+      if (!doc || !body) return;
+      if (typeof ResizeObserver !== "undefined") {
         observer?.disconnect();
         observer = new ResizeObserver(measure);
         observer.observe(body);
+        observer.observe(doc.documentElement);
+      }
+      if (watched !== doc) {
+        watched?.removeEventListener("load", onImage, true);
+        doc.addEventListener("load", onImage, true);
+        watched = doc;
       }
     };
     // The message loaded: measured at its height, then shown.
@@ -120,6 +132,7 @@ export function MailHtmlFrame({
     attach();
     return () => {
       element.removeEventListener("load", loaded);
+      watched?.removeEventListener("load", onImage, true);
       observer?.disconnect();
     };
   }, [srcDoc]);
