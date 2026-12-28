@@ -99,6 +99,17 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
         $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
     }
 
+    /** #3144: a new client asks under yjs_sv; an old one in the room still reads yjs-sv. */
+    public function test_a_state_vector_request_under_the_snake_case_name_reaches_an_old_peer(): void
+    {
+        [$bob, $carol] = $this->twoWriters();
+
+        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs_sv', $this->payload(2))
+            ->assertOk();
+
+        $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
+    }
+
     public function test_a_state_vector_cannot_fan_out(): void
     {
         $bob = $this->join($this->userBearerToken(), 'Bob');

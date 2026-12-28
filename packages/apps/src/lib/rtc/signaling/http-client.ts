@@ -6,7 +6,7 @@ import { resolveRoomId } from "@/lib/rtc/room-id";
 import type { RelayReason } from "@/lib/rtc/session/relay-request";
 import { TRAFFIC_CLASS_HEADER, TRAFFIC_PRIORITY } from "@/lib/traffic/request-governor";
 import type {
-  RtcPeerCap,
+  RtcPeerCapOnWire,
   RtcPeerDescriptor,
   SignalingChannel,
   TurnCredentials,
@@ -132,7 +132,7 @@ export type HttpSignalingClientOptions = {
   /** Meet: stable per-browser token so a reload evicts the leftover peer. */
   getBrowserId?: () => string | undefined;
   /** Wire capabilities advertised at join (contract C8); the server gates behavior on them. */
-  caps?: RtcPeerCap[];
+  caps?: RtcPeerCapOnWire[];
 };
 
 /**
@@ -164,7 +164,7 @@ export class HttpSignalingClient {
 
   private readonly getBrowserId: (() => string | undefined) | undefined;
 
-  private readonly caps: RtcPeerCap[];
+  private readonly caps: RtcPeerCapOnWire[];
 
   constructor(options: HttpSignalingClientOptions) {
     this.channel = options.channel;

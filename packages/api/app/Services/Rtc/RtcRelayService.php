@@ -83,7 +83,7 @@ final class RtcRelayService
         if ($target !== self::ANY_TARGET && $reason !== 'refresh') {
             // The other side has to turn on its own relay, or the pair still
             // has no common path. A refresh only replaces this side's secret.
-            $store->insertServerMessage($room, $peerId, $target, 'relay-hint', ['reason' => $reason]);
+            $store->insertServerMessage($room, $peerId, $target, 'relay_hint', ['reason' => $reason]);
         }
 
         return ['turn' => $turn];
