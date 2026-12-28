@@ -754,7 +754,7 @@ for (const arm of LATENCY_ARMS) {
         ).toBeGreaterThan(0);
         expect(
           pollStarts.length - pollsFrom,
-          "backup poll requests (tasklists/changes) during the samples",
+          "backup poll requests (Task/changes) during the samples",
         ).toBeGreaterThan(0);
         expect(
           okEventResponses.filter((at) => at >= sampleStart),
