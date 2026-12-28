@@ -5195,7 +5195,7 @@
           }
         },
         "x-wgw-access": "guest",
-        "x-wgw-cli": { "name": "files ls", "rows": "data.files", "columns": ["type", "name", "size", "path"] }
+        "x-wgw-cli": { "name": "files ls", "columns": ["type", "name", "size", "path"] }
       }
     },
     "/files/collaboration": {
