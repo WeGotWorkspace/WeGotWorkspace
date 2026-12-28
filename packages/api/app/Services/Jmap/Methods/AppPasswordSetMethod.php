@@ -147,7 +147,7 @@ final class AppPasswordSetMethod extends AccountSecuritySetMethod
             throw new ApiHttpException(400, 'The owner is personal or a Team.', 'bad_request', ['scope']);
         }
 
-        return new AppPasswordScope($apps === null ? null : array_values($apps), $owner);
+        return new AppPasswordScope($apps === null ? null : $apps, $owner);
     }
 
     private function retryAfter(ApiHttpException $e): int

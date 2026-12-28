@@ -95,7 +95,7 @@ final class AccountSecurityStates
                 $updated[] = (string) $id;
             }
         }
-        $destroyed = array_values(array_map(strval(...), array_keys(array_diff_key($old, $new))));
+        $destroyed = array_map(strval(...), array_keys(array_diff_key($old, $new)));
 
         return ['created' => $created, 'updated' => $updated, 'destroyed' => $destroyed];
     }
