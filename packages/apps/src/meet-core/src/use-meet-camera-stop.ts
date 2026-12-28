@@ -45,8 +45,10 @@ export function useMeetCameraStop({
     setRestarting(true);
     setCameraStopped(false);
     try {
-      await ensureLocalMedia();
-      void announce(micOnRef.current, videoOnRef.current);
+      const stream = await ensureLocalMedia();
+      // On only when a camera really opened (an admin limit keeps it closed).
+      const live = stream.getVideoTracks().some((track) => track.readyState === "live");
+      void announce(micOnRef.current, videoOnRef.current && live);
     } catch (e: unknown) {
       setCameraStopped(true);
       setError(e instanceof Error ? e.message : "Could not turn the camera on.");

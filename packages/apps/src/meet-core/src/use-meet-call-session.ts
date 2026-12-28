@@ -44,6 +44,19 @@ function localMediaState(room: MeetRoomState) {
     : null;
 }
 
+/**
+ * The camera must stay off: the instance ceiling blocks it, or it stopped
+ * mid-call and waits for Restart camera (#2959). Nothing else, such as a
+ * device change, may open it meanwhile.
+ */
+export function meetCameraGate(blocked: { current: boolean }, stopped: { current: boolean }) {
+  return {
+    get current() {
+      return blocked.current || stopped.current;
+    },
+  };
+}
+
 function recordDisclosedMedia(
   room: MeetRoomState,
   peerId: string,
@@ -295,7 +308,7 @@ export function useMeetCallSession({
     setScreenOn: room.setScreenOn,
     setError: room.setError,
     announceMediaPresence,
-    cameraBlockedRef,
+    cameraBlockedRef: meetCameraGate(cameraBlockedRef, room.cameraStoppedRef),
     micOnRef: room.micOnRef,
     videoOnRef: room.videoOnRef,
     screenOnRef: room.screenOnRef,

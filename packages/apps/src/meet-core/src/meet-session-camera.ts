@@ -1,9 +1,5 @@
 import { reopenMeetCamera } from "@/meet-core/src/meet-camera-reopen";
-import {
-  MEET_CAMERA_WATCH,
-  meetCameraFramesEncoded,
-  watchMeetCamera,
-} from "@/meet-core/src/meet-camera-watch";
+import { meetCameraFramesEncoded, watchMeetCamera } from "@/meet-core/src/meet-camera-watch";
 import { releaseMeetCamera } from "@/meet-core/src/meet-local-track-enabled";
 import { buildMeetVideoConstraints } from "@/meet-core/src/meet-media-constraints";
 
@@ -130,22 +126,19 @@ export class MeetSessionCamera {
   /** A camera whose RTP encoders code nothing while it looks fine is opened again. */
   startWatch(): void {
     this.stopWatch?.();
-    // The watch keeps asking; this camera's budget decides when to give up.
-    this.stopWatch = watchMeetCamera(
-      {
-        camera: () => this.track(),
-        wanted: () => this.deps.wanted(),
-        framesEncoded: (track) => meetCameraFramesEncoded(this.deps.peerConnections(), track),
-        stalled: (track) => {
-          console.warn("[meet] camera stalled: its video encoders code no frames");
-          void this.reopen(track);
-        },
-        now: () => Date.now(),
-        setInterval: (fn, ms) => setInterval(fn, ms),
-        clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+    // The watch asks on every stall; the reopen budget above decides when to give up.
+    this.stopWatch = watchMeetCamera({
+      camera: () => this.track(),
+      wanted: () => this.deps.wanted(),
+      framesEncoded: (track) => meetCameraFramesEncoded(this.deps.peerConnections(), track),
+      stalled: (track) => {
+        console.warn("[meet] camera stalled: its video encoders code no frames");
+        void this.reopen(track);
       },
-      { ...MEET_CAMERA_WATCH, reopens: Number.POSITIVE_INFINITY },
-    );
+      now: () => Date.now(),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+    });
   }
 
   stopWatching(): void {

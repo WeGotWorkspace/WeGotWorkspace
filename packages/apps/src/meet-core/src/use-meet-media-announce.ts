@@ -21,7 +21,7 @@ export function useMeetMediaAnnounce({
   operationsRef.current = operations;
   const sessionKeyRef = useRef(sessionKey);
   sessionKeyRef.current = sessionKey;
-  const { roomCodeRef, selfIdRef, statusRef, screenOnRef } = room;
+  const { roomCodeRef, selfIdRef, statusRef, screenOnRef, cameraStoppedRef } = room;
   return useCallback(
     async (mic: boolean, camera: boolean, screen?: boolean) => {
       const chat = operationsRef.current?.chat;
@@ -34,7 +34,8 @@ export function useMeetMediaAnnounce({
           text: buildMeetControlMessage({
             kind: "media",
             mic,
-            camera,
+            // A camera that stopped (#2959) is off for everyone, whoever posts.
+            camera: camera && !cameraStoppedRef.current,
             screen: screen ?? screenOnRef.current,
           }),
           sessionKey: sessionKeyRef.current() ?? undefined,
@@ -43,6 +44,6 @@ export function useMeetMediaAnnounce({
         // Best-effort.
       }
     },
-    [roomCodeRef, screenOnRef, selfIdRef, statusRef],
+    [cameraStoppedRef, roomCodeRef, screenOnRef, selfIdRef, statusRef],
   );
 }

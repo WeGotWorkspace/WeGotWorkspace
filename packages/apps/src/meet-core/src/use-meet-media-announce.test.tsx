@@ -1,0 +1,61 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { MeetAPIOperations } from "@/lib/models/meet-types";
+import { parseMeetControlMessage } from "@/meet-core/src/meet-control-messages";
+import { meetCameraGate } from "@/meet-core/src/use-meet-call-session";
+import { useMeetMediaAnnounce } from "@/meet-core/src/use-meet-media-announce";
+import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
+
+function setup(cameraStopped: boolean) {
+  const chat = vi.fn(async (_input: { text: string }) => ({}));
+  const room = {
+    roomCodeRef: { current: "room-1" },
+    selfIdRef: { current: "self" },
+    statusRef: { current: "in-call" },
+    screenOnRef: { current: false },
+    cameraStoppedRef: { current: cameraStopped },
+  } as unknown as MeetRoomState;
+  const hook = renderHook(() =>
+    useMeetMediaAnnounce({
+      room,
+      operations: { chat } as unknown as MeetAPIOperations,
+      sessionKey: () => null,
+    }),
+  );
+  return { announce: hook.result.current, chat };
+}
+
+const posted = (chat: ReturnType<typeof setup>["chat"]) =>
+  parseMeetControlMessage(chat.mock.calls.at(-1)?.[0].text ?? "");
+
+describe("useMeetMediaAnnounce", () => {
+  it("posts the camera as the caller says while it runs", async () => {
+    const { announce, chat } = setup(false);
+    await announce(true, true);
+    expect(posted(chat)).toEqual({ kind: "media", mic: true, camera: true, screen: false });
+  });
+
+  it("a camera that stopped is off in every post, whoever posts (#2959)", async () => {
+    const { announce, chat } = setup(true);
+    // A mic toggle passes the camera toggle (still on).
+    await announce(false, true);
+    expect(posted(chat)).toEqual({ kind: "media", mic: false, camera: false, screen: false });
+  });
+});
+
+describe("meetCameraGate (#2959)", () => {
+  it("keeps the camera closed while the admin limit blocks it or it stopped", () => {
+    const blocked = { current: false };
+    const stopped = { current: false };
+    const gate = meetCameraGate(blocked, stopped);
+    expect(gate.current).toBe(false);
+    stopped.current = true;
+    expect(gate.current).toBe(true);
+    stopped.current = false;
+    blocked.current = true;
+    expect(gate.current).toBe(true);
+  });
+});

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meetCameraFramesEncoded, watchMeetCamera } from "./meet-camera-watch";
 
-const TUNING = { everyMs: 1000, stillMs: 4000, reopens: 2 };
+const TUNING = { everyMs: 1000, stillMs: 4000 };
 
 function track(id = "cam-1"): MediaStreamTrack {
   return { id, readyState: "live", enabled: true, muted: false } as unknown as MediaStreamTrack;
@@ -62,11 +62,11 @@ describe("watchMeetCamera (#2959)", () => {
     stop();
   });
 
-  it("asks at most `reopens` times per call", async () => {
+  it("asks again on every stall; the session camera's budget decides when to give up", async () => {
     const { state, stalled, stop } = setup();
     state.moving = false;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(stalled).toHaveBeenCalledTimes(2);
+    expect(stalled.mock.calls.length).toBeGreaterThan(2);
     stop();
   });
 

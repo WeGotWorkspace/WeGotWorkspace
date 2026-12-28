@@ -5,11 +5,17 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useMeetCameraStop } from "@/meet-core/src/use-meet-camera-stop";
 
-function setup(initial: { cameraStopped: boolean; videoOn?: boolean; openFails?: boolean }) {
+function setup(initial: {
+  cameraStopped: boolean;
+  videoOn?: boolean;
+  openFails?: boolean;
+  noCamera?: boolean;
+}) {
   const announce = vi.fn(async (_mic: boolean, _camera: boolean) => {});
   const ensureLocalMedia = vi.fn(async () => {
     if (initial.openFails) throw new Error("Camera is busy");
-    return {} as MediaStream;
+    const track = { readyState: "live" } as MediaStreamTrack;
+    return { getVideoTracks: () => (initial.noCamera ? [] : [track]) } as unknown as MediaStream;
   });
   const setError = vi.fn();
   const state = { cameraStopped: initial.cameraStopped, videoOn: initial.videoOn ?? true };
@@ -46,6 +52,12 @@ describe("useMeetCameraStop (#2959)", () => {
     expect(ensureLocalMedia).toHaveBeenCalledTimes(1);
     expect(state.cameraStopped).toBe(false);
     expect(announce).toHaveBeenLastCalledWith(true, true);
+  });
+
+  it("announces the camera off when the restart opened none (admin limit)", async () => {
+    const { hook, announce } = setup({ cameraStopped: true, noCamera: true });
+    await act(() => hook.result.current.restartCamera());
+    expect(announce).toHaveBeenLastCalledWith(true, false);
   });
 
   it("a failed restart keeps the notice and shows the error", async () => {
