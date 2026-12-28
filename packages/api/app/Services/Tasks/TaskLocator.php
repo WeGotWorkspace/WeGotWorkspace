@@ -8,6 +8,7 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarCollectionAccess;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
@@ -18,7 +19,7 @@ use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
  */
 final class TaskLocator
 {
-    /** Files whose text holds a room's UID that are parsed on one join, poll or send. */
+    /** Files holding a room's UID as a second component that are parsed on one join, poll or send. */
     private const MAX_TEXT_CANDIDATES = 20;
 
     public function __construct(
@@ -26,6 +27,7 @@ final class TaskLocator
         private readonly DriveGroupResolver $groups,
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly TaskMapper $mapper,
+        private readonly CalendarObjectFacts $facts,
     ) {}
 
     /**
@@ -58,8 +60,9 @@ final class TaskLocator
         }
 
         // The object's own `uid` first. A second VTODO in a file is not the
-        // object's `uid`, so a capped LIKE with the wildcards escaped finds
-        // it; the component check below decides either way.
+        // object's `uid`; the facts index holds every component's UID, so a
+        // capped lookup finds it (#3036). The component check below decides
+        // either way.
         $byUid = CalendarObject::query()
             ->where('calendarid', $calendarId)
             ->where('uid', $uid)
@@ -69,11 +72,11 @@ final class TaskLocator
         if ($match !== null) {
             return ['object' => $match, 'instance' => $instance];
         }
-        $pattern = '%'.strtr($uid, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $this->facts->refresh($calendarId);
         $byText = CalendarObject::query()
             ->where('calendarid', $calendarId)
             ->where('uid', '!=', $uid)
-            ->whereRaw("calendardata LIKE ? ESCAPE '!'", [$pattern])
+            ->whereIn('id', $this->facts->objectIds(CalendarObjectFacts::UID, $uid))
             ->orderBy('id')
             ->limit(self::MAX_TEXT_CANDIDATES)
             ->get();
@@ -137,6 +140,97 @@ final class TaskLocator
             'taskListUri' => $this->taskLists->apiIdForInstance($instance),
             'vtodoUid' => $vtodoUid,
         ];
+    }
+
+    /**
+     * {@see find()} for many REST ids at once, for notification rows (#3034):
+     * one query for the reachable objects, one for the reader's task lists,
+     * one for the instances of lists the overview does not show, one for the
+     * objects. A task the caller cannot reach (or a dismissed or
+     * hidden share) is left out, as find() returns null for it.
+     *
+     * @param  list<string>  $taskIds
+     * @return array<string, array{object: CalendarObject, vtodoUid: string|null}> by task id
+     */
+    public function findMany(string $username, array $taskIds): array
+    {
+        $byUri = [];
+        foreach (array_unique($taskIds) as $taskId) {
+            $parsed = IcsJmapTaskConverter::parseTaskId($taskId);
+            $byUri[$parsed['objectUri']][$taskId] = $parsed['vtodoUid'];
+        }
+        if ($byUri === []) {
+            return [];
+        }
+        $rows = CalendarObject::query()
+            ->from('calendarobjects as o')
+            ->join('calendars as c', 'c.id', '=', 'o.calendarid')
+            ->join('calendarinstances as i', 'i.calendarid', '=', 'c.id')
+            ->whereIn('o.uri', array_map('strval', array_keys($byUri)))
+            ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $this->accessiblePrincipalUris($username), 'i.principaluri', 'i.calendarid'))
+            ->where('c.components', 'like', '%VTODO%')
+            ->orderBy('o.id')
+            ->select(['o.id', 'o.uri', 'o.calendarid', 'i.id as instance_id'])
+            ->get();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $listed = [];
+        foreach ($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList) as $instance) {
+            $listed[(int) $instance->calendarid] = true;
+        }
+        /** @var array<string, array{object: int, calendar: int}> $firstByUri the first reachable object per uri, as find() takes */
+        $firstByUri = [];
+        /** @var list<int> $candidateIds instances of the lists the overview does not show */
+        $candidateIds = [];
+        foreach ($rows->groupBy('uri') as $uri => $matches) {
+            $first = $matches->first();
+            if ($first === null) {
+                continue;
+            }
+            $objectId = (int) $first->id;
+            $calendarId = (int) $first->calendarid;
+            $firstByUri[(string) $uri] = ['object' => $objectId, 'calendar' => $calendarId];
+            if (! isset($listed[$calendarId])) {
+                foreach ($matches->where('id', $objectId)->pluck('instance_id') as $instanceId) {
+                    $candidateIds[] = (int) $instanceId;
+                }
+            }
+        }
+        // As instanceFor() does for one list, for all unlisted lists at once:
+        // one query, then the visibility rules, so the cost does not grow per row.
+        $reachedUnlisted = [];
+        if ($candidateIds !== []) {
+            $visible = $this->collectionAccess->visibleHighestAccess(
+                $username,
+                CalendarInstance::query()->whereIn('id', array_values(array_unique($candidateIds)))->orderBy('id')->get(),
+            );
+            foreach ($visible as $instance) {
+                $reachedUnlisted[(int) $instance->calendarid] = true;
+            }
+        }
+        /** @var array<string, int> $objectIdByUri */
+        $objectIdByUri = [];
+        foreach ($firstByUri as $uri => $first) {
+            if (isset($listed[$first['calendar']]) || isset($reachedUnlisted[$first['calendar']])) {
+                $objectIdByUri[$uri] = $first['object'];
+            }
+        }
+        $objects = CalendarObject::query()->whereIn('id', array_values($objectIdByUri))->get()->keyBy('id');
+
+        $out = [];
+        foreach ($objectIdByUri as $uri => $objectId) {
+            $object = $objects->get($objectId);
+            if (! $object instanceof CalendarObject) {
+                continue;
+            }
+            foreach ($byUri[$uri] ?? [] as $taskId => $vtodoUid) {
+                $out[(string) $taskId] = ['object' => $object, 'vtodoUid' => $vtodoUid];
+            }
+        }
+
+        return $out;
     }
 
     /**

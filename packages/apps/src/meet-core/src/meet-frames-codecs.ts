@@ -80,6 +80,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
               codec: step.codec,
               maxWidth: step.width,
               maxHeight: step.height,
+              ...(!share && step.bitrate !== undefined && { bitrate: step.bitrate }),
               ...(share && {
                 rung: share.rung,
                 bitrate: share.bitrate,
@@ -96,6 +97,12 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
               requestKey: (rung) => stream.requestKey(rung),
               setStep: (next) => stream.setStep(next),
               setSmall: (on) => stream.setSmall(on),
+              input: () =>
+                stream
+                  .stats()
+                  .then((stats) =>
+                    stats ? { framesIn: stats.framesIn, dropped: stats.dropped } : null,
+                  ),
               stop: () => stream.stop(),
             };
           }

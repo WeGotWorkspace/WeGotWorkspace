@@ -7,6 +7,7 @@ namespace App\Mcp\Tools;
 use App\Services\Auth\AdminRoleResolver;
 use App\Services\Mcp\McpAuditLogger;
 use App\Services\Mcp\McpScopes;
+use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\Tasks\TaskRepository;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -46,6 +47,8 @@ final class TaskWriteTool extends WgwMcpTool
             'alerts' => $schema->object()->description('JSCalendar alerts map (VALARM reminders)'),
             'participants' => $schema->object()
                 ->description('JSCalendar participants map; add an assignee as {"u:<username>": {"@type": "Participant", "roles": ["attendee"]}}, remove with null'),
+            'relatedTo' => $schema->object()->nullable()
+                ->description('JSCalendar relatedTo map; make this a subtask with {"<parent uid>": {"@type": "Relation", "relation": {"parent": true}}}; replaces the whole map, null clears it'),
         ];
     }
 
@@ -131,6 +134,14 @@ final class TaskWriteTool extends WgwMcpTool
             }
             $payload['participants'] = $participants;
         }
+        if ($request->has('relatedTo')) {
+            $relatedTo = $request->get('relatedTo');
+            $error = TaskRelatedTo::validationError($relatedTo);
+            if ($error !== null) {
+                throw new \InvalidArgumentException($error);
+            }
+            $payload['relatedTo'] = $relatedTo;
+        }
 
         return $payload;
     }
@@ -155,6 +166,7 @@ final class TaskWriteTool extends WgwMcpTool
             'priority',
             'alerts',
             'participants',
+            'relatedTo',
         ]);
     }
 

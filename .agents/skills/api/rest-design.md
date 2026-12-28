@@ -53,28 +53,66 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 ## Microsoft REST guidelines (applied)
 
 - Nouns for resources; HTTP methods express actions.
-- Stable error shape: the HTTP status plus a JSON body, see [Errors](#errors).
+- Stable error shape: the HTTP status plus a JSON body, see [Errors](#errors); target RFC 9457, see [Conventions](#conventions-decided-in-3085).
 - Version prefix `/api/v1` (breaking replace — no legacy aliases).
 - Prefer query parameters for filters and sub-resource selectors (`?path=`, `?search=`).
+- Name a path parameter after its thing: `{projectId}`, `{taskId}` for an id, `{teamSlug}` for a slug. Values that are not an id keep their own name (`{username}`, `{token}`, `{name}`); the `path-parameter` rule in `tests/Support/Contract/SpecConventions.php` lists them. The name reaches generated clients and CLI options.
+- Name fields and query parameters of our own in camelCase (`dbDriver`, `modifiedFrom`, `recoveryCodes`). OAuth and OpenID Connect fields keep their RFC names (`access_token`, `client_id`, `redirect_uris`); the `camel-case` rule lists them. When renaming, send and accept both names for one release, the old one marked `deprecated`.
+
+## Conventions (decided in #3085)
+
+New endpoints follow paging, lists, errors and preconditions now. Existing endpoints move over through the spec lint ratchet (#3084) and per-app cleanup, not in one go.
+
+### Paging
+
+- In: `limit` (positive integer, with a documented maximum) and `cursor` (opaque string from the previous page).
+- Out: `nextCursor`, a string, or `null` on the last page. No `total` unless it is cheap and exact.
+- No `offset`/`page`: items shift while a person pages.
+- Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus `newState` and `hasMoreChanges` out.
+- The `paging` rule in `SpecConventions` enforces this; an old name (`offset`, `before`, `hasMore`, `nextBefore`) may stay one release, marked `deprecated`.
+
+### Lists
+
+A list response is an object with the items under `list`, plus the paging fields: `{ "list": [...], "nextCursor": "…" }`. A list the caller did not page (no `limit`) may leave `nextCursor` out. Do not use a name per resource (`devices`, `data`). A client or the CLI then reads every list the same way.
+
+### Errors: RFC 9457 problem details
+
+Every REST error under `/api/v1` is `application/problem+json` (RFC 9457, #3142). Protocol bodies keep their own shape, as listed in [Errors](#errors): JMAP (RFC 8620 problem details), OAuth on the MCP authorization endpoints, Sabre DAV XML, MCP tool errors and the installer wizard result.
+
+| Field | Meaning |
+|-------|---------|
+| `type` | URI that names the problem kind; `about:blank` when the status says it all. |
+| `title` | Short summary of the kind, the same for every occurrence. |
+| `status` | The HTTP status code. |
+| `detail` | A sentence for a person about this occurrence. |
+| `code` | Extension: the stable machine code (`not_found`, `rate_limited`). Clients classify on the status and `code`. |
+| `errors` | Extension, optional: every field error of invalid input (a `400`, as today), `{ "field": ["message"] }`. Today only the first message is sent. |
+| `error` | Deprecated, one release: the old body's field (the same sentence as `detail`; the code on the realtime routes). |
+
+The migration happens in phases, so no client breaks:
+
+1. Done (#3142): every error body is problem details with `code`, and keeps `error` as a deprecated extension member; the realtime family has the same shape. A contract check fails a test whose `/api/v1` error is JSON on another content type.
+2. Done (#3142): the web app reads `detail` (`apiErrorText`) and classifies on the status and `code`. The realtime callers read the code first.
+3. `error` (and the realtime `message`) are dropped (#3146).
+
+### Preconditions
+
+- A resource that has versions sends its version as the `ETag` header on GET and on successful writes. Where the JSON body already carries `etag` (tasks, notes, contacts), both hold the same value.
+- A precondition is **required** on writes to a resource that syncs to other devices or merges: notes, tasks, contacts and collaborative (Yjs) documents. A blind write there would silently overwrite another device's change.
+- Elsewhere `If-Match` on `PUT`, `PATCH` and `DELETE` is optional.
+- A precondition that does not match answers `412`, and nothing changes. A required precondition that is missing answers `428` (RFC 6585). Collaborative documents do this today. Notes, tasks and contacts answer `412` for a missing one; they move to `428` through the ratchet.
+- An operation that can answer `412` or `428` declares `If-Match` (or the precondition header it takes) as a header parameter in the contract.
 
 ## Errors
 
-Every API error is an exception that implements `App\Exceptions\RendersApiError`. `bootstrap/app.php` renders it in one hook. Do not add a render hook per exception class. New code throws one of the two families below instead of returning its own error array.
+Every API error is an exception that implements `App\Exceptions\RendersApiError`. `bootstrap/app.php` renders it in one hook. Do not add a render hook per exception class. New code throws one of the two families below instead of returning its own error array; where a response must be built by hand (a middleware that answers early), use `App\Http\Support\ApiProblem::response($status, $sentence, $code)`.
 
-The body is JSON with the HTTP status:
+The body is problem details (above), built by `ApiProblem::body`. Two families send it:
 
-| Field | Type | Meaning |
-|-------|------|---------|
-| `error` | string, always | See the two families below. |
-| `code` | string, optional | Stable machine code, such as `not_found`, `bad_request`, `forbidden`, `rate_limited`. Clients classify on the status and `code`. |
-| `message` | string, optional | Realtime family only: a sentence for a person. |
+- **`ApiHttpException`** (most routes). `detail` is a sentence and `code` names the case (status-derived when the thrower names none): `{ "type": "about:blank", "title": "Not Found", "status": 404, "detail": "File not found.", "code": "not_found", "error": "File not found." }`. Throw `new ApiHttpException($status, $sentence, $code)`; pass response headers such as `Retry-After` in its last argument. Laravel does not report it.
+- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `detail` is the sentence (the code when there is none) and `code` the machine code. For one release `error` keeps the code and `message` the sentence, because older realtime clients classify on `error`. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
 
-Two families send this body:
-
-- **`ApiHttpException`** (most routes). `error` is a sentence and `code` names the case: `{ "error": "File not found.", "code": "not_found" }`. Throw `new ApiHttpException($status, $sentence, $code)`; pass response headers such as `Retry-After` in its last argument. Laravel does not report it.
-- **`RealtimeApiException`** (realtime routes: `/meetings/rooms*`, `/rooms/{roomId}/*` on the meet, collab and principal channels, and the collaborative document endpoints). `error` is the machine code, `code` repeats it, and `message` is an optional sentence: `{ "error": "auth_required", "code": "auth_required", "message": "Sign in to join document collaboration." }`. The realtime clients read `error` first, so its value stays a code. Throw `new RealtimeApiException($status, $code, $sentence)`; rewrap a signaling failure with `RealtimeApiException::fromSignaling($e)`. Laravel still reports these (logging decision in `.agents/specs/1646-error-shape/plan.md`).
-
-The catch-all hook gives any other exception on `api/*` the `ApiHttpException` body with a status-derived `code` (`server_error` for a 500, with a generic sentence unless `APP_DEBUG`).
+The catch-all hook gives any other exception on `api/*` the same body with a status-derived `code` (`server_error` for a 500, with a generic sentence unless `APP_DEBUG`).
 
 Bodies that keep their own protocol shape and do not go through this hook: JMAP problem details (RFC 8620), OAuth errors on the MCP authorization endpoints (`{ error, error_description }`, RFC 6749), Sabre DAV XML, MCP tool errors, and the installer wizard result (`{ ok, error, error_code, state }`).
 
@@ -90,3 +128,31 @@ Unchanged at `/files/` on `routes/web.php` (Sabre). REST JSON lives under `/api/
 2. Register route in `routes/api.php` with correct `wgw.auth` / `wgw.role` middleware.
 3. Feature test under `tests/Feature/{Domain}/`.
 4. Run `composer done-gate` and `pnpm --filter @wgw/openapi-types typegen`.
+5. Run `pnpm run check:cli-names`. If the operation's command name clashes, add `x-wgw-cli` (see [CLI names](#cli-names)).
+
+## CLI names
+
+The `wegot` CLI derives a command from every operation in the served contract and every JMAP method in the session. It keeps no endpoint list of its own. The rules live in `tools/cli-names/names.mjs`:
+- an item path gets `get`, `update`, `set` or `delete`;
+- a collection gets `list` or `create`;
+- a `POST` to a path nobody GETs is an action named after its last segment (`/projects/{projectId}/archive` → `projects archive`).
+
+Next to `x-wgw-access`, an operation may carry `x-wgw-cli`:
+
+| Value | Meaning |
+|-------|---------|
+| `false` | Not a command: sign-in plumbing, protocols the CLI speaks through helpers, endpoints only a browser or a meeting peer calls. |
+| `{ "name": "files unstar" }` | This exact command path, when the derived one clashes or reads badly. |
+| `{ "columns": ["title", "id"] }` | Default table columns. |
+| `{ "rows": "data.files" }` | Where the rows are, for an answer without a response schema. |
+
+Operations with `x-wgw-access: guest` or `guest-only` are not commands unless `x-wgw-cli` names them. A property may carry `"x-wgw-cli-default": "ulid"` (or `"uuid"`) when the client makes the id; the CLI then fills it in.
+
+JMAP data types get their hints from `App\Services\Jmap\Capabilities\JmapCliHints`:
+- `name`: the command group, for example `calendars events` for `CalendarEvent`;
+- `columns`;
+- `hidden`: a sync mirror or plumbing, not a command.
+
+The session serves the hints, plus every method the session can call, under the vendor capability `https://wegotworkspace.org/jmap/methods`.
+
+`pnpm run check:cli-names` runs in `ci:quality:api`. It fails when two operations, or two JMAP methods, get one name, or when a command is also a group (`files star` next to `files star delete`). A JMAP command whose name REST already has is listed, not failed: REST wins.

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Calendars\Imip;
 
 use App\Services\Calendars\HostIpResolver;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapException;
 use App\Support\Net\PublicIp;
 
 /**

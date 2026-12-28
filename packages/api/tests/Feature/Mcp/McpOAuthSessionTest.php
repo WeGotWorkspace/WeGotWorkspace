@@ -135,8 +135,18 @@ final class McpOAuthSessionTest extends WgwDatabaseTestCase
 
         $this->get($target)
             ->assertOk()
-            ->assertSee('Connect assistant', false)
-            ->assertSee('Data is sent to the assistant vendor’s model.', false)
+            ->assertSee('Connect claude.ai', false)
+            ->assertSee('This app wants access to your workspace.', false)
+            ->assertSee('aria-label="Drive access"', false)
+            ->assertSee('aria-label="Set all"', false)
+            ->assertSee('name="scope[]" value="drive.read"', false)
+            ->assertDontSee('role="switch"', false)
+            ->assertSee('class="consent-page', false)
+            ->assertSee('consent-brand', false)
+            ->assertDontSee('class="consent-note"', false)
+            ->assertDontSee('Profile', false)
+            ->assertDontSee('mcp-', false)
+            ->assertSee('What you allow is sent to the assistant’s model', false)
             ->assertDontSee('Sign in to connect an assistant', false);
     }
 

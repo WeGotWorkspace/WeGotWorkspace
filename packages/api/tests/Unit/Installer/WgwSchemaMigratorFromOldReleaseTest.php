@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Installer;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Calendars\CalendarCollectionUris;
@@ -11,7 +12,6 @@ use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\WgwTestDatabase;
 use Tests\TestCase;
@@ -159,7 +159,7 @@ final class WgwSchemaMigratorFromOldReleaseTest extends TestCase
         User::query()->create(['username' => $username, 'digesta1' => '', 'digest' => '']);
         Principal::query()->create(['uri' => 'principals/'.$username, 'displayname' => ucfirst($username)]);
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendarId = $caldav->createCalendar('principals/'.$username, 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VTODO', 'VJOURNAL']),

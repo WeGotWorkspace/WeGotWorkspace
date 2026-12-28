@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Exceptions;
 
+use App\Http\Support\ApiProblem;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * The API error for everything except the realtime routes. Body:
- * `{ error: <sentence>, code?: <machine code> }`. Laravel does not report it
+ * The API error for everything except the realtime routes. Body: problem
+ * details (`ApiProblem::body`, #3142). Laravel does not report it
  * (it is an `HttpException`).
  */
 final class ApiHttpException extends HttpException implements RendersApiError
@@ -48,12 +49,7 @@ final class ApiHttpException extends HttpException implements RendersApiError
 
     public function apiErrorBody(): array
     {
-        $body = ['error' => $this->getMessage()];
-        if ($this->apiErrorCode !== null) {
-            $body['code'] = $this->apiErrorCode;
-        }
-
-        return $body;
+        return ApiProblem::body($this->getStatusCode(), $this->getMessage(), $this->apiErrorCode);
     }
 
     public function apiErrorHeaders(): array

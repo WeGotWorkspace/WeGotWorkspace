@@ -135,7 +135,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', [
             'token' => (string) $share->json('data.publicToken'),
         ])->assertOk()->json('access_token');

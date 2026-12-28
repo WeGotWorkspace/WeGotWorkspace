@@ -10,15 +10,16 @@ import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { EventSourceTransport } from "@/lib/jmap-client/push/event-source-transport";
 import { isPushMessage, JmapPushHub, type PushMessage } from "@/lib/jmap-client/push/jmap-push-hub";
 import {
-  MeshCheckNowTransport,
+  subscribeMeshCheckNow,
   meshLinked,
+  meshSlowClassReady,
   subscribeMeshLinked,
 } from "@/lib/jmap-client/push/mesh-check-now";
 import { meetCallAwake } from "@/lib/jmap-client/push/meet-call-awake";
 import { browserWebLocks } from "@/lib/jmap-client/push/web-locks-leader";
 import {
   getConnectivitySnapshot,
-  isFetchNetworkError,
+  isServerUnreachableError,
   reportReachability,
   setPushHealthy,
   subscribeBrowserOnline,
@@ -28,6 +29,7 @@ import {
   pushHeartbeatHeaderValue,
   RTC_PUSH_PEERS_HEADER,
 } from "@/lib/rtc/session/push-heartbeat-peers";
+import { LIVE_WAKE_COVERAGE } from "@/lib/live/sources";
 import { readTierHealth, type TierHealth } from "@/lib/live/tier-health";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 
@@ -138,7 +140,7 @@ function createHub(): JmapPushHub {
         // A push response is the online check; a push that never reached the server feeds the probe backoff (#2296).
         onResponse: () => reportReachability(true),
         onRequestError: (error) => {
-          if (isFetchNetworkError(error)) reportReachability(false);
+          if (isServerUnreachableError(error)) reportReachability(false);
         },
         connectivity: {
           online: getConnectivitySnapshot,
@@ -146,8 +148,10 @@ function createHub(): JmapPushHub {
             subscribeBrowserOnline(() => listener(getConnectivitySnapshot())),
         },
         refreshAuth: wgwAwaitSessionRefreshForReconnect,
-        // A linked presence mesh carries colleagues' check-now; wait 5 s, not 3 s (#1943).
-        mesh: { linked: meshLinked, subscribe: subscribeMeshLinked },
+        // A presence mesh linked to every colleague in its rooms carries their wakes; the bell
+        // then waits 5 s (#1943), or the server's slow class, 15 s on `shared` (#2984).
+        mesh: { linked: meshSlowClassReady, subscribe: subscribeMeshLinked },
+        timing: { slowClass: LIVE_WAKE_COVERAGE === "all-ui-writes" },
         headers: (): Record<string, string> => {
           const headers: Record<string, string> = {};
           const browserId = readRtcBrowserId();
@@ -158,8 +162,8 @@ function createHub(): JmapPushHub {
           return headers;
         },
       }),
-    // A peer's `check-now` reconnects the stream early (#1662).
-    wakeTransports: () => [new MeshCheckNowTransport()],
+    // A peer's room wake reconnects the stream early: one read per wake gap, 20 a minute (#2982).
+    roomWakes: (listener) => subscribeMeshCheckNow((wake) => listener(wake)),
   });
 }
 

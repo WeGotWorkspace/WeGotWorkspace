@@ -24,7 +24,7 @@ export type InstallerDatabaseValues = (
   { engine: "sqlite" } | { engine: "mysql"; mysql: InstallerMysqlDraft }
 ) & { dataDir?: string };
 
-export type InstallerDataDirReason = NonNullable<WgwInstallerRuntimeState["data_dir"]>["reason"];
+export type InstallerDataDirReason = NonNullable<WgwInstallerRuntimeState["dataDir"]>["reason"];
 
 export type InstallerDatabasePageProps = {
   initialEngine?: InstallerDatabaseEngine;
@@ -36,7 +36,7 @@ export type InstallerDatabasePageProps = {
   dataDirInsideWebRoot?: boolean;
   onContinue?: (values: InstallerDatabaseValues) => void;
   connectionError?: string | null;
-  /** The server's `error_code` for `connectionError`; a data folder code puts the error under the field. */
+  /** The server's `errorCode` for `connectionError`; a data folder code puts the error under the field. */
   connectionErrorCode?: WgwInstallerErrorCode | null;
 };
 

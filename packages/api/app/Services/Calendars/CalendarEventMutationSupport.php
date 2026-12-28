@@ -12,8 +12,6 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Calendars\Conversion\CalendarConversionSupport;
 use App\Services\Calendars\Conversion\ICalendarJmapEventConverter;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use App\Services\VObject\ICalendarUidGroupSplitter;
 use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
@@ -35,8 +33,6 @@ final class CalendarEventMutationSupport
         private readonly CalendarEventMapper $mapper,
         private readonly CalendarSchedulingService $scheduling,
         private readonly CalendarMeetLinkWriteHook $meetLinkHook,
-        private readonly SearchIndexerService $searchIndexer,
-        private readonly BestEffortSearchIndexSync $searchIndexSync,
         private readonly CalendarInviteShowAs $inviteShowAs,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
@@ -73,12 +69,6 @@ final class CalendarEventMutationSupport
             );
             $this->scheduling->scheduleAfterWrite($username, null, $ics, (int) $instance->calendarid);
             $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-            $this->searchIndexSync->sync(
-                'calendars',
-                fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-                $davPath,
-                $username,
-            );
             $this->eventDispatch->fireMutation($username, 'calendars', 'created', $davPath);
 
             $object = $this->findObjectInCalendar((int) $instance->calendarid, $eventUri, fresh: true);
@@ -163,14 +153,6 @@ final class CalendarEventMutationSupport
                 'title' => $this->importedEventTitle($ics),
             ]);
             $this->backends->calBackend()->createCalendarObject($this->collections->backendId($instance), $eventUri, $ics);
-
-            $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-            $this->searchIndexSync->sync(
-                'calendars',
-                fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-                $davPath,
-                $username,
-            );
 
             $object = $this->findObjectInCalendar((int) $instance->calendarid, $eventUri, fresh: true);
             if ($object === null) {
@@ -327,34 +309,13 @@ final class CalendarEventMutationSupport
             if ($remaining === null) {
                 $this->backends->calBackend()->deleteCalendarObject($this->collections->backendId($instance), $eventUri);
                 $this->scheduling->scheduleAfterDelete($username, $oldIcs, (int) $instance->calendarid);
-                $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-                $this->searchIndexSync->sync(
-                    'calendars',
-                    fn () => $this->searchIndexer->deleteDavPath($davPath),
-                    $davPath,
-                    $username,
-                );
             } else {
                 $this->backends->calBackend()->updateCalendarObject($this->collections->backendId($instance), $eventUri, $remaining);
                 $this->scheduling->scheduleAfterWrite($username, $oldIcs, $remaining, (int) $instance->calendarid);
-                $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-                $this->searchIndexSync->sync(
-                    'calendars',
-                    fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-                    $davPath,
-                    $username,
-                );
             }
         } else {
             $this->backends->calBackend()->deleteCalendarObject($this->collections->backendId($instance), $eventUri);
             $this->scheduling->scheduleAfterDelete($username, $oldIcs, (int) $instance->calendarid);
-            $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-            $this->searchIndexSync->sync(
-                'calendars',
-                fn () => $this->searchIndexer->deleteDavPath($davPath),
-                $davPath,
-                $username,
-            );
         }
 
         return ['ok' => true];
@@ -449,13 +410,6 @@ final class CalendarEventMutationSupport
             if ($sourceBackendId !== $targetBackendId) {
                 $this->backends->calBackend()->createCalendarObject($targetBackendId, $eventUri, $ics);
                 $this->backends->calBackend()->deleteCalendarObject($sourceBackendId, $eventUri);
-                $oldPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
-                $this->searchIndexSync->sync(
-                    'calendars',
-                    fn () => $this->searchIndexer->deleteDavPath($oldPath),
-                    $oldPath,
-                    $username,
-                );
             } else {
                 $this->backends->calBackend()->updateCalendarObject($targetBackendId, $eventUri, $ics);
             }
@@ -465,13 +419,6 @@ final class CalendarEventMutationSupport
                 $raw,
                 CalendarMeetOwnerPrincipal::fromInstance($targetInstance),
                 CalendarMeetOwnerPrincipal::actorMarker($username),
-            );
-            $davPath = $this->calDavPath($username, (string) $targetInstance->uri, $eventUri);
-            $this->searchIndexSync->sync(
-                'calendars',
-                fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-                $davPath,
-                $username,
             );
 
             $updated = $this->findObjectInCalendar((int) $targetInstance->calendarid, $eventUri, fresh: true);

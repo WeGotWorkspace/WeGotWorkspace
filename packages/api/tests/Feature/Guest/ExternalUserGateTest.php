@@ -134,7 +134,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
         // Before chunk C a grant cannot name a guest; accepting an invite turns a grant into
         // exactly this user grant (GuestInvitationAccept), so hand alice's over to the guest.
         $this->assertSame(1, DriveShareGrant::query()->where('grantee_user', 'alice')
@@ -205,6 +205,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $this->asGuest()->getJson('/api/v1/settings/app-passwords')->assertForbidden();
         $this->asGuest()->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/settings/devices')->assertForbidden();
         $this->asMember()->getJson('/api/v1/settings/app-passwords')->assertOk();
     }
 

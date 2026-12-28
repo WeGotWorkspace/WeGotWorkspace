@@ -18,17 +18,20 @@ use App\Models\PushSubscription;
 use App\Models\RtcRelayEvent;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
+use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Collab\CollabRoomPolicy;
 use App\Services\Drive\DriveService;
 use App\Services\Jmap\Blobs\FreeSpaceSource;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Quota\QuotaStateCodec;
+use App\Services\Native\NativeDeviceSessions;
 use App\Services\Rtc\RoomIdCodec;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
@@ -80,16 +83,18 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'GET /notifications',
         'GET /settings/mcp-grants',
         'GET /settings/app-passwords',
+        'GET /settings/devices',
         'GET /workspace/state',
     ];
 
     private const RECORD_WRITE_OPS = [
-        'POST /notifications/{id}/ack',
-        'POST /notifications/{id}/local-ack',
+        'POST /notifications/{notificationId}/ack',
+        'POST /notifications/{notificationId}/local-ack',
         'POST /notifications/push/subscriptions',
         'DELETE /notifications/push/subscriptions',
         'DELETE /settings/mcp-grants/{clientId}',
         'DELETE /settings/app-passwords/{appPasswordId}',
+        'DELETE /settings/devices/{deviceId}',
     ];
 
     private const JOIN = 'POST /rooms/{roomId}/participants';
@@ -526,7 +531,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         match ($case->operation) {
             'GET /notifications' => $this->runNotificationList($case),
-            'POST /notifications/{id}/ack', 'POST /notifications/{id}/local-ack' => $this->runNotificationAck($case),
+            'POST /notifications/{notificationId}/ack', 'POST /notifications/{notificationId}/local-ack' => $this->runNotificationAck($case),
             self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH => $this->runNotificationAckBatch($case),
             self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES => $this->runQuota($case),
             'POST /notifications/push/subscriptions' => $this->runPushStore($case),
@@ -535,6 +540,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             'DELETE /settings/mcp-grants/{clientId}' => $this->runGrantRevoke($case),
             'GET /settings/app-passwords' => $this->runAppPasswordList($case),
             'DELETE /settings/app-passwords/{appPasswordId}' => $this->runAppPasswordRevoke($case),
+            'GET /settings/devices' => $this->runDeviceList($case),
+            'DELETE /settings/devices/{deviceId}' => $this->runDeviceRevoke($case),
             'GET /workspace/state' => $this->runWorkspaceState($case),
             'POST /meetings/rooms' => $this->runMeetingCreate($case),
             'GET /meetings/rooms/{roomId}' => $this->runMeetingShow($case),
@@ -964,7 +971,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
      */
     private function grantClientIds(string $username): array
     {
-        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('grants');
+        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('list');
 
         return array_map('strval', array_column(is_array($grants) ? $grants : [], 'clientId'));
     }
@@ -981,7 +988,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('strval', array_column((array) $response->json('grants'), 'clientId'));
+        $ids = array_map('strval', array_column((array) $response->json('list'), 'clientId'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($clientId, $ids, $case->key());
 
@@ -1051,7 +1058,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('intval', array_column((array) $response->json('appPasswords'), 'id'));
+        $ids = array_map('intval', array_column((array) $response->json('list'), 'id'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($id, $ids, $case->key());
 
@@ -1075,6 +1082,45 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         $response = $this->assertUnchanged(fn () => $this->appPasswordSnapshot($owner), $send, $case->key());
         $this->assertRestOutcome($response, $case);
+    }
+
+    private function runDeviceList(OwnershipCase $case): void
+    {
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = $this->seedDevice($owner);
+        $response = $this->requestAs($case->actor, 'GET', '/settings/devices?username=carol');
+        if ($case->outcome === Outcome::Unauthenticated) {
+            $this->assertRestOutcome($response, $case);
+
+            return;
+        }
+
+        $ids = array_column((array) $response->assertOk()->json('list'), 'id');
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($id, $ids, $case->key());
+
+            return;
+        }
+        $this->assertNotContains($id, $ids, $case->key());
+    }
+
+    private function runDeviceRevoke(OwnershipCase $case): void
+    {
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = $this->seedDevice($owner);
+        $response = $this->requestAs($case->actor, 'DELETE', '/settings/devices/'.$id);
+
+        $this->assertRestOutcome($response, $case);
+        $this->assertSame($case->outcome !== Outcome::Allowed, app(RefreshTokenRepository::class)->isFamilyLive($owner, $id), $case->key());
+    }
+
+    private function seedDevice(string $owner): string
+    {
+        $id = (string) Str::ulid();
+        app(NativeDeviceSessions::class)->register($id, $owner, 'wegotdrive', 'Mac of '.$owner);
+        app(RefreshTokenRepository::class)->issue($owner, 'user', $id);
+
+        return $id;
     }
 
     private function mcpClientById(string $clientId): Client
@@ -1630,6 +1676,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private function assertIdenticalAnswer(TestResponse $existing, TestResponse $unknown, OwnershipCase $case): void
     {
         $this->assertSame($existing->getStatusCode(), $unknown->getStatusCode(), $case->key().': existing and unknown targets differ.');
-        $this->assertSame($existing->json(), $unknown->json(), $case->key().': existing and unknown targets differ.');
+        // A 204 has no body to compare (#3143), so compare the raw content.
+        $this->assertSame($existing->getContent(), $unknown->getContent(), $case->key().': existing and unknown targets differ.');
     }
 }

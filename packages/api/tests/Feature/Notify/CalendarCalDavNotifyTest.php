@@ -7,6 +7,7 @@ namespace Tests\Feature\Notify;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Notification;
+use App\Services\Notify\NotificationViews;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\WgwDatabaseTestCase;
@@ -36,7 +37,9 @@ final class CalendarCalDavNotifyTest extends WgwDatabaseTestCase
 
         $rows = $this->rows('carol', 'invite');
         $this->assertCount(1, $rows);
-        $this->assertSame('Bob invited you to Garden plan', $rows[0]->title);
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+        $this->assertSame('Bob invited you to Garden plan', $views->of($rows[0])->title);
         $this->assertStringStartsWith('calendar.invite:', (string) $rows[0]->tag);
         $this->assertCount(0, $this->rows('bob', 'invite'));
     }

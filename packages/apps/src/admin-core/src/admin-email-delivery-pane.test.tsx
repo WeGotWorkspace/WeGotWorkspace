@@ -5,6 +5,8 @@ import { AdminEmailDeliveryPane } from "@/admin-core/src/admin-email-delivery-pa
 import { useAdminPaneStoryController } from "@/admin-core/stories/admin-pane-stories.harness";
 import { TooltipProvider } from "@/ui/tooltip";
 import { AdminPaneScope } from "@/admin-core/stories/admin-story-scope";
+import { AutosaveStatusTag } from "@/ui/autosave-status";
+import { workspaceLabels } from "@/lib/workspace/workspace-labels";
 
 afterEach(() => {
   cleanup();
@@ -21,6 +23,9 @@ function EmailDeliveryHarness({
       <AdminPaneScope controller={controller}>
         <AdminEmailDeliveryPane controller={controller} />
         <output data-testid="form-host">form:{controller.settingsForm.mailDeliverySmtpHost}</output>
+        <output data-testid="save-state">
+          <AutosaveStatusTag />
+        </output>
       </AdminPaneScope>
     </TooltipProvider>
   );
@@ -196,5 +201,10 @@ describe("AdminEmailDeliveryPane", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove account" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.getByTestId("form-host").textContent).toBe("form:"));
+    // Let the save finish before the test ends: its result lands in React state, and
+    // after teardown that throws an unhandled "window is not defined" in CI.
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state").textContent).toBe(workspaceLabels.dialog.saved),
+    );
   });
 });

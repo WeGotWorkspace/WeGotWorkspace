@@ -175,16 +175,18 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         $this->assertLessThan($replaceAt, $backupAt);
         $this->assertStringContainsString('Automatic file rollback skipped', $log);
         $this->assertStringContainsString('database-only backups', $log);
+        $this->assertEnvCopyKeptForRecovery();
     }
 
     /**
      * A failure part-way through file replacement is not rolled back.
      *
-     * applyPaths deletes and copies each release path in order. If a later
-     * path fails, earlier paths stay on the new release. VERSION is not one
-     * of those paths: it is written only after the swap succeeds, so check()
-     * still reports the update and the admin can retry. Recovery of the
-     * database is the backup archive.
+     * applyPaths replaces each release path in order. If a later path fails,
+     * earlier paths stay on the new release, and the failed path stays on the
+     * installed one: its new copy is built beside it and never renamed in.
+     * VERSION is not one of those paths: it is written only after the swap
+     * succeeds, so check() still reports the update and the admin can retry.
+     * Recovery of the database is the backup archive.
      */
     public function test_mid_swap_failure_leaves_partial_install_and_keeps_database_backup(): void
     {
@@ -195,19 +197,21 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         $this->operations()->check();
 
         $appsDir = $this->installRoot.'/packages/apps';
-        $this->withBackupDatabase(function (\PDO $pdo) use ($appsDir): void {
+        $packagesDir = $this->installRoot.'/packages';
+        $this->withBackupDatabase(function (\PDO $pdo) use ($packagesDir): void {
             $this->seedCanary();
-            $this->lockPath($appsDir);
+            // index.php and bootstrap go first; packages/api cannot be staged.
+            $this->lockPath($packagesDir);
             try {
                 $this->operations()->apply(['version' => '0.2.0']);
                 $this->fail('Expected a later path to fail after earlier paths were replaced.');
             } catch (\RuntimeException $e) {
-                $this->assertStringContainsString('not writable', $e->getMessage());
+                $this->assertStringContainsString('Could not create destination directory', $e->getMessage());
             } finally {
                 $this->unlockInstallRoot();
             }
 
-            $this->assertHistory($pdo, 'failed', 'not writable');
+            $this->assertHistory($pdo, 'failed', 'Could not create destination directory');
             $zips = $this->backupZips();
             $this->assertCount(1, $zips);
             $this->assertBackupTakenBeforeFileSwap($zips[0], $pdo);
@@ -215,7 +219,10 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
 
         $this->assertUpdaterIdle();
         $this->assertStringContainsString('new-index', (string) file_get_contents($this->installRoot.'/index.php'));
+        $this->assertStringContainsString('new-bootstrap', (string) file_get_contents($this->installRoot.'/bootstrap/app.php'));
         $this->assertSame("0.1.0\n", file_get_contents($this->installRoot.'/VERSION'));
+        $this->assertFileDoesNotExist($this->installRoot.'/packages/api/public/index.php');
+        $this->assertFileDoesNotExist($this->installRoot.'/packages/api.wgw-new');
         $this->assertSame("apps-old\n", file_get_contents($appsDir.'/marker.txt'));
         $this->assertStringContainsString(
             'LOCAL_MARKER=keep-me',
@@ -223,6 +230,7 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         );
         $this->assertStringContainsString('Automatic file rollback skipped', $this->logText());
         $this->assertStringContainsString('database-only backups', $this->logText());
+        $this->assertEnvCopyKeptForRecovery();
 
         $store = app(UpdateStateStore::class);
         $persisted = $store->read();
@@ -280,5 +288,16 @@ final class UpdateFailureTest extends WgwDatabaseTestCase
         $state = app(UpdateStateStore::class)->read();
         $this->assertArrayNotHasKey('latest', $state);
         $this->assertSame('Update feed URL must use HTTPS.', $state['last_check_error']);
+    }
+
+    /** A failed file swap keeps the .env copy for recovery, outside the downloadable archive (#3039). */
+    private function assertEnvCopyKeptForRecovery(): void
+    {
+        $copies = $this->envCopies();
+        $this->assertCount(1, $copies);
+        $this->assertSame(basename($this->backupZips()[0], '.zip').'.env', basename($copies[0]));
+        $this->assertStringContainsString('LOCAL_MARKER=keep-me', (string) file_get_contents($copies[0]));
+        $this->assertSame(0600, fileperms($copies[0]) & 0777);
+        $this->assertStringContainsString('Kept the copy of packages/api/.env at', $this->logText());
     }
 }

@@ -5,6 +5,8 @@ import {
   uploadJmapBlob,
 } from "@/lib/api/wgw/drive-jmap";
 import { JmapSetItemError } from "@/lib/jmap-client";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import { drivePathWakeTargets } from "@/lib/live/wake/wake-targets";
 import { keepBothName } from "@/lib/offline/drive/upload/drive-upload-transfer";
 
 /** Names tried when another create takes the free name first. */
@@ -71,6 +73,7 @@ export async function createDriveNodeKeepingBoth(
         { accountId: session.accountId, create: { f0: { parentId, name, blobId } } },
         { signal },
       );
+      wakeAfterWrite(drivePathWakeTargets(parentPath));
       return { name, nodeId: created.created?.f0?.id };
     } catch (error) {
       if (!(error instanceof JmapSetItemError) || error.setError.type !== "alreadyExists") {

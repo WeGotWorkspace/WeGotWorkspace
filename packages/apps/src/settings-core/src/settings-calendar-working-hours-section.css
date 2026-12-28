@@ -1,0 +1,28 @@
+@import "../../styles.css" reference;
+
+/* Working hours in Settings → Calendar. Rows are inline `FieldLabelRow`s. */
+
+.settings-working-hours__hint {
+  @apply m-0 text-sm text-muted-foreground;
+}
+
+.settings-working-hours__day {
+  @apply flex items-center justify-end gap-2;
+}
+
+.settings-working-hours__times {
+  @apply flex items-center gap-2;
+}
+
+.settings-working-hours__time {
+  inline-size: 6.5rem;
+}
+
+.settings-working-hours__until,
+.settings-working-hours__off {
+  @apply text-sm text-muted-foreground;
+}
+
+.settings-working-hours__day-label--off {
+  @apply text-muted-foreground;
+}

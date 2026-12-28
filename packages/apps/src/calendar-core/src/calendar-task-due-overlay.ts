@@ -80,6 +80,7 @@ export function mapTaskToDueOverlayMarker(
   const event: CalendarEvent = {
     overlayKind: TASK_DUE_OVERLAY_KIND,
     overlayTaskListId: task.taskListId,
+    overlayLabel: listName,
     eventId: key,
     data: {
       start,

@@ -73,6 +73,8 @@ export type NoteDetailViewProps = {
   collab?: NoteCollabConfig;
   /** When `true`, body and tags are display-only. Default `false` (editing on). */
   readOnly?: boolean;
+  /** Tags display-only on their own. Defaults to `readOnly`. */
+  tagsReadOnly?: boolean;
   /** Above the title, e.g. the notebook switcher. */
   eyebrow?: ReactNode;
   /** Left of the title, on its first line (a task's done box). */
@@ -105,6 +107,7 @@ export function NoteDetailView({
   children,
   collab,
   readOnly = false,
+  tagsReadOnly: tagsReadOnlyProp,
   eyebrow,
   titleLeading,
   className,
@@ -113,7 +116,7 @@ export function NoteDetailView({
   // Keep the shared Yjs surface for view-only (presence + live body); TipTap
   // `editable` enforces read-only. Solo editor is for Storybook / no collab.
   const useCollabSurface = collab != null;
-  const tagsReadOnly = readOnly || onTagAdd == null;
+  const tagsReadOnly = (tagsReadOnlyProp ?? readOnly) || onTagAdd == null;
   const titleField = useNoteTitleField({
     title,
     storedTitle,

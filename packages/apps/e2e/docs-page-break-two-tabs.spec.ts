@@ -6,6 +6,7 @@ import {
   seedDocAtPath,
   waitForDocSaved,
 } from "./helpers/docs-live";
+import { printedFramePdf, printSnapshots, stubFramePrint } from "./helpers/print-frame";
 
 const A5_WIDTH_PX = 559;
 
@@ -75,7 +76,7 @@ test.describe("Docs pages and page break (live app)", () => {
       await caretAtEndOf(tabA, "First paragraph.");
       await tabA.keyboard.press("Enter");
       await tabA.keyboard.type("/page");
-      await expect(tabA.getByText("Start a new page")).toBeVisible();
+      await expect(tabA.getByRole("option", { name: "Page break" })).toBeVisible();
       await tabA.keyboard.press("Enter");
       await tabA.keyboard.type(token);
 
@@ -110,9 +111,7 @@ test.describe("Docs pages and page break (live app)", () => {
       viewport: { width: 1440, height: 900 },
     });
     // The print dialog would block a headless browser; the app's own print setup still runs.
-    await context.addInitScript(() => {
-      window.print = () => {};
-    });
+    await stubFramePrint(context);
     const page = await context.newPage();
 
     try {
@@ -126,11 +125,13 @@ test.describe("Docs pages and page break (live app)", () => {
         await page.getByRole("button", { name: "Page setup" }).click();
         await page.getByRole("menuitem", { name: "A5" }).click();
         await expect.poll(() => pageWidth(page)).toBe(A5_WIDTH_PX);
-        await page.getByLabel("Print", { exact: true }).click();
-        await expect(page.locator("html.text-editor-print-active")).toBeAttached();
-        return (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString(
-          "latin1",
-        );
+        await page
+          .locator(".docs-workspace__header-actions-row")
+          .getByRole("button", { name: "Share" })
+          .click();
+        await page.getByRole("menuitem", { name: "Print" }).click();
+        await expect.poll(async () => (await printSnapshots(page)).length).toBe(1);
+        return (await printedFramePdf(page)).toString("latin1");
       };
       // `/Type /Pages` is the page tree, not a page.
       const pageCount = (pdf: string) => (pdf.match(/\/Type\s*\/Page[^s]/g) ?? []).length;

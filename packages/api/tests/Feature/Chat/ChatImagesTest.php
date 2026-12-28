@@ -7,6 +7,7 @@ namespace Tests\Feature\Chat;
 use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Notify\NotificationViews;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -259,7 +260,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $id = $this->postWithImages('carol', $channelId, [$gone]);
         $goneKey = (string) $this->node($gone)?->storage_key;
 
-        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
 
         $this->assertNull($this->node($gone));
         $this->assertFalse($this->files()->fileExists($goneKey));
@@ -269,7 +270,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $shared = $this->uploadImage('carol', $channelId, self::pngBytes(), 'shared.png')->json('nodeId');
         $this->postWithImages('carol', $channelId, [$shared]);
         $second = $this->postWithImages('carol', $channelId, [$shared]);
-        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$second)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$second)->assertNoContent();
         $this->assertNotNull($this->node($shared));
         $list = $this->asUser('bob')->getJson($this->messagesPath($channelId))->assertOk()->json('list');
         $tombstone = array_values(array_filter($list, static fn (array $message): bool => $message['id'] === $id))[0];
@@ -283,11 +284,11 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $nodeId = $this->uploadImage('carol', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
         $folderKey = 'users/bob/.attachments/'.$channelId;
 
-        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->assertTrue($this->files()->directoryExists($folderKey));
         $this->assertNotNull($this->node($nodeId));
 
-        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->assertFalse($this->files()->directoryExists($folderKey));
         $this->assertNull($this->node($nodeId));
     }
@@ -316,8 +317,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $this->postWithImages('bob', $channelId, [$one]);
         $this->postWithImages('bob', $channelId, [$one, $two]);
 
-        $bodies = Notification::query()->where('principal', 'carol')->where('action', 'message_posted')
-            ->orderBy('id')->pluck('body')->all();
+        $bodies = $this->notificationBodies('carol');
         $this->assertSame(['sent a photo', 'sent 2 photos'], $bodies);
     }
 
@@ -343,5 +343,20 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     private function content(string $username, string $nodeId): TestResponse
     {
         return $this->asUser($username)->get('/api/v1/files/content?id='.rawurlencode($nodeId));
+    }
+
+    /**
+     * What the bell shows as each chat row's body, oldest first: rows keep
+     * references and are worded when read (#3034).
+     *
+     * @return list<string|null>
+     */
+    private function notificationBodies(string $principal): array
+    {
+        $rows = Notification::query()->where('principal', $principal)->where('action', 'message_posted')->orderBy('id')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+
+        return array_values($rows->map(fn (Notification $row): ?string => $views->of($row)->body)->all());
     }
 }

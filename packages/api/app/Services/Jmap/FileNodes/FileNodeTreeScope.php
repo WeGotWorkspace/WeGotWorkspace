@@ -7,6 +7,7 @@ namespace App\Services\Jmap\FileNodes;
 use App\Models\JmapFileNode;
 use App\Storage\ProjectArchivePaths;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * The live nodes under an account's visible roots, as SQL (#2063): the scope of an
@@ -47,12 +48,15 @@ final class FileNodeTreeScope
     }
 
     /**
-     * Narrows `$query` to the rows at or under one of `$roots` (storage-key prefix).
+     * Narrows `$query` to the rows whose key is at or under one of `$roots`.
      *
-     * @param  Builder<JmapFileNode>  $query
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
      * @param  list<string>  $roots
+     * @param  literal-string  $column
      */
-    public static function underRoots(Builder $query, array $roots): void
+    public static function underRoots(Builder $query, array $roots, string $column = 'storage_key'): void
     {
         if ($roots === []) {
             // An empty nested where is dropped by Laravel: no roots must match nothing, not everything.
@@ -60,10 +64,10 @@ final class FileNodeTreeScope
 
             return;
         }
-        $query->where(static function (Builder $outer) use ($roots): void {
+        $query->where(static function (Builder $outer) use ($roots, $column): void {
             foreach ($roots as $root) {
-                $outer->orWhere('storage_key', $root)
-                    ->orWhereRaw("storage_key LIKE ? ESCAPE '!'", [self::escapeLike($root).'/%']);
+                $outer->orWhere($column, $root)
+                    ->orWhereRaw("{$column} LIKE ? ESCAPE '!'", [self::escapeLike($root).'/%']);
             }
         });
     }

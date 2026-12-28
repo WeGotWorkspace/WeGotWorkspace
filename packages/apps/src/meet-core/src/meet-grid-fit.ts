@@ -1,6 +1,6 @@
 /**
- * How many tiles a grid page holds without scrolling inside the page (#2815),
- * from the stage's own size. Matches `meet-workspace.css`: a narrow stage
+ * How many tiles the call grid's first screen holds before it scrolls
+ * (#2815), from the stage's own size. Matches `meet-workspace.css`: a narrow stage
  * (portrait phone) is two columns of rows at least 8.5rem tall; a wider stage
  * lays tiles out at 16:10, in the columns that give the largest tile.
  */
@@ -11,11 +11,11 @@ export const MEET_GRID_FIT = {
   narrowMaxPx: 640,
   /** Row height floor of the two-column grid (8.5rem). */
   narrowRowPx: 136,
-  /** Narrowest tile outside the two-column grid: smaller faces are not worth a page slot. */
+  /** Narrowest tile outside the two-column grid: smaller faces scroll in instead. */
   minTileWidthPx: 160,
   /** Tile height over width outside the two-column grid. */
   tileAspect: 10 / 16,
-  /** Most tiles a page is ever measured for. */
+  /** Most tiles a first screen is ever measured for. */
   maxTiles: 25,
 } as const;
 
@@ -28,7 +28,7 @@ function rowsFit(rows: number, rowPx: number, height: number): boolean {
 /**
  * The widest tile `columns` columns give on this stage: the column width,
  * capped so that every row fits the stage height at 16:10 (CSS caps a tile
- * on a page the same way, `meet-call-pages.css`).
+ * of the first screen the same way, `meet-call-scroll-grid.css`).
  */
 function tileWidthFor(tiles: number, columns: number, size: MeetStageSize): number {
   const { gapPx, tileAspect } = MEET_GRID_FIT;
@@ -39,11 +39,11 @@ function tileWidthFor(tiles: number, columns: number, size: MeetStageSize): numb
 }
 
 /**
- * Columns for a page of `tiles` tiles, and whether its tiles stay at least
- * the minimum width without scrolling inside the page. A portrait stage is
+ * Columns for a first screen of `tiles` tiles, and whether its tiles stay at
+ * least the minimum width without scrolling. A portrait stage is
  * two columns; a wider stage takes the column count that gives the largest
- * tile, so a short landscape stage gets more columns and a page never runs
- * off the bottom.
+ * tile, so a short landscape stage gets more columns and the first screen
+ * never runs off the bottom.
  */
 export function meetGridColumnsFor(
   tiles: number,
@@ -65,7 +65,7 @@ export function meetGridColumnsFor(
 }
 
 /**
- * Remote tiles that fit on the first page next to the self tile. At least
+ * Remote tiles that fit on the first screen next to the self tile. At least
  * one; a stage not measured yet (0 × 0) limits nothing.
  */
 export function meetRemoteTilesThatFit(size: MeetStageSize): number {

@@ -151,6 +151,7 @@ export function useDocsCollabTabSync({
       onResignLeader: () => {
         void leaveMeshAsFollower();
       },
+      onWakeRequest: () => refs.roomWakeRef.current?.sendNow(),
       localStateVector: () => Y.encodeStateVector(ydoc),
       answerStateRequest: (stateVector) => answerTabStateRequest(ydoc, stateVector),
     };
@@ -182,6 +183,7 @@ export function useDocsCollabTabSync({
         coordinator.publishMeshState(state);
       },
       isMeshLeader: () => coordinator.meshLeader,
+      requestWake: () => coordinator.requestWake(),
     };
 
     return () => {

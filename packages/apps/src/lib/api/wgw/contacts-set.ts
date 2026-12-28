@@ -5,7 +5,7 @@ import type { JmapContactCard, SetResponse } from "@/lib/jmap-client";
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 export type ContactCardSetResponse = {
@@ -110,7 +110,7 @@ export async function contactCardSet(
   const created = Object.values(body.create ?? {}).flatMap((card) =>
     Object.keys(card.addressBookIds ?? {}),
   );
-  checkNowAfterWrite([...before, cachedCollectionAudience("contacts", created)]);
+  wakeAfterCollectionWrite([...before, cachedCollectionAudience("contacts", created)]);
   return mapSetResponse(response);
 }
 

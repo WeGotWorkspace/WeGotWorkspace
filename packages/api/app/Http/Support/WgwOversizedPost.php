@@ -21,7 +21,9 @@ use Illuminate\Http\Request;
 final class WgwOversizedPost
 {
     /**
-     * @return array{error: string, code: string}
+     * Problem details (#3142); it is also echoed before the framework boots.
+     *
+     * @return array<string, mixed>
      */
     public static function payload(?string $postMaxSize = null): array
     {
@@ -30,10 +32,7 @@ final class WgwOversizedPost
             ? "Current server post_max_size is {$max}."
             : 'Current server post_max_size is too low.';
 
-        return [
-            'error' => "Upload too large. {$hint}",
-            'code' => 'post_too_large',
-        ];
+        return ApiProblem::body(413, "Upload too large. {$hint}", 'post_too_large');
     }
 
     public static function iniBytes(string $value): int
@@ -171,7 +170,7 @@ final class WgwOversizedPost
         }
 
         http_response_code(413);
-        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Type: '.ApiProblem::CONTENT_TYPE.'; charset=utf-8');
         echo json_encode(self::payload(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
     }

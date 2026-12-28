@@ -148,6 +148,10 @@ const CalendarEventListRow = memo(function CalendarEventListRow({
 }: CalendarEventListRowProps) {
   const { event } = item;
   const times = formatAgendaItemTimes(locale, item);
+  // A Tasks due date or a birthday names its source as a calendar would.
+  const source =
+    calendar ??
+    (event.overlayLabel ? { name: event.overlayLabel, color: event.data.color } : undefined);
   return (
     <ListItem
       id={`${dateKey}:${item.id}`}
@@ -159,10 +163,10 @@ const CalendarEventListRow = memo(function CalendarEventListRow({
       metaPosition="below"
       text={event.data.location?.trim() || null}
       subtitle={
-        calendar ? (
+        source ? (
           <span className="calendar-event-list__calendar">
-            <CollectionColorDot color={calendar.color} />
-            <span className="calendar-event-list__calendar-name">{calendar.name}</span>
+            <CollectionColorDot color={source.color} />
+            <span className="calendar-event-list__calendar-name">{source.name}</span>
           </span>
         ) : null
       }

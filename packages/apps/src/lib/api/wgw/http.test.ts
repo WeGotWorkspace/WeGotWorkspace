@@ -137,7 +137,7 @@ describe("wgw auth refresh behavior", () => {
           JSON.stringify({
             access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
             expires_in: 3600,
-            refresh_expires_in: 1209600,
+            refreshExpiresIn: 1209600,
             token_type: "Bearer",
             username: "alice",
             role: "user",
@@ -179,7 +179,7 @@ describe("wgw auth refresh behavior", () => {
         JSON.stringify({
           access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -232,7 +232,7 @@ describe("wgw auth refresh behavior", () => {
           JSON.stringify({
             access_token: renewed,
             expires_in: 3600,
-            refresh_expires_in: 1209600,
+            refreshExpiresIn: 1209600,
             token_type: "Bearer",
             username: "alice",
             role: "user",
@@ -566,7 +566,7 @@ describe("wgw auth refresh behavior", () => {
         JSON.stringify({
           access_token: freshAccess,
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -611,7 +611,7 @@ describe("wgw auth refresh behavior", () => {
           JSON.stringify({
             access_token: freshAccess,
             expires_in: 3600,
-            refresh_expires_in: 1209600,
+            refreshExpiresIn: 1209600,
             token_type: "Bearer",
             username: "alice",
             role: "user",
@@ -662,7 +662,7 @@ describe("wgw auth refresh behavior", () => {
         JSON.stringify({
           access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -690,7 +690,7 @@ describe("refresh cookie session", () => {
         JSON.stringify({
           access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -718,7 +718,7 @@ describe("refresh cookie session", () => {
         JSON.stringify({
           access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -746,7 +746,7 @@ describe("refresh cookie session", () => {
         JSON.stringify({
           access_token: renewed,
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -802,6 +802,20 @@ describe("password recovery helpers", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/auth/password-resets/abc");
   });
 
+  it("reads the sentence from a problem details body on a failed reset (#3142)", async () => {
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ title: "Gone", status: 410, detail: "This link has expired." }),
+          { status: 410, headers: { "Content-Type": "application/problem+json" } },
+        ),
+    ) as typeof fetch;
+
+    await expect(wgwResetPasswordWithToken("abc", "newpassword12")).rejects.toMatchObject({
+      message: "This link has expired.",
+    });
+  });
+
   it("rejects short passwords before calling the API", async () => {
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as typeof fetch;
@@ -813,13 +827,13 @@ describe("password recovery helpers", () => {
 });
 
 describe("login applies refresh expiry metadata", () => {
-  it("stores refresh_expires_in on token issuance", async () => {
+  it("stores refreshExpiresIn on token issuance", async () => {
     globalThis.fetch = vi.fn(async () => {
       return new Response(
         JSON.stringify({
           access_token: makeJwt(Math.floor(Date.now() / 1_000) + 3600),
           expires_in: 3600,
-          refresh_expires_in: 1209600,
+          refreshExpiresIn: 1209600,
           token_type: "Bearer",
           username: "alice",
           role: "user",
@@ -861,7 +875,7 @@ describe("guest share session", () => {
               role: "user",
             }),
             expires_in: 3600,
-            refresh_expires_in: 1209600,
+            refreshExpiresIn: 1209600,
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),

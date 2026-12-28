@@ -19,7 +19,7 @@ import {
   handlePushSubscriptionChange,
   serviceWorkerApiBaseUrl,
 } from "./notifications-core/src/push-subscription-change";
-import { readPushScopes } from "./lib/notifications/push-scope";
+import { readPushScopes, readSharedDeviceFlag } from "./lib/notifications/push-scope";
 import {
   classifyRequest,
   DEFAULT_GOVERNOR_OPTIONS,
@@ -45,6 +45,9 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
 // (not on localhost / 127.0.0.1, where it returns early).
 // Icons and manifests carry `?v=` (cache bust); without ignoring it every app
 // switch fetched them from the host instead of the precache (shared hosting budget).
+// Shell only (#2642): this worker precaches the build and answers navigations from it. It
+// registers no runtime cache for API responses, so a shared device profile has no synced data
+// in Cache Storage either, and the policy needs no second strategy for it.
 precacheAndRoute(self.__WB_MANIFEST, {
   ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
 });
@@ -157,6 +160,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         pushManager: self.registration.pushManager,
         locks: self.navigator.locks ?? null,
         readScopes: () => readPushScopes(self.indexedDB),
+        isSharedDevice: () => readSharedDeviceFlag(self.indexedDB),
       },
     ),
   );

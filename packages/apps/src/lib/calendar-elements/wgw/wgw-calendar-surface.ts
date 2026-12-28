@@ -3,6 +3,7 @@ import { css, html, LitElement } from "lit";
 import type { CalendarEventsMap as EventsMap } from "@/lib/calendar-engine";
 import type { PendingCreateGeometry } from "../CalendarTimelineView/pendingOccurrenceGeometry.js";
 import type { CalendarViewGroup } from "../CalendarViewGroup/CalendarViewGroup.js";
+import type { CalendarBackdrop } from "../types/TimeLine.js";
 import { eventsAPIContext, type EventsAPIContextValue } from "../context/EventsAPIContext.js";
 import "../CalendarViewGroup/CalendarViewGroup.js";
 import { filterVisibleCalendarEventsKeepingOverlay } from "@/lib/calendar/calendar-render-overlay";
@@ -49,7 +50,9 @@ export class WgwCalendarSurface extends LitElement {
       selectedCalendarId: { type: String, attribute: false },
       events: { attribute: false },
       taskDueMarkers: { attribute: false },
+      birthdayMarkers: { attribute: false },
       availabilityBlocks: { attribute: false },
+      availabilityOffHours: { attribute: false },
       visibleCalendarIds: { attribute: false },
       pendingCreateIntent: { attribute: false },
       selectedEventKey: { type: String, attribute: "selected-event-key" },
@@ -67,8 +70,12 @@ export class WgwCalendarSurface extends LitElement {
   events: EventsMap = new Map();
   /** Render-only Tasks due markers; merged after calendar visibility filter. */
   taskDueMarkers: EventsMap = new Map();
+  /** Render-only contact birthdays (#2934); merged after the calendar visibility filter too. */
+  birthdayMarkers: EventsMap = new Map();
   /** Teammates' read-only busy blocks (`availability:{username}`); merged after the filter too. */
   availabilityBlocks: EventsMap = new Map();
+  /** Teammates' off-hours, shaded behind the day/week grid; never events. */
+  availabilityOffHours: CalendarBackdrop[] = [];
   visibleCalendarIds?: string[];
   /** Create-dialog range while the React editor is open (drag-create preview persist). */
   pendingCreateIntent: PendingCreateGeometry | null = null;
@@ -99,15 +106,16 @@ export class WgwCalendarSurface extends LitElement {
   get #visibleEvents(): EventsMap {
     // Two overlay entry points, different owners:
     // 1. `events` may already contain overlay rows (CalendarViewBase preserve
-    //    after EventsAPI apply, tests, later overlays such as birthday #620).
+    //    after EventsAPI apply, tests).
     //    The filter must keep those when every calendar is hidden.
-    // 2. Live Tasks dues are injected via `taskDueMarkers` *after* the filter
-    //    so they never need a calendarId and stay out of the VEVENT map.
+    // 2. Live Tasks dues and contact birthdays are injected via `taskDueMarkers` and
+    //    `birthdayMarkers` *after* the filter so they never need a calendarId and stay
+    //    out of the VEVENT map.
     const filtered = filterVisibleCalendarEventsKeepingOverlay(
       this.events,
       this.visibleCalendarIds,
     );
-    const overlays = [this.taskDueMarkers, this.availabilityBlocks].filter(
+    const overlays = [this.taskDueMarkers, this.birthdayMarkers, this.availabilityBlocks].filter(
       (overlay) => overlay && overlay.size > 0,
     );
     if (overlays.length === 0) return filtered;
@@ -132,6 +140,7 @@ export class WgwCalendarSurface extends LitElement {
     return html`
       <calendar-view-group
         .events=${this.#visibleEvents}
+        .backdrops=${this.availabilityOffHours}
         view=${this.view}
         presentation=${this.presentation}
         start-date=${this.startDate}

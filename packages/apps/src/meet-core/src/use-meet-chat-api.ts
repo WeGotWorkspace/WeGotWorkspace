@@ -31,7 +31,7 @@ import {
   useMeetChatExternalRefresh,
   withOwnWritesInMemory,
 } from "@/meet-core/src/use-meet-chat-external-inbound";
-import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 
 type CachedList = NonNullable<Awaited<ReturnType<typeof readMeetChatBootstrapFromCache>>>;
 
@@ -85,9 +85,12 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       readCache,
     });
 
+  // An outside account (a guest, a Project collaborator) keeps no chat copy on the device.
   const offlineUsername = useMemo(
     () =>
-      wgwLiveApiEnabled() ? resolveMeetChatOfflineUsername(data?.session.user.username) : null,
+      wgwLiveApiEnabled() && !isExternalAccount()
+        ? resolveMeetChatOfflineUsername(data?.session.user.username)
+        : null,
     [data?.session.user.username],
   );
 
@@ -117,7 +120,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
 
   const operations = useMemo(() => {
     if (!rawOperations?.markChannelRead) {
-      return wgwLiveApiEnabled() && keepsNoOfflineCopy()
+      return wgwLiveApiEnabled() && isExternalAccount()
         ? withOwnWritesInMemory(rawOperations, patchBootstrap)
         : rawOperations;
     }
@@ -138,7 +141,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   });
   // An external account keeps no device copy: the list is re-read from the server into memory.
   const applyInboundRefresh = useCallback(async () => {
-    if (wgwLiveApiEnabled() && keepsNoOfflineCopy()) return refreshExternal();
+    if (wgwLiveApiEnabled() && isExternalAccount()) return refreshExternal();
     if (!offlineUsername) return;
     try {
       // Show the channels as soon as they are known; history follows per channel.
@@ -218,7 +221,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   });
 
   useMeetChatExternalInbound({
-    enabled: online && phase === "ready" && wgwLiveApiEnabled() && keepsNoOfflineCopy(),
+    enabled: online && phase === "ready" && wgwLiveApiEnabled() && isExternalAccount(),
     patchBootstrap,
     onReady: applyInboundRefresh,
   });

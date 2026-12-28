@@ -14,6 +14,11 @@ final class McpPaths
 {
     public static function matches(Request $request): bool
     {
+        // The sign-in page of a native client only shares the prefix: same origin, always on.
+        if ($request->is('oauth/native/*')) {
+            return false;
+        }
+
         return $request->is('mcp')
             || $request->is('mcp/*')
             || $request->is('oauth')

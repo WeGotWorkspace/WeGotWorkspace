@@ -1,4 +1,5 @@
 import { isAppUrlWarning } from "@/admin-core/src/admin-workspace-utils";
+import { createMockAdminSecurityPolicyOperations } from "@/lib/api/mock/admin-security-policy";
 import type {
   AdminAPIOperations,
   AdminStorage,
@@ -69,8 +70,6 @@ function applySettingsMap(
     data.rtc.turnSecretSet = true;
     data.rtc.turnStaticCredentialsPresent = false;
   }
-  const maxPeers = readString("meet_max_peers");
-  if (maxPeers !== undefined) data.rtc.maxPeers = maxPeers === "" ? null : Number(maxPeers);
 
   const calendars = readBool("calendar_enabled");
   if (calendars !== undefined) data.apps.calendars = calendars;
@@ -176,6 +175,7 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
   const snapshot = () => cloneData(current);
 
   return {
+    ...createMockAdminSecurityPolicyOperations(),
     refreshState: async (opts) => {
       await sleep(120, opts?.signal);
       return snapshot();

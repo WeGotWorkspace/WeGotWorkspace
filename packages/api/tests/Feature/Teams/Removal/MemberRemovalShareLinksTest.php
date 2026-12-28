@@ -41,7 +41,7 @@ final class MemberRemovalShareLinksTest extends WgwDatabaseTestCase
     private function publicLink(string $user, string $path): string
     {
         return (string) $this->asUser($user)->postJson('/api/v1/files/shares', ['path' => $path, 'kind' => 'public', 'defaultAccess' => 'view'])
-            ->assertOk()->json('data.publicToken');
+            ->assertCreated()->json('data.publicToken');
     }
 
     private function guestSession(string $token): string

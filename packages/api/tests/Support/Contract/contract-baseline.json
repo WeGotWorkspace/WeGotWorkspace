@@ -1,0 +1,5 @@
+{
+    "//": "Contract debt when the checks started (#3083). Only remove entries: scripts/contract-coverage.php --check fails on a stale one, and a test fails on a mismatch that is not listed.",
+    "mismatches": [],
+    "uncovered": []
+}

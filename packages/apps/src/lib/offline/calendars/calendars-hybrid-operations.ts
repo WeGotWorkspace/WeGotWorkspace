@@ -38,7 +38,7 @@ import {
   fetchCalendarSchedulingNotifications,
   respondCalendarSchedulingNotification,
 } from "@/lib/api/wgw/calendar-scheduling";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   ConnectivitySyncRunner,
   ConnectivitySyncRunnerRegistry,
@@ -72,7 +72,7 @@ import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-err
 
 function rethrowUnlessOfflineQueue(error: unknown): void {
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 function requireOnline(action: string): void {
@@ -185,11 +185,14 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
       }
     },
     patchEvent: async (eventId, patch) => {
-      const existing = await resolveCachedEvent(username, eventId);
-      if (!existing) {
-        throw new Error("Event not found in cache");
-      }
+      // The cache is read only when the write has to be queued: an online write goes out
+      // first, so a page left right after an edit still gets it out (the cache read is
+      // slower than the time a reload leaves a page).
       const queueOffline = async () => {
+        const existing = await resolveCachedEvent(username, eventId);
+        if (!existing) {
+          throw new Error("Event not found in cache");
+        }
         const optimistic = applyCalendarEventPatch(existing, patch);
         await upsertCalendarEventInCache(username, optimistic, true);
         await enqueueCoalescedCalendarEventUpdate(username, eventId, patch);
@@ -508,22 +511,32 @@ export async function fetchCalendarHybridBootstrap(): Promise<CalendarAppBootstr
   return cached ?? bootstrap;
 }
 
-export async function loadCalendarBootstrapHybrid(): Promise<CalendarAppBootstrap> {
-  if (!readBrowserOnline()) {
-    const username = readOfflineCalendarsUsername();
-    if (username) {
-      const cached = await readCalendarBootstrapFromCache(username);
-      if (cached) return cached;
-    }
-    throw new OfflineNotCachedError("calendar");
+async function readCachedCalendarBootstrap(): Promise<CalendarAppBootstrap> {
+  const username = readOfflineCalendarsUsername();
+  if (username) {
+    const cached = await readCalendarBootstrapFromCache(username);
+    if (cached) return cached;
   }
+  throw new OfflineNotCachedError("calendar");
+}
 
-  return fetchCalendarHybridBootstrap();
+export async function loadCalendarBootstrapHybrid(): Promise<CalendarAppBootstrap> {
+  if (!readBrowserOnline()) return readCachedCalendarBootstrap();
+  try {
+    return await fetchCalendarHybridBootstrap();
+  } catch (error) {
+    // A server outage reads like offline (#3194): the cached calendar, when there is one.
+    if (!isServerUnreachableError(error)) throw error;
+    return readCachedCalendarBootstrap().catch(() => {
+      throw error;
+    });
+  }
 }
 
 /**
  * Load one period outside the bootstrap window into the cache (#1675).
- * Offline it does nothing and keeps what is cached; returns whether it loaded.
+ * Offline, or while the server is unreachable (#3194), it keeps what is cached;
+ * returns whether it loaded.
  */
 export async function loadCalendarRangeHybrid(
   username: string,
@@ -531,7 +544,13 @@ export async function loadCalendarRangeHybrid(
 ): Promise<boolean> {
   if (!readBrowserOnline()) return false;
   const requestedAt = Date.now();
-  const events = await fetchCalendarEventsInRangeLive(range);
+  let events: JmapCalendarEvent[];
+  try {
+    events = await fetchCalendarEventsInRangeLive(range);
+  } catch (error) {
+    if (isServerUnreachableError(error)) return false;
+    throw error;
+  }
   await mergeCalendarRangeIntoCache(username, range, events, { requestedAt });
   return true;
 }

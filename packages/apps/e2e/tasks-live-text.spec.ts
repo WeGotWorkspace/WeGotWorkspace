@@ -306,8 +306,12 @@ test("a reload in the middle of an unsaved edit keeps the typing and saves it", 
       .poll(async () => (await serverTask(task.id))?.description ?? "", { timeout: LIVE_MS })
       .toBe("Pack");
 
-    const hold = (route: Route) =>
-      route.request().method() === "PUT" ? route.abort() : route.continue();
+    // The app sends a PUT as a POST with a method override header.
+    const hold = (route: Route) => {
+      const request = route.request();
+      const method = request.headers()["x-http-method-override"] ?? request.method();
+      return method === "PUT" ? route.abort() : route.continue();
+    };
     await owner.route("**/api/v1/tasks/items/*/text", hold);
     await notes(owner).click();
     await notes(owner).press("End");

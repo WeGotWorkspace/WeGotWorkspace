@@ -6,12 +6,12 @@ namespace App\Services\Search;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
-use App\Models\CalendarObject;
 use App\Models\Card;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Storage\StoragePaths;
+use App\Support\IsoTime;
 
 final class UnifiedSearchService
 {
@@ -55,7 +55,7 @@ final class UnifiedSearchService
         }
         $limit = max(1, min(100, $limit));
         $offset = max(0, min(self::MAX_OFFSET, $offset));
-        $allowedSources = array_values(array_intersect(['file', 'note', 'caldav', 'carddav'], $sources));
+        $allowedSources = array_values(array_intersect(['file', 'note', 'carddav'], $sources));
         $normalizedFilters = $this->normalizeFilters($filters);
         $tokens = $this->tokens->tokenize($query, SearchTokenService::MAX_QUERY_TOKENS);
         $browseMode = $query === '' && $this->isBrowseMode($allowedSources);
@@ -65,8 +65,8 @@ final class UnifiedSearchService
                 'limit' => $limit,
                 'offset' => $offset,
                 'hasMore' => false,
-                'sources' => $allowedSources === [] ? ['file', 'note', 'caldav', 'carddav'] : $allowedSources,
-                'filters' => $normalizedFilters,
+                'sources' => $allowedSources === [] ? ['file', 'note', 'carddav'] : $allowedSources,
+                'filters' => self::presentFilters($normalizedFilters),
                 'results' => [],
             ];
         }
@@ -109,7 +109,9 @@ final class UnifiedSearchService
                 'category' => $row['category'] ?? null,
                 'contentType' => $row['content_type'] ?? null,
                 'size' => (int) ($row['size'] ?? 0),
-                'modifiedAt' => (int) ($row['modified_at_ts'] ?? 0),
+                'modifiedAt' => IsoTime::fromUnixOrNull((int) ($row['modified_at_ts'] ?? 0)),
+                // Deprecated: Unix seconds for one release; removed in #3146.
+                'modifiedTime' => (int) ($row['modified_at_ts'] ?? 0),
                 'snippet' => $snippet,
                 'tokenScore' => (int) ($row['token_score'] ?? 0),
                 'metadata' => $metadata,
@@ -121,8 +123,8 @@ final class UnifiedSearchService
             'limit' => $limit,
             'offset' => $offset,
             'hasMore' => $offset >= self::MAX_OFFSET ? false : count($results) >= $limit,
-            'sources' => $allowedSources === [] ? ['file', 'note', 'caldav', 'carddav'] : $allowedSources,
-            'filters' => $normalizedFilters,
+            'sources' => $allowedSources === [] ? ['file', 'note', 'carddav'] : $allowedSources,
+            'filters' => self::presentFilters($normalizedFilters),
             'results' => $this->annotateNodeIds($this->annotateHasShares($username, $results)),
         ];
     }
@@ -231,7 +233,7 @@ final class UnifiedSearchService
      */
     public function downloadRecord(string $username, string $sourceType, string $sourceKey): ?array
     {
-        if (! in_array($sourceType, ['caldav', 'carddav'], true)) {
+        if ($sourceType !== 'carddav') {
             return null;
         }
 
@@ -243,28 +245,6 @@ final class UnifiedSearchService
         );
         if ($doc === null) {
             return null;
-        }
-
-        if ($sourceType === 'caldav') {
-            [$principal, $calendarUri, $objectUri] = explode('|', $sourceKey, 3);
-            $row = CalendarObject::query()
-                ->from('calendarobjects as o')
-                ->join('calendarinstances as i', 'i.calendarid', '=', 'o.calendarid')
-                ->where('i.principaluri', 'principals/'.$principal)
-                ->where('i.uri', $calendarUri)
-                ->where('o.uri', $objectUri)
-                ->select(['o.calendardata', 'o.uri'])
-                ->first();
-            if ($row === null) {
-                return null;
-            }
-            $filename = $this->downloadName((string) ($row->uri ?? $objectUri), 'ics');
-
-            return [
-                'content' => (string) ($row->calendardata ?? ''),
-                'content_type' => 'text/calendar; charset=utf-8',
-                'filename' => $filename,
-            ];
         }
 
         [$principal, $bookUri, $cardUri] = explode('|', $sourceKey, 3);
@@ -398,5 +378,27 @@ final class UnifiedSearchService
         }
 
         return $trimmed.'.'.$extension;
+    }
+
+    /**
+     * The filters as the answer echoes them: camelCase, times as ISO strings
+     * (#3139). The old snake_case names with Unix seconds go along for one
+     * release (#3146 removes them).
+     *
+     * @param  array{categories: list<string>, extensions: list<string>, modified_from: int|null, modified_to: int|null, path_prefix: string|null}  $filters
+     * @return array<string, mixed>
+     */
+    private static function presentFilters(array $filters): array
+    {
+        return [
+            'categories' => $filters['categories'],
+            'extensions' => $filters['extensions'],
+            'modifiedFrom' => $filters['modified_from'] === null ? null : IsoTime::fromUnix($filters['modified_from']),
+            'modifiedTo' => $filters['modified_to'] === null ? null : IsoTime::fromUnix($filters['modified_to']),
+            'pathPrefix' => $filters['path_prefix'],
+            'modified_from' => $filters['modified_from'],
+            'modified_to' => $filters['modified_to'],
+            'path_prefix' => $filters['path_prefix'],
+        ];
     }
 }

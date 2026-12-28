@@ -12,6 +12,7 @@ import { CalendarTimelineView } from "../CalendarTimelineView/CalendarTimelineVi
 import "../CalendarWeekdayHeader/CalendarWeekdayHeader.js";
 import "../CalendarListView/CalendarListView.js";
 import type { CalendarPresentationMode, CalendarViewMode } from "../types/CalendarViewGroup.js";
+import type { CalendarBackdrop } from "../types/TimeLine.js";
 import type { WeekdayNumber } from "../types/Weekday.js";
 import { clampDaysPerWeek, daysPerWeekFromInput } from "../utils/DaysPerWeek.js";
 import { resolveLocale } from "../utils/Locale.js";
@@ -38,6 +39,8 @@ export class CalendarViewGroup extends CalendarViewBase {
   pendingCreateIntent: PendingCreateGeometry | null = null;
   /** Details-popover event; forwarded so TimeLine can show coarse resize grabbers. */
   selectedEventKey = "";
+  /** Shaded stretches for the day/week grid (teammates' off-hours); other views ignore them. */
+  backdrops: CalendarBackdrop[] = [];
 
   static get properties() {
     return {
@@ -68,6 +71,7 @@ export class CalendarViewGroup extends CalendarViewBase {
       rtl: { type: Boolean, reflect: true },
       pendingCreateIntent: { attribute: false },
       selectedEventKey: { type: String, attribute: "selected-event-key" },
+      backdrops: { attribute: false },
     } as const;
   }
 
@@ -339,6 +343,7 @@ export class CalendarViewGroup extends CalendarViewBase {
         .weekStart=${this.weekStart}
         .daysPerWeek=${daysPerWeek}
         .events=${this.events}
+        .backdrops=${this.backdrops}
         .rtl=${this.rtl}
         .lang=${this.lang}
         .timezone=${this.timezone}

@@ -6,6 +6,7 @@ namespace App\Services\Jmap\FileNodes;
 
 use App\Models\DriveShare;
 use App\Models\JmapFileNodeRootMarker;
+use App\Services\Projects\ProjectFolderRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -16,8 +17,10 @@ use Illuminate\Support\Facades\Log;
  * A write bumps the roots its storage key falls under: the account root
  * (`users/x`, `groups/y`) and every share root that is the key itself or an
  * ancestor of it (found by looking up the key's ancestor paths, O(depth)).
- * A move or delete of a folder also bumps share roots inside it, so a grantee
- * of a sub-share sees it go. One upsert per root, not one per person with
+ * A Project folder (`groups/{team}/{name}`) is a root of its own too: a
+ * Project collaborator sees only that folder, so a write inside it must move
+ * the collaborator's state (#2983). A move or delete of a folder also bumps
+ * share roots inside it, so a grantee of a sub-share sees it go. One upsert per root, not one per person with
  * access.
  *
  * Bound as a scoped singleton: {@see batch()} collects the roots of every
@@ -31,6 +34,8 @@ final class FileNodeRootMarkers
 
     /** @var array<string, true> */
     private array $pending = [];
+
+    public function __construct(private readonly ProjectFolderRegistry $projectFolders) {}
 
     /**
      * @template T
@@ -115,6 +120,14 @@ final class FileNodeRootMarkers
         $roots = [$match[0] => true];
 
         $segments = explode('/', $key);
+        // A Project folder sits directly in a Team Drive; the registry answers without a query
+        // for any other key.
+        if (count($segments) >= 3) {
+            $projectFolder = implode('/', array_slice($segments, 0, 3));
+            if ($this->projectFolders->isProjectFolderKey($projectFolder)) {
+                $roots[$projectFolder] = true;
+            }
+        }
         $ancestors = [];
         for ($length = 3; $length <= count($segments); $length++) {
             $ancestors[] = '/'.implode('/', array_slice($segments, 0, $length));

@@ -94,6 +94,11 @@
   @apply shrink;
 }
 
+/* Done / total subtasks on a parent row (#1415). */
+.tasks-list-row__subtasks-icon {
+  @apply size-3.5 shrink-0;
+}
+
 .tasks-list-row__meta-text {
   @apply truncate;
 }

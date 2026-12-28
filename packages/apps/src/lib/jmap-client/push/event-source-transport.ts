@@ -1,3 +1,4 @@
+import { BELL_CADENCE_HEADER, parseBellCadence } from "./bell-cadence";
 import { MeshRetryInterval } from "./mesh-retry-interval";
 import { isStateChange, type PushSink, type PushTransport } from "./push-transport";
 import { readSseResponse } from "./sse-reader";
@@ -24,6 +25,11 @@ export type PushTiming = {
   meshLinkedFactor: number;
   /** How long a mesh link must hold before the longer interval applies. */
   meshLinkedHoldMs: number;
+  /**
+   * Use the server's slow class (`X-WGW-Bell-Cadence`, #2984) with a held link. Only when every
+   * live source is covered by a wake (`LIVE_WAKE_COVERAGE`); otherwise `meshLinkedFactor` stays.
+   */
+  slowClass: boolean;
 };
 
 export const DEFAULT_PUSH_TIMING: PushTiming = {
@@ -36,6 +42,7 @@ export const DEFAULT_PUSH_TIMING: PushTiming = {
   downAfterFailures: 2,
   meshLinkedFactor: 5 / 3,
   meshLinkedHoldMs: 30_000,
+  slowClass: false,
 };
 
 /** Bounds of a server `retry:` the client accepts (the server clamps to the same). */
@@ -264,6 +271,11 @@ export class EventSourceTransport implements PushTransport {
       // An unread body keeps the connection checked out; free it for the next request.
       await response.body?.cancel().catch(() => undefined);
       return outcome;
+    }
+    // Only a good stream answer names the slow class; a server that stops sending it ends it.
+    if (this.#timing.slowClass) {
+      const cadence = parseBellCadence(response.headers.get(BELL_CADENCE_HEADER));
+      this.#meshRetry.setSlowClassMs(cadence?.meshMs ?? null);
     }
     await readSseResponse(response, {
       onRetry: (ms) => {

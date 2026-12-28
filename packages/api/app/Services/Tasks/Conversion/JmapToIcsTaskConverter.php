@@ -103,6 +103,7 @@ final class JmapToIcsTaskConverter
             // checks the top-level map, so an override never writes participants.
             unset(
                 $overrideTask['participants'],
+                $overrideTask['relatedTo'],
                 $overrideTask['recurrenceRules'],
                 $overrideTask['recurrenceOverrides'],
                 $overrideTask['excludedRecurrenceDates'],
@@ -182,7 +183,9 @@ final class JmapToIcsTaskConverter
         TaskConversionSupport::writeDateTimesToVtodo($todo, $task);
 
         if (isset($task['categories']) && is_array($task['categories']) && $task['categories'] !== []) {
-            $todo->add('CATEGORIES', implode(',', array_map('strval', $task['categories'])));
+            // A list, so each tag is its own value; one joined string would escape the commas
+            // and read back as a single tag ("a\,b").
+            $todo->add('CATEGORIES', array_values(array_map('strval', $task['categories'])));
         }
 
         if ($includeRecurrence) {
@@ -195,6 +198,7 @@ final class JmapToIcsTaskConverter
 
         TaskConversionSupport::writeSortOrderToVtodo($todo, $task);
         TaskConversionSupport::writeParticipantsToVtodo($todo, $task);
+        TaskRelatedTo::writeToVtodo($todo, $task);
         TaskConversionSupport::writeIcsPropsToVtodo($todo, $task);
 
         return $todo;

@@ -1,0 +1,154 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/ui/tooltip";
+import { CalendarBirthdaysSidebar } from "@/calendar-core/src/calendar-birthdays-sidebar";
+import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
+import {
+  CALENDAR_VIEW_PREFS_STORAGE_KEY,
+  calendarViewPrefs,
+} from "@/calendar-core/src/calendar-view-prefs";
+import {
+  useCalendarBirthdays,
+  useCalendarBirthdaysHidden,
+  type CalendarBirthdaysArgs,
+} from "@/calendar-core/src/use-calendar-birthdays";
+import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
+import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
+
+function card(id: string, name: string, book: string): ContactCard {
+  return {
+    "@type": "Card",
+    version: "1.0",
+    id,
+    uid: id,
+    kind: "individual",
+    name: { full: name },
+    addressBookIds: { [book]: true },
+    anniversaries: {
+      b: {
+        "@type": "Anniversary",
+        kind: "birth",
+        date: { "@type": "PartialDate", month: 12, day: 10 },
+      },
+    },
+  } as unknown as ContactCard;
+}
+
+const addressBooks = [
+  { id: "default", name: "Personal" },
+  { id: "group-design", name: "Design" },
+  { id: "group-sales", name: "Sales" },
+] as unknown as AddressBook[];
+
+const cards = [
+  card("me", "Mia", "default"),
+  card("de", "Dirk", "group-design"),
+  card("sa", "Sam", "group-sales"),
+];
+
+const range = {
+  start: Temporal.PlainDate.from("2026-12-07"),
+  end: Temporal.PlainDate.from("2026-12-14"),
+};
+
+function names(args: Partial<CalendarBirthdaysArgs> = {}) {
+  const { result } = renderHook(() =>
+    useCalendarBirthdays({
+      cards,
+      addressBooks,
+      hidden: false,
+      range,
+      online: true,
+      contactsCacheComplete: false,
+      ...args,
+    }),
+  );
+  return result.current.markers.map((marker) => marker.occurrence.birthday.name);
+}
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
+  window.localStorage.removeItem(CALENDAR_VIEW_PREFS_STORAGE_KEY);
+});
+
+describe("useCalendarBirthdays", () => {
+  it("shows every address book under All", () => {
+    expect(names()).toEqual(["Dirk", "Mia", "Sam"]);
+  });
+
+  it("keeps only non-Team address books under Personal", () => {
+    window.localStorage.setItem(PROJECT_FILTER_STORAGE_KEY, "personal");
+    expect(names()).toEqual(["Mia"]);
+  });
+
+  it("keeps only the Team's address book under a Team", () => {
+    window.localStorage.setItem(PROJECT_FILTER_STORAGE_KEY, "t:design");
+    expect(names()).toEqual(["Dirk"]);
+  });
+
+  it("paints nothing while hidden", () => {
+    expect(names({ hidden: true })).toEqual([]);
+  });
+
+  it("asks for the shared Contacts download until the cache is finished, only when shown and online", () => {
+    const start = vi.fn();
+    names({ cards: [], startContactsDownload: start, hidden: true });
+    names({ cards: [], startContactsDownload: start, online: false });
+    names({ startContactsDownload: start, contactsCacheComplete: true });
+    expect(start).not.toHaveBeenCalled();
+    const { rerender } = renderHook(() =>
+      useCalendarBirthdays({
+        cards: [],
+        addressBooks: [],
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: false,
+        startContactsDownload: start,
+      }),
+    );
+    rerender();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes an unfinished download when some cards are already cached", () => {
+    const start = vi.fn();
+    names({ startContactsDownload: start, contactsCacheComplete: false });
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useCalendarBirthdaysHidden", () => {
+  it("is shown by default and remembers a hide on this device", () => {
+    const { result } = renderHook(() => useCalendarBirthdaysHidden());
+    expect(result.current.birthdaysHidden).toBe(false);
+    act(() => result.current.toggleBirthdaysHidden());
+    expect(result.current.birthdaysHidden).toBe(true);
+    expect(calendarViewPrefs.read()?.birthdaysHidden).toBe(true);
+    const again = renderHook(() => useCalendarBirthdaysHidden());
+    expect(again.result.current.birthdaysHidden).toBe(true);
+  });
+});
+
+describe("CalendarBirthdaysSidebar", () => {
+  it("toggles Birthdays from its checkbox and is never a create-target", () => {
+    const onToggleVisibility = vi.fn();
+    render(
+      <TooltipProvider delayDuration={0}>
+        <CalendarBirthdaysSidebar
+          hidden={false}
+          onToggleVisibility={onToggleVisibility}
+          labels={defaultCalendarLabels}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("Other")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hide Birthdays" }));
+    expect(onToggleVisibility).toHaveBeenCalledTimes(1);
+    const row = screen.getByText("Birthdays").closest(".calendar-sidebar-row");
+    expect(row?.className).not.toMatch(/calendar-sidebar-row--selected/);
+    expect(row?.querySelector(".calendar-sidebar-row__edit")).toBeNull();
+  });
+});

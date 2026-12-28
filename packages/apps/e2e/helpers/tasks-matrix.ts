@@ -8,6 +8,17 @@
 // server as its own user sees it.
 import { test, type BrowserContext, type Page } from "@playwright/test";
 import { api, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
+import {
+  readTask,
+  taskListsOf,
+  tasksOnList,
+  writeNewTask,
+  writeNewTaskList,
+  writeTaskDelete,
+  writeTaskListDelete,
+  writeTaskListPatch,
+  writeTaskPatch,
+} from "./tasks-jmap";
 
 export { api, openUser, OWNER, setTabOffline, sleep, TEAMMATE, type Tab } from "./live-matrix";
 
@@ -141,16 +152,14 @@ function ok(res: { status: number; json: unknown }, what: string, codes = [200, 
 }
 
 export async function createList(name: string, extra: Record<string, unknown> = {}) {
-  const res = await api(OWNER, "POST", "/tasks/tasklists", { name, ...extra });
+  const res = await writeNewTaskList({ name, ...extra });
   ok(res, `create list ${name}`);
   return (res.json as { id: string }).id;
 }
 
 /** Delete a list and the tasks on it, as the app does. A missing list is fine. */
 export async function deleteList(listId: string): Promise<void> {
-  const res = await api(OWNER, "DELETE", `/tasks/tasklists/${encodeURIComponent(listId)}`, {
-    onDestroyRemoveContents: true,
-  });
+  const res = await writeTaskListDelete(listId);
   ok(res, `delete list ${listId}`, [200, 204, 404]);
 }
 
@@ -159,9 +168,7 @@ export type Rights = "read" | "write";
 /** Grant (or with null, revoke) access to an owner's list. */
 export async function shareList(listId: string, who: string, rights: Rights | null) {
   const grant = rights && { mayRead: true, mayWriteAll: rights === "write" };
-  const res = await api(OWNER, "PATCH", `/tasks/tasklists/${encodeURIComponent(listId)}`, {
-    shareWith: { [who]: grant },
-  });
+  const res = await writeTaskListPatch(listId, { shareWith: { [who]: grant } });
   ok(res, `share ${listId} with ${who}`);
 }
 
@@ -182,17 +189,13 @@ export async function createTask(
   extra: Record<string, unknown> = {},
   user = OWNER,
 ): Promise<ServerTask> {
-  const res = await api(user, "POST", "/tasks/items", {
-    taskListIds: { [listId]: true },
-    title,
-    ...extra,
-  });
+  const res = await writeNewTask({ taskListIds: { [listId]: true }, title, ...extra }, user);
   ok(res, `create task ${title}`);
   return toServerTask(res.json as RawTask);
 }
 
 export async function serverTask(taskId: string, user = OWNER): Promise<ServerTask | null> {
-  const res = await api(user, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+  const res = await readTask(taskId, user);
   if (res.status === 404) return null;
   ok(res, `get task ${taskId}`);
   return toServerTask(res.json as RawTask);
@@ -206,17 +209,13 @@ export async function patchTask(
 ): Promise<{ status: number; json: unknown }> {
   const current = await serverTask(taskId, user);
   if (!current) throw new Error(`patch task ${taskId}: gone`);
-  return api(user, "PATCH", `/tasks/items/${encodeURIComponent(taskId)}`, patch, {
-    "If-Match": current.etag,
-  });
+  return writeTaskPatch(taskId, patch, current.etag, user);
 }
 
 export async function deleteTask(taskId: string): Promise<void> {
   const current = await serverTask(taskId);
   if (!current) return;
-  const res = await api(OWNER, "DELETE", `/tasks/items/${encodeURIComponent(taskId)}`, undefined, {
-    "If-Match": current.etag,
-  });
+  const res = await writeTaskDelete(taskId, current.etag);
   ok(res, `delete task ${taskId}`, [200, 204, 404]);
 }
 
@@ -226,17 +225,12 @@ export async function deleteTask(taskId: string): Promise<void> {
  * one user 600 requests a minute, shared with every open tab.
  */
 export async function serverState(caseId: string, user = OWNER): Promise<ServerState> {
-  const res = await api(user, "GET", "/tasks/tasklists");
-  ok(res, "list task lists");
-  const lists = ((res.json as { list?: RawList[] }).list ?? [])
+  const lists = ((await taskListsOf(user)) as unknown as RawList[])
     .filter((list) => list.name.includes(caseId))
     .map(toServerList);
   const tasks: ServerTask[] = [];
   for (const list of lists) {
-    const items = await api(user, "GET", `/tasks/items?taskListId=${encodeURIComponent(list.id)}`);
-    if (items.status === 404) continue;
-    ok(items, `list tasks of ${list.id}`);
-    for (const task of (items.json as { list?: RawTask[] }).list ?? []) {
+    for (const task of (await tasksOnList(list.id, user)) as unknown as RawTask[]) {
       if ((task.title ?? "").includes(caseId)) tasks.push(toServerTask(task));
     }
   }
@@ -292,7 +286,15 @@ export async function openTasksTab(
     const url = request.url().replace(/^https?:\/\/[^/]+/, "");
     // Presence long-polls are cut off on every reload and close: not a finding.
     if (url.includes("/rooms/")) return;
-    events.push(`${tag} request failed: ${request.method()} ${url.slice(0, 120)}`);
+    const reason = request.failure()?.errorText ?? "?";
+    // A read the page cancelled itself (an effect cleaned up, StrictMode's double
+    // mount in the dev build) never reached a server answer: not a finding.
+    if (
+      (request.method() === "GET" || request.method() === "HEAD") &&
+      reason === "net::ERR_ABORTED"
+    )
+      return;
+    events.push(`${tag} request failed (${reason}): ${request.method()} ${url.slice(0, 120)}`);
   });
   await page.goto("/tasks");
   await waitForTasks(page);

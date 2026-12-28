@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 import {
   projectIdOfFilter,
   readProjectFilter,
@@ -43,7 +44,7 @@ function parseEntry(raw: string | null): Entry | null {
 function writeOwn(channel: string | null): void {
   if (typeof localStorage === "undefined") return;
   try {
-    if (channel === null) localStorage.removeItem(ownKey);
+    if (channel === null || sharedDeviceSignedOut()) localStorage.removeItem(ownKey);
     else localStorage.setItem(ownKey, JSON.stringify({ channel, at: Date.now() }));
   } catch {
     // Storage full or blocked: this tab's channel just does not count.

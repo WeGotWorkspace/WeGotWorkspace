@@ -51,7 +51,11 @@ import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
 import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
+import { useTaskSubtasksUi } from "@/tasks-core/src/use-task-subtasks-ui";
+import { subtaskProgressByParentId } from "@/lib/models/task-subtasks";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
+import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
+import { useTasksTagRename, useTasksTagSidebar } from "@/tasks-core/src/tasks-tags-ui";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
 import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
 import {
@@ -177,6 +181,8 @@ export function TasksWorkspace({
     requestMoveTask,
     activeId,
     activeTask,
+    openTask,
+    allTasks,
     closeTask,
     selectedIds,
     selectionMode,
@@ -191,6 +197,7 @@ export function TasksWorkspace({
     listTasks,
     boardTasks,
     moveBoardTask,
+    setTaskParent,
     autosaveTask,
     taskLists,
     selectView,
@@ -225,6 +232,7 @@ export function TasksWorkspace({
     deleteList,
     icsImport,
     showLiveText,
+    tags,
   } = controller;
 
   const projectGroups = taskProjectGroupsFromBootstrap(data);
@@ -281,6 +289,17 @@ export function TasksWorkspace({
     selectView,
   });
 
+  const tagSidebar = useTasksTagSidebar({ tags, view, selectView, sidebarDropZoneProps });
+  const tagRename = useTasksTagRename({ L, tags, view });
+  const tagEditor = useMemo(
+    () => ({
+      suggestions: tags.tagsInUse,
+      onAdd: tags.addTaskTag,
+      onRemove: tags.removeTaskTag,
+    }),
+    [tags.addTaskTag, tags.removeTaskTag, tags.tagsInUse],
+  );
+
   const writableTaskLists = useMemo(
     () => taskLists.filter((list) => canWriteTaskList(list)),
     [taskLists],
@@ -314,6 +333,15 @@ export function TasksWorkspace({
   const multiSelected = selectedIds.length > 1;
   useMarkItemOpened("tasks", resolveTasksOfflineUsername(session.user.username), activeId);
   const editingTask = multiSelected ? null : activeTask;
+  // Subtasks (#1415): counts for the parent rows, and the open task's parts.
+  const subtaskProgress = useMemo(() => subtaskProgressByParentId(allTasks), [allTasks]);
+  const subtasksUiFor = useTaskSubtasksUi({
+    L,
+    allTasks,
+    taskLists,
+    mutations: { toggleTaskComplete, requestDeleteTask, createTaskFromForm, setTaskParent },
+  });
+  const subtasksUi = editingTask ? subtasksUiFor(editingTask, openTask) : null;
   const liveText = useTaskDetailLiveText({
     task: editingTask,
     taskLists,
@@ -412,6 +440,7 @@ export function TasksWorkspace({
                 />
               </SidebarSection>
             ) : null}
+            <TagSidebarSection title={L.sidebarTags} tags={tagSidebar} />
           </AppSidebar>
         )}
         list={(c) =>
@@ -421,6 +450,7 @@ export function TasksWorkspace({
             onToggleSidebar: c.toggleSidebar,
             viewLabel,
             displayTasks: listTasks,
+            subtaskProgress,
             exitingTaskIds,
             taskLists,
             activeId,
@@ -455,6 +485,7 @@ export function TasksWorkspace({
             isItemDragging,
             viewMode,
             onViewModeChange: setViewMode,
+            onEditTag: tagRename.onEditTag,
           })
         }
         main={
@@ -485,10 +516,14 @@ export function TasksWorkspace({
                       searchHidden={false}
                       viewMode={viewMode}
                       onViewModeChange={setViewMode}
+                      onEditTag={tagRename.onEditTag}
                     />
                   }
                   notice={notice}
                   tasks={boardTasks}
+                  allTasks={allTasks}
+                  subtaskProgress={subtaskProgress}
+                  subtasksUiFor={subtasksUiFor}
                   statuses={statusFilterApplies ? statusFilter : null}
                   taskLists={taskLists}
                   writableTaskLists={writableTaskLists}
@@ -510,6 +545,7 @@ export function TasksWorkspace({
                     onConfirmMove: requestMoveTask,
                     loadListMembers: operations?.listTaskListMembers,
                     viewerUsername: session.user.username ?? undefined,
+                    tagEditor,
                   }}
                 />
               )
@@ -558,19 +594,24 @@ export function TasksWorkspace({
               onConfirmMove={requestMoveTask}
               loadListMembers={operations?.listTaskListMembers}
               viewerUsername={session.user.username ?? undefined}
+              parentField={subtasksUi?.parentField}
               textCollab={liveText.textCollab}
               textAccessLost={liveText.textAccessLost}
               textLookingUp={liveText.textLookingUp}
               onLiveText={liveText.onLiveText}
               footer={
-                <TasksThreadSection
-                  key={`${editingTask.id}:${editingTask.taskListId}`}
-                  task={editingTask}
-                  canPost={activeTaskWritable}
-                  session={session}
-                />
+                <>
+                  {subtasksUi?.section}
+                  <TasksThreadSection
+                    key={`${editingTask.id}:${editingTask.taskListId}`}
+                    task={editingTask}
+                    canPost={activeTaskWritable}
+                    session={session}
+                  />
+                </>
               }
               onPresence={liveText.onPresence}
+              tagEditor={tagEditor}
             />
           ) : (
             <CollectionState icon={<ListTodo className="size-12" />}>
@@ -580,6 +621,7 @@ export function TasksWorkspace({
         }
       />
       {confirmDialog}
+      {tagRename.dialog}
       <ChangeNotebookDialog
         open={!!moveDialog}
         notebooks={moveTargets}

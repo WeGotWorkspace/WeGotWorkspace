@@ -59,7 +59,16 @@ export type FramesEncodeRequest =
   | { t: "enc-track"; id: number; track: MediaStreamTrack }
   | { t: "enc-key"; id: number; rung?: FramesRung }
   | { t: "enc-small"; id: number; on: boolean }
-  | { t: "enc-step"; id: number; n: number; codec: FramesCodecId; width: number; height: number }
+  | {
+      t: "enc-step";
+      id: number;
+      n: number;
+      codec: FramesCodecId;
+      width: number;
+      height: number;
+      /** The relay rung's bitrate (#2936); the stream's own when absent. */
+      bitrate?: number;
+    }
   | { t: "enc-stats"; id: number }
   | { t: "enc-stop"; id: number }
   | { t: "enc-probe" };
@@ -286,8 +295,12 @@ export function createFramesEncodeHost(
           post({ t: "enc-step", id, n, ok: false });
           break;
         }
+        const bitrate =
+          Number.isFinite(data.bitrate) && (data.bitrate as number) > 0
+            ? (data.bitrate as number)
+            : undefined;
         void encoder
-          .setStep({ codec: data.codec, width, height })
+          .setStep({ codec: data.codec, width, height, bitrate })
           .then((ok) => post({ t: "enc-step", id, n, ok }));
         break;
       }

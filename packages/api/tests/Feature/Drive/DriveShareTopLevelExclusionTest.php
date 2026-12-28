@@ -80,14 +80,14 @@ final class DriveShareTopLevelExclusionTest extends WgwDatabaseTestCase
             'path' => '/users/bob/nested.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/groups/team/group-note.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)
             ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/bob/nested.md'))

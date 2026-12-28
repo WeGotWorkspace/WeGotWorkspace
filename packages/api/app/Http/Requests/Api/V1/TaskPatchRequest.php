@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Services\Tasks\Conversion\TaskRelatedTo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -69,6 +70,13 @@ final class TaskPatchRequest extends FormRequest
             'timeZone' => ['sometimes', 'nullable', 'string', 'max:255'],
             'participants' => ['sometimes', 'array'],
             'icsProps' => ['sometimes', 'array'],
+            // Subtask links (#1415): the whole map, checked as one value.
+            'relatedTo' => ['sometimes', 'nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                $error = TaskRelatedTo::validationError($value, null);
+                if ($error !== null) {
+                    $fail($error);
+                }
+            }],
         ];
     }
 }

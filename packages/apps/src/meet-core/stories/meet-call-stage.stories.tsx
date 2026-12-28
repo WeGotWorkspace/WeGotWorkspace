@@ -292,3 +292,21 @@ export const TwelvePeoplePhoneDark: Story = {
   decorators: [twelvePeoplePhone],
   globals: { theme: "dark" },
 };
+
+/**
+ * In a call everything is dark, also with the page in the light theme: the
+ * call screen and the menus that open from its controls. The chat beside it
+ * keeps the page theme.
+ */
+export const DesktopCallLightPage: Story = {
+  name: "Desktop call, light page",
+  args: {
+    layout: "side-by-side",
+    callActive: true,
+    peerCount: 0,
+    defaultChatOpen: true,
+    peerMix: ["desktop", "phone", "off", "desktop", "phone"],
+    selfCamera: "desktop",
+  },
+  decorators: [twelvePeopleDesktop],
+};

@@ -1,6 +1,6 @@
+import { readTask, taskListsOf, writeTaskDelete } from "./helpers/tasks-jmap";
 import { expect, test, type BrowserContext } from "./helpers/live-test";
 import {
-  api,
   cleanUpCase,
   createList,
   createTask,
@@ -25,7 +25,7 @@ import {
  * Bound: 8 s, well inside the 10 s inbound poll. While push is connected the
  * fallback poll runs every 60 s, and the whole spec runs well within 60 s of
  * push connecting, so a pass proves the push path. The teammate writes over
- * REST, so no other tab of the owner sees the change first.
+ * JMAP, so no other tab of the owner sees the change first.
  */
 
 const PUSH_BOUND_MS = 8_000;
@@ -48,10 +48,7 @@ test("a teammate's changes to a shared list reach the owner's open tab on push",
     const remove = await createTask(listId, `delete ${id}`);
 
     // The teammate sees the shared list under an id of their own.
-    const lists = await api(TEAMMATE, "GET", "/tasks/tasklists");
-    const mateList = (
-      (lists.json as { list?: Array<{ id: string; name: string }> }).list ?? []
-    ).find((list) => list.name === `L ${id}`);
+    const mateList = (await taskListsOf(TEAMMATE)).find((list) => list.name === `L ${id}`);
     if (!mateList) throw new Error("The shared list is not visible to the teammate.");
 
     context = await openUser(browser, OWNER);
@@ -107,15 +104,9 @@ async function teammateEdits(
   expect(patched.status, JSON.stringify(patched.json)).toBe(200);
   const done = await patchTask(rows.complete.id, { workflowStatus: "completed" }, TEAMMATE);
   expect(done.status, JSON.stringify(done.json)).toBe(200);
-  const current = await api(TEAMMATE, "GET", `/tasks/items/${encodeURIComponent(rows.remove.id)}`);
+  const current = await readTask(rows.remove.id, TEAMMATE);
   const etag = (current.json as { etag?: string }).etag ?? "";
-  const deleted = await api(
-    TEAMMATE,
-    "DELETE",
-    `/tasks/items/${encodeURIComponent(rows.remove.id)}`,
-    undefined,
-    { "If-Match": etag },
-  );
+  const deleted = await writeTaskDelete(rows.remove.id, etag, TEAMMATE);
   expect([200, 204], JSON.stringify(deleted.json)).toContain(deleted.status);
 
   const left = () => Math.max(1, PUSH_BOUND_MS - (Date.now() - sentAt));

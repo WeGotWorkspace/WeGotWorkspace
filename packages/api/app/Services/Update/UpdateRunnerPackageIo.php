@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdateRunnerPackageIo
 {
+    /** Suffix of a release path's new copy while it is built beside the live one. */
+    public const STAGED_SUFFIX = '.wgw-new';
+
+    /** Suffix of the live copy while the new one is renamed into its place. */
+    public const RETIRED_SUFFIX = '.wgw-old';
+
     private ?UpdateRunner $runner = null;
 
     public function __construct(
@@ -410,23 +416,75 @@ final class UpdateRunnerPackageIo
      */
     public function applyPaths(string $sourceRoot, string $targetRoot, array $paths): void
     {
+        // Before the snapshot: a path an interrupted update moved aside has to
+        // be back, or the snapshot would miss packages/api/.env.
+        foreach ($paths as $relative) {
+            $this->recoverInterruptedSwap($targetRoot.'/'.$relative, $relative);
+        }
         $preservation = new ApiPackageLocalPreservation;
+        $empty = ['files' => [], 'dirs' => [], 'tempBase' => null];
+        // Taken before any path is touched: when .env cannot be put aside the
+        // update stops with every file still the installed release's.
+        $apiSnapshot = in_array('packages/api', $paths, true) && file_exists($sourceRoot.'/packages/api')
+            ? $preservation->snapshot($targetRoot.'/packages/api')
+            : $empty;
 
+        try {
+            $this->applyPathsWithSnapshot($sourceRoot, $targetRoot, $paths, $preservation, $apiSnapshot);
+        } catch (\Throwable $e) {
+            if (($apiSnapshot['removed'] ?? false) !== true) {
+                // packages/api was never touched: its own .env is still there.
+                $preservation->cleanupSnapshot($apiSnapshot);
+            } elseif (($apiSnapshot['restored'] ?? false) !== true && $apiSnapshot['files'] !== []) {
+                $this->store->appendLog('Kept install-local packages/api files at '
+                    .implode(', ', array_values($apiSnapshot['files'])).' (a copy of .env is also kept until the update succeeds).');
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  list<string>  $paths
+     * @param  array{files: array<string, string>, dirs: array<string, string>, tempBase: ?string, removed?: bool, restored?: bool}  $apiSnapshot
+     */
+    private function applyPathsWithSnapshot(
+        string $sourceRoot,
+        string $targetRoot,
+        array $paths,
+        ApiPackageLocalPreservation $preservation,
+        array &$apiSnapshot,
+    ): void {
         foreach ($paths as $relative) {
             $src = $sourceRoot.'/'.$relative;
+            $dest = $targetRoot.'/'.$relative;
             if (! file_exists($src)) {
                 continue;
             }
-            $dest = $targetRoot.'/'.$relative;
             $preserved = $relative === 'packages/api'
-                ? $preservation->snapshot($dest)
+                ? $apiSnapshot
                 : ['files' => [], 'dirs' => [], 'tempBase' => null];
             $hadLocalState = $preserved['files'] !== [] || $preserved['dirs'] !== [];
-            $this->files->rmRecursive($dest);
-            self::copyRecursive($src, $dest);
+            // The new copy is built beside the live one and only then renamed
+            // into place. A request that dies while copying (a host time
+            // limit, a killed worker) leaves the installed release serving,
+            // instead of a site without index.php or packages/api.
+            $staged = $dest.self::STAGED_SUFFIX;
+            try {
+                self::copyRecursive($src, $staged);
+                if ($relative === 'packages/api' && $hadLocalState) {
+                    $preservation->restore($staged, $preserved);
+                    $apiSnapshot['restored'] = true;
+                }
+            } catch (\Throwable $e) {
+                $this->files->rmRecursive($staged);
+                throw $e;
+            }
+            if ($relative === 'packages/api') {
+                $apiSnapshot['removed'] = true;
+            }
+            $this->swapIntoPlace($staged, $dest, $relative);
             if ($relative === 'packages/api') {
                 if ($hadLocalState) {
-                    $preservation->restore($dest, $preserved);
                     $this->store->appendLog('Preserved install-local packages/api state (.env, logs, sessions).');
                 } else {
                     $preservation->cleanupSnapshot($preserved);
@@ -442,7 +500,102 @@ final class UpdateRunnerPackageIo
         }
     }
 
-    public function backupApiEnvFile(string $backupDir): void
+    /**
+     * Puts the staged copy where the live one is. A file is renamed over the
+     * old one in one step. A directory cannot be renamed onto a full one, so
+     * the old one moves aside first; the gap is two renames, not a copy.
+     */
+    private function swapIntoPlace(string $staged, string $dest, string $relative): void
+    {
+        $retired = $dest.self::RETIRED_SUFFIX;
+        if (is_file($staged) && ! is_dir($dest)) {
+            if (! @rename($staged, $dest)) {
+                $reason = $this->files->lastFilesystemError();
+                $this->files->rmRecursive($staged);
+                throw new \RuntimeException(
+                    'Could not put '.$relative.' in place'.($reason !== '' ? ' ('.$reason.')' : '').'.'
+                );
+            }
+
+            return;
+        }
+        if ((file_exists($dest) || is_link($dest)) && ! @rename($dest, $retired)) {
+            $reason = $this->files->lastFilesystemError();
+            $this->files->rmRecursive($staged);
+            throw new \RuntimeException(
+                'Could not move the installed '.$relative.' aside'.($reason !== '' ? ' ('.$reason.')' : '').'.'
+            );
+        }
+        if (! @rename($staged, $dest)) {
+            $reason = $this->files->lastFilesystemError();
+            if (file_exists($retired) || is_link($retired)) {
+                @rename($retired, $dest);
+            }
+            $this->files->rmRecursive($staged);
+            throw new \RuntimeException(
+                'Could not put '.$relative.' in place'.($reason !== '' ? ' ('.$reason.')' : '').'.'
+            );
+        }
+        $this->files->rmRecursive($retired);
+        if (file_exists($retired) || is_link($retired)) {
+            $this->store->appendLog('Could not remove the old '.$relative.' at '.$retired.'. The next update removes it.');
+        }
+    }
+
+    /**
+     * Cleans up after an update that stopped part-way: an old copy that was
+     * moved aside comes back when nothing replaced it, and half-built or
+     * leftover copies go.
+     */
+    private function recoverInterruptedSwap(string $dest, string $relative): void
+    {
+        $staged = $dest.self::STAGED_SUFFIX;
+        $retired = $dest.self::RETIRED_SUFFIX;
+        $retiredExists = file_exists($retired) || is_link($retired);
+        if ($retiredExists && ! file_exists($dest) && ! is_link($dest)) {
+            if (@rename($retired, $dest)) {
+                $this->store->appendLog('Put back '.$relative.' that an interrupted update had moved aside.');
+                $retiredExists = false;
+            } else {
+                throw new \RuntimeException(
+                    'Could not put back '.$relative.' that an interrupted update moved aside. The copy is kept at '.$retired.'.'
+                );
+            }
+        }
+        if ($retiredExists) {
+            $this->files->rmRecursive($retired);
+        }
+        if (file_exists($staged) || is_link($staged)) {
+            $this->files->rmRecursive($staged);
+        }
+    }
+
+    /**
+     * Workbox runtime files carry a content hash in their name. Drop the old
+     * ones at the install root once the release's own are in place, so the
+     * root does not collect a copy per update.
+     */
+    public function removeStaleWorkboxFiles(string $sourceRoot, string $targetRoot): void
+    {
+        $shipped = glob($sourceRoot.'/workbox-*.js');
+        if (! is_array($shipped) || $shipped === []) {
+            return;
+        }
+        $keep = array_map('basename', $shipped);
+        $installed = glob($targetRoot.'/workbox-*.js');
+        foreach (is_array($installed) ? $installed : [] as $file) {
+            if (! in_array(basename($file), $keep, true)) {
+                @unlink($file);
+            }
+        }
+    }
+
+    /**
+     * Copies packages/api/.env to $destPath, outside the backup archive: the
+     * .env holds APP_KEY, which unlocks the secrets in the database dump
+     * (#3039). Owner-only, as the original.
+     */
+    public function backupApiEnvFile(string $destPath): void
     {
         $apiRoot = $this->apiEnv->apiPackageRoot($this->install->installRoot());
         if ($apiRoot === null) {
@@ -452,9 +605,19 @@ final class UpdateRunnerPackageIo
         if (! is_file($env)) {
             return;
         }
-        if (@copy($env, $backupDir.'/packages-api.env')) {
-            $this->store->appendLog('Backed up packages/api/.env into the update backup folder.');
+        $dir = dirname($destPath);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0700, true);
         }
+        if (@copy($env, $destPath)) {
+            @chmod($destPath, 0600);
+            $this->store->appendLog('Copied packages/api/.env aside until the update finishes (not part of the backup archive).');
+
+            return;
+        }
+        $reason = $this->files->lastFilesystemError();
+        $this->store->appendLog('Could not copy packages/api/.env aside'.($reason !== '' ? ' ('.$reason.')' : '')
+            .'. If file replacement fails, restore it from your own backup.');
     }
 
     private function copyRecursive(string $source, string $dest, bool $allowCancellation = false): void
@@ -510,8 +673,4 @@ final class UpdateRunnerPackageIo
             $this->files->rmRecursive($path);
         }
     }
-
-    /**
-     * @param  list<string>  $paths
-     */
 }

@@ -1,0 +1,149 @@
+/*
+ * Phone call stage (meet-call-phone-grid.tsx, `data-layout="phone"` on the
+ * expanded stage). Wouter's phone mockups: dark around the grid in both themes, two
+ * columns of 2:3 portrait tiles that scroll, video zoomed to fill (cover),
+ * no edges, only the speaker outlined, the self view a small picture.
+ */
+
+/* Tokens of the phone stage. */
+.meet-call-expanded[data-layout="phone"] {
+  /* One tile shape: height = width × this (2:3). */
+  --meet-call-phone-tile-aspect: 1.5;
+  --meet-call-phone-gap: 0.5rem;
+  /* One corner for tiles, their video and the self view: the tile radius of
+     every other stage. */
+  --meet-call-phone-radius: var(--control-radius);
+  /* A tile is a step lighter than the stage, so a camera-off tile reads. */
+  --meet-call-phone-tile-surface: color-mix(in oklch, var(--media-ink) 7%, var(--media-surface));
+}
+
+/* The whole call screen is dark in both themes: the stage sets
+   data-theme="dark" (styles.css), so header, grid and controls keep their
+   shape and only take the dark scheme. */
+.meet-call-expanded[data-layout="phone"] .meet-call-stage__body {
+  padding-inline: var(--meet-call-phone-gap);
+}
+
+.meet-call-phone {
+  container-type: size;
+  position: relative;
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+
+.meet-call-phone__grid {
+  /* Half the width, 2:3. In Safari on a 390 px wide phone about two rows are
+     in view. Everyone has a tile; only tiles in view get video. */
+  --meet-call-phone-tile-w: calc((100cqw - var(--meet-call-phone-gap)) / 2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: calc(var(--meet-call-phone-tile-w) * var(--meet-call-phone-tile-aspect));
+  align-content: start;
+  gap: var(--meet-call-phone-gap);
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meet-call-phone__grid[data-count="1"] {
+  /* One person fills the stage above the controls. */
+  --meet-call-phone-tile-w: min(
+    100cqw,
+    calc((100cqh - var(--meet-call-dock-clearance)) / var(--meet-call-phone-tile-aspect))
+  );
+  grid-template-columns: var(--meet-call-phone-tile-w);
+  justify-content: center;
+}
+
+.meet-call-phone__item {
+  position: relative;
+  min-height: 0;
+}
+
+.meet-call-phone__item > .meet-peer-tile {
+  height: 100%;
+}
+
+/* Tiles: no edge, the tile corner, one step lighter than the stage. */
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-peer-tile,
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-peer-tile__stream {
+  border-radius: var(--meet-call-phone-radius);
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-peer-tile {
+  --workspace-surface: var(--meet-call-phone-tile-surface);
+  /* Round initials on a camera-off tile, like the mockups. */
+  --user-avatar-radius: 9999px;
+}
+
+.meet-call-phone .meet-peer-tile .meet-peer-tile__fill {
+  background-image: none;
+}
+
+/* The outline alone marks the speaker here; the "Speaking" tag would cover the face. */
+.meet-call-phone .meet-peer-tile .meet-peer-tile__speaking {
+  display: none;
+}
+
+/* Name: a small dark pill over video, plain text on a camera-off tile. */
+.meet-call-phone .meet-peer-tile .meet-peer-tile__name {
+  --tag-bg: color-mix(in oklch, var(--media-surface) 55%, transparent);
+  --tag-fg: var(--media-ink);
+  /* The Tag's default (small) size, not the large one bigger tiles use. */
+  --tag-height: 1.5rem;
+  --tag-font-size: 0.75rem;
+  --tag-padding-inline: 0.5rem;
+}
+
+.meet-call-phone .meet-peer-tile:has(> .meet-peer-tile__fill) .meet-peer-tile__name {
+  --tag-bg: transparent;
+}
+
+/* The self view's room: the stage above the call controls (the grid itself
+   runs on under them). */
+.meet-call-phone__pip-area {
+  position: absolute;
+  inset: 0 0 var(--meet-call-dock-clearance) 0;
+  pointer-events: none;
+}
+
+.meet-call-phone__pip-area > * {
+  pointer-events: auto;
+}
+
+/* Self view: the call's draggable picture (meet-self-preview-pip), small and
+   rounded. Its shape follows the camera: portrait on a phone, landscape on a
+   laptop; the width keeps both about the same size. */
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip {
+  width: 24cqw;
+  border: 0;
+  border-radius: var(--meet-call-phone-radius);
+  box-shadow: 0 0 0 1px var(--meet-pip-border);
+  background-color: var(--meet-call-phone-tile-surface);
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip[data-shape="portrait"],
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip:not([data-shape]) {
+  aspect-ratio: 2 / 3;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip[data-shape="landscape"] {
+  width: 40cqw;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip__video {
+  object-fit: cover;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip__label {
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  background-color: color-mix(in oklch, var(--media-surface) 55%, transparent);
+  color: var(--media-ink);
+}

@@ -93,8 +93,16 @@ export type FramesEncodedFrame = FramesOutFrame & {
   encodeMs: number | null;
 };
 
-/** A codec and the size the camera is fitted into (`FramesSendStep` fits). */
-export type FramesEncoderStep = { codec: FramesCodecId; width: number; height: number };
+/**
+ * A codec and the size the camera is fitted into (`FramesSendStep` fits), and
+ * the target bitrate (#2936: a relay rung); the encoder's own when absent.
+ */
+export type FramesEncoderStep = {
+  codec: FramesCodecId;
+  width: number;
+  height: number;
+  bitrate?: number;
+};
 
 export type FramesEncoderOptions = {
   onFrame(frame: FramesEncodedFrame): void;
@@ -214,7 +222,14 @@ export class FramesEncoder {
   private scalabilityMode: string | null = null;
   private stateValue: FramesEncoderState = "idle";
   /** A switch `setStep` checked; applied before the next frame is encoded. */
-  private nextStep: { codec: FramesCodecId; max: Size; config: VideoEncoderConfig } | null = null;
+  private nextStep: {
+    codec: FramesCodecId;
+    max: Size;
+    config: VideoEncoderConfig;
+    bitrate: number | undefined;
+  } | null = null;
+  /** A step's target bitrate (#2936); the options' bitrate while undefined. */
+  private bitrate: number | undefined = undefined;
   /** Bumped per `setStep`, so an older check that resolves late is dropped. */
   private stepGeneration = 0;
   /** The camera's last display size, to fit a new step's config before the next frame. */
@@ -279,7 +294,7 @@ export class FramesEncoder {
     if (this.stateValue !== "idle") return this.ready();
     this.stateValue = "configuring";
     const fitted = fitFramesSize(size.width, size.height, this.max);
-    const config = await this.pickConfig(this.codec, fitted);
+    const config = await this.pickConfig(this.codec, fitted, this.bitrate);
     if (this.stateValue !== "configuring") return null;
     if (!config) {
       this.close();
@@ -377,6 +392,7 @@ export class FramesEncoder {
     const config = await this.pickConfig(
       step.codec,
       fitFramesSize(camera.width, camera.height, max),
+      step.bitrate,
     );
     // A later `setStep` or `close()` bumped the generation.
     if (generation !== this.stepGeneration) return false;
@@ -385,9 +401,10 @@ export class FramesEncoder {
       // Not configured yet: `configure()` starts on this step.
       this.codec = step.codec;
       this.max = max;
+      this.bitrate = step.bitrate;
       return true;
     }
-    this.nextStep = { codec: step.codec, max, config };
+    this.nextStep = { codec: step.codec, max, config, bitrate: step.bitrate };
     return true;
   }
 
@@ -433,12 +450,16 @@ export class FramesEncoder {
   }
 
   /** `L1T3` where this browser accepts it, else one layer; null when neither. */
-  private async pickConfig(codec: FramesCodecId, size: Size): Promise<VideoEncoderConfig | null> {
+  private async pickConfig(
+    codec: FramesCodecId,
+    size: Size,
+    bitrate: number | undefined,
+  ): Promise<VideoEncoderConfig | null> {
     const base: VideoEncoderConfig = {
       codec: FRAMES_CODECS[codec],
       width: size.width,
       height: size.height,
-      bitrate: this.options.bitrate ?? FRAMES_TUNING.mainBitrate,
+      bitrate: bitrate ?? this.options.bitrate ?? FRAMES_TUNING.mainBitrate,
       framerate: this.options.framerate ?? FRAMES_TUNING.framerate,
       latencyMode: "realtime",
     };
@@ -460,6 +481,7 @@ export class FramesEncoder {
     this.nextStep = null;
     encoder.configure(step.config);
     this.codec = step.codec;
+    this.bitrate = step.bitrate;
     this.max = step.max;
     this.config = step.config;
     this.scalabilityMode = step.config.scalabilityMode ?? null;

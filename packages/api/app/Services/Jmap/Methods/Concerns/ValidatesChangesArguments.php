@@ -23,8 +23,8 @@ trait ValidatesChangesArguments
 
         $maxChanges = $args['maxChanges'] ?? null;
         if ($maxChanges !== null && (! is_int($maxChanges) || $maxChanges < 1)) {
-            // Accepted but never used for truncation (hasMoreChanges is
-            // always false); still validated per RFC 8620 §5.2.
+            // Most types answer with everything at once (hasMoreChanges is
+            // false) and only validate it; FileNode/changes honours it.
             throw new JmapMethodException('invalidArguments', 'maxChanges must be null or a positive integer.');
         }
 

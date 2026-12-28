@@ -83,7 +83,7 @@ function domainOwnsMetaKey(domain: string, key: string): boolean {
     key.startsWith(`${domain}.`) ||
     key === `parked-writes:${domain}` ||
     key === `parked-writes-claims:${domain}` ||
-    (domain === "drive" && key === "drive_entry_tags_backfilled")
+    (domain === "drive" && (key === "drive_entry_tags_backfilled" || key.startsWith("files:")))
   );
 }
 

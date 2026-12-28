@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Contract C2 wire format. The browser verifies with
- * `crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, …)`, which only
+ * `crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-384'}, …)`, which only
  * accepts IEEE P1363 (r‖s), so the DER that `openssl_sign` emits has to be
  * converted byte-exactly before it leaves the server.
  */
@@ -22,7 +22,7 @@ final class CollabTicketCodecTest extends TestCase
 
     public function test_a_ticket_is_two_base64url_segments_joined_by_a_dot(): void
     {
-        $ticket = CollabTicketCodec::assemble($this->payload(1_700_000_000), str_repeat("\x7f", 64));
+        $ticket = CollabTicketCodec::assemble($this->payload(1_700_000_000), str_repeat("\x7f", 96));
 
         $this->assertSame(2, substr_count($ticket, '.') + 1);
         $this->assertDoesNotMatchRegularExpression('/[+\/=]/', $ticket);
@@ -79,43 +79,43 @@ final class CollabTicketCodecTest extends TestCase
         $this->assertFalse(CollabTicketCodec::inHandoverWindow(1_700_000_430));
     }
 
-    public function test_a_der_signature_becomes_sixty_four_p1363_bytes(): void
+    public function test_a_der_signature_becomes_ninety_six_p1363_bytes(): void
     {
-        $der = $this->der(str_repeat("\x11", 32), str_repeat("\x22", 32));
+        $der = $this->der(str_repeat("\x11", 48), str_repeat("\x22", 48));
 
         $this->assertSame(
-            str_repeat("\x11", 32).str_repeat("\x22", 32),
+            str_repeat("\x11", 48).str_repeat("\x22", 48),
             CollabTicketCodec::derToP1363($der),
         );
     }
 
     /** DER drops leading zero bytes; P1363 is fixed width, so they come back. */
-    public function test_short_der_integers_are_left_padded_to_thirty_two_bytes(): void
+    public function test_short_der_integers_are_left_padded_to_forty_eight_bytes(): void
     {
         $der = $this->der("\x01", "\x02\x03");
 
         $p1363 = CollabTicketCodec::derToP1363($der);
 
-        $this->assertSame(64, strlen($p1363));
-        $this->assertSame(str_pad("\x01", 32, "\x00", STR_PAD_LEFT), substr($p1363, 0, 32));
-        $this->assertSame(str_pad("\x02\x03", 32, "\x00", STR_PAD_LEFT), substr($p1363, 32, 32));
+        $this->assertSame(96, strlen($p1363));
+        $this->assertSame(str_pad("\x01", 48, "\x00", STR_PAD_LEFT), substr($p1363, 0, 48));
+        $this->assertSame(str_pad("\x02\x03", 48, "\x00", STR_PAD_LEFT), substr($p1363, 48, 48));
     }
 
     /** DER prefixes a zero byte when the high bit is set; P1363 must not keep it. */
     public function test_the_der_sign_byte_is_stripped_from_high_bit_integers(): void
     {
-        $r = str_repeat("\xff", 32);
+        $r = str_repeat("\xff", 48);
         $der = $this->der($r, $r);
 
         $p1363 = CollabTicketCodec::derToP1363($der);
 
-        $this->assertSame(64, strlen($p1363));
+        $this->assertSame(96, strlen($p1363));
         $this->assertSame($r.$r, $p1363);
     }
 
     public function test_p1363_round_trips_through_der(): void
     {
-        $signature = random_bytes(64);
+        $signature = random_bytes(96);
 
         $this->assertSame(
             $signature,
@@ -133,7 +133,7 @@ final class CollabTicketCodecTest extends TestCase
     public function test_decode_reads_back_the_payload_of_a_ticket(): void
     {
         $payload = $this->payload(1_700_000_000);
-        $ticket = CollabTicketCodec::assemble($payload, random_bytes(64));
+        $ticket = CollabTicketCodec::assemble($payload, random_bytes(96));
 
         $this->assertSame($payload, CollabTicketCodec::decodePayload($ticket));
     }

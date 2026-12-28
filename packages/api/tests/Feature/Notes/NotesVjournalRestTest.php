@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarObject;
 use App\Models\NoteStar;
 use App\Services\Calendars\CalendarCollectionUris;
@@ -14,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\OptimisticConcurrencyTestHelpers;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -320,7 +320,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
         ])->assertCreated();
         $firstId = (string) $first->json('id');
 
-        $this->asBob()->deleteJson('/api/v1/notes/items/'.$firstId)->assertOk();
+        $this->asBob()->deleteJson('/api/v1/notes/items/'.$firstId)->assertNoContent();
         $this->asBob()->getJson('/api/v1/notes/items/'.$firstId)->assertNotFound();
 
         $second = $this->asBob()->postJson('/api/v1/notes/items', [
@@ -338,7 +338,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
 
         $this->asBob()->withHeaders(['If-Match' => $etag])
             ->deleteJson('/api/v1/notes/items/'.$secondId)
-            ->assertOk();
+            ->assertNoContent();
         $this->asBob()->getJson('/api/v1/notes/items/'.$secondId)->assertNotFound();
     }
 
@@ -366,13 +366,13 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
         ])->assertCreated();
         $noteId = (string) $note['id'];
 
-        $this->asBob()->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertOk();
+        $this->asBob()->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertNoContent();
         $this->assertSame(1, NoteStar::query()->where('note_uid', $noteId)->count());
 
         $etag = (string) ($note->headers->get('ETag') ?? $note->json('etag'));
         $this->asBob()->withHeaders(['If-Match' => $etag])
             ->deleteJson('/api/v1/notes/items/'.$noteId)
-            ->assertOk();
+            ->assertNoContent();
         $this->assertSame(0, NoteStar::query()->where('note_uid', $noteId)->count());
 
         $second = $this->asBob()->postJson('/api/v1/notes/items', [
@@ -381,12 +381,12 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
             'body' => 'y',
         ])->assertCreated();
         $secondId = (string) $second->json('id');
-        $this->asBob()->postJson('/api/v1/notes/items/'.$secondId.'/star')->assertOk();
+        $this->asBob()->postJson('/api/v1/notes/items/'.$secondId.'/star')->assertNoContent();
         $this->assertSame(1, NoteStar::query()->where('note_uid', $secondId)->count());
 
         $this->asBob()->deleteJson(
             '/api/v1/notes/notebooks/'.$notebookId.'?onDestroyRemoveContents=1',
-        )->assertOk();
+        )->assertNoContent();
         $this->assertSame(0, NoteStar::query()->where('note_uid', $secondId)->count());
     }
 
@@ -407,7 +407,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
 
         $this->asBob()->deleteJson(
             '/api/v1/notes/notebooks/'.$notebookId.'?onDestroyRemoveContents=1',
-        )->assertOk();
+        )->assertNoContent();
 
         $this->asBob()->getJson('/api/v1/notes/notebooks/'.$notebookId)->assertNotFound();
     }
@@ -425,7 +425,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
         ])->assertCreated();
         $noteId = (string) $created->json('id');
         $updatedAt = (string) $created->json('updatedAt');
-        $this->asBob()->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertOk();
+        $this->asBob()->postJson('/api/v1/notes/items/'.$noteId.'/star')->assertNoContent();
 
         $object = CalendarObject::query()->where('uid', $noteId)->first();
         $this->assertNotNull($object);
@@ -695,7 +695,7 @@ final class NotesVjournalRestTest extends WgwDatabaseTestCase
 
     private function seedJournalViaPdo(string $uri, string $ics, string $uid): void
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $row = DB::connection('wgw')->table('calendarinstances')
             ->where('principaluri', 'principals/bob')
             ->where('uri', CalendarCollectionUris::NOTE_GENERAL)

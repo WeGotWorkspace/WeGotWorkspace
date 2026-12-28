@@ -209,7 +209,7 @@
   },
   "ChatChannelChangesResponse": {
     "type": "object",
-    "required": ["oldState", "newState", "created", "updated", "destroyed"],
+    "required": ["oldState", "newState", "created", "updated", "destroyed", "hasMoreChanges"],
     "additionalProperties": false,
     "properties": {
       "oldState": {
@@ -237,7 +237,8 @@
         "items": {
           "$ref": "#/components/schemas/JmapId"
         }
-      }
+      },
+      "hasMoreChanges": {"type": "boolean", "description": "Always false: one answer covers every channel."}
     },
     "description": "JMAP-shaped incremental sync response for channel collections."
   }

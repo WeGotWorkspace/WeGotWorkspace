@@ -30,6 +30,10 @@ Specs: [.agents/specs/1589-imip-replies/](../../../../.agents/specs/1589-imip-re
 
 The client's PHP dependencies went with it: `phpmailer/phpmailer`, `zbateson/mail-mime-parser`, and the `ext-imap` extension in the Docker images and CI. The installer never checks for `imap`. Restoring the client from history means adding them back.
 
+## IMAP test server
+
+The Mail client restart ([Epic #401](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/401)) tests against a seeded Dovecot server in the dev compose `imap` profile and in CI: [imap-test-server.md](imap-test-server.md).
+
 ## Product target
 
 The client is Goal [Product#18](https://github.com/WeGotWorkspace/Product/issues/18) on milestone v1.0. This release works alongside existing mail. It is not a mail replacement.

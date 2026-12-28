@@ -105,6 +105,16 @@ final class FileNodeMapper
         return $flags;
     }
 
+    /** The file's mtime; a node that vanished out of band falls back to the index timestamps. */
+    public function modified(JmapFileNode $node): string
+    {
+        try {
+            return gmdate('Y-m-d\TH:i:s\Z', (int) $this->storage->files()->lastModified((string) $node->storage_key));
+        } catch (\Throwable) {
+            return $node->updated_at?->toIso8601ZuluString() ?? gmdate('Y-m-d\TH:i:s\Z');
+        }
+    }
+
     /**
      * `$withType` false skips the on-disk MIME sniff (the dominant cost of a list read);
      * `type` is then null, so only a caller that drops `type` may pass it.
@@ -115,19 +125,8 @@ final class FileNodeMapper
     public function toFileNode(JmapFileNode $node, array $principal, bool $withType = true): array
     {
         $key = (string) $node->storage_key;
-        $disk = $this->storage->files();
         $isDir = (bool) $node->is_dir;
-
-        $mtime = null;
-        try {
-            $mtime = $disk->lastModified($key);
-        } catch (\Throwable) {
-            // Node vanished out-of-band; fall back to index timestamps.
-        }
-        $modified = $mtime !== null
-            ? gmdate('Y-m-d\TH:i:s\Z', (int) $mtime)
-            : $node->updated_at?->toIso8601ZuluString() ?? gmdate('Y-m-d\TH:i:s\Z');
-
+        $modified = $this->modified($node);
         $rights = $this->rightsFor($key, $principal);
 
         $shape = [

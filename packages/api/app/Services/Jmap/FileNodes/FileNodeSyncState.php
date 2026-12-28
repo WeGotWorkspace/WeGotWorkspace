@@ -121,14 +121,23 @@ final class FileNodeSyncState
     }
 
     /**
-     * The sequence a delta starts from.
+     * The state a page of changes ends in: `<token>.<scopeHash>.<nodeId>`, the last node of
+     * that sequence the page held.
+     */
+    public function atPage(string $username, FileNodeChangeCursor $end): string
+    {
+        return $this->encodeSeq($username, $end->seq).'.'.$this->scopeHash($username).'.'.$end->nodeId;
+    }
+
+    /**
+     * Where a delta starts.
      *
      * @throws JmapMethodException cannotCalculateChanges when the state is malformed, legacy or
      *                             from another set of roots or grants
      */
-    public function sinceSeq(string $username, string $state): int
+    public function since(string $username, string $state): FileNodeChangeCursor
     {
-        if (preg_match('/^([0-9a-f]{32}|\d{1,19})\.([0-9a-f]{32})$/', $state, $matches) !== 1
+        if (preg_match('/^([0-9a-f]{32}|\d{1,19})\.([0-9a-f]{32})(?:\.([A-Za-z0-9_-]{1,64}))?$/D', $state, $matches) !== 1
             || ! hash_equals($this->scopeHash($username), $matches[2])) {
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
@@ -137,7 +146,7 @@ final class FileNodeSyncState
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
 
-        return $seq;
+        return new FileNodeChangeCursor($seq, $matches[3] ?? null);
     }
 
     /**

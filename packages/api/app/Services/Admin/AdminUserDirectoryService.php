@@ -8,13 +8,14 @@ use App\Models\Principal;
 use App\Models\User;
 use App\Models\UserMfa;
 use App\Services\Settings\GroupDirectoryService;
+use App\Support\IsoTime;
 
 final class AdminUserDirectoryService
 {
     public function __construct(private GroupDirectoryService $groups) {}
 
     /**
-     * @return list<array{id: string, username: string, email: string, displayName: string, groups: list<string>, createdAt: string, enabled: bool, isAdmin: bool, mfaEnabled: bool}>
+     * @return list<array{id: string, username: string, email: string, displayName: string, groups: list<string>, createdAt: ?string, enabled: bool, isAdmin: bool, mfaEnabled: bool}>
      */
     public function listSummaries(): array
     {
@@ -46,7 +47,8 @@ final class AdminUserDirectoryService
                 'email' => (string) ($principalRow->email ?? ''),
                 'displayName' => trim((string) ($principalRow->displayname ?? '')) ?: $username,
                 'groups' => $memberOf,
-                'createdAt' => '',
+                // The users table keeps no creation time today, so this is null.
+                'createdAt' => IsoTime::fromValue($user->getAttribute('created_at')),
                 'enabled' => $user->isEnabled(),
                 'isAdmin' => $user->is_admin === true,
                 'mfaEnabled' => isset($mfaOn[strtolower($username)]),

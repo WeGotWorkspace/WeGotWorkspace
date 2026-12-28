@@ -45,8 +45,6 @@ final class SettingKeys
      */
     public const RTC_TURN_SECRET = 'rtc_turn_secret';
 
-    public const MEET_MAX_PEERS = 'meet_max_peers';
-
     /** Highest video profile any client on this instance may send. */
     public const MEET_MAX_VIDEO_PROFILE = 'meet_max_video_profile';
 
@@ -134,7 +132,6 @@ final class SettingKeys
             self::RTC_STUN_URL,
             self::RTC_TURN_URL,
             self::RTC_TURN_SECRET,
-            self::MEET_MAX_PEERS,
             self::MEET_MAX_VIDEO_PROFILE,
             self::MEET_MAX_VIDEO_PROFILE_RELAY,
             self::RTC_DEBUG_LOGGING,

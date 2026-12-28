@@ -73,7 +73,7 @@ export const shareStoryAtPathWithGuests = cloneAtPath({
       invitedEmail: "sam@studio-noord.nl",
       source: mockDriveShareAtPath.effectiveGrants[0]!.source,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: mockDriveShareAtPath.directShares[0]!.share.id,
         principal: STORY_GUEST_USERNAME,
       },
@@ -89,7 +89,7 @@ export const shareStoryAtPathWithGuests = cloneAtPath({
       editable: true,
       source: mockDriveShareAtPath.effectiveGrants[0]!.source,
       removal: {
-        method: "patchShareWith",
+        method: "patch_share_with",
         shareId: mockDriveShareAtPath.directShares[0]!.share.id,
         principal: STORY_GUEST_USERNAME,
       },
@@ -228,7 +228,7 @@ export function createShareStoryOperations(
         status: "pending",
         inviteId: id,
         source: { shareId, sharePath: currentAtPath.path, inherited: false, status: "active" },
-        removal: { method: "deleteInvite", shareId },
+        removal: { method: "delete_invite", shareId },
       };
       currentAtPath = {
         ...currentAtPath,

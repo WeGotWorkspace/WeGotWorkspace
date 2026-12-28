@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import {
   wgwHasAuthenticatedSession,
   wgwIsGuestSession,
+  wgwLiveApiEnabled,
   wgwRedirectGuestShareReauth,
 } from "@/lib/api/wgw/http";
 import {
@@ -19,6 +20,11 @@ import { isOfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-e
 function isSignInRequiredError(error: unknown, normalizedMessage: string): boolean {
   if (error instanceof WgwSignInRequiredError) return true;
   return normalizedMessage.includes("missing auth session");
+}
+
+/** A dev build without a real API has no `/login` to go to: it shows the error panel. */
+function staysOnPageOnLogin(): boolean {
+  return import.meta.env.DEV && !wgwLiveApiEnabled();
 }
 
 type WorkspaceLiveAppShellProps = {
@@ -83,9 +89,10 @@ export function WorkspaceLiveAppShell({
     } else if (!needsLogin) {
       return;
     }
-    // Storybook and local Vite dev: stay on the page and show the error panel instead of a blank
-    // iframe / broken `/login` navigation. Production keeps the redirect to the real login route.
-    if (import.meta.env.DEV) return;
+    // Storybook and a Vite dev server without the live API: stay on the page and show the error
+    // panel instead of a blank iframe / broken `/login` navigation. Production and a dev server
+    // on the live API (`pnpm dev`, the nightly live e2e) redirect to the real login route.
+    if (staysOnPageOnLogin()) return;
     if (isWgwAuthRoutePathname(window.location.pathname)) return;
     const returnPath = sanitizeWgwReturnPath(
       `${window.location.pathname}${window.location.search}${window.location.hash}`,
@@ -97,7 +104,7 @@ export function WorkspaceLiveAppShell({
     if (isGuestShareAccessError) {
       return null;
     }
-    if (needsLogin && !import.meta.env.DEV) {
+    if (needsLogin && !staysOnPageOnLogin()) {
       return null;
     }
     if (isOfflineNotCachedError(error)) {

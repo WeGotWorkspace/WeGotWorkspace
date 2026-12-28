@@ -213,7 +213,7 @@ final class DriveGuestDownloadTicketTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $this->shareId = (string) $share->json('data.id');
         $this->publicToken = (string) $share->json('data.publicToken');
 

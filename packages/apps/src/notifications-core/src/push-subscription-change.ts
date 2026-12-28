@@ -20,7 +20,9 @@ export type PushSubscriptionChangeOutcome =
   /** Refresh cookie missing, expired or revoked; the next sign-in subscribes. */
   | "no-session"
   /** Network or server error; the next signed-in window subscribes. */
-  | "failed";
+  | "failed"
+  /** A shared device keeps no push subscription (#2642): nothing is created. */
+  | "shared-device";
 
 export type PushSubscriptionChange = {
   oldSubscription: PushSubscription | null;
@@ -43,6 +45,8 @@ export type PushSubscriptionChangeDeps = {
    * tell which app it serves, so it posts the new endpoint once per remembered scope.
    */
   readScopes: () => Promise<readonly string[]>;
+  /** True on a shared device profile (`readSharedDeviceFlag`); the worker then subscribes nothing. */
+  isSharedDevice?: () => Promise<boolean>;
 };
 
 /** Matches `RefreshTokenRepository::ROTATION_GRACE_SECONDS` on the server. */
@@ -65,6 +69,7 @@ export async function handlePushSubscriptionChange(
   deps: PushSubscriptionChangeDeps,
 ): Promise<PushSubscriptionChangeOutcome> {
   try {
+    if (await deps.isSharedDevice?.().catch(() => false)) return "shared-device";
     const token = await refreshAccessToken(deps);
     if (token === null) return "no-session";
 

@@ -189,7 +189,11 @@ test.describe("Sheets conditional formatting", () => {
       await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffffff");
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${SHOTS}/8-toast-undo.png` });
-      await page.getByRole("button", { name: "Undo" }).click();
+      // The format bar has an Undo of its own: this one is the toast's.
+      await page
+        .getByRole("region", { name: /App notifications/ })
+        .getByRole("button", { name: "Undo" })
+        .click();
       await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffe599");
       await expect
         .poll(async () => (await readSheetFile(OWNER, apiPath)) ?? "")

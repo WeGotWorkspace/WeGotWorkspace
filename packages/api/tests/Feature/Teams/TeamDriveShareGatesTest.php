@@ -62,11 +62,11 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
         $this->assertRefusedLikeUnknown($create, 'bob', 'groups/other', 'groups/nope');
         $this->assertRefusedLikeUnknown($create, 'alice', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($create, 'alice', 'groups/other', 'groups/nope');
-        $create('bob', 'carol')->assertStatus(400)->assertExactJson(['error' => 'Unknown user.', 'code' => 'bad_request']);
+        $create('bob', 'carol')->assertStatus(400)->assertProblem('Unknown user.', 'bad_request');
         $this->assertSame(0, DriveShareGrant::query()->count());
 
-        $create('bob', 'alice')->assertOk()->assertJsonPath('data.shareWith.alice.access', 'view');
-        $create('alice', 'groups/team')->assertOk();
+        $create('bob', 'alice')->assertCreated()->assertJsonPath('data.shareWith.alice.access', 'view');
+        $create('alice', 'groups/team')->assertCreated();
     }
 
     public function test_updating_a_member_share_refuses_non_colleagues_like_unknown(): void
@@ -76,7 +76,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             $shares[$owner] = $this->asUser($owner)->postJson('/api/v1/files/shares', [
                 'path' => '/users/'.$owner.'/gate.md',
                 'kind' => 'member',
-            ])->assertOk()->json('data.id');
+            ])->assertCreated()->json('data.id');
         }
         $update = fn (string $caller, string $target): TestResponse => $this->asUser($caller)
             ->patchJson('/api/v1/files/shares/'.$shares[$caller], [
@@ -120,7 +120,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             'path' => '/users/bob/gate.md',
             'kind' => 'member',
             'shareWith' => ['carol@example.test' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->assertSame(1, DriveShareGrant::query()->where('grantee_type', 'email')->count());
     }
@@ -131,7 +131,7 @@ final class TeamDriveShareGatesTest extends WgwDatabaseTestCase
             'path' => '/users/bob/gate.md',
             'kind' => 'member',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
         $grant = DriveShareGrant::query()->where('grantee_user', 'alice')->firstOrFail()->getAttributes();
 
         // alice leaves "team": a new grant for her is refused, and her old grant stays as it is.

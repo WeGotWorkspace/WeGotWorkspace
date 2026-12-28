@@ -6,10 +6,13 @@ use App\Http\Controllers\Mcp\McpProbeController;
 use App\Http\Controllers\Mcp\OAuthMetadataController;
 use App\Http\Controllers\Mcp\OAuthRegisterController;
 use App\Http\Controllers\Mcp\OAuthSessionController;
+use App\Http\Controllers\Native\NativeAuthorizeController;
+use App\Http\Middleware\EnsureWebSignInExpected;
 use App\Http\Middleware\RejectSpaJwtOnMcp;
 use App\Http\Middleware\TouchMcpSession;
 use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Mcp\Servers\WorkspaceServer;
+use App\Services\Native\NativeClient;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 
@@ -24,11 +27,17 @@ Route::get('/.well-known/oauth-protected-resource/{path}', [OAuthMetadataControl
     ->name('mcp.oauth.protected-resource.nested');
 
 Route::get('/oauth/session', [OAuthSessionController::class, 'show'])
-    ->middleware('web')
+    ->middleware(['web', EnsureWebSignInExpected::class])
     ->name('login');
 Route::post('/oauth/session', [OAuthSessionController::class, 'store'])
-    ->middleware('web')
+    ->middleware(['web', EnsureWebSignInExpected::class])
     ->name('mcp.oauth.session');
+
+// Sign-in of a native client (docs/architecture/native-clients.md), after the same web sign-in.
+Route::get(NativeClient::AUTHORIZE_PATH, [NativeAuthorizeController::class, 'show'])
+    ->middleware(['web', 'throttle:60,1,native-authorize']);
+Route::post(NativeClient::AUTHORIZE_PATH, [NativeAuthorizeController::class, 'store'])
+    ->middleware(['web', 'throttle:60,1,native-authorize']);
 
 Route::post('/oauth/register', OAuthRegisterController::class)
     ->middleware('throttle:10,1');

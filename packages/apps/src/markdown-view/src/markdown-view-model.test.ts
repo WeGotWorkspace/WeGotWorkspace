@@ -23,6 +23,22 @@ describe("parseMarkdownDocument", () => {
     ]);
   });
 
+  it("links a bare domain without a scheme, as the editor does", () => {
+    expect(parseMarkdownDocument("see example.com")).toEqual([
+      {
+        kind: "paragraph",
+        content: [
+          { kind: "text", text: "see ", marks: [] },
+          {
+            kind: "text",
+            text: "example.com",
+            marks: [{ type: "link", href: "http://example.com", title: null }],
+          },
+        ],
+      },
+    ]);
+  });
+
   it("lets code drop the other marks, as the editor's code mark does", () => {
     const [paragraph] = parseMarkdownDocument("[`x`](https://a.b)")!;
     expect(paragraph).toEqual({

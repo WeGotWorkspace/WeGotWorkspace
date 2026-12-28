@@ -168,15 +168,17 @@ test("credential refresh keeps the call", async ({ browser }) => {
     await waitForRemoteVideo(right.page);
     await leftLog.waitFor("selected-pair", meetRelayPair, 45_000);
     await rightLog.waitFor("selected-pair", meetRelayPair, 45_000);
-    expect(issuedMeetTtl(leftLog), "relay e2e must mint a 120s TURN credential").toBe(120);
-    expect(issuedMeetTtl(rightLog), "relay e2e must mint a 120s TURN credential").toBe(120);
+    // The server never mints less than 300 s (RtcTurnCredentialService::ttlSeconds).
+    expect(issuedMeetTtl(leftLog), "relay e2e must mint a 300s TURN credential").toBe(300);
+    expect(issuedMeetTtl(rightLog), "relay e2e must mint a 300s TURN credential").toBe(300);
     await flushConsole(left.page);
     await flushConsole(right.page);
     const leftBefore = meetPcCount(leftLog);
     const rightBefore = meetPcCount(rightLog);
     await Promise.any([
-      leftLog.waitFor("relay-request", (event) => issuedRefresh(event, leftReasons), 150_000),
-      rightLog.waitFor("relay-request", (event) => issuedRefresh(event, rightReasons), 150_000),
+      // Refresh runs inside the last part of the 300 s lifetime.
+      leftLog.waitFor("relay-request", (event) => issuedRefresh(event, leftReasons), 330_000),
+      rightLog.waitFor("relay-request", (event) => issuedRefresh(event, rightReasons), 330_000),
     ]);
     await Promise.any([
       leftLog.waitFor("relay-applied", (event) => event.channel === "meet", 30_000),

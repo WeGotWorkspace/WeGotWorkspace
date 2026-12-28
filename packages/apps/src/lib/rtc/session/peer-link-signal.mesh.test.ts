@@ -57,9 +57,9 @@ function signaling(peerId: string, peers: RtcPeerDescriptor[]) {
     poll: vi.fn(async () => ({ peers, messages: [] })),
     send: vi.fn(async (input: { to: string; type: string }) => {
       sends.push({ to: input.to, type: input.type });
-      return { ok: true };
+      return {};
     }),
-    leave: vi.fn(async () => ({ ok: true })),
+    leave: vi.fn(async () => undefined),
   };
   return { client: client as unknown as HttpSignalingClient, sends };
 }

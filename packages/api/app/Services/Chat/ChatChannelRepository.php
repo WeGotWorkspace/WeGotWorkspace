@@ -395,7 +395,7 @@ final class ChatChannelRepository
      * channel uri. A user can have no channels, so the empty state `0:` is
      * a valid state here.
      *
-     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>}
+     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>, hasMoreChanges: bool}
      */
     public function changes(string $username, ?string $since): array
     {

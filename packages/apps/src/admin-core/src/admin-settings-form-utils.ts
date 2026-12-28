@@ -7,27 +7,6 @@ export const IMIP_HOURLY_LIMIT_DEFAULT = 100;
 /** Matches CalendarImipService::DAILY_LIMIT_DEFAULT. The server applies the same fallback. */
 export const IMIP_DAILY_LIMIT_DEFAULT = 300;
 
-/** Matches RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE (`maxPeersWithoutRelayTree`). */
-export const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 8;
-
-/** Matches RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE (`maxPeersWithRelayTree`). */
-export const MEET_MAX_PEERS_WITH_RELAY_TREE = 12;
-
-/**
- * People per call a call gets, as the server works it out: the admin's choice
- * (or the highest allowed when there is none), never above what the switch allows.
- */
-export function effectiveMaxPeers(
-  form: Pick<
-    AdminSettingsFormState,
-    "maxPeers" | "maxPeersWithoutRelayTree" | "maxPeersWithRelayTree" | "relayTree"
-  >,
-): number {
-  const limit = form.relayTree ? form.maxPeersWithRelayTree : form.maxPeersWithoutRelayTree;
-  const chosen = Number.parseInt(form.maxPeers, 10);
-  return Number.isNaN(chosen) ? limit : Math.min(chosen, limit);
-}
-
 /** Older settings may separate urls with commas, newlines, or both. */
 export function splitIceUrlRows(value: string): string[] {
   if (value.trim() === "") return [];
@@ -58,12 +37,6 @@ export type AdminSettingsFormState = {
   turnSecret: string;
   turnSecretSet: boolean;
   turnStaticCredentialsPresent: boolean;
-  /** People per call: "8", "12", or "" while the admin has not chosen. */
-  maxPeers: string;
-  /** The most people per call while "Pass video on in large calls" is off. */
-  maxPeersWithoutRelayTree: number;
-  /** The most people per call while it is on. */
-  maxPeersWithRelayTree: number;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
   relayTree: boolean;
@@ -123,10 +96,6 @@ export function buildAdminSettingsFormState(
     turnSecret: "",
     turnSecretSet: data.rtc.turnSecretSet,
     turnStaticCredentialsPresent: data.rtc.turnStaticCredentialsPresent,
-    maxPeers: data.rtc.maxPeers == null ? "" : String(data.rtc.maxPeers),
-    maxPeersWithoutRelayTree:
-      data.rtc.maxPeersWithoutRelayTree ?? MEET_MAX_PEERS_WITHOUT_RELAY_TREE,
-    maxPeersWithRelayTree: data.rtc.maxPeersWithRelayTree ?? MEET_MAX_PEERS_WITH_RELAY_TREE,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
     relayTree: data.rtc.relayTree,
@@ -164,8 +133,6 @@ export function adminSettingsFormToMap(
   const values: Record<string, string | number | boolean> = {
     rtc_stun_url: state.stunUrls,
     rtc_turn_url: state.turnUrls,
-    // "8", "12", or "" for no choice: then a call gets the most the relay tree switch allows.
-    meet_max_peers: state.maxPeers,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
     meet_relay_tree: state.relayTree,

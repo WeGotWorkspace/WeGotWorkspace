@@ -100,4 +100,72 @@ final class UpdateRunnerBackupArchiveTest extends TestCase
         $this->assertDirectoryExists($source);
         $this->assertFileExists($source.'/database.sqlite');
     }
+
+    public function test_a_failed_update_keeps_the_env_copy_only_after_files_were_touched(): void
+    {
+        $archive = app(UpdateRunnerBackupArchive::class);
+        $path = $archive->envCopyPath('backup-20200101120000-from-0.1.0-to-0.2.0');
+        mkdir(dirname($path), 0700, true);
+
+        file_put_contents($path, "APP_KEY=base64:x\n");
+        $archive->afterUpdate($path, false, true);
+        $this->assertFileExists($path);
+
+        $archive->afterUpdate($path, false, false);
+        $this->assertFileDoesNotExist($path);
+
+        // Nothing to do when no copy was taken.
+        $archive->afterUpdate($path, false, false);
+        $this->assertFileDoesNotExist($path);
+    }
+
+    public function test_a_failed_update_prunes_nothing(): void
+    {
+        $store = app(UpdateStateStore::class);
+        $store->ensureDirs();
+        $dir = $store->absolutePath($store->backupDir());
+        foreach (['2021', '2022', '2023'] as $year) {
+            file_put_contents($dir.'/backup-'.$year.'0101120000-from-a-to-b.zip', 'zip');
+        }
+
+        app(UpdateRunnerBackupArchive::class)->afterUpdate($dir.'/missing.env', false, true);
+
+        $this->assertCount(3, glob($dir.'/*') ?: []);
+    }
+
+    public function test_a_successful_update_drops_every_env_copy(): void
+    {
+        $store = app(UpdateStateStore::class);
+        $store->ensureDirs();
+        $dir = $store->absolutePath($store->backupDir());
+        $archive = app(UpdateRunnerBackupArchive::class);
+        file_put_contents($dir.'/backup-20220101120000-from-a-to-b.zip', 'zip');
+        file_put_contents($dir.'/backup-20230101120000-from-b-to-c.zip', 'zip');
+        $older = $archive->envCopyPath('backup-20220101120000-from-a-to-b');
+        $current = $archive->envCopyPath('backup-20230101120000-from-b-to-c');
+        mkdir(dirname($older), 0700, true);
+        file_put_contents($older, "APP_KEY=base64:old\n");
+        file_put_contents($current, "APP_KEY=base64:new\n");
+
+        $archive->afterUpdate($current, true, true);
+
+        $this->assertFileDoesNotExist($older, 'A recovery copy from an earlier failed update is stale now.');
+        $this->assertFileDoesNotExist($current);
+        $this->assertCount(2, glob($dir.'/*') ?: []);
+    }
+
+    public function test_prune_keeps_the_requested_number_of_newest_backups(): void
+    {
+        $store = app(UpdateStateStore::class);
+        $store->ensureDirs();
+        $dir = $store->absolutePath($store->backupDir());
+        foreach (['2021', '2022', '2023'] as $year) {
+            file_put_contents($dir.'/backup-'.$year.'0101120000-from-a-to-b.zip', 'zip');
+        }
+
+        app(UpdateRunnerBackupArchive::class)->pruneBackups(1);
+
+        $left = glob($dir.'/*');
+        $this->assertSame([$dir.'/backup-20230101120000-from-a-to-b.zip'], $left);
+    }
 }

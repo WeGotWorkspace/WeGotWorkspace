@@ -68,7 +68,7 @@ trait SeedsTaskListOwnershipTargets
             case Scope::GrantDismissed:
                 $this->share($owner, $ownerListId, $grantee, write: true);
                 $actorListId = $this->copyIdFor($grantee, $name);
-                $this->requestAsUsername($grantee, 'DELETE', '/tasks/tasklists/'.$actorListId)->assertOk();
+                $this->requestAsUsername($grantee, 'DELETE', '/tasks/tasklists/'.$actorListId)->assertNoContent();
                 break;
             case Scope::FormerGroup:
                 $this->leaveFormerGroup($actor);

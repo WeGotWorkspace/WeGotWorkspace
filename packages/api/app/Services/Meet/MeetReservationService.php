@@ -11,6 +11,7 @@ use App\Models\CalendarObject;
 use App\Models\MeetReservation;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarMeetLinkHref;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\CalendarPrincipalAddresses;
 use App\Services\Calendars\CalendarRepository;
 use App\Services\Calendars\Conversion\LocationConversionSupport;
@@ -19,6 +20,7 @@ use App\Services\Notify\MeetStartedNotify;
 use App\Services\Notify\NotificationProjects;
 use App\Services\Settings\GroupMembershipResolver;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Sabre\VObject\Component\VEvent;
 use Sabre\VObject\Reader;
@@ -45,6 +47,7 @@ final class MeetReservationService
         private readonly ChatChannelRepository $channels,
         private readonly CalendarPrincipalAddresses $addresses,
         private readonly CalendarMeetLinkHref $meetHrefs,
+        private readonly CalendarObjectFacts $facts,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -204,7 +207,8 @@ final class MeetReservationService
         if ($actor === '') {
             $actor = 'system';
         }
-        $recipients = $this->startedRecipients($room, $row);
+        $events = $this->meetEvents($room);
+        $recipients = $this->startedRecipients($room, $row, $events);
         if ($recipients === []) {
             return;
         }
@@ -221,6 +225,8 @@ final class MeetReservationService
                     $recipients,
                     $channel?->channelUri,
                     $channel !== null ? ($channel->isDm ? 'dm' : 'channel') : null,
+                    $actor,
+                    $this->reservationUids($events),
                 ),
                 ...($channel !== null && ! $channel->isDm
                     ? app(NotificationProjects::class)->scopeForChannelUri($channel->channelUri)
@@ -231,9 +237,10 @@ final class MeetReservationService
     }
 
     /**
+     * @param  Collection<int, CalendarObject>  $events
      * @return list<string>
      */
-    private function startedRecipients(string $room, MeetReservation $row): array
+    private function startedRecipients(string $room, MeetReservation $row, Collection $events): array
     {
         $out = [];
         $channel = $this->channelJoinPolicy->resolveChannelForRoom($room);
@@ -265,7 +272,7 @@ final class MeetReservationService
             $out[$createdBy] = $createdBy;
         }
 
-        foreach ($this->calendarAttendeeUsernames($room) as $username) {
+        foreach ($this->calendarAttendeeUsernames($room, $events) as $username) {
             $out[$username] = $username;
         }
 
@@ -273,23 +280,61 @@ final class MeetReservationService
     }
 
     /**
+     * The calendar objects whose conference link may be this room (one fact
+     * lookup, at most 50), read once for the attendees and the uid.
+     *
+     * @return Collection<int, CalendarObject>
+     */
+    private function meetEvents(string $room): Collection
+    {
+        $needle = strtolower(trim($room));
+        if ($needle === '') {
+            return new Collection;
+        }
+
+        $this->facts->refresh();
+
+        return CalendarObject::query()
+            ->where('componenttype', 'VEVENT')
+            ->whereIn('id', $this->facts->objectIds(CalendarObjectFacts::MEET_ROOM, $needle))
+            ->limit(50)
+            ->get(['uid', 'calendardata']);
+    }
+
+    /**
+     * The uids of the events that link this room, which a meet.started row
+     * keeps so an attendee off the channel roster can still read it (#3034).
+     * A room linked from several events keeps every uid.
+     *
+     * @param  Collection<int, CalendarObject>  $events
+     * @return list<string>
+     */
+    private function reservationUids(Collection $events): array
+    {
+        $uids = [];
+        foreach ($events as $event) {
+            $uid = $event->uid;
+            if (is_string($uid) && $uid !== '') {
+                $uids[$uid] = $uid;
+            }
+        }
+
+        return array_values($uids);
+    }
+
+    /**
      * Internal WGW principals on VEVENTs whose conference href matches this room.
      * External mailto attendees (no principal) are skipped.
      *
+     * @param  Collection<int, CalendarObject>  $rows
      * @return list<string>
      */
-    private function calendarAttendeeUsernames(string $room): array
+    private function calendarAttendeeUsernames(string $room, Collection $rows): array
     {
         $needle = strtolower(trim($room));
         if ($needle === '') {
             return [];
         }
-
-        $rows = CalendarObject::query()
-            ->where('componenttype', 'VEVENT')
-            ->where('calendardata', 'like', '%'.$needle.'%')
-            ->limit(50)
-            ->get(['calendardata']);
 
         $out = [];
         foreach ($rows as $row) {

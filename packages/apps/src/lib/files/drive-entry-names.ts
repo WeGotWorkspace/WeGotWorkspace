@@ -1,6 +1,6 @@
 import { apiPathFromUiPath, DRIVE_TRASH_DIR_NAME } from "@/lib/files/drive-path-utils";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 
 /** Pick `fileName`, or `name 2.ext`, when that title is already taken. */
 export function resolveFreeName(fileName: string, taken: ReadonlySet<string>): string {
@@ -66,7 +66,7 @@ export async function claimDirectoryEntryName(
         const entries = await operations.listAllDirectoryEntries(directoryApiPath);
         for (const entry of entries) taken.add(entry.name);
       } catch (error) {
-        if (isFetchNetworkError(error)) return preferredName;
+        if (isServerUnreachableError(error)) return preferredName;
         throw error;
       }
     }

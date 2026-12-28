@@ -16,19 +16,19 @@ import {
   deleteTaskList,
   fetchTasksAccountPart,
   fetchTasksLiveBootstrap,
+  fetchTasksLiveBootstrapWithState,
   getTask,
   importTasksLive,
-  listTaskListChanges,
   listTaskListMembers,
+  moveTask,
   patchTask,
   patchTaskList,
-  putTask,
+  readTasksState,
 } from "@/lib/api/wgw/tasks";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   applyTaskPatch,
-  taskCreateFromTask,
   taskEtag,
   withExplicitAlertsClear,
 } from "@/lib/offline/tasks/tasks-patch-merge";
@@ -70,7 +70,7 @@ function concurrencyEtag(task: Task, opts?: TasksMutationOpts): string | undefin
 function rethrowUnlessOfflineQueue(error: unknown, opts?: TasksMutationOpts): void {
   if (opts?.signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 const syncRunnerRegistry = new ConnectivitySyncRunnerRegistry<OutboxFlushResult>(TASKS_DOMAIN);
@@ -97,7 +97,7 @@ async function resolveCachedTask(
   try {
     return await getTask(taskId, opts);
   } catch (error) {
-    if (isFetchNetworkError(error)) return fromCache;
+    if (isServerUnreachableError(error)) return fromCache;
     throw error;
   }
 }
@@ -131,6 +131,7 @@ async function queueOfflineCreate(username: string, body: TaskCreate): Promise<T
     sortOrder: Number.MAX_SAFE_INTEGER,
     categories: body.categories ?? [],
     alerts: body.alerts,
+    ...(body.relatedTo ? { relatedTo: body.relatedTo } : {}),
     etag: `local-etag-${tempId}`,
   };
   await upsertTaskInCache(username, optimistic, true);
@@ -379,10 +380,7 @@ export function createHybridTasksOperations(username: string): TasksAPIOperation
       }
       const etag = concurrencyEtag(existing, opts);
       try {
-        const task = await putTask(taskId, taskCreateFromTask(existing, taskListId), {
-          ...opts,
-          ifMatch: etag,
-        });
+        const task = await moveTask(taskId, taskListId, { ...opts, ifMatch: etag });
         await upsertTaskInCache(username, task, false);
         await runner.flush();
         return task;
@@ -402,7 +400,7 @@ export function createHybridTasksOperations(username: string): TasksAPIOperation
           }
           return { members, fromCache: false };
         } catch (error) {
-          if (!isFetchNetworkError(error)) throw error;
+          if (!isServerUnreachableError(error)) throw error;
         }
       }
       return { members: await readCachedTaskListMembers(username, taskListId), fromCache: true };
@@ -544,11 +542,15 @@ export async function fetchTasksHybridBootstrap(): Promise<
 > {
   const knownUsername = readOfflineTasksUsername();
   const expectedStored = knownUsername ? await readTasksChangesState(knownUsername) : undefined;
-  // Taken before the snapshot: a change in between shows up again next pull.
-  const changesState = await listTaskListChanges(null).then(
-    (delta) => delta.newState,
-    () => null,
-  );
+  // With a cache to reuse, one small read tells whether anything changed since it.
+  // Without one, the snapshot reads its own state and this request is not needed.
+  const changesState =
+    knownUsername && expectedStored
+      ? await readTasksState().then(
+          (state) => state,
+          () => null,
+        )
+      : null;
   // The server's list state is what the cache was last reconciled to: nothing changed,
   // so another tab (or this one a moment ago) already holds every list and task.
   // Only the account part (shared reads, no request) is taken fresh.
@@ -568,7 +570,8 @@ export async function fetchTasksHybridBootstrap(): Promise<
       }
     }
   }
-  const bootstrap = await fetchTasksLiveBootstrap();
+  // The snapshot's state is read before its tasks: a change in between shows up again next pull.
+  const { bootstrap, state: snapshotState } = await fetchTasksLiveBootstrapWithState();
   const username = bootstrap.session.user.username;
   if (!username) {
     throw new Error("Tasks bootstrap missing username");
@@ -579,7 +582,7 @@ export async function fetchTasksHybridBootstrap(): Promise<
   const written = await writeTasksSnapshotWithState(
     username,
     bootstrap,
-    changesState,
+    snapshotState,
     // Only meaningful when the remembered account is the one signing in.
     knownUsername === username ? expectedStored : undefined,
   );

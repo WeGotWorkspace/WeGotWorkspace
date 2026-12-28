@@ -41,7 +41,7 @@ vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
   getConnectivitySnapshot: vi.fn(() => true),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
 }));
 
 vi.mock("@/lib/api/wgw/meet", () => ({
@@ -107,7 +107,7 @@ describe("Meet bootstrap for an external account", () => {
           mentions: [],
         } as never,
       ],
-      hasMore: false,
+      nextCursor: null,
     });
     vi.mocked(fetchMeetChatDirectory).mockResolvedValue({
       directory: [{ id: "lead", displayName: "Lead", principalType: "user" }],

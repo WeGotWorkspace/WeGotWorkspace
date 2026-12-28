@@ -73,6 +73,15 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = {
   args: { entries: [], canPost: true },
   play: async ({ canvasElement }) => {
+    // The composer stands in for an empty line.
+    await within(canvasElement).findByRole("region", { name: threadUiLabels.heading });
+    await expect(within(canvasElement).queryByText(threadUiLabels.empty)).toBeNull();
+  },
+};
+
+export const EmptyReadOnly: Story = {
+  args: { entries: [], canPost: false },
+  play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(threadUiLabels.empty)).toBeTruthy();
   },
 };

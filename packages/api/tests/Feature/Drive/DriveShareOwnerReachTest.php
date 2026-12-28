@@ -56,7 +56,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $invite = $this->withBearer($bob)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $inviteId = (string) $invite->json('data.id');
 
         $this->removeBobFromTeam();
@@ -128,7 +128,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'path' => self::BOX,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $publicToken = (string) $public->json('data.publicToken');
         $guestJwt = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertOk()
@@ -207,20 +207,20 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'path' => self::BOX,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
         $guestJwt = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'team-two'])->assertOk();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team-two/members/bob')->assertOk();
+        $this->withBearer($admin)->postJson('/api/v1/admin/groups', ['name' => 'team-two'])->assertNoContent();
+        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team-two/members/bob')->assertNoContent();
         app(WgwStorage::class)->files()->put('groups/team-two/box/doc.md', 'other body');
         $siblingShareId = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
             'path' => '/groups/team-two/box',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $this->withBearer($admin)->deleteJson('/api/v1/admin/groups/team')->assertOk();
 
@@ -233,8 +233,8 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->withBearer($admin)->postJson('/api/v1/admin/groups', [
             'name' => 'team',
             'displayName' => 'Team',
-        ])->assertOk();
-        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team/members/bob')->assertOk();
+        ])->assertNoContent();
+        $this->withBearer($admin)->putJson('/api/v1/admin/groups/team/members/bob')->assertNoContent();
         $this->seedGroupFile('box/doc.md', 'new team body');
 
         $this->assertShareNotFound($this->withBearer($bob)->getJson('/api/v1/files/shares/'.$shareId));
@@ -268,18 +268,18 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
         $this->createBoxShare(['carol' => ['access' => 'view']]);
         $publicToken = (string) $this->withBearer($bob)->postJson('/api/v1/files/shares', [
             'path' => $ownPath,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
         $guestJwt = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertOk()
             ->json('access_token');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertOk();
+        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertNoContent();
 
         $carol = $this->carolBearerToken();
         $this->assertAccessDenied($this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath)));
@@ -291,7 +291,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'share_unavailable');
         $this->assertSame(0, DriveShare::query()->whereNotNull('revoked_at')->count(), 'Nothing is revoked.');
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertOk();
+        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertNoContent();
 
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode($ownPath))->assertOk();
         $this->withBearer($carol)->get('/api/v1/files/content?path='.urlencode(self::DOC))->assertOk();
@@ -308,7 +308,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
                 'kind' => 'member',
                 'defaultAccess' => 'view',
                 'shareWith' => ['carol' => ['access' => 'view']],
-            ])->assertOk();
+            ])->assertCreated();
         }
         $carol = $this->carolBearerToken();
         $connection = DB::connection('wgw');
@@ -337,7 +337,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $this->removeBobFromTeam();
 
@@ -358,7 +358,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => $shareWith,
-        ])->assertOk()->json('data');
+        ])->assertCreated()->json('data');
 
         return $data;
     }

@@ -76,6 +76,15 @@ final class UpdateStateStore
         return self::BASE.'/backup';
     }
 
+    /**
+     * Copies of packages/api/.env taken before an update. Kept apart from
+     * the downloadable backup archives: the .env holds APP_KEY (#3039).
+     */
+    public function envBackupDir(): string
+    {
+        return self::BASE.'/env-backup';
+    }
+
     public function isLocked(): bool
     {
         return $this->disk()->exists($this->lockPath());

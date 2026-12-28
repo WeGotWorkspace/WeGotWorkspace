@@ -35,6 +35,31 @@ describe("tasks offline store", () => {
     expect(cached?.data.taskLists.length).toBeGreaterThan(0);
   });
 
+  it("keeps task recurrence in the RFC 8984 form only (#3145)", async () => {
+    const fromServer = {
+      ...bootstrap.data.tasks[0]!,
+      recurrenceRules: [
+        { "@type": "RecurrenceRule", frequency: "weekly", byDay: ["MO"], byMonth: [3] },
+      ],
+      recurrenceRulesLegacy: [
+        { "@type": "RecurrenceRule", frequency: "weekly", byDay: ["MO"], byMonth: [3] },
+      ],
+    } as unknown as Task;
+    await upsertTaskInCache(username, fromServer);
+
+    const cached = await readTasksBootstrapFromCache(username);
+    const read = cached?.data.tasks.find((task) => task.id === fromServer.id);
+    expect(read?.recurrenceRules).toEqual([
+      {
+        "@type": "RecurrenceRule",
+        frequency: "weekly",
+        byDay: [{ "@type": "NDay", day: "mo" }],
+        byMonth: ["3"],
+      },
+    ]);
+    expect(read).not.toHaveProperty("recurrenceRulesLegacy");
+  });
+
   it("preserves pendingSync tasks when bootstrap is rewritten from server", async () => {
     const localTask = {
       ...bootstrap.data.tasks[0]!,

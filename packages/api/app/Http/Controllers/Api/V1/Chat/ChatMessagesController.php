@@ -9,9 +9,12 @@ use App\Http\Requests\Api\V1\ChatMessageCreateRequest;
 use App\Http\Requests\Api\V1\ChatMessagePatchRequest;
 use App\Http\Requests\Api\V1\ChatReactionToggleRequest;
 use App\Http\Requests\Api\V1\ChatReadMarkerPutRequest;
+use App\Http\Support\ApiProblem;
 use App\Services\Chat\ChatMessageRepository;
+use App\Services\Notify\NotificationInboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class ChatMessagesController
 {
@@ -21,7 +24,8 @@ final class ChatMessagesController
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $since = $request->query('since');
-        $before = $request->query('before');
+        // `before` is the old name of `cursor`, kept one release (#3141).
+        $before = $request->query('cursor') ?? $request->query('before');
         $limit = $request->query('limit');
 
         return response()->json($this->messages->list(
@@ -53,11 +57,13 @@ final class ChatMessagesController
         ));
     }
 
-    public function destroy(Request $request, string $messageId): JsonResponse
+    public function destroy(Request $request, string $messageId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->messages->delete($principal['username'], $messageId));
+        $this->messages->delete($principal['username'], $messageId);
+
+        return response()->noContent();
     }
 
     public function toggleReaction(ChatReactionToggleRequest $request, string $messageId): JsonResponse
@@ -76,10 +82,7 @@ final class ChatMessagesController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $channelId = $request->query('channelId');
         if (! is_string($channelId) || $channelId === '') {
-            return response()->json([
-                'error' => 'channelId is required.',
-                'code' => 'bad_request',
-            ], 400);
+            return ApiProblem::response(400, 'channelId is required.', 'bad_request');
         }
         $since = $request->query('since');
 
@@ -90,16 +93,32 @@ final class ChatMessagesController
         ));
     }
 
-    public function putReadMarker(ChatReadMarkerPutRequest $request, string $channelId): JsonResponse
-    {
+    /**
+     * Moves the caller's read marker and, in the same request, marks the
+     * caller's inbox rows in `notificationIds` read (#2986). Only the
+     * caller's own rows change; other ids are ignored. A refused marker
+     * (not a member) marks nothing.
+     */
+    public function putReadMarker(
+        ChatReadMarkerPutRequest $request,
+        string $channelId,
+        NotificationInboxService $inbox,
+    ): Response {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $validated = $request->validated();
+        $username = (string) $principal['username'];
 
-        return response()->json($this->messages->putReadMarker(
-            $principal['username'],
+        $this->messages->putReadMarker(
+            $username,
             $channelId,
             (string) $validated['lastReadTs'],
             (string) $validated['lastReadUid'],
-        ));
+        );
+        $ids = $request->notificationIds();
+        if ($ids !== []) {
+            $inbox->ackMany($username, $ids);
+        }
+
+        return response()->noContent();
     }
 }

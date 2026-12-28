@@ -1,0 +1,17 @@
+{
+  "SettingsUserProfile": {
+    "type": "object",
+    "properties": {
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      }
+    },
+    "required": ["username", "displayName", "email"]
+  }
+}

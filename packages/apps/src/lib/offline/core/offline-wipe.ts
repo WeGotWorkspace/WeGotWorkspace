@@ -3,9 +3,19 @@ import {
   isExternalAccount,
   keepsNoOfflineCopy,
 } from "@/lib/api/wgw/external-account";
-import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import {
+  appendLogoutStepFailure,
+  appendSessionCleared,
+  clearSessionDebugRing,
+} from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import { LEGACY_DEVICE_SETTINGS_KEY, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import {
+  LEGACY_DEVICE_SETTINGS_KEY,
+  STORAGE_APPS,
+  readStoragePolicyState,
+  removeDeviceChoice,
+} from "@/lib/offline/core/storage-policy";
+import { wipeSharedDeviceLocalStorage } from "@/lib/offline/core/shared-device-local-storage";
 import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
@@ -105,13 +115,31 @@ async function releasePush(authorizedFetch: AuthorizedFetch): Promise<void> {
 }
 
 /**
+ * Sign-out step, before the session is revoked: other tabs drop their memory first, so none can
+ * still sync or save the previous account's work. A tab that stays announced and does not answer
+ * blocks the sign-out, which the caller can retry; a tab that closed meanwhile does not. Runs
+ * outside runLogoutStep so a blocked sign-out is not skipped; `onBlocked` runs before the throw.
+ */
+export async function wipeOtherTabsBeforeSignOut(onBlocked: () => void): Promise<void> {
+  const { wipeMemoryInOtherTabs } = await import("@/lib/offline/core/memory-wipe-broadcast");
+  if (await wipeMemoryInOtherTabs()) return;
+  const { otherMemoryTabIds } = await import("@/lib/offline/core/memory-tab-presence");
+  if ((await otherMemoryTabIds()).length > 0) {
+    onBlocked();
+    throw new Error("Another tab still holds unsent changes and did not clear them.");
+  }
+}
+
+/**
  * Close and delete every offline account database, every note and document
  * collab room, the recent errors kept for Copy diagnostics, and the remembered
  * usernames. The account database includes the outbox and every collab room,
  * including document and note bodies that were never saved. The logout screen
  * counts that work and asks before it calls this.
  */
-export async function wipeOfflineAccountData(): Promise<void> {
+export async function wipeOfflineAccountData(
+  options: { keepSession?: boolean } = {},
+): Promise<void> {
   const Dexie = (await import("dexie")).default;
   const { resetOfflineDatabaseCache } = await import("@/lib/offline/core/offline-db");
   // Sign-out wipes the upload queue too; stop uploading before its database goes away.
@@ -123,11 +151,36 @@ export async function wipeOfflineAccountData(): Promise<void> {
   const names = await databasesToWipe();
   resetOfflineDatabaseCache();
   const failure = await deleteDatabases(Dexie, names);
+  // What an app in mode `off` holds in this tab goes too, and is counted as unsent above.
+  const { wipeAllMemory } = await import("@/lib/offline/core/memory-offline-data");
+  await wipeAllMemory();
+  // Other tabs hold their own memory; the previous account's rows must not stay in any of them.
+  const { wipeMemoryInOtherTabs } = await import("@/lib/offline/core/memory-wipe-broadcast");
+  await wipeMemoryInOtherTabs();
   removeOfflineLocalStorageKeys();
   // The Project filter choice and the in-memory Projects belong to the account that signed out.
   if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
   (await import("@/lib/projects/projects-store")).resetProjectsStore();
+  // A shared device keeps nothing of the account but an allowlist of device keys (view prefs,
+  // selections, scroll and filter memory carry ids, paths and names). An own device keeps them.
+  if (typeof window !== "undefined" && readStoragePolicyState().profile === "shared") {
+    wipeSharedDeviceLocalStorage(window.localStorage, options);
+  }
   if (failure) throw failure;
+}
+
+/**
+ * The sign-out the user starts. Signing out means they no longer want their identity and data
+ * exposed in this browser: the account data goes, then every account-linked localStorage key
+ * (not just on a shared device), the session-debug ring (it names account databases) and the
+ * device choice itself. The next sign-in, by anyone, is asked "Whose device is this?". A session
+ * that ends by itself does not come through here and keeps the choice.
+ */
+export async function runSignOutWipe(): Promise<void> {
+  await runLogoutStep(wipeOfflineAccountData, "wipe");
+  clearSessionDebugRing();
+  wipeSharedDeviceLocalStorage();
+  removeDeviceChoice();
 }
 
 /** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
@@ -160,6 +213,9 @@ export async function countDiscardedUnsyncedChanges(): Promise<number> {
   }
   total += await countPendingCollabRooms(collabNamesToCount(targets));
   for (const app of STORAGE_APPS) total += getUnsavedInMemory(app).count;
+  // The sign-out screen is a page of its own: what other tabs hold in memory is theirs to report.
+  const { countUnsavedInOtherTabs } = await import("@/lib/offline/core/memory-wipe-broadcast");
+  total += await countUnsavedInOtherTabs();
   return total;
 }
 
@@ -532,7 +588,8 @@ export function offlineStorageKeys(): string[] {
 }
 
 /**
- * The session was cleared: records it, and drops what an external account kept on this device.
+ * The session was cleared: records it. On a shared device a forced clear wipes everything; an
+ * external account's copies go as below.
  * An external account's session ends when its last grant goes (Epic #2840), so its copies go
  * with it; other accounts' copies on this browser stay. Sign-out (`user_initiated`) runs the
  * confirmed device-wide wipe on its own path.
@@ -542,10 +599,16 @@ export function onSessionCleared(
   hadRefreshExpiry: boolean,
   username: string | null,
 ): void {
-  appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`): the
-  // grant may be live and the outbox still unsynced. Only a server rejection wipes it.
-  if (
+  // The sign-out the user starts leaves no ring entry: the ring is removed with the account data.
+  if (reason !== "user_initiated")
+    appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
+  // A shared device keeps nothing: every forced sign-out (expired session, server rejection)
+  // wipes the device, unsent work included, because it cannot ask. An own device keeps its data.
+  if (reason !== "user_initiated" && readStoragePolicyState().profile === "shared") {
+    void runLogoutStep(() => wipeOfflineAccountData({ keepSession: true }), "shared-device-wipe");
+  } else if (
+    // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`):
+    // the grant may be live and the outbox still unsynced. Only a server rejection wipes it.
     reason !== "user_initiated" &&
     username &&
     isExternalAccount() &&

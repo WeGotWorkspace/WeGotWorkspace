@@ -46,7 +46,10 @@ import {
   meetResumeCallLayout,
   meetShouldSelectLiveCallOnBareMeet,
 } from "@/meet-core/src/meet-call-resume";
-import { defaultMeetWorkspacePanelOpen } from "@/meet-core/src/meet-call-chat-panel";
+import {
+  defaultMeetWorkspacePanelOpen,
+  meetWorkspaceInitialPanelOpen,
+} from "@/meet-core/src/meet-call-chat-panel";
 import { MeetCallStage, type MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import {
   meetCallBarVisible,
@@ -193,10 +196,9 @@ export function MeetWorkspace({
   });
   const [channelCaughtUp, setChannelCaughtUp] = useState(true);
   const [threadCaughtUp, setThreadCaughtUp] = useState(true);
-  const [callChatOpen, setCallChatOpen] = useState(() => {
-    const startsExpanded = meetCallStageShowsStage(mountedCallLayout);
-    return startsExpanded || Boolean(initialThreadId) || defaultMeetWorkspacePanelOpen();
-  });
+  const [callChatOpen, setCallChatOpen] = useState(() =>
+    meetWorkspaceInitialPanelOpen({ threadOpen: Boolean(initialThreadId) }),
+  );
   /**
    * Unmatched ad-hoc visit has no channel id, so `useMeetCallLayout` cannot
    * key expand/leave. Local chrome only — hosts with a meeting channel keep

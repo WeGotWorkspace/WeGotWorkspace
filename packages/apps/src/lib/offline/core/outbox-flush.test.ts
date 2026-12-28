@@ -8,6 +8,9 @@ import {
 } from "@/lib/offline/core/outbox-flush";
 import { enqueueOutboxMutation, listOutboxMutations } from "@/lib/offline/core/outbox-store";
 
+const marker = vi.hoisted(() => ({ loggedOut: false }));
+vi.mock("@/lib/api/wgw/logged-out-marker", () => ({ readLoggedOutMarker: () => marker.loggedOut }));
+
 const username = "erin";
 type Payload = { n: number };
 
@@ -21,6 +24,20 @@ const parse = (row: Parameters<typeof parseOutboxPayload>[0]) =>
 describe("runOutboxFlush", () => {
   beforeEach(async () => {
     await offlineDbForAccount(offlineAccountKeyFromUsername(username)).outbox.clear();
+  });
+
+  it("sends nothing once the logged-out marker is set", async () => {
+    await queue("a", '{"n":1}');
+    const send = vi.fn(async () => undefined);
+    marker.loggedOut = true;
+    try {
+      const counts = await runOutboxFlush<Payload>(username, { domain: "demo", parse, send });
+      expect(counts).toEqual({ flushed: 0, failed: 0 });
+    } finally {
+      marker.loggedOut = false;
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect((await listOutboxMutations(username)).map((row) => row.id)).toEqual(["a"]);
   });
 
   it("sends a domain's rows oldest first and removes each sent row", async () => {

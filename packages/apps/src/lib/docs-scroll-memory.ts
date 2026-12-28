@@ -1,4 +1,5 @@
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 
 /**
  * Where each Docs document was scrolled to, on this device: coming back to a document (from
@@ -41,7 +42,7 @@ export function readDocsScroll(path: string): number | null {
 
 /** Remember the offset; the top of the document forgets the entry. Fails quietly. */
 export function writeDocsScroll(path: string, top: number, now: number = Date.now()): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || sharedDeviceSignedOut()) return;
   try {
     const key = docsScrollKey(path);
     const current = read();

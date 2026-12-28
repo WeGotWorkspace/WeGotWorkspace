@@ -273,3 +273,37 @@ describe("busy invitee participant tags (#1614)", () => {
     expect(source.availability).not.toHaveBeenCalled();
   });
 });
+
+describe("outside working hours (#2933)", () => {
+  it("warns on a free teammate whose hours do not cover the event, with their hours", async () => {
+    const source = fakeSource();
+    source.teamMembers.mockResolvedValue([
+      { id: "ann", name: "Ann", isSelf: false, version: "1", workingHours: null },
+      {
+        id: "cy",
+        name: "Cy",
+        isSelf: false,
+        version: "1",
+        workingHours: {
+          timeZone: "Europe/Amsterdam",
+          days: [2].map((day) => ({ day, start: "12:00", end: "17:00" })),
+        },
+      },
+      { id: "dee", name: "Dee", isSelf: false, version: "1" },
+    ]);
+    renderSecondary(source, baseForm());
+    await settle();
+
+    expect(isBusy("Cy")).toBe(true);
+    expect(chipFor("Cy").getAttribute("aria-label")).toBe(
+      "Cy, Needs response, Outside working hours",
+    );
+    expect(await tooltipOf("Cy")).toMatch(
+      /Needs response.*Outside working hours.*Works 12:00.*17:00/,
+    );
+    // Busy still wins over working hours.
+    expect(chipFor("Ann").getAttribute("aria-label")).toBe(
+      "Ann, Needs response, Busy at this time",
+    );
+  });
+});

@@ -1,5 +1,5 @@
 import { CalendarDays, Sun } from "lucide-react";
-import { useId, useMemo, useState, type ComponentProps } from "react";
+import { useId, useMemo } from "react";
 import type { CalendarEventFormValue } from "@/calendar-core/src/calendar-editor-model";
 import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@/calendar-core/src/calendar-timezones";
 import type { ControlSize } from "@/ui/control-size";
 import { FieldLabelRow, useFieldLabelMode } from "@/ui/field-label-row";
-import { Input } from "@/ui/input";
+import { CommitTimeInput } from "@/ui/commit-time-input";
 import { LocaleDatePicker } from "@/ui/locale-date-picker";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
@@ -28,39 +28,6 @@ export type CalendarEventFormWhenProps = {
   disabled: boolean;
   onFieldChange: CalendarEventFormFieldChange;
 };
-
-/**
- * A time field that applies what you type when you leave it (or press Enter). The form
- * keeps the end after the start, so applying every keystroke would fight the typing:
- * "16:45" passes through "01:45" and the end would be pushed back each time.
- */
-function EventTimeInput({
-  value,
-  onCommit,
-  ...props
-}: Omit<ComponentProps<typeof Input>, "type" | "value" | "onChange" | "onBlur"> & {
-  value: string;
-  onCommit: (next: string) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft !== null && draft !== value && draft !== "") onCommit(draft);
-    setDraft(null);
-  };
-  return (
-    <Input
-      {...props}
-      type="time"
-      variant="ghost"
-      value={draft ?? value}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") commit();
-      }}
-    />
-  );
-}
 
 /** Start, end, all-day, and time zone rows for the shared event form. */
 export function CalendarEventFormWhen({
@@ -133,7 +100,7 @@ export function CalendarEventFormWhen({
           />
           <div className="calendar-event-dialog__time-slot" aria-hidden={form.allDay || undefined}>
             {!form.allDay ? (
-              <EventTimeInput
+              <CommitTimeInput
                 size={controlSize}
                 lang={locale}
                 value={form[timeField]}

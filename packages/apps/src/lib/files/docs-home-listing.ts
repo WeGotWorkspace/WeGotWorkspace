@@ -25,7 +25,7 @@ export const DOCS_HOME_LIST_EXTENSIONS = [...DOCS_HOME_EXTENSIONS, "docx", "gdoc
 /** The search index files `.gdoc` under `file`, not `document`. */
 export const DOCS_HOME_LIST_CATEGORIES = [...DOCS_HOME_CATEGORIES, "file"] as const;
 
-/** Page size for offset/limit pagination (matches the Mail `hasMore` pattern). */
+/** Page size for cursor paging (#3141). */
 export const DOCS_HOME_PAGE_SIZE = 50;
 
 /** Sort raw browse results newest-first (client-side safety net over server order). */
@@ -33,8 +33,8 @@ export function sortDocsHomeResults(
   results: readonly WgwUnifiedSearchResult[],
 ): WgwUnifiedSearchResult[] {
   return [...results].sort((a, b) => {
-    const am = a.modifiedAt ?? 0;
-    const bm = b.modifiedAt ?? 0;
+    const am = a.modifiedAt ? Date.parse(a.modifiedAt) || 0 : 0;
+    const bm = b.modifiedAt ? Date.parse(b.modifiedAt) || 0 : 0;
     if (bm !== am) return bm - am;
     return b.id - a.id;
   });

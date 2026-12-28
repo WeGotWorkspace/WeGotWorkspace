@@ -11,6 +11,8 @@ use App\Models\CalendarObject;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\Availability\AvailabilitySettings;
+use App\Services\Calendars\WorkingHours\WorkingHoursSchedule;
+use App\Services\Calendars\WorkingHours\WorkingHoursStore;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
@@ -59,6 +61,25 @@ final class AvailabilityCalDavFreeBusyTest extends WgwDatabaseTestCase
         $this->assertSame(['20300107T090000Z/20300107T100000Z', '20300107T150000Z/20300107T170000Z'], $this->freeBusyLines($reply));
         $this->assertStringContainsString('DTSTART:20300107T090000Z', $reply);
         $this->assertStringContainsString('DTEND:20300108T000000Z', $reply);
+    }
+
+    public function test_time_outside_working_hours_is_busy_unavailable(): void
+    {
+        $this->seedEventViaPdo('bob', 'a.ics', $this->eventIcs('a', ':20300107T100000Z', ':20300107T110000Z'));
+        $window = ['carol', 'bob', '20300107T000000Z', '20300108T000000Z'];
+        $off = $this->freeBusy(...$window);
+
+        app(WorkingHoursStore::class)->save('bob', new WorkingHoursSchedule(true, 'Europe/Amsterdam', WorkingHoursSchedule::default()->days));
+        $on = $this->freeBusy(...$window);
+
+        // Off: no BUSY-UNAVAILABLE at all. On: Amsterdam 09:00–17:00 is 08:00Z–16:00Z in January.
+        $this->assertStringNotContainsString('BUSY-UNAVAILABLE', $off);
+        $this->assertSame(['20300107T100000Z/20300107T110000Z'], $this->freeBusyLines($off));
+        $unfolded = str_replace("\r\n ", '', html_entity_decode($on));
+        preg_match_all('/^FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:(\S+)/m', $unfolded, $unavailable);
+        $this->assertSame(['20300107T000000Z/20300107T080000Z', '20300107T160000Z/20300108T000000Z'], $unavailable[1]);
+        preg_match_all('/^FREEBUSY:(\S+)/m', $unfolded, $busy);
+        $this->assertSame(['20300107T100000Z/20300107T110000Z'], $busy[1]);
     }
 
     public function test_switch_off_no_shared_team_and_unknown_answer_alike(): void

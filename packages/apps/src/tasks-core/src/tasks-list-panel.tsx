@@ -8,13 +8,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ChevronDown, CircleDashed } from "lucide-react";
+import { ChevronDown, CircleDashed, Pencil } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { Input } from "@/ui/input";
 import { ViewHeader } from "@/view-header/src/view-header";
 import { RefreshSpinIcon } from "@/refresh-spin/src/refresh-spin-icon";
 import { bindItemDragHandlers } from "@/list-item/src/use-delegated-list-item-events";
 import { WorkspaceList } from "@/workspace-list/src/workspace-list";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import { canWriteTaskList, taskListDotColor } from "@/lib/models/task-lists";
@@ -44,6 +45,8 @@ export type TasksListPanelProps = {
   viewLabel: string;
   /** Rows to show (view, header filter and search already applied). */
   displayTasks: Task[];
+  /** Done / total subtasks per parent task id (#1415). */
+  subtaskProgress?: ReadonlyMap<string, SubtaskProgress>;
   exitingTaskIds: ReadonlySet<string>;
   taskLists: TaskList[];
   activeId: string;
@@ -89,6 +92,8 @@ export type TasksListPanelProps = {
   /** The List / Board switch in the header; without it there is none. */
   viewMode?: TasksViewMode;
   onViewModeChange?: (mode: TasksViewMode) => void;
+  /** Set only on a tag view: opens the rename dialog for that tag (#2935). */
+  onEditTag?: () => void;
 };
 
 type TasksPaneHeaderProps = Pick<
@@ -109,6 +114,7 @@ type TasksPaneHeaderProps = Pick<
   | "searchInputRef"
   | "viewMode"
   | "onViewModeChange"
+  | "onEditTag"
 > & { count: number; countLabel: string; searchHidden: boolean };
 
 /** The pane header the list and the board share: title, count, view switch, filters, search. */
@@ -132,6 +138,7 @@ export function TasksPaneHeader({
   searchHidden,
   viewMode,
   onViewModeChange,
+  onEditTag,
 }: TasksPaneHeaderProps) {
   return (
     <ViewHeader
@@ -151,6 +158,15 @@ export function TasksPaneHeader({
       }
       actions={
         <div className="tasks-list-panel__header-actions flex items-center gap-2">
+          {onEditTag ? (
+            <IconButton
+              label={L.editTag}
+              onClick={onEditTag}
+              icon={<Pencil className="size-4" />}
+              size="md"
+              variant="outline"
+            />
+          ) : null}
           <TasksFilterMenu
             L={L}
             statusFilter={statusFilter}
@@ -190,6 +206,7 @@ export function TasksListPanel({
   onToggleSidebar,
   viewLabel,
   displayTasks,
+  subtaskProgress,
   exitingTaskIds,
   taskLists,
   activeId,
@@ -224,6 +241,7 @@ export function TasksListPanel({
   isItemDragging,
   viewMode,
   onViewModeChange,
+  onEditTag,
 }: TasksListPanelProps) {
   const multiSelecting = selectionMode || selectedIds.length > 1;
   const count = multiSelecting ? selectedIds.length : displayTasks.length;
@@ -250,6 +268,7 @@ export function TasksListPanel({
         searchHidden={multiSelecting}
         viewMode={viewMode}
         onViewModeChange={onViewModeChange}
+        onEditTag={onEditTag}
       />
     ),
     listTop: (
@@ -271,6 +290,7 @@ export function TasksListPanel({
       <TasksListRows
         L={L}
         displayTasks={displayTasks}
+        subtaskProgress={subtaskProgress}
         exitingTaskIds={exitingTaskIds}
         taskLists={taskLists}
         activeId={activeId}
@@ -420,6 +440,7 @@ function TasksQuickAddListMenu({
 function TasksListRows({
   L,
   displayTasks,
+  subtaskProgress,
   exitingTaskIds,
   taskLists,
   activeId,
@@ -437,6 +458,7 @@ function TasksListRows({
   TasksListPanelProps,
   | "L"
   | "displayTasks"
+  | "subtaskProgress"
   | "exitingTaskIds"
   | "taskLists"
   | "activeId"
@@ -476,6 +498,7 @@ function TasksListRows({
           L={L}
           taskList={taskList}
           taskLists={taskLists}
+          subtasks={subtaskProgress?.get(task.id)}
           canMutate={canWriteTaskList(taskList)}
           isTouch={isTouch}
           isExiting={exitingTaskIds.has(task.id)}
@@ -494,6 +517,7 @@ function TasksListRows({
       isItemDragging,
       isTouch,
       listsById,
+      subtaskProgress,
       taskLists,
       toggleComplete,
     ],

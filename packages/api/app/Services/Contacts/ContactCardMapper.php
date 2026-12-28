@@ -29,6 +29,47 @@ final class ContactCardMapper
      */
     public function toContactCard(Card $card, string $addressBookUri, string $username, bool $withMedia = true, ?JmapContactState $stateRow = null): array
     {
+        return self::withEmptyVCardParamsAsObjects($this->mapCard($card, $addressBookUri, $username, $withMedia, $stateRow));
+    }
+
+    /**
+     * A vCardProps tuple is jCard: [name, params, type, value] with params an
+     * object (RFC 7095 §3.3). PHP encodes an empty params array as [], so it
+     * goes out as {} (#3120).
+     *
+     * @param  array<string, mixed>  $contact
+     * @return array<string, mixed>
+     */
+    public static function withEmptyVCardParamsAsObjects(array $contact): array
+    {
+        if (! is_array($contact['vCardProps'] ?? null)) {
+            return $contact;
+        }
+        foreach ($contact['vCardProps'] as $i => $tuple) {
+            if (is_array($tuple) && array_key_exists(1, $tuple) && $tuple[1] === []) {
+                $contact['vCardProps'][$i][1] = new \stdClass;
+            }
+        }
+
+        return $contact;
+    }
+
+    /**
+     * The card as plain PHP arrays, for code that edits it (PUT/PATCH merge
+     * onto it) rather than sends it: empty jCard params stay [].
+     *
+     * @return array<string, mixed>
+     */
+    public function toPlainContactCard(Card $card, string $addressBookUri, string $username): array
+    {
+        return $this->mapCard($card, $addressBookUri, $username, true, null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapCard(Card $card, string $addressBookUri, string $username, bool $withMedia, ?JmapContactState $stateRow): array
+    {
         $raw = is_string($card->carddata) ? $card->carddata : (string) $card->carddata;
         $contact = $this->converter->cardFromVCard($raw, 'debug');
         if ($withMedia) {

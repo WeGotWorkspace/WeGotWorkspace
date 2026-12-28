@@ -1,18 +1,26 @@
 import type { CalendarEvent, CalendarEventsMap } from "@/lib/calendar-engine";
 
 /**
- * Render-only rows on the grid: Tasks due markers and teammates' busy blocks.
+ * Render-only rows on the grid: Tasks due markers, contact birthdays and teammates' busy blocks.
  * They never go through EventsAPI or Calendar JMAP, so drag, resize, delete
  * and edit stop here.
  */
 export function isRenderOnlyOverlayKey(key: string | undefined | null): boolean {
-  return isTaskDueOverlayKey(key) || parseAvailabilityOverlayKey(key) !== null;
+  return (
+    isTaskDueOverlayKey(key) ||
+    isBirthdayOverlayKey(key) ||
+    parseAvailabilityOverlayKey(key) !== null
+  );
 }
 
 export function isRenderOnlyOverlayEvent(
   event: Pick<CalendarEvent, "overlayKind" | "eventId" | "calendarId"> | undefined | null,
 ): boolean {
-  return isTaskDueOverlayEvent(event) || isAvailabilityOverlayEvent(event);
+  return (
+    isTaskDueOverlayEvent(event) ||
+    isBirthdayOverlayEvent(event) ||
+    isAvailabilityOverlayEvent(event)
+  );
 }
 
 // Tasks due markers: one render-only row per open task with a due date.
@@ -40,6 +48,31 @@ export function isTaskDueOverlayEvent(
 ): boolean {
   if (!event) return false;
   return event.overlayKind === TASK_DUE_OVERLAY_KIND || isTaskDueOverlayKey(event.eventId);
+}
+
+// Contact birthdays (#2934): one render-only all-day row per birthday shown.
+
+export const BIRTHDAY_OVERLAY_KEY_PREFIX = "birthday:";
+
+export const BIRTHDAY_OVERLAY_KIND = "birthday" as const;
+
+/** `birthday:{YYYY-MM-DD}:{cardId}`: one key per contact per year. */
+export function birthdayOverlayKey(date: string, cardId: string): string {
+  return `${BIRTHDAY_OVERLAY_KEY_PREFIX}${date}:${cardId}`;
+}
+
+export function isBirthdayOverlayKey(key: string | undefined | null): boolean {
+  return (
+    Boolean(key?.startsWith(BIRTHDAY_OVERLAY_KEY_PREFIX)) &&
+    key!.length > BIRTHDAY_OVERLAY_KEY_PREFIX.length
+  );
+}
+
+export function isBirthdayOverlayEvent(
+  event: Pick<CalendarEvent, "overlayKind" | "eventId"> | undefined | null,
+): boolean {
+  if (!event) return false;
+  return event.overlayKind === BIRTHDAY_OVERLAY_KIND || isBirthdayOverlayKey(event.eventId);
 }
 
 // Teammates' busy blocks (Team availability).
@@ -84,9 +117,14 @@ export function isAvailabilityOverlayEvent(
   );
 }
 
-/** Any render-only row (task dues, teammates' busy blocks) — they all carry `overlayKind`. */
+/** Any render-only row (task dues, birthdays, teammates' busy blocks) — they all carry `overlayKind`. */
 function isRenderOnlyRow(key: string, event: CalendarEvent): boolean {
-  return isTaskDueOverlayEvent(event) || isTaskDueOverlayKey(key) || event.overlayKind != null;
+  return (
+    isTaskDueOverlayEvent(event) ||
+    isTaskDueOverlayKey(key) ||
+    isBirthdayOverlayKey(key) ||
+    event.overlayKind != null
+  );
 }
 
 export function extractRenderOnlyOverlayEvents(events: CalendarEventsMap): CalendarEventsMap {

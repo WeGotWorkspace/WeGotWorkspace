@@ -90,9 +90,8 @@ final class FolderZipStreamer
             $mtime = is_array($stat) && (int) $stat['mtime'] > 0 ? (int) $stat['mtime'] : $this->directoryTime($key);
             $zip->addFile($path, $stream, $mtime, $size, $activity);
         } finally {
-            if (is_resource($stream)) {
-                fclose($stream);
-            }
+            // addFile() reads the stream to its end but leaves it open.
+            fclose($stream);
         }
     }
 

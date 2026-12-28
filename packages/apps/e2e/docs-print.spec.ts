@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "./helpers/live-test";
 import { openExportDoc } from "./helpers/docs-export-live";
 import { chooseSuggestingMode } from "./helpers/docs-live";
+import { printedFramePdf, printSnapshots, stubFramePrint } from "./helpers/print-frame";
 
 /** Optional: where to keep the printed PDF for a manual or `pdftotext` check. */
 const OUT_DIR = process.env.WGW_E2E_DOWNLOAD_DIR;
@@ -13,34 +14,6 @@ const LONG_TAIL = Array.from(
   (_, index) =>
     `\nParagraph ${index + 1}: the terms of this quote apply to every item listed above.\n`,
 ).join("");
-
-type PrintSnapshot = { theme: string | undefined; printing: boolean; imagesReady: boolean };
-
-declare global {
-  interface Window {
-    __printSnapshots?: PrintSnapshot[];
-  }
-}
-
-/** Replaces the print dialog: records what the page looked like when it would open. */
-async function stubPrint(page: Page) {
-  await page.addInitScript(() => {
-    window.__printSnapshots = [];
-    window.print = () => {
-      const images = [...document.querySelectorAll<HTMLImageElement>(".ProseMirror img")];
-      window.__printSnapshots?.push({
-        theme: document.documentElement.dataset.theme,
-        printing: document.body.classList.contains("text-editor-print-active"),
-        imagesReady:
-          images.length > 0 && images.every((img) => img.complete && img.naturalWidth > 0),
-      });
-    };
-  });
-}
-
-async function printSnapshots(page: Page): Promise<PrintSnapshot[]> {
-  return page.evaluate(() => window.__printSnapshots ?? []);
-}
 
 /** Select `word` in the editor, so typing replaces it. */
 async function selectWord(page: Page, word: string): Promise<void> {
@@ -72,7 +45,7 @@ test.describe("Docs: Print (live app)", () => {
   test("prints a dark-mode Doc on white paper, with its image, no comment marks and suggestions accepted", async ({
     page,
   }) => {
-    await stubPrint(page);
+    await stubFramePrint(page);
     await page.emulateMedia({ colorScheme: "dark" });
     const { baseName } = await openExportDoc(page, "e2e-print", LONG_TAIL);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -110,13 +83,17 @@ test.describe("Docs: Print (live app)", () => {
     expect(snapshot.theme).toBe("light");
     expect(snapshot.imagesReady).toBe(true);
 
-    // The print layout as the browser would print it.
+    // The print layout as the browser would print it: the frame's styles under print media.
     await page.emulateMedia({ media: "print", colorScheme: "dark" });
     const styles = await page.evaluate(() => {
+      const frame = window.__printedFrames?.[0];
+      const frameDoc = frame?.contentDocument;
+      const frameWin = frame?.contentWindow;
+      if (!frameDoc || !frameWin) throw new Error("no printed frame");
       const style = (selector: string) => {
-        const el = document.querySelector(selector);
+        const el = frameDoc.querySelector(selector);
         if (!el) throw new Error(`${selector} missing`);
-        return getComputedStyle(el);
+        return frameWin.getComputedStyle(el);
       };
       // Browsers report modern colour spaces (oklch); draw it to read plain RGB.
       const rgb = (color: string) => {
@@ -149,7 +126,7 @@ test.describe("Docs: Print (live app)", () => {
     // Dark text, not dark mode's light grey.
     expect(Math.max(...styles.textRgb)).toBeLessThan(100);
 
-    const pdf = await page.pdf({ preferCSSPageSize: true });
+    const pdf = await printedFramePdf(page);
     expect(pdfPageCount(pdf)).toBeGreaterThan(1);
     if (OUT_DIR) {
       await mkdir(OUT_DIR, { recursive: true });
@@ -157,9 +134,9 @@ test.describe("Docs: Print (live app)", () => {
     }
     await page.emulateMedia({ media: null, colorScheme: "dark" });
 
-    // Closing the print window puts the app back in dark mode.
-    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    // Printing never touched the page itself: still dark mode, no print layout on it.
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).not.toHaveClass(/text-editor-print-active/);
     await expect(page.locator("body")).not.toHaveClass(/text-editor-print-active/);
   });
 });

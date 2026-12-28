@@ -48,15 +48,13 @@ export const ConfirmDisable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(
-      canvas.getByRole("switch", { name: "Allow connected assistants enabled" }),
-    );
+    await userEvent.click(canvas.getByRole("switch", { name: "Allow connected assistants" }));
     const dialog = await body.findByRole("alertdialog");
     await expect(dialog).toHaveTextContent("Turn off connected assistants?");
     await expect(dialog).toHaveTextContent("People will need to connect again");
     await expect(
       canvas.getByRole("switch", {
-        name: "Allow connected assistants enabled",
+        name: "Allow connected assistants",
         hidden: true,
       }),
     ).toHaveAttribute("aria-checked", "true");

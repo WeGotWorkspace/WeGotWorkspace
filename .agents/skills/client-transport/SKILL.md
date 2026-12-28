@@ -20,6 +20,16 @@ An error that leaves the transport layer carries an HTTP status. A bare `Error` 
 - A JMAP `/set` rejection has no HTTP status. `httpStatusFromFlushError` (`lib/offline/core/outbox-error-status.ts`) translates it. When a new `setError.type` is permanent, add it to that mapping. Do not add a regex at the caller.
 - A condition that locally means "does not exist" or "no access", such as a failed path resolution, is also a status (`404` or `403`). Throw a typed error.
 
+## Server outage: like offline
+
+A server can be down while the device is online. The host then answers with a 502, 503 or 504 without the app's JSON body, or the request never gets an answer. Offline code treats both like a request that never reached the server (#3194):
+
+- `wgwFetch` turns a host outage answer (`isServerOutageResponse` in `lib/api/api-error.ts`) into a `ServerUnavailableError` (an `ApiError` with that status) and takes the tab offline (`reportServerOutage`). The app's own 503s carry JSON and a `code`, so they stay ordinary `ApiError`s.
+- Reads (GET, HEAD) and JMAP calls wait at most `RESPONSE_HEADERS_TIMEOUT_MS` for response headers; then they fail like a network error. Other writes have no timeout, since a backup or an import may take long.
+- A cache fallback or an outbox decision asks `isServerUnreachableError` (`lib/offline/core/browser-online.ts`), not `isFetchNetworkError`. That one stays for the low-level "no answer at all" check.
+- The reachability probe asks the API's `/health`, not the app shell, so a host that still serves the app while the API is down counts as unreachable.
+- `useConnectivity().offlineReason` is `"server"` when the device is online but the server is not; the account marker then says "Server unreachable".
+
 ## Live updates: the doorbell pattern
 
 A list that follows other people's changes does not poll on a timer. The JMAP push stream rings when its push type changes, and the app then pulls its `/changes` feed once; a backup poll runs only while push is down, and a short fast poll only while a WebRTC peer is connecting. Use the shared pull (`lib/live/use-push-pulled-list.ts`, request helpers in `lib/live/wgw-feed-request.ts`) and declare only the client, the push type and the backup poll. See [Doorbell pattern](../../../docs/architecture/jmap-push.md#doorbell-pattern). A new timer (`*_POLL_*` / `*_TICK_*` / `*_INTERVAL_*` / `*_RESYNC_*` constant, `setInterval` or `setTimeout` loop) needs a gate and a reason in `tools/network-polls-ratchet.test.mjs`, or CI fails. For a new live source (push type, declaration, conformance tests, `pnpm run live:new`) follow [live-source](../live-source/SKILL.md).

@@ -166,7 +166,7 @@ describe("SettingsAssistantsPane", () => {
       ],
     });
     expect(screen.getByText("Drive")).toBeTruthy();
-    expect(screen.getByText("Profile")).toBeTruthy();
+    expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.queryByText("offline_access")).toBeNull();
     expect(screen.queryByText("Stay connected")).toBeNull();
     expect(screen.queryByText("Connection")).toBeNull();

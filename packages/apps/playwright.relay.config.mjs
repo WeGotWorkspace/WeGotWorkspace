@@ -19,7 +19,7 @@ const webServer = Array.isArray(liveConfig.webServer)
         reuseExistingServer: false,
         command: server.command.replace(
           "env WGW_DISABLE_LOGIN_THROTTLE=1 ",
-          "env WGW_DISABLE_LOGIN_THROTTLE=1 WGW_RTC_TURN_TTL_SECONDS=120 WGW_RTC_RELAY_REQUESTS_PER_MINUTE=60 ",
+          "env WGW_DISABLE_LOGIN_THROTTLE=1 WGW_RTC_TURN_TTL_SECONDS=300 WGW_RTC_RELAY_REQUESTS_PER_MINUTE=60 ",
         ),
       };
     })

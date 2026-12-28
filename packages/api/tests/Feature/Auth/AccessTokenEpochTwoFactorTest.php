@@ -67,7 +67,7 @@ final class AccessTokenEpochTwoFactorTest extends WgwDatabaseTestCase
         $before = $this->epochOf('bob');
 
         $this->withBearer($this->accessTokenFor('alice'))
-            ->postJson('/api/v1/admin/users/bob/mfa-resets')->assertOk();
+            ->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
 
         $this->assertSame($before + 1, $this->epochOf('bob'));
         $this->assertRefused($old);
@@ -85,7 +85,7 @@ final class AccessTokenEpochTwoFactorTest extends WgwDatabaseTestCase
         $this->nextStep();
         $this->withBearer($settings)
             ->deleteJson('/api/v1/settings/totp', ['code' => $this->code($turnedOn['secret'])])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame($before, $this->epochOf('bob'));
         $this->assertAccepted($settings);

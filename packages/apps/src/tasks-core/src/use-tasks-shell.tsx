@@ -61,6 +61,7 @@ function tasksViewLabel(
   if (view === "state:in-process") return L.stateInProcess;
   if (view === "state:completed") return L.stateCompleted;
   if (view === "state:cancelled") return L.stateCancelled;
+  if (view.startsWith("tag:")) return view.slice(4);
   if (view.startsWith("priority:")) {
     const slug = view.slice(9);
     if (slug === "high") return L.priorityHigh;

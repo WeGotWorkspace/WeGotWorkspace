@@ -1,3 +1,5 @@
+import type { Temporal } from "@js-temporal/polyfill";
+
 export interface TimelineEvent {
   start: number;
   end: number;
@@ -86,4 +88,22 @@ export type TimelineGestureKind = "move" | "resize" | "create";
 export interface TimelineGestureSignalDetail {
   kind: TimelineGestureKind;
   gestureId: number;
+}
+
+/**
+ * A shaded stretch drawn behind the events (absolute axis units, like events): Team availability
+ * draws a teammate's time off work with it. Never interactive, never in a lane.
+ */
+export interface TimelineBackdrop {
+  start: number;
+  end: number;
+  color: string;
+}
+
+/** A backdrop before the grid places it: two instants and a colour. */
+export interface CalendarBackdrop {
+  key: string;
+  start: Temporal.Instant;
+  end: Temporal.Instant;
+  color: string;
 }
