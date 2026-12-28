@@ -15,7 +15,6 @@
 // With `WGW_SIGNAL_NAMES_OLD_APP_URL` it opens a real build of main from
 // before #3144 instead, served on that URL against the same API (for example
 // `vite preview` with the API proxy).
-import type { Request } from "@playwright/test";
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { openUser, OWNER, putDoc, removeQuietly, TEAMMATE } from "./helpers/docs-matrix";
 import { docsUrlForFile } from "./helpers/docs-live";
@@ -39,7 +38,7 @@ type Sent = { joinCaps: string[][]; types: string[] };
 /** Records the caps each join advertises and the type of every signal this context sends. */
 function recordSignals(context: BrowserContext): Sent {
   const sent: Sent = { joinCaps: [], types: [] };
-  context.on("request", (request: Request) => {
+  context.on("request", (request) => {
     if (request.method() !== "POST") return;
     const path = new URL(request.url()).pathname;
     const body = request.postDataJSON() as { caps?: string[]; type?: string } | null;
