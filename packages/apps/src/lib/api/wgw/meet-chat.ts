@@ -1,5 +1,4 @@
 import { apiErrorText } from "@/lib/api/wgw/error-text";
-import { dataUrlToBlob } from "./meet-chat-data-url";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
@@ -43,6 +42,7 @@ import {
   chatChannelWakeTargets,
   wakeAfterChatWrite,
 } from "@/lib/offline/meet-chat/meet-chat-wake";
+import { dataUrlToBlob } from "./meet-chat-data-url";
 
 export type { WgwChatChannel, WgwChatMessage };
 
