@@ -150,7 +150,7 @@ export function MailComposeForm({
   const editorElement = useMemo(
     () => (
       <TextEditor
-        className="mail-compose__body"
+        className="mail-compose__body editor-floating-bar"
         format="html"
         // Read when the editor starts; it holds the text from then on.
         content={current().html}

@@ -9,6 +9,7 @@ import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-l
 import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import { useDocsFonts } from "@/lib/use-docs-fonts";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { docsFontsDialog } from "@/docs-core/src/collab/docs-format-bar-config";
 
 type DocsController = ReturnType<typeof useDocsController>;
@@ -36,6 +37,8 @@ export function DocsMainPane({
   footerStart,
 }: DocsMainPaneProps) {
   const docFonts = useDocsFonts(fileKey === "mock" ? null : fileKey);
+  // From md the bar floats as a pill over the sheet (the editor's shared floating bar).
+  const barFloats = !useIsMobile();
   if (controller.loading) {
     return <p className="docs-workspace__loading">Loading…</p>;
   }
@@ -80,6 +83,7 @@ export function DocsMainPane({
         editable={!controller.readOnly}
         ariaLabel={controller.labels.editor}
         sheetFill
+        className={barFloats ? "editor-floating-bar" : undefined}
         viewSource={viewSource}
         formatBar={
           isPlainText || controller.readOnly

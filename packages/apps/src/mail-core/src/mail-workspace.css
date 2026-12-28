@@ -262,37 +262,22 @@
 }
 
 /*
- * The body grows with its text and the window scrolls, so the editor must not be a scroller of
- * its own: then its format bar sticks to the top of the window while a long message scrolls, as
- * in Docs. `clip` keeps a wide table or image from widening the window without making a scroller.
+ * The editor's shared floating bar, exactly as in Docs (text-editor.css,
+ * `.editor-floating-bar`, with its own defaults): the fields stay put and the message scrolls in
+ * its own sheet under the pill, fading out behind its buttons.
  */
 .mail-compose .text-editor.mail-compose__body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.mail-compose .text-editor.mail-compose__body .text-editor-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-x: clip;
-  overflow-y: visible;
-}
-
-/*
- * The bar on the window's paper, 1px up so it closes the gap under the header, and the text
- * fading out under it as in Docs (the Docs pill floats over a fading sheet). The fade hangs
- * below the bar; the editor's first line starts under it, so nothing is hidden at rest.
- */
-.mail-compose .text-editor.mail-compose__body > .text-editor-format-bar {
-  top: -1px;
-  background: var(--workspace-surface);
-}
-
-.mail-compose .text-editor.mail-compose__body > .text-editor-format-bar::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 100%;
-  height: var(--mail-compose-bar-fade, 1.25rem);
-  background: linear-gradient(to bottom, var(--workspace-surface), transparent);
-  pointer-events: none;
-}
-
-.mail-compose .text-editor.mail-compose__body > .text-editor-format-bar + * {
-  padding-top: var(--mail-compose-bar-fade, 1.25rem);
+  overflow-y: auto;
+  /* As the Docs canvas: room for the pill and its fade above the first line. */
+  padding-top: 7.75rem;
 }
 
 .mail-compose__attachments {
@@ -325,25 +310,13 @@
   }
 }
 
+/* The window passes its height down to the message's sheet, which is the one that scrolls. */
+.mail-compose-dialog .ui-modal-body {
+  @apply flex flex-col;
+}
+
 .mail-compose-dialog .mail-compose {
   @apply min-h-0 flex-1;
-}
-
-.mail-compose-dialog .mail-compose__body {
-  @apply min-h-0 flex-1 overflow-y-auto;
-}
-
-/*
- * The format bar as Docs shows it: bare buttons, no wash or line. It stays on top while the
- * text scrolls, on the dialog's own surface so the text goes under it; Attach at its end.
- */
-.mail-compose__body > .text-editor-format-bar {
-  position: sticky;
-  top: 0;
-  padding-inline: 0;
-  border-bottom: 0;
-  box-shadow: none;
-  background: var(--background, var(--workspace-surface));
 }
 
 .mail-recipients {
