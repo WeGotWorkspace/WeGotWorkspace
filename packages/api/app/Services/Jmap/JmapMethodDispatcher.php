@@ -69,8 +69,14 @@ use App\Services\Jmap\Methods\TaskNotificationSetMethod;
 use App\Services\Jmap\Methods\TaskQueryChangesMethod;
 use App\Services\Jmap\Methods\TaskQueryMethod;
 use App\Services\Jmap\Methods\TaskSetMethod;
+use App\Services\Jmap\Methods\TeamCandidateGetMethod;
+use App\Services\Jmap\Methods\TeamCandidateQueryChangesMethod;
+use App\Services\Jmap\Methods\TeamCandidateQueryMethod;
+use App\Services\Jmap\Methods\TeamChangesMethod;
+use App\Services\Jmap\Methods\TeamGetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
+use App\Services\Jmap\Methods\TeamSetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -160,6 +166,13 @@ final class JmapMethodDispatcher
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
         TeamMemberGetMethod::class,
         TeamMemberGetAvailabilityMethod::class,
+        // urn:wgw:jmap:teams (vendor Team rosters and member writes, #3227)
+        TeamGetMethod::class,
+        TeamChangesMethod::class,
+        TeamSetMethod::class,
+        TeamCandidateQueryMethod::class,
+        TeamCandidateQueryChangesMethod::class,
+        TeamCandidateGetMethod::class,
         // urn:wgw:jmap:mail (vendor; Mailboxes of the connected IMAP mailbox)
         MailboxGetMethod::class,
         // urn:ietf:params:jmap:quota (RFC 9425; one Drive quota per writable root)

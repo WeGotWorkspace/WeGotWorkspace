@@ -30,6 +30,8 @@ import { AutosaveStatusProvider, AutosaveStatusTag, useTrackAutosave } from "@/u
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { TeamMembersCard } from "@/share-ui/team-members-card";
+import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 export type SettingsTeamMembersDialogProps = {
   open: boolean;
@@ -93,6 +95,11 @@ function TeamMembersDialogBody({
     },
     [operations],
   );
+
+  // Another admin's change, in another tab or device, shows while the dialog is open (#3227).
+  useLivePull("Teams", () => (slug === null ? undefined : reload(slug)), {
+    enabled: open && slug !== null && wgwLiveApiEnabled(),
+  });
 
   useEffect(() => {
     if (!open || slug === null) return;

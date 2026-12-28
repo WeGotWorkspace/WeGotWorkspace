@@ -1,0 +1,99 @@
+{
+  "TeamsAccountCapability": {
+    "type": "object",
+    "description": "Account object of the vendor capability `urn:wgw:jmap:teams` (#3227): Team/get|changes|set and TeamCandidate/query|queryChanges|get. Not in an external user's session.",
+    "properties": {
+      "maxCandidatesPerQuery": {
+        "type": "integer",
+        "description": "The most ids one TeamCandidate/query returns; a larger `limit` is lowered to it."
+      },
+      "minCandidateTextLength": {
+        "type": "integer",
+        "description": "The shortest `filter.text` TeamCandidate/query accepts."
+      },
+      "pushType": {
+        "type": "string",
+        "enum": ["Team"],
+        "description": "The push type that rings when a Team the user is in changes."
+      }
+    },
+    "required": ["maxCandidatesPerQuery", "minCandidateTextLength", "pushType"]
+  },
+  "Team": {
+    "type": "object",
+    "description": "A Team as the caller reads it (Team/get). The account's Teams are the ones the caller is a member of; an organization admin also reads any other Team by id. Anyone else gets `notFound`, as for an unknown Team. Team/set changes `members` only, with the patches `members/{username}` (`{}` or `{\"isTeamAdmin\": true}` adds, `null` removes) and `members/{username}/isTeamAdmin` (appoint or dismiss), for a team admin of the Team or an organization admin; anyone else gets `notFound`. A Team that has a team admin keeps one (`forbidden`), a team admin is a member (`invalidProperties`), and create and destroy are `forbidden` (Team management is the organization admin's).",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The Team's slug, as in `principals/groups/{slug}`."
+      },
+      "name": {
+        "type": "string"
+      },
+      "members": {
+        "type": "object",
+        "description": "Members by username.",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TeamRosterMember"
+        }
+      },
+      "myRights": {
+        "$ref": "#/components/schemas/TeamRights"
+      }
+    },
+    "required": ["id", "name", "members", "myRights"]
+  },
+  "TeamRosterMember": {
+    "type": "object",
+    "description": "One member of a Team. A plain member of the Team reads `displayName` only; who may manage its members also reads `email` and `isTeamAdmin`.",
+    "properties": {
+      "displayName": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string",
+        "description": "Empty when the account has no address. Only for who may manage the Team's members."
+      },
+      "isTeamAdmin": {
+        "type": "boolean",
+        "description": "Only for who may manage the Team's members."
+      }
+    },
+    "required": ["displayName"]
+  },
+  "TeamRights": {
+    "type": "object",
+    "properties": {
+      "mayManageMembers": {
+        "type": "boolean",
+        "description": "A team admin of this Team, or an organization admin."
+      }
+    },
+    "required": ["mayManageMembers"]
+  },
+  "TeamCandidate": {
+    "type": "object",
+    "description": "A user a team admin may add to the Team (TeamCandidate/get). TeamCandidate/query (filter `teamId` and `text` of two characters or more; ids are usernames in order; `total` counts every match) is the only place where the team-admin role shows a user outside the caller's Teams. Each query spends one of the caller's 60 searches a minute (`serverUnavailable` with `retryAfter` when spent). TeamCandidate/get (arguments `teamId` and `ids`) returns only users a TeamCandidate/query in the same request found.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The username."
+      },
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string",
+        "description": "Empty when the account has no address."
+      },
+      "isMember": {
+        "type": "boolean",
+        "description": "Already a member of this Team."
+      }
+    },
+    "required": ["id", "username", "displayName", "email", "isMember"]
+  }
+}

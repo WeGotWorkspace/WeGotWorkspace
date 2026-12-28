@@ -3619,94 +3619,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamSlug}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List a Team's members
-         * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
-         */
-        get: operations["listTeamMembers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamSlug}/member-candidates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search users to add to a Team
-         * @description Users whose username, display name or email contains `q`, at most 20, ordered by username. The only place where the team-admin role shows a user outside the caller's Teams. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
-         */
-        get: operations["listTeamMemberCandidates"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamSlug}/members/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Add a member to a Team
-         * @description Idempotent. 404 for an unknown user. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
-         */
-        put: operations["addTeamMember"];
-        post?: never;
-        /**
-         * Remove a member from a Team
-         * @description Idempotent. Also removes the member's team-admin role for this Team. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team. The last team admin of the Team cannot be removed: 409 `last_team_admin`.
-         */
-        delete: operations["removeTeamMember"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamSlug}/admins/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Appoint a team admin
-         * @description Idempotent. The user must be a member of the Team (409 `not_a_member`). For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
-         */
-        put: operations["addTeamAdmin"];
-        post?: never;
-        /**
-         * Dismiss a team admin
-         * @description Idempotent. A team admin may dismiss themself, unless they are the last one: 409 `last_team_admin`. A Team may start without a team admin. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
-         */
-        delete: operations["removeTeamAdmin"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/calendars/subscriptions/{subscriptionId}": {
         parameters: {
             query?: never;
@@ -7319,7 +7231,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent. */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent. */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -8638,30 +8550,6 @@ export interface components {
             /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
             password: string;
         };
-        /** @description A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin). */
-        TeamMember: {
-            username: string;
-            displayName: string;
-            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
-            email?: string;
-            /** @description Only for who may manage the Team's members. */
-            isTeamAdmin?: boolean;
-        };
-        TeamMemberListResponse: {
-            list: components["schemas"]["TeamMember"][];
-        };
-        /** @description A user a team admin may add to the Team. This search is the only place where the team-admin role shows a user outside the caller's Teams. */
-        TeamMemberCandidate: {
-            username: string;
-            displayName: string;
-            /** @description Empty when the account has no address. */
-            email: string;
-            /** @description Already a member of this Team. */
-            isMember: boolean;
-        };
-        TeamMemberCandidateListResponse: {
-            list: components["schemas"]["TeamMemberCandidate"][];
-        };
         /** @description The API ids of what the Project bundles. `null` while an item is missing (ensure repairs it on the next read) and, for `driveFolderId`, until the Project folder exists. The default Project has no Drive folder: its Drive view is the whole Team Drive. */
         ProjectResources: {
             calendarId: string | null;
@@ -9878,6 +9766,52 @@ export interface components {
             contentTag?: string;
             versionId?: string | null;
             contentSha256?: string | null;
+        };
+        /** @description Account object of the vendor capability `urn:wgw:jmap:teams` (#3227): Team/get|changes|set and TeamCandidate/query|queryChanges|get. Not in an external user's session. */
+        TeamsAccountCapability: {
+            /** @description The most ids one TeamCandidate/query returns; a larger `limit` is lowered to it. */
+            maxCandidatesPerQuery: number;
+            /** @description The shortest `filter.text` TeamCandidate/query accepts. */
+            minCandidateTextLength: number;
+            /**
+             * @description The push type that rings when a Team the user is in changes.
+             * @enum {string}
+             */
+            pushType: "Team";
+        };
+        /** @description A Team as the caller reads it (Team/get). The account's Teams are the ones the caller is a member of; an organization admin also reads any other Team by id. Anyone else gets `notFound`, as for an unknown Team. Team/set changes `members` only, with the patches `members/{username}` (`{}` or `{"isTeamAdmin": true}` adds, `null` removes) and `members/{username}/isTeamAdmin` (appoint or dismiss), for a team admin of the Team or an organization admin; anyone else gets `notFound`. A Team that has a team admin keeps one (`forbidden`), a team admin is a member (`invalidProperties`), and create and destroy are `forbidden` (Team management is the organization admin's). */
+        Team: {
+            /** @description The Team's slug, as in `principals/groups/{slug}`. */
+            id: string;
+            name: string;
+            /** @description Members by username. */
+            members: {
+                [key: string]: components["schemas"]["TeamRosterMember"];
+            };
+            myRights: components["schemas"]["TeamRights"];
+        };
+        /** @description One member of a Team. A plain member of the Team reads `displayName` only; who may manage its members also reads `email` and `isTeamAdmin`. */
+        TeamRosterMember: {
+            displayName: string;
+            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
+            email?: string;
+            /** @description Only for who may manage the Team's members. */
+            isTeamAdmin?: boolean;
+        };
+        TeamRights: {
+            /** @description A team admin of this Team, or an organization admin. */
+            mayManageMembers: boolean;
+        };
+        /** @description A user a team admin may add to the Team (TeamCandidate/get). TeamCandidate/query (filter `teamId` and `text` of two characters or more; ids are usernames in order; `total` counts every match) is the only place where the team-admin role shows a user outside the caller's Teams. Each query spends one of the caller's 60 searches a minute (`serverUnavailable` with `retryAfter` when spent). TeamCandidate/get (arguments `teamId` and `ids`) returns only users a TeamCandidate/query in the same request found. */
+        TeamCandidate: {
+            /** @description The username. */
+            id: string;
+            username: string;
+            displayName: string;
+            /** @description Empty when the account has no address. */
+            email: string;
+            /** @description Already a member of this Team. */
+            isMember: boolean;
         };
     };
     responses: {
@@ -12881,7 +12815,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Team. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -19643,199 +19577,6 @@ export interface operations {
             };
             /** @description Too many attempts (`throttled`) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listTeamMembers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamMemberListResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listTeamMemberCandidates: {
-        parameters: {
-            query: {
-                q: string;
-            };
-            header?: never;
-            path: {
-                teamSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamMemberCandidateListResponse"];
-                };
-            };
-            /** @description `q` is shorter than two characters (`invalidProperties`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description More than 60 searches a minute by this caller; carries `Retry-After`. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    addTeamMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    removeTeamMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description The last team admin of the Team cannot be removed (`last_team_admin`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    addTeamAdmin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description The user is not a member of this Team (`not_a_member`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    removeTeamAdmin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["JmapNotFound"];
-            /** @description The last team admin of the Team cannot be dismissed (`last_team_admin`). */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

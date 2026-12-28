@@ -8,12 +8,12 @@
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { expect, test, type Page } from "./helpers/live-test";
 import { api, OWNER } from "./helpers/live-matrix";
+import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
 
 const TEAM = "team";
 const FILTER_KEY = "wgw.ui.projectFilter";
 
 type ProjectRow = { id: string; name: string };
-type MemberRow = { username: string; isTeamAdmin: boolean };
 
 /** The collection names a sidebar section lists, without its "All" row. */
 async function sectionNames(page: Page, heading: string): Promise<string[]> {
@@ -57,12 +57,12 @@ test.describe("Project filter across two apps", () => {
 
   test.beforeAll(async () => {
     // The dev install's Team has no team admin; creating a Project is a team admin's role.
-    const members = await api(OWNER, "GET", `/teams/${TEAM}/members`);
+    const members = await teamMembers(OWNER, TEAM);
     expect(members.status, "GET team members").toBe(200);
-    const me = (members.json as { list: MemberRow[] }).list.find((m) => m.username === OWNER);
+    const me = members.json.list.find((m) => m.username === OWNER);
     expect(me, `${OWNER} is a member of the Team`).toBeTruthy();
     if (!me!.isTeamAdmin) {
-      const res = await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`);
+      const res = await setTeamAdmin(OWNER, TEAM, OWNER, true);
       expect(res.status, "appoint team admin").toBe(204);
       appointedAdmin = true;
     }
@@ -77,7 +77,7 @@ test.describe("Project filter across two apps", () => {
       expect(purged.status, "purge the spec's Project").toBeLessThan(300);
     }
     // The only team admin stays (409 last_team_admin), so this only undoes it when another one exists.
-    if (appointedAdmin) await api(OWNER, "DELETE", `/teams/${TEAM}/admins/${OWNER}`);
+    if (appointedAdmin) await setTeamAdmin(OWNER, TEAM, OWNER, false);
   });
 
   test("create, switch Calendar to Tasks, reload, second tab, All Projects", async ({

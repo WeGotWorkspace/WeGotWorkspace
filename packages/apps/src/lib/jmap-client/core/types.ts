@@ -19,6 +19,8 @@ export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
+/** WGW vendor capability (#3227): Team/get|changes|set and TeamCandidate/query|get. */
+export const TEAMS_CAPABILITY = "urn:wgw:jmap:teams";
 /**
  * WGW vendor capability: Mailbox/get over the IMAP mailbox connected in Settings, with
  * RFC 8621 Mailbox objects. Becomes `urn:ietf:params:jmap:mail` once Email exists.

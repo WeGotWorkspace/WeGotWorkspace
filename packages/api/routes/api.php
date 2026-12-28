@@ -87,7 +87,6 @@ use App\Http\Controllers\Api\V1\System\HealthController;
 use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
-use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
 use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
@@ -292,17 +291,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
-    // Member management by a team admin of the Team or an organization admin (#2278).
-    // The controller answers a Team the caller may not manage like an unknown Team.
-    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
-        ->group(function (): void {
-            Route::get('members', [TeamMembersController::class, 'index']);
-            Route::get('member-candidates', [TeamMembersController::class, 'candidates']);
-            Route::put('members/{username}', [TeamMembersController::class, 'store']);
-            Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
-            Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
-            Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
-        });
+    // Team rosters and member writes are JMAP since #3227 (Team/*, TeamCandidate/*).
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);
     Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');

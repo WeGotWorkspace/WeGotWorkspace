@@ -214,8 +214,11 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     public function test_row_6_no_admin_or_team_admin_surfaces(): void
     {
         $this->asGuest()->getJson('/api/v1/admin/state')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/teams/team/members')->assertForbidden();
-        $this->asGuest()->putJson('/api/v1/teams/team/admins/bob')->assertForbidden();
+        // Team rosters and member writes are JMAP (#3227): a guest's session has no teams capability.
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::TEAMS], [
+            ['Team/set', ['accountId' => $this->guest->username, 'update' => ['team' => ['members/bob/isTeamAdmin' => true]]], 'c0'],
+        ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        $this->assertArrayNotHasKey(JmapCapabilities::TEAMS, $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk()->json('capabilities'));
     }
 
     public function test_row_7_no_team_or_project_creation(): void
@@ -240,7 +243,9 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->asGuest()->getJson('/api/v1/files/shares/principals')->assertForbidden();
         $this->asGuest()->getJson('/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
         $this->asGuest()->getJson('/api/v1/calendars/scheduling/invitees')->assertForbidden();
-        $this->asGuest()->getJson('/api/v1/teams/team/member-candidates')->assertForbidden();
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::TEAMS], [
+            ['TeamCandidate/query', ['accountId' => $this->guest->username, 'filter' => ['teamId' => 'team', 'text' => 'bob']], 'c0'],
+        ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
         $this->asGuest()->getJson('/api/v1/search/results?q=bob')->assertForbidden();
 
         // A guest is in no Team, so the colleague rule gives no colleagues.

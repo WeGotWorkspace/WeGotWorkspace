@@ -6,13 +6,12 @@
 // and every tab shows it.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
+import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const TEAM = "team";
 /** /settings/state: the first read plus one for the first push state; one retry of slack. */
 const SETTINGS_LIMIT = 3;
-
-type MemberRow = { username: string; isTeamAdmin: boolean };
 
 function isRead(request: Request, pathname: RegExp): boolean {
   const url = new URL(request.url());
@@ -62,10 +61,10 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
     const name = `E2E Shared Read ${Date.now()}`;
     let appointedAdmin = false;
     let projectId: string | null = null;
-    const members = await api(OWNER, "GET", `/teams/${TEAM}/members`);
-    const me = (members.json as { list: MemberRow[] }).list.find((m) => m.username === OWNER);
+    const members = await teamMembers(OWNER, TEAM);
+    const me = members.json.list.find((m) => m.username === OWNER);
     if (me && !me.isTeamAdmin) {
-      expect((await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`)).status).toBe(204);
+      expect((await setTeamAdmin(OWNER, TEAM, OWNER, true)).status).toBe(204);
       appointedAdmin = true;
     }
     const context = await openUser(browser, OWNER);
@@ -109,7 +108,7 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
         await api(OWNER, "POST", `/projects/${projectId}/archive`);
         await api(OWNER, "DELETE", `/projects/${projectId}`);
       }
-      if (appointedAdmin) await api(OWNER, "DELETE", `/teams/${TEAM}/admins/${OWNER}`);
+      if (appointedAdmin) await setTeamAdmin(OWNER, TEAM, OWNER, false);
     }
   });
 });

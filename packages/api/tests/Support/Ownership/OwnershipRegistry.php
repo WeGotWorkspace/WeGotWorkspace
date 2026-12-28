@@ -98,19 +98,6 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /teams/{teamSlug}/members',
-            'GET /teams/{teamSlug}/member-candidates',
-            'PUT /teams/{teamSlug}/members/{username}',
-            'DELETE /teams/{teamSlug}/members/{username}',
-            'PUT /teams/{teamSlug}/admins/{username}',
-            'DELETE /teams/{teamSlug}/admins/{username}',
-        ] as $operation) {
-            $exempt[$operation] = [
-                'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
-            ];
-        }
-        foreach ([
             'GET /projects',
             'POST /projects',
             'GET /projects/{projectId}',
@@ -157,6 +144,7 @@ final class OwnershipRegistry
             'POST /auth/mfa-challenges/{challenge}/setup' => 'Second sign-in step the admin policy asks for: turns on two-factor for the challenge\'s own user (TwoFactorPolicySignInTest::test_confirming_a_code_turns_it_on_and_signs_in_with_recovery_codes).',
             'POST /auth/mfa-challenges/{challenge}/skip' => 'Second sign-in step before the policy deadline: signs in the challenge\'s own user (TwoFactorPolicySignInTest::test_a_setup_challenge_only_works_for_its_own_client).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
+            self::jmapKey('TeamCandidate/queryChanges') => 'Always cannotCalculateChanges before reading anything (#3227); TeamCandidate/query holds the Team check (TeamsJmapOwnershipTest).',
             'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
         foreach ($noObject as $operation => $why) {

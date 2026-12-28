@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { api, OWNER, passwordFor } from "./live-matrix";
+import { setTeamAdmin } from "./teams-jmap";
 
 /** Project collaborators (#2841): a Team with a lead (team admin) and a mate, a Project, a guest. */
 
@@ -45,7 +46,7 @@ export async function collaboratorWorld(): Promise<CollaboratorWorld> {
   for (const member of [lead, mate]) {
     await ok(api(OWNER, "PUT", `/admin/groups/${team}/members/${member}`));
   }
-  await ok(api(OWNER, "PUT", `/teams/${team}/admins/${lead}`));
+  await ok(setTeamAdmin(OWNER, team, lead, true));
   const project = (await ok(
     api(lead, "POST", "/projects", { teamSlug: team, name: `Launch ${run}` }),
   )) as CollaboratorWorld["project"];

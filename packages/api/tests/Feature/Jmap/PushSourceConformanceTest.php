@@ -9,6 +9,7 @@ use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use Illuminate\Support\Facades\Cache;
@@ -55,7 +56,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'teams',
     ];
 
     protected function setUp(): void
@@ -170,6 +171,11 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 $response = $this->withBearer($alice())->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
                 $this->assertContains($response->getStatusCode(), [200, 201]);
             }, ['alice', 'bob']],
+            // The team admin appoints bob over JMAP (#3227): both members read the role.
+            'teams' => [fn () => $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                'using' => [JmapCapabilities::CORE, JmapCapabilities::TEAMS],
+                'methodCalls' => [['Team/set', ['accountId' => 'alice', 'update' => ['team' => ['members/bob/isTeamAdmin' => true]]], 'c0']],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.updated', ['team' => null]), ['alice', 'bob']],
         ];
     }
 

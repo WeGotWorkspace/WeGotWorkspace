@@ -5,6 +5,7 @@ import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live
 import { admitFirstKnocker, meetLobby, openGuest } from "./helpers/meet-guest-chat";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 import { TrafficMeter } from "./helpers/traffic-meter";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Manual measurement for #2804, skipped unless `WGW_MEET_MEASURE=1`: how long
@@ -840,7 +841,7 @@ async function mctUsers(count: number): Promise<string[]> {
 /** A fresh channel in the Team (the admin adds it as Team admin, then leaves the Team). */
 async function teamChannel(name: string): Promise<string> {
   ensureCreated(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${OWNER}`), "admin in");
-  ensureCreated(await api(OWNER, "PUT", `/teams/${TEAM}/admins/${OWNER}`), "Team admin");
+  ensureCreated(await setTeamAdmin(OWNER, TEAM, OWNER, true), "Team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name,
     kind: "channel",

@@ -29,6 +29,7 @@ final class ExternalUserGate
         JmapCapabilities::MAIL,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
+        JmapCapabilities::TEAMS,
         JmapCapabilities::QUOTA,
     ];
 

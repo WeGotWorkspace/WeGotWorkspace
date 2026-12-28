@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/wgw/http";
 import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import { setTeamAdmins } from "@/lib/api/wgw/teams";
 import type {
   WgwAdminStateResponse,
   WgwAdminSettingsSaveRequest,
@@ -689,19 +690,12 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         const before = (await fetchAdminState(opts)).groups.find((group) => group.name === slug);
         const current = before?.teamAdmins ?? [];
         const wanted = input.teamAdmins;
-        const changes = [
-          ...wanted.filter((u) => !current.includes(u)).map((u) => ["PUT", u] as const),
-          ...current.filter((u) => !wanted.includes(u)).map((u) => ["DELETE", u] as const),
-        ];
-        for (const [method, username] of changes) {
-          const path = `/teams/${encodeURIComponent(slug)}/admins/${encodeURIComponent(username)}`;
-          const roleRes = await wgwFetch(path, { method, signal: opts?.signal });
-          if (!roleRes.ok)
-            throw new WgwRequestError(
-              `${method} ${path} failed (${roleRes.status})`,
-              roleRes.status,
-            );
-        }
+        // One Team/set for every role change (#3227); dismissals are applied after appointments,
+        // so the Team keeps a team admin while the list moves from one to another.
+        await setTeamAdmins(slug, {
+          ...Object.fromEntries(current.filter((u) => !wanted.includes(u)).map((u) => [u, false])),
+          ...Object.fromEntries(wanted.filter((u) => !current.includes(u)).map((u) => [u, true])),
+        });
       }
       wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Teams\TeamMemberDirectory;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -88,6 +89,13 @@ final class JmapCapabilities
      * Principal/getAvailability so a later move is a rename.
      */
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
+
+    /**
+     * Vendor Teams (#3227): `Team` (name and members; get, changes, set) and
+     * `TeamCandidate` (the users a team admin may add; query, get). Admin-side
+     * Team management (create, rename, delete) is not part of it.
+     */
+    public const TEAMS = 'urn:wgw:jmap:teams';
 
     /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
@@ -281,6 +289,21 @@ final class JmapCapabilities
             'maxWeeksPerCall' => 54,
             'maxPersonWeeksPerCall' => 540,
             'pushType' => 'TeamAvailability',
+        ];
+    }
+
+    /**
+     * urn:wgw:jmap:teams account-level capability object (#3227). `pushType`
+     * names the push type that rings when a Team the user is in changes.
+     *
+     * @return array{maxCandidatesPerQuery: int, minCandidateTextLength: int, pushType: string}
+     */
+    public static function teamsAccountCapability(): array
+    {
+        return [
+            'maxCandidatesPerQuery' => TeamMemberDirectory::CANDIDATE_LIMIT,
+            'minCandidateTextLength' => TeamMemberDirectory::CANDIDATE_MIN_QUERY,
+            'pushType' => 'Team',
         ];
     }
 

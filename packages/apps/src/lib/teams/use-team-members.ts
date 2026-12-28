@@ -1,39 +1,72 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
+import { useLivePull, type LiveRing } from "@/lib/live/use-live-pull";
 import { defaultTeamMembersOperations } from "@/lib/teams/team-members-source";
 
 /** One member of a Team as every member may read it: name and username. */
 export type TeamMemberSummary = { username: string; displayName: string };
 
-const MAX_AGE_MS = 5 * 60_000;
-const cache = new Map<string, { at: number; members: Promise<TeamMemberSummary[]> }>();
+const cache = new Map<string, Promise<TeamMemberSummary[]>>();
+/** The `Team` state of the last ring this page took in; null before the first. */
+let seenTeamState: string | null = null;
+/** Moves each time the cached rosters are dropped; every mounted header then reads again. */
+let rosterGeneration = 0;
 
 /**
- * The Team's members, read once per Team and kept for a few minutes: a header shows
- * them on every folder and document, which must not cost a request each time.
+ * The Team's members, read once per Team and kept until the `Team` push type rings (#3227):
+ * a header shows them on every folder and document, which must not cost a request each time.
  */
 function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
   const hit = cache.get(teamSlug);
-  if (hit && Date.now() - hit.at < MAX_AGE_MS) return hit.members;
+  if (hit) return hit;
   const members = defaultTeamMembersOperations()
     .listMembers(teamSlug)
     .then((list) =>
       list.map((member) => ({ username: member.username, displayName: member.displayName })),
     );
-  cache.set(teamSlug, { at: Date.now(), members });
+  cache.set(teamSlug, members);
   // A failed read is not kept: the next header tries again.
   members.catch(() => cache.delete(teamSlug));
   return members;
 }
 
 /**
+ * Drops the cached rosters when the `Team` state moved, and returns the roster generation. The
+ * first ring of the page only records the state, so opening the app costs no second read.
+ */
+function takeTeamRing({ states }: LiveRing): number {
+  const state = states.Team;
+  if (state === undefined || state === seenTeamState) return rosterGeneration;
+  const first = seenTeamState === null;
+  seenTeamState = state;
+  if (!first) {
+    cache.clear();
+    rosterGeneration += 1;
+  }
+  return rosterGeneration;
+}
+
+/** Test-only: forget the cached rosters and the last `Team` state. */
+export function resetTeamMembersCacheForTests(): void {
+  cache.clear();
+  seenTeamState = null;
+  rosterGeneration = 0;
+}
+
+/**
  * Members of `teamSlug`. Null when there is no Team (a Personal place), while the list loads
- * and when the read failed: callers that filter by Team then keep everything.
+ * and when the read failed: callers that filter by Team then keep everything. A change to the
+ * Team's members reloads it.
  */
 export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberSummary[] | null {
   const [state, setState] = useState<{
     slug: string;
     members: TeamMemberSummary[] | null;
   } | null>(null);
+  const [generation, setGeneration] = useState(rosterGeneration);
+  // Every header reloads after a change; the first one fills the cache for the others.
+  const onRing = useCallback((ring: LiveRing) => setGeneration(takeTeamRing(ring)), []);
+  useLivePull("Teams", onRing, { enabled: Boolean(teamSlug) && wgwLiveApiEnabled() });
   useEffect(() => {
     if (!teamSlug) return;
     let active = true;
@@ -48,7 +81,7 @@ export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberS
     return () => {
       active = false;
     };
-  }, [teamSlug]);
+  }, [teamSlug, generation]);
   return teamSlug && state?.slug === teamSlug ? state.members : null;
 }
 

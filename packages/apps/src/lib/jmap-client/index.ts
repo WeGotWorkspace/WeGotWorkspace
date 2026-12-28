@@ -67,6 +67,7 @@ export {
   TASKS_CAPABILITY,
   CHAT_CAPABILITY,
   AVAILABILITY_CAPABILITY,
+  TEAMS_CAPABILITY,
   type GetResponse,
   type JmapId,
   type JmapInvocation,

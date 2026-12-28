@@ -28,13 +28,14 @@ export function mockTeamSeed(): MockTeamSeed {
   };
 }
 
-function notFound(method: string, path: string): WgwRequestError {
-  return new WgwRequestError(`${method} ${path} failed (404): Team not found.`, 404);
+function refused(status: number, type: string, description: string): WgwRequestError {
+  return new WgwRequestError(description, status, type, description);
 }
 
 /**
- * In-memory stand-in for `/api/v1/teams/{teamSlug}/…` with the server's rules: an unknown Team
- * or user is 404, only a member can be team admin (409), removing a member removes the role,
+ * In-memory stand-in for `Team/get`, `Team/set` and `TeamCandidate/query|get` (#3227) with the
+ * server's rules and the statuses the live transport gives them: an unknown Team is 404, an
+ * unknown user or a team admin who is not a member is 400, removing a member removes the role,
  * and a search needs two characters (400) and returns at most 20 people.
  */
 export function createMockTeamMembersOperations(
@@ -42,20 +43,20 @@ export function createMockTeamMembersOperations(
   directory: Person[] = MOCK_TEAM_DIRECTORY,
 ): TeamMembersOperations {
   const teams = structuredClone(seed);
-  const team = (slug: string, method: string, rest: string) => {
+  const team = (slug: string) => {
     const found = teams[slug];
-    if (!found) throw notFound(method, `/teams/${slug}/${rest}`);
+    if (!found) throw refused(404, "notFound", "Team not found.");
     return found;
   };
-  const person = (username: string, method: string, path: string): Person => {
+  const person = (username: string): Person => {
     const found = directory.find((entry) => entry.username === username);
-    if (!found) throw new WgwRequestError(`${method} ${path} failed (404): User not found.`, 404);
+    if (!found) throw refused(400, "invalidProperties", "User not found.");
     return found;
   };
 
   return {
     listMembers: async (slug) => {
-      const { members, teamAdmins } = team(slug, "GET", "members");
+      const { members, teamAdmins } = team(slug);
       return directory
         .filter((entry) => members.includes(entry.username))
         .map((entry): TeamMember => ({
@@ -64,13 +65,10 @@ export function createMockTeamMembersOperations(
         }));
     },
     searchCandidates: async (slug, query) => {
-      const { members } = team(slug, "GET", "member-candidates");
+      const { members } = team(slug);
       const needle = query.trim().toLowerCase();
       if (needle.length < TEAM_CANDIDATE_MIN_QUERY) {
-        throw new WgwRequestError(
-          `GET /teams/${slug}/member-candidates failed (400): q must be at least 2 characters.`,
-          400,
-        );
+        throw refused(400, "invalidArguments", "text must be at least 2 characters.");
       }
       return directory
         .filter((entry) =>
@@ -83,28 +81,25 @@ export function createMockTeamMembersOperations(
         }));
     },
     addMember: async (slug, username) => {
-      const found = team(slug, "PUT", `members/${username}`);
-      person(username, "PUT", `/teams/${slug}/members/${username}`);
+      const found = team(slug);
+      person(username);
       if (!found.members.includes(username)) found.members.push(username);
     },
     removeMember: async (slug, username) => {
-      const found = team(slug, "DELETE", `members/${username}`);
+      const found = team(slug);
       found.members = found.members.filter((entry) => entry !== username);
       found.teamAdmins = found.teamAdmins.filter((entry) => entry !== username);
     },
     appointTeamAdmin: async (slug, username) => {
-      const found = team(slug, "PUT", `admins/${username}`);
-      person(username, "PUT", `/teams/${slug}/admins/${username}`);
+      const found = team(slug);
+      person(username);
       if (!found.members.includes(username)) {
-        throw new WgwRequestError(
-          `PUT /teams/${slug}/admins/${username} failed (409): Only a member of the team can be its team admin.`,
-          409,
-        );
+        throw refused(400, "invalidProperties", "Only a member of the team can be its team admin.");
       }
       if (!found.teamAdmins.includes(username)) found.teamAdmins.push(username);
     },
     dismissTeamAdmin: async (slug, username) => {
-      const found = team(slug, "DELETE", `admins/${username}`);
+      const found = team(slug);
       found.teamAdmins = found.teamAdmins.filter((entry) => entry !== username);
     },
   };
