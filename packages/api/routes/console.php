@@ -13,6 +13,7 @@ use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\CardTextIndex;
@@ -637,6 +638,13 @@ Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $ima
 
     return Command::SUCCESS;
 })->purpose('Delete outside link preview images and icons that no message used for 180 days');
+
+Artisan::command('wgw:collab:prune', function (CollabUpdateLog $log): int {
+    $deleted = $log->prune();
+    $this->info(sprintf('Deleted %d collab epoch archive(s).', $deleted));
+
+    return Command::SUCCESS;
+})->purpose('Delete collab epoch archives outside the newest 3 of their document and older than 30 days, and unreferenced collab log blobs');
 
 Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
     $deleted = $retention->prune();
