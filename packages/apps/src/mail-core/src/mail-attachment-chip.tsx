@@ -62,12 +62,9 @@ export function MailAttachmentChip({
   return (
     <span className="file-tile-host mail-attachment" data-corner={corner ? "true" : undefined}>
       {onOpen ? (
-        <button
-          type="button"
-          className="drive-file-tile mail-attachment__tile"
-          aria-label={`${downloadLabel ?? "Download"} ${attachment.name}`}
-          onClick={onOpen}
-        >
+        <button type="button" className="drive-file-tile mail-attachment__tile" onClick={onOpen}>
+          {/* Named "Download" plus what the tile shows, so the visible text is in the name. */}
+          <span className="sr-only">{downloadLabel ?? "Download"} </span>
           {content}
         </button>
       ) : (
