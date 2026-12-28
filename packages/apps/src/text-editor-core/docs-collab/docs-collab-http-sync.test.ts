@@ -276,7 +276,7 @@ describe("DocsCollabHttpSync edits typed before the peer is listed", () => {
     try {
       const doc = new Y.Doc();
       let roster: Array<{ id: string; name: string; caps: string[]; connected: boolean }> = [];
-      const sent: Array<{ to: string; type: "yjs" | "yjs-sv" }> = [];
+      const sent: Array<{ to: string; type: "yjs" | "yjs_sv" }> = [];
       const sync = new DocsCollabHttpSync({
         now: () => Date.now(),
         peers: () => roster,
@@ -302,7 +302,7 @@ describe("DocsCollabHttpSync edits typed before the peer is listed", () => {
       roster = [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }];
       sync.evaluate();
 
-      expect(sent.map((row) => row.type)).toEqual(["yjs-sv", "yjs"]);
+      expect(sent.map((row) => row.type)).toEqual(["yjs_sv", "yjs"]);
       expect(sent.every((row) => row.to === "peer-b")).toBe(true);
       sync.stop();
     } finally {
