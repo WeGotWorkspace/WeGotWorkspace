@@ -13,7 +13,9 @@ import {
   wgwGuestSharePath,
   wgwIsGuestSession,
   wgwReadJson,
+  wgwSignedInUsername,
 } from "@/lib/api/wgw/http";
+import { createTabSharedRead, TAB_READ_KEEP_MS } from "@/lib/api/wgw/tab-shared-read";
 import type {
   WgwDriveDirectoryEntry,
   WgwDriveSearchResponse,
@@ -50,6 +52,19 @@ function pathQuery(path: string): string {
   return `path=${encodeURIComponent(normalizePath(path))}`;
 }
 
+/** `GET /files/starred`: the Drive list, its sidebar and the offline outbox ask together on open. */
+const starredRead = createTabSharedRead<string[]>({
+  load: async () => {
+    const res = await wgwFetch("/files/starred", { method: "GET" });
+    if (!res.ok) throw new WgwRequestError(`GET /files/starred failed (${res.status})`, res.status);
+    const payload = (await wgwReadJson(res)) as WgwDriveStarsResponse;
+    return payload.list ?? [];
+  },
+  identity: () => wgwSignedInUsername() ?? "",
+  keepMs: TAB_READ_KEEP_MS,
+  dropOnPush: true,
+});
+
 /** Drive `POST|DELETE /files/star` — used by Drive and Notes (Docs-identical). */
 export async function setDriveFileStar(
   path: string,
@@ -57,12 +72,14 @@ export async function setDriveFileStar(
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
   const target = `/files/star?${pathQuery(path)}`;
-  if (starred) {
-    await postJson(target, {}, opts);
-    return;
-  }
-  const res = await wgwFetch(target, { method: "DELETE", signal: opts?.signal });
-  if (!res.ok) throw new WgwRequestError(`DELETE /files/star failed (${res.status})`, res.status);
+  await starredRead.afterWrite(async () => {
+    if (starred) {
+      await postJson(target, {}, opts);
+      return;
+    }
+    const res = await wgwFetch(target, { method: "DELETE", signal: opts?.signal });
+    if (!res.ok) throw new WgwRequestError(`DELETE /files/star failed (${res.status})`, res.status);
+  });
 }
 
 function isVisibleDriveEntry(entry: WgwDriveDirectoryEntry): boolean {
@@ -311,11 +328,7 @@ function createSharedDriveOperations(): Pick<
       return found;
     },
     async listStars(opts) {
-      const res = await wgwFetch("/files/starred", { method: "GET", signal: opts?.signal });
-      if (!res.ok)
-        throw new WgwRequestError(`GET /files/starred failed (${res.status})`, res.status);
-      const payload = (await wgwReadJson(res)) as WgwDriveStarsResponse;
-      return payload.list ?? [];
+      return [...(await starredRead.read(opts))];
     },
     async setStar(input, opts) {
       await setDriveFileStar(input.path, input.starred, opts);

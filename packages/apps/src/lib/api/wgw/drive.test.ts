@@ -23,6 +23,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwErrorMessageFromBody: (_body: string, status: number) => String(status),
   wgwFetchPrincipal,
   wgwGuestSharePath,
+  wgwSignedInUsername: () => "alice",
 }));
 
 import {

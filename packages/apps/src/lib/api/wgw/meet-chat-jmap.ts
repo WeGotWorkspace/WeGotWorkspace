@@ -1,9 +1,9 @@
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   CHAT_CAPABILITY,
   CORE_CAPABILITY,
-  JmapClient,
+  type JmapClient,
   JmapMethodError,
   type GetResponse,
   type JmapSetError,
@@ -11,19 +11,9 @@ import {
 } from "@/lib/jmap-client";
 import { getInChunks, maxObjectsInGet } from "@/lib/jmap-client/core/get-chunks";
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 /** Fresh inbound client — JmapClient tracks per-type sync states. */
 export function createMeetChatJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 /**

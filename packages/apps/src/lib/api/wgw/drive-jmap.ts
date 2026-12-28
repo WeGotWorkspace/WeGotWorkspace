@@ -1,11 +1,12 @@
-import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
+import { withCallerSignal } from "@/lib/jmap-client/core/caller-signal";
+import { DriveTransportError, fetchDriveUser } from "@/lib/api/wgw/drive-user";
 import {
-  wgwApiBaseUrl,
-  wgwFetch,
-  wgwGuestSharePath,
-  wgwIsGuestSession,
-  wgwReadJson,
-} from "@/lib/api/wgw/http";
+  createWgwJmapClient,
+  toApiRelativePath,
+  wgwSessionOwner,
+} from "@/lib/api/wgw/wgw-jmap-client";
+import { UnexpectedApiResponseError } from "@/lib/api/api-error";
+import { wgwFetch, wgwGuestSharePath, wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { fetchDriveSharedWithMe } from "@/lib/api/wgw/drive-shares";
 import { collaboratorProjectFolders } from "@/lib/api/wgw/drive-project-folders";
 import {
@@ -30,12 +31,7 @@ import {
   rememberDriveSessionCapabilities,
   type DriveUploadCapabilities,
 } from "@/lib/api/wgw/drive-upload-capabilities";
-import { withoutLegacyData } from "@/lib/api/wgw/legacy-data";
-import type {
-  WgwDriveDirectoryEntry,
-  WgwDriveUserData,
-  WgwDriveUserResponse,
-} from "@/lib/api/wgw/types";
+import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import type { DriveMutationOpts, DriveUIData, DriveUploadProgress } from "@/lib/files/drive-types";
 
 export { DRIVE_READ_BLOB_MAX_BYTES, DriveFileTooLargeToOpenError };
@@ -81,13 +77,7 @@ export class UnsupportedDrivePathError extends Error {
   }
 }
 
-/** HTTP failure from Drive context or an RFC 8620 blob endpoint. */
-export class DriveTransportError extends ApiError {
-  constructor(message: string, status: number) {
-    super(message, status);
-    this.name = "DriveTransportError";
-  }
-}
+export { DriveTransportError, fetchDriveUser } from "@/lib/api/wgw/drive-user";
 
 export type DriveJmapSession = {
   client: JmapClient;
@@ -120,22 +110,10 @@ export type DriveJmapSession = {
 let cachedSession: DriveJmapSession | null = null;
 /** Which sign-in the cached Session belongs to: a member, or a guest share path. */
 let cachedSessionOwner: string | null = null;
-
-function sessionOwner(): string {
-  return wgwIsGuestSession() ? `guest:${wgwGuestSharePath() ?? ""}` : "member";
-}
-
-export function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const raw = String(input);
-  if (raw.startsWith("/")) {
-    return raw.startsWith(base) ? raw.slice(base.length) : raw;
-  }
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
-  const url = new URL(raw, origin);
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
+/** A Session being built: Drive modules that start together share it and its path cache. */
+let pendingSession: { owner: string; promise: Promise<DriveJmapSession> } | null = null;
+/** A top-level lookup in flight per Session, joined by every path resolve that needs it. */
+const pendingTopLevel = new WeakMap<DriveJmapSession, Promise<void>>();
 
 export function expandJmapUrl(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(vars[key] ?? ""));
@@ -151,20 +129,29 @@ function isVisibleDriveEntry(entry: WgwDriveDirectoryEntry): boolean {
 }
 
 export function createDriveJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 export function resetDriveJmapSessionForTests(): void {
   cachedSession = null;
   cachedSessionOwner = null;
+  pendingSession = null;
 }
 
 export async function driveJmapSession(): Promise<DriveJmapSession> {
-  const owner = sessionOwner();
+  const owner = wgwSessionOwner();
   if (cachedSession && cachedSessionOwner === owner) return cachedSession;
+  if (pendingSession?.owner === owner) return pendingSession.promise;
+  const entry = { owner, promise: buildDriveJmapSession(owner) };
+  pendingSession = entry;
+  const clear = () => {
+    if (pendingSession === entry) pendingSession = null;
+  };
+  entry.promise.then(clear, clear);
+  return entry.promise;
+}
+
+async function buildDriveJmapSession(owner: string): Promise<DriveJmapSession> {
   const client = createDriveJmapClient();
   const session = await client.connect();
   if (!(FILENODE_CAPABILITY in session.capabilities)) {
@@ -293,12 +280,22 @@ async function ensureTopLevel(
 ): Promise<void> {
   if (session.guestRootPath) return loadGuestRoot(session, session.guestRootPath, signal);
   if (session.cache.nodeIdForPath(session.cache.homePath(username))) return;
-  const got = await session.fileNodes.queryAndGetFileNodes(
-    session.accountId,
-    { isTopLevel: true },
-    { signal },
-  );
-  session.cache.rememberTopLevel(username, got.list);
+  let pending = pendingTopLevel.get(session);
+  if (!pending) {
+    // Not tied to one caller's signal: every resolve that starts meanwhile joins it.
+    const started: Promise<void> = session.fileNodes
+      .queryAndGetFileNodes(session.accountId, { isTopLevel: true })
+      .then((got) => {
+        session.cache.rememberTopLevel(username, got.list);
+      });
+    pending = started;
+    pendingTopLevel.set(session, started);
+    const clear = () => {
+      if (pendingTopLevel.get(session) === started) pendingTopLevel.delete(session);
+    };
+    started.then(clear, clear);
+  }
+  return withCallerSignal(pending, signal);
 }
 
 async function loadSharedRoots(session: DriveJmapSession, signal?: AbortSignal): Promise<void> {
@@ -429,15 +426,6 @@ export async function listFileNodeEntries(
   const remembered = session.cache.rememberChildren(location, got.list);
   const entries = remembered.map((row) => fileNodeToDirectoryEntry(row.path, row.node));
   return opts?.includeHidden ? entries : entries.filter(isVisibleDriveEntry);
-}
-
-export async function fetchDriveUser(opts?: { signal?: AbortSignal }): Promise<WgwDriveUserData> {
-  const res = await wgwFetch("/files/context", { signal: opts?.signal });
-  if (!res.ok) {
-    throw new DriveTransportError(`GET /files/context failed (${res.status})`, res.status);
-  }
-  const payload = (await wgwReadJson(res)) as WgwDriveUserResponse;
-  return withoutLegacyData(payload);
 }
 
 export async function fetchSignedInDriveState(

@@ -1,8 +1,8 @@
 import { ApiError } from "@/lib/api/api-error";
 import { apiErrorText } from "@/lib/api/wgw/error-text";
-import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
-import { JmapClient, JmapMethodError, JmapNotesClient, JmapRequestError } from "@/lib/jmap-client";
-import type { JmapSetError } from "@/lib/jmap-client";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
+import { JmapMethodError, JmapNotesClient, JmapRequestError } from "@/lib/jmap-client";
+import type { JmapClient, JmapSetError } from "@/lib/jmap-client";
 import { NOTES_CAPABILITY } from "@/lib/jmap-client/core/types";
 
 /**
@@ -13,21 +13,11 @@ import { NOTES_CAPABILITY } from "@/lib/jmap-client/core/types";
  */
 export class NotesVjournalRequestError extends ApiError {}
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 let cachedClient: JmapClient | null = null;
 
 /** Fresh inbound client — JmapClient tracks per-type sync states. */
 export function createNotesJmapClient(): JmapClient {
-  return new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  return createWgwJmapClient();
 }
 
 /** Shared client for writes, reads and collection pickers (session cached per page). */

@@ -305,6 +305,13 @@ export const calendarSyncMatrixSpecPattern = /calendar-sync-matrix\.spec\.ts/;
  */
 export const meetChatSyncMatrixSpecPattern = /meet-chat-sync-matrix\.spec\.ts/;
 
+/**
+ * Requests per view open: each read once. Runs on the production build in the
+ * nightly matrix job, because the dev server's React StrictMode runs every
+ * effect twice and the counts would not be what a person's browser sends.
+ */
+export const viewOpenBudgetSpecPattern = /view-open-request-budget\.spec\.ts/;
+
 /** Real-time chaos suite (#1091). Parallel, and not part of the Storybook tier. */
 export const chaosTierSpecPattern = /rtc-chaos\.spec\.ts/;
 

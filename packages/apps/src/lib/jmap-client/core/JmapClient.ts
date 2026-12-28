@@ -1,4 +1,6 @@
 import { JmapMethodError, JmapRequestError } from "./errors.js";
+import { withCallerSignal } from "./caller-signal.js";
+import { isReadOnly, isSharedRead, type JmapReadCache } from "./read-cache.js";
 import {
   CALENDARS_CAPABILITY,
   CONTACTS_CAPABILITY,
@@ -29,7 +31,42 @@ export type JmapClientOptions = {
   headers?: Record<string, string>;
   /** Called when the server reports a new session state (client should re-fetch session). */
   onSessionStateChange?: (sessionState: string) => void;
+  /**
+   * Where `connect()` gets the session resource instead of its own GET, so
+   * clients of one tab share one session read. It still checks the capabilities.
+   */
+  loadSession?: () => Promise<JmapSession>;
+  /** Shared by clients of one tab: identical `/get` and `/query` calls go out once. */
+  readCache?: JmapReadCache;
 };
+
+/** GET the session resource (RFC 8620 section 2). */
+export async function fetchJmapSession(
+  fetchImpl: JmapFetch,
+  sessionUrl: string,
+  headers?: Record<string, string>,
+): Promise<JmapSession> {
+  const response = await fetchImpl(sessionUrl, {
+    method: "GET",
+    headers: { Accept: "application/json", ...headers },
+  });
+  if (!response.ok) {
+    let detail: unknown;
+    let problemType: string | undefined;
+    try {
+      detail = await response.json();
+      problemType = (detail as { type?: string }).type;
+    } catch {
+      // Non-JSON error body; status alone is enough context.
+    }
+    throw new JmapRequestError(`Failed to fetch JMAP session (${response.status})`, {
+      status: response.status,
+      problemType,
+      detail,
+    });
+  }
+  return (await response.json()) as JmapSession;
+}
 
 /**
  * Minimal JMAP core client (RFC 8620): session resource handling, batched method calls
@@ -53,26 +90,9 @@ export class JmapClient {
 
   /** Fetches (or re-fetches) the session resource and checks it offers a data type this client speaks. */
   async connect(): Promise<JmapSession> {
-    const response = await this.#fetch(this.#options.sessionUrl, {
-      method: "GET",
-      headers: { Accept: "application/json", ...this.#options.headers },
-    });
-    if (!response.ok) {
-      let detail: unknown;
-      let problemType: string | undefined;
-      try {
-        detail = await response.json();
-        problemType = (detail as { type?: string }).type;
-      } catch {
-        // Non-JSON error body; status alone is enough context.
-      }
-      throw new JmapRequestError(`Failed to fetch JMAP session (${response.status})`, {
-        status: response.status,
-        problemType,
-        detail,
-      });
-    }
-    const session = (await response.json()) as JmapSession;
+    const session = this.#options.loadSession
+      ? await this.#options.loadSession()
+      : await fetchJmapSession(this.#fetch, this.#options.sessionUrl, this.#options.headers);
     if (!session.capabilities || !(CORE_CAPABILITY in session.capabilities)) {
       throw new JmapRequestError("Server is not a JMAP server (missing core capability)");
     }
@@ -152,6 +172,40 @@ export class JmapClient {
     using: string[] = [CORE_CAPABILITY, CALENDARS_CAPABILITY],
     init?: { signal?: AbortSignal; headers?: Record<string, string> },
   ): Promise<JmapResponse> {
+    const cache = this.#options.readCache;
+    let parsed: JmapResponse;
+    if (!cache) {
+      parsed = await this.#send(using, methodCalls, init?.signal);
+    } else if (isSharedRead(methodCalls)) {
+      // Not aborted by this caller's signal: others may have joined the request.
+      parsed = await withCallerSignal(
+        cache.read(using, methodCalls, () => this.#send(using, methodCalls)),
+        init?.signal,
+      );
+    } else if (isReadOnly(methodCalls)) {
+      // A `/changes` from this client's own cursor: not shared, and it changes nothing.
+      parsed = await this.#send(using, methodCalls, init?.signal);
+    } else {
+      // A write: what was kept may be stale now, and after it too.
+      cache.invalidate();
+      try {
+        parsed = await this.#send(using, methodCalls, init?.signal);
+      } finally {
+        cache.invalidate();
+      }
+    }
+    if (this.#sessionState !== null && parsed.sessionState !== this.#sessionState) {
+      this.#sessionState = parsed.sessionState;
+      this.#options.onSessionStateChange?.(parsed.sessionState);
+    }
+    return parsed;
+  }
+
+  async #send(
+    using: string[],
+    methodCalls: JmapInvocation[],
+    signal?: AbortSignal,
+  ): Promise<JmapResponse> {
     const body: JmapRequest = { using, methodCalls };
     const response = await this.#fetch(this.session.apiUrl, {
       method: "POST",
@@ -162,7 +216,7 @@ export class JmapClient {
         ...init?.headers,
       },
       body: JSON.stringify(body),
-      ...(init?.signal ? { signal: init.signal } : {}),
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       let detail: unknown;
@@ -179,12 +233,7 @@ export class JmapClient {
         detail,
       });
     }
-    const parsed = (await response.json()) as JmapResponse;
-    if (this.#sessionState !== null && parsed.sessionState !== this.#sessionState) {
-      this.#sessionState = parsed.sessionState;
-      this.#options.onSessionStateChange?.(parsed.sessionState);
-    }
-    return parsed;
+    return (await response.json()) as JmapResponse;
   }
 
   /** Sends a single method call and returns its response args; throws on method error. */
