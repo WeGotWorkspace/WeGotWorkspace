@@ -95,7 +95,7 @@ function AssistantsHarness({
 }
 
 const meta = {
-  title: "Features/Settings/Connected assistants pane",
+  title: "Features/Settings/AI assistants pane",
   component: SettingsAssistantsPane,
   parameters: { layout: "padded" },
 } satisfies Meta<typeof SettingsAssistantsPane>;
@@ -146,7 +146,7 @@ export const Loading: Story = {
 };
 
 export const LoadError: Story = {
-  render: () => <AssistantsHarness grants={[]} error="Could not load connected assistants." />,
+  render: () => <AssistantsHarness grants={[]} error="Could not load AI assistants." />,
 };
 
 export const DisabledByAdmin: Story = {
@@ -159,7 +159,7 @@ export const DisabledByAdmin: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: "Connected assistants" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "AI assistants" })).toBeNull();
     await expect(canvas.queryByRole("textbox", { name: "Connection URL" })).toBeNull();
     await expect(canvas.queryByText("No assistants connected")).toBeNull();
     await expect(canvas.getByRole("button", { name: "Settings" })).toBeTruthy();

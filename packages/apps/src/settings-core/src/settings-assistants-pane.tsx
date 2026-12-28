@@ -51,7 +51,7 @@ export type SettingsAssistantsPaneProps = {
 type PendingRevoke = { group: McpAssistantGroup; connections: SettingsMcpGrant[] };
 
 /**
- * Settings → Connected assistants: the connection URL, then a section per assistant
+ * Settings → AI assistants: the connection URL, then a section per assistant
  * product (DCR registers a new client per connection, so they are grouped): its name,
  * source and dates, what it may reach per app, and its sessions, one per connection.
  */
@@ -86,7 +86,7 @@ export function SettingsAssistantsPane({
         </p>
       ) : null}
       {loading && grants.length === 0 ? (
-        <p className="settings-assistants-pane__empty">Loading connected assistants…</p>
+        <p className="settings-assistants-pane__empty">Loading AI assistants…</p>
       ) : null}
       {isEmpty ? (
         <SettingsPaneCard title="No assistants connected">
