@@ -435,8 +435,8 @@
 }
 
 .mail-html__placeholder > span {
-  @apply block h-2.5 rounded-full;
-  background: color-mix(in oklab, #1c1c1c 7%, transparent);
+  /* The box is always white, like the message itself, so the lines do not follow the theme. */
+  @apply block h-2.5 rounded-full bg-black/[0.07];
 }
 
 .mail-html__placeholder > span:nth-child(1) {
