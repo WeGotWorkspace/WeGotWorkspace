@@ -25,6 +25,7 @@ import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/sign
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
+import { meetSharePausesWhenHidden, watchMeetSharePause } from "@/meet-core/src/meet-share-pause";
 import { MeetSessionCamera, rebindVideoElements } from "@/meet-core/src/meet-session-camera";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
@@ -99,6 +100,10 @@ export type MeetRtcSessionOptions = {
   onVideoLimits?: (limits: VideoLimits) => void;
   /** The user's camera toggle, so a profile change never switches it on. */
   cameraWanted?: () => boolean;
+  /** Our camera stalled and opening it again gave up; it is released (#2959). */
+  onCameraStopped?: () => void;
+  /** Our share paused or resumed with this page's visibility (#2938). */
+  onSharePaused?: (paused: boolean) => void;
   /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
   onMeetData?: (remoteId: string, data: string) => void;
   /**
@@ -151,7 +156,10 @@ export class MeetRtcSession {
     screenTrackId: () => this.encoding.screenTrackId,
     replaceVideoTrack: (track) => this.replaceVideoTrack(track),
     peerConnections: () => this.peerConnections(),
+    stopped: () => this.options.onCameraStopped?.(),
   });
+  /** Our share's pause watch (#2938), while in a call. */
+  private stopSharePause: (() => void) | null = null;
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();
 
@@ -541,6 +549,13 @@ export class MeetRtcSession {
     this.viewRegistry.callChanged();
     this.startStatsBeacon();
     this.camera.startWatch();
+    this.stopSharePause?.();
+    this.stopSharePause = watchMeetSharePause({
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      pausesWhenHidden: () => meetSharePausesWhenHidden(),
+      changed: (paused) => this.options.onSharePaused?.(paused),
+      broadcast: () => this.broadcastMediaState(),
+    });
     this.startViewHeartbeat();
     // With the Meet debug flag on (Admin → Real-time collaboration, or the
     // test override) the stability runs read why a link paused.
@@ -749,6 +764,8 @@ export class MeetRtcSession {
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
     this.camera.stopWatching();
+    this.stopSharePause?.();
+    this.stopSharePause = null;
     this.stopScreenWatch();
     this.meshBudget?.stop();
     if (import.meta.env.DEV && this.meshBudget) {

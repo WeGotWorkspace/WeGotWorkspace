@@ -173,6 +173,24 @@ export const ScreenShare: Story = {
   },
 };
 
+/** Our camera stopped mid-call and opening it again gave up (#2959). */
+export const CameraStopped: Story = {
+  name: "Camera stopped",
+  args: {
+    layout: "fullscreen",
+    callActive: true,
+    peerCount: 2,
+    defaultChatOpen: false,
+    cameraStopped: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(meetLabels.cameraStopped)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: meetLabels.restartCamera }));
+    await expect(canvas.queryByText(meetLabels.cameraStopped)).not.toBeInTheDocument();
+  },
+};
+
 /** A remote person's share is paused: they switched to another app on their phone (#2938). */
 export const PeerSharePaused: Story = {
   name: "Peer share paused",

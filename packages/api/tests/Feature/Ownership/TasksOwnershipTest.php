@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ownership;
 
+use App\Models\CollabUpdateLogEntry;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabUpdateLog;
+use App\Services\Tasks\TaskLocator;
 use App\Support\WgwSettings;
 use Illuminate\Testing\TestResponse;
 use LogicException;
@@ -17,6 +21,7 @@ use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
 use Tests\Support\Ownership\SeedsTaskListOwnershipTargets;
+use Tests\Support\SendsCollabLog;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -32,6 +37,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     use OwnershipAssertions;
     use OwnershipWorld;
     use SeedsTaskListOwnershipTargets;
+    use SendsCollabLog;
 
     private const READ_OPS = [
         'GET /tasks/tasklists',
@@ -41,6 +47,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'POST /tasks/items/query',
         'GET /tasks/items/{taskId}',
         'GET /tasks/items/{taskId}/text',
+        'GET /tasks/items/{taskId}/text/archive',
     ];
 
     private const ITEM_WRITE_OPS = [
@@ -50,6 +57,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'PATCH /tasks/items/{taskId}',
         'DELETE /tasks/items/{taskId}',
         'PUT /tasks/items/{taskId}/text',
+        'POST /tasks/items/{taskId}/text/updates',
     ];
 
     private const VISIBLE = [
@@ -220,6 +228,8 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'PUT /tasks/items/{taskId}', 'PATCH /tasks/items/{taskId}', 'DELETE /tasks/items/{taskId}' => $this->runItemWrite($case, $target),
             'GET /tasks/items/{taskId}/text' => $this->runTextShow($case, $target),
             'PUT /tasks/items/{taskId}/text' => $this->runTextPut($case, $target),
+            'POST /tasks/items/{taskId}/text/updates' => $this->runTextAppend($case, $target),
+            'GET /tasks/items/{taskId}/text/archive' => $this->runTextArchive($case, $target),
             default => throw new LogicException('No runner for '.$case->operation),
         };
     }
@@ -585,6 +595,60 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 
         $response = $this->assertUnchanged(fn () => $this->ownerSnapshot($target), $send, $case->key());
         $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * #2446: a log append, with the phase setting on.
+     *
+     * @param  array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}  $target
+     */
+    private function runTextAppend(OwnershipCase $case, array $target): void
+    {
+        config(['wgw.collab.epochs' => true]);
+        $send = fn (): TestResponse => $this->sendLog(
+            'POST',
+            '/api/v1/tasks/items/'.$target['taskId'].'/text/updates',
+            self::logFrame(['epoch' => 'e0'], "\x02update"),
+            $this->headersFor($case->actor),
+        );
+
+        if ($case->outcome === Outcome::Allowed || $case->outcome === Outcome::Unauthenticated) {
+            $this->assertRestOutcome($send(), $case);
+            $this->assertSame($case->outcome === Outcome::Allowed ? 1 : 0, CollabUpdateLogEntry::query()->count(), $case->key());
+
+            return;
+        }
+
+        $response = $this->assertUnchanged(
+            fn () => [$this->ownerSnapshot($target), CollabUpdateLogEntry::query()->count()],
+            $send,
+            $case->key(),
+        );
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * #2446: the owner's task has an archived epoch `e0`.
+     *
+     * @param  array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}  $target
+     */
+    private function runTextArchive(OwnershipCase $case, array $target): void
+    {
+        $located = app(TaskLocator::class)->find($target['owner'], $target['taskId']);
+        $this->assertNotNull($located, $case->key());
+        preg_match('/^UID:(.+)$/m', (string) $located['object']->calendardata, $uid);
+        $documentId = CollabLogIds::task((int) $located['object']->id, trim($uid[1] ?? ''));
+        $log = app(CollabUpdateLog::class);
+        $log->append($documentId, 'e0', "\x02owner edit", 0);
+        $log->compact($documentId, 'e0', 'e0000000000000001', 1, "\x01owner base", sha1('next'), 0);
+
+        $response = $this->requestAs($case->actor, 'GET', '/tasks/items/'.$target['taskId'].'/text/archive?epoch=e0');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $frame = self::readLogFrame((string) $response->getContent());
+            $this->assertSame("\x01owner base", $frame['base'], $case->key());
+            $this->assertSame(["\x02owner edit"], $frame['entries'], $case->key());
+        }
     }
 
     /**

@@ -25,6 +25,10 @@ export type UseMeetRtcOptions = {
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   onVideoLimits?: (limits: VideoLimits) => void;
   cameraWanted?: () => boolean;
+  /** Our camera stalled and opening it again gave up (#2959). */
+  onCameraStopped?: () => void;
+  /** Our share paused or resumed with this page's visibility (#2938). */
+  onSharePaused?: (paused: boolean) => void;
   onMeetData?: (remoteId: string, data: string) => void;
   /** This tab's media state for a peer whose call data channel opens (#2542). */
   mediaState?: () => MeetMediaState | null;
@@ -55,6 +59,8 @@ function createSession(options: UseMeetRtcOptions): MeetRtcSession {
     onRelayOutcome: options.onRelayOutcome,
     onVideoLimits: options.onVideoLimits,
     cameraWanted: options.cameraWanted,
+    onCameraStopped: () => options.onCameraStopped?.(),
+    onSharePaused: (paused) => options.onSharePaused?.(paused),
     onMeetData: options.onMeetData,
     mediaState: () => options.mediaState?.() ?? null,
     refreshRtcSettings: options.refreshRtcSettings,

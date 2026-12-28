@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $storage_key_hash
  * @property string $content_etag
  * @property string $sidecar_etag
+ * @property string|null $epoch null = `e0` (#2446)
+ * @property int|null $log_seq null = 0 (#2446)
  */
 final class DocYjsState extends Model
 {
@@ -30,5 +32,7 @@ final class DocYjsState extends Model
         'storage_key_hash',
         'content_etag',
         'sidecar_etag',
+        'epoch',
+        'log_seq',
     ];
 }
