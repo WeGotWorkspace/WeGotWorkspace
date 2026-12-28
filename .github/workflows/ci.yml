@@ -29,6 +29,11 @@ on:
 # drop, so a drop never reaches main. Pull requests skip coverage unless
 # labeled run-full-ci or run-apps-coverage (see coverage-scope).
 #
+# In the merge queue the first failing job cancels the whole run
+# (.github/actions/stop-queue-run): the entry is dead then, and waiting for the
+# slowest job only keeps the PR out of the queue longer. Pull requests run every
+# job to the end, so one round shows all failures.
+#
 # Any other label starts a run that does nothing. Its own group keeps it from
 # cancelling the PR's CI. The label names match review-loop-ci-gate.yml.
 concurrency:
@@ -52,6 +57,9 @@ jobs:
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -71,6 +79,12 @@ jobs:
       - name: File-size ratchet
         run: node tools/file-size-ratchet.mjs check tools/mcp-server/src
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   api-quality:
     needs: gate
     if: >-
@@ -78,6 +92,9 @@ jobs:
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -156,6 +173,12 @@ jobs:
         if: failure()
         run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   apps-quality:
     needs: gate
     if: >-
@@ -163,6 +186,9 @@ jobs:
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,6 +251,12 @@ jobs:
           # pool themselves from CPU and memory (see jsdom-concurrency.mjs).
           APPS_DONE_GATE_FULL: "1"
         run: pnpm run ci:quality:apps
+
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
 
   # Source, test and other line changes of a pull request (#1633), in the job
   # summary and in one PR comment that each push updates. A signal, never a
@@ -289,6 +321,9 @@ jobs:
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 45
     env:
       HEAVY: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-full-ci') }}
@@ -355,6 +390,12 @@ jobs:
           name: apps-e2e-traces
           path: packages/apps/test-results
           if-no-files-found: ignore
+
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
 
   # build is a required check, so it also carries the heavy tier: the merge
   # queue only waits for required checks. It needs api-mysql, upgrade-e2e and
@@ -489,6 +530,12 @@ jobs:
           WGW_UPGRADE_DOCKER_CACHE: gha
         run: bash tools/e2e-upgrade.sh
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   # Fresh install of a release ZIP from this revision: the zip-sqlite cell of
   # tools/e2e-install-matrix.sh, which the Edge build also runs after a merge.
   # It fails when the install leaves wgw-content in the web root (#1803).
@@ -507,6 +554,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -594,6 +642,12 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   # Heavy tier: the merge queue, pushes to main, and pull requests labeled
   # run-full-ci.
   api-mysql:
@@ -605,6 +659,9 @@ jobs:
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-full-ci'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     # Four shards: with two, this job finished last in 67 of 68 green
     # merge-queue runs (2026-12-11 to 2026-12-17) and took 39 to 53 minutes.
     strategy:
@@ -670,6 +727,12 @@ jobs:
           WGW_PHPUNIT_SHARD: ${{ matrix.shard }}/4
         run: composer --working-dir packages/api run test:mysql:parity:shard
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   # Which coverage jobs this run needs; tools/coverage-scope.mjs has the rules.
   # Pushes to main run both, the merge queue the side that changed, pull
   # requests only with run-full-ci or run-apps-coverage.
@@ -714,6 +777,9 @@ jobs:
     needs: coverage-scope
     if: needs.coverage-scope.outputs.api == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -779,10 +845,19 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   api-coverage:
     needs: [coverage-scope, api-coverage-shard]
     if: needs.coverage-scope.outputs.api == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 15
     concurrency:
       group: api-coverage-${{ github.ref }}
@@ -847,12 +922,21 @@ jobs:
           path: packages/api/build/logs/clover.xml
           if-no-files-found: error
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   apps-coverage:
     # A pull request runs this job only while it carries run-apps-coverage or
     # run-full-ci, on its next CI run. Adding the label does not start one.
     needs: coverage-scope
     if: needs.coverage-scope.outputs.apps == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 45
     concurrency:
       group: apps-coverage-${{ github.ref }}
@@ -923,6 +1007,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
+
   # On main a drop opens or comments on the coverage-regression issue and a
   # rise uploads a baseline proposal. In the merge queue and on pull requests
   # a drop only fails this job (and so build); nothing is filed or uploaded.
@@ -937,6 +1027,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1085,3 +1176,9 @@ jobs:
         with:
           name: coverage-baseline-proposal
           path: tools/coverage-baseline.json
+
+      - name: Stop the merge-queue run at the first failure
+        if: failure()
+        uses: ./.github/actions/stop-queue-run
+        with:
+          token: ${{ github.token }}
