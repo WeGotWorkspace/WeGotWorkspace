@@ -30,6 +30,9 @@ export type MailHtmlFrameProps = {
 
 const NO_IMAGES: readonly MailRemoteImage[] = [];
 
+/** How long the message waits for its own (`cid:`) images before it shows without them. */
+const INLINE_WAIT_MS = 1500;
+
 /**
  * An HTML message in a sandboxed iframe (`srcdoc`, no scripts, a CSP, links open in a new
  * tab). Remote images follow the setting (never, ask, always) and the list of senders whose
@@ -61,12 +64,25 @@ export function MailHtmlFrame({
   });
   const inline = useMailInlineImages(inlineImages, inlineImageUrl);
   const remote = useMailRemoteImageUrls(images, choice.load, remoteImageUrl);
+  // The message's own images are local parts: wait briefly for them, so the frame loads once
+  // with them instead of loading, then loading again as each arrives.
+  const waitsForInline = Boolean(inlineImages?.length && inlineImageUrl);
+  const [inlineGaveUp, setInlineGaveUp] = useState(false);
+  useEffect(() => {
+    if (!waitsForInline) return;
+    const timer = setTimeout(() => setInlineGaveUp(true), INLINE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waitsForInline]);
+  const ready = !waitsForInline || inline !== undefined || inlineGaveUp;
   const srcDoc = useMemo(
-    () => buildMailHtmlDocument(rewriteMailRemoteImages(html, remote), { inline }),
-    [html, remote, inline],
+    () => (ready ? buildMailHtmlDocument(rewriteMailRemoteImages(html, remote), { inline }) : null),
+    [ready, html, remote, inline],
   );
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
+  // Shown once the first load is measured: the content fades in at its own height, never as an
+  // empty box that then jumps. A later load (images arriving) keeps it shown at its height.
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const element = frame.current;
@@ -93,10 +109,15 @@ export function MailHtmlFrame({
         observer.observe(body);
       }
     };
-    element.addEventListener("load", attach);
+    // The message loaded: measured at its height, then shown.
+    const loaded = () => {
+      attach();
+      setShown(true);
+    };
+    element.addEventListener("load", loaded);
     attach();
     return () => {
-      element.removeEventListener("load", attach);
+      element.removeEventListener("load", loaded);
       observer?.disconnect();
     };
   }, [srcDoc]);
@@ -111,15 +132,26 @@ export function MailHtmlFrame({
           alwaysOffline={choice.offline}
         />
       ) : null}
-      <iframe
-        ref={frame}
-        className="mail-html__frame"
-        title={L.htmlBodyTitle}
-        sandbox={MAIL_FRAME_SANDBOX}
-        referrerPolicy="no-referrer"
-        srcDoc={srcDoc}
-        style={{ height }}
-      />
+      <div className="mail-html__box" data-shown={shown ? "true" : undefined}>
+        {shown ? null : (
+          <div className="mail-html__placeholder" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+        {srcDoc === null ? null : (
+          <iframe
+            ref={frame}
+            className="mail-html__frame"
+            title={L.htmlBodyTitle}
+            sandbox={MAIL_FRAME_SANDBOX}
+            referrerPolicy="no-referrer"
+            srcDoc={srcDoc}
+            style={{ height }}
+          />
+        )}
+      </div>
     </div>
   );
 }

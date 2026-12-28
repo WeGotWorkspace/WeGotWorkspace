@@ -57,7 +57,7 @@ describe("buildMailHtmlDocument", () => {
     const doc = buildMailHtmlDocument('<img src="cid:a@b">', {
       inline: new Map([["a@b", "blob:http://app/2"]]),
     });
-    expect(doc).toContain('<img src="blob:http://app/2">');
+    expect(doc).toContain('<img loading="lazy" decoding="async" src="blob:http://app/2">');
     expect(doc).toContain("img-src data: blob: cid:");
     expect(doc).not.toContain("https:");
   });

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { MailAddress, MailThread } from "@/lib/models/mail-types";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import {

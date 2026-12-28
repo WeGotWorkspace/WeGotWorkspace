@@ -245,6 +245,9 @@ export function createDocsImageNodeView(
   wrapper.contentEditable = "false";
 
   const img = document.createElement("img");
+  // Suite norm: images decode off the main thread and load when they near the viewport.
+  img.setAttribute("loading", "lazy");
+  img.setAttribute("decoding", "async");
   const loadButton = document.createElement("button");
   loadButton.type = "button";
   loadButton.className = "text-editor-image__external-load";

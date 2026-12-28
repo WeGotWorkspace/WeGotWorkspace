@@ -42,9 +42,7 @@ describe("mail compose store", () => {
     expect(result.current?.draft.subject).toBe("Hi");
     expect(result.current?.draft.text).toBe("a");
 
-    act(() =>
-      store.set((prev) => prev && { ...prev, saveState: "failed", saveError: "No room" }),
-    );
+    act(() => store.set((prev) => prev && { ...prev, saveState: "failed", saveError: "No room" }));
     expect(result.current?.saveError).toBe("No room");
   });
 

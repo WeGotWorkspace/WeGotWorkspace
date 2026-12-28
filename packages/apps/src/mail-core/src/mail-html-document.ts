@@ -57,7 +57,10 @@ export function buildMailHtmlDocument(
   { inline }: MailHtmlDocumentOptions = {},
 ): string {
   const images = "img-src data: blob: cid:";
-  const body = inline ? resolveMailInlineImages(html, inline) : html;
+  const resolved = inline ? resolveMailInlineImages(html, inline) : html;
+  // Suite image norm inside the message too: decode off the main thread, load near the viewport.
+  // Put first, so they win over the sender's own (the first attribute counts).
+  const body = resolved.replace(/<img\b/gi, '<img loading="lazy" decoding="async"');
   const csp = [
     "default-src 'none'",
     "script-src 'none'",

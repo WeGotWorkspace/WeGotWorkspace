@@ -67,6 +67,8 @@ export function AppsHomeScreen({
                   <img
                     src={app.iconSrc}
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     className="workspace-app-icon--tile"
                     draggable={false}
                   />

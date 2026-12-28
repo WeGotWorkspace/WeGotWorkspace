@@ -76,7 +76,13 @@ function ChatImageTile({
       disabled={image.status !== "ready"}
     >
       {image.status === "ready" ? (
-        <img className="chat-message-images__img" src={image.url} alt={attachment.name} />
+        <img
+          className="chat-message-images__img"
+          src={image.url}
+          alt={attachment.name}
+          loading="lazy"
+          decoding="async"
+        />
       ) : null}
       {image.status === "ready" && more === 0 ? (
         <span className="chat-message-images__zoom" aria-hidden>
@@ -176,7 +182,13 @@ function ChatImageViewerBody({ attachment }: { attachment: ChatAttachment }) {
     return <p className="chat-image-viewer__unavailable">{chatUiLabels.imageUnavailable}</p>;
   }
   return image.status === "ready" ? (
-    <img className="chat-image-viewer__img" src={image.url} alt={attachment.name} />
+    <img
+      className="chat-image-viewer__img"
+      src={image.url}
+      alt={attachment.name}
+      loading="eager"
+      decoding="async"
+    />
   ) : (
     <div className="chat-image-viewer__loading" aria-busy="true" />
   );

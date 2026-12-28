@@ -124,6 +124,9 @@ export const WorkspaceAppIcon = memo(function WorkspaceAppIcon({
         className,
       )}
       draggable={false}
+      // Brand marks in the rail and header: shown at once, decoded off the main thread.
+      loading="eager"
+      decoding="async"
     />
   );
 });
@@ -168,6 +171,9 @@ export const WorkspaceHomeIcon = memo(function WorkspaceHomeIcon({
       alt=""
       className={cn("block shrink-0 object-cover", className)}
       draggable={false}
+      // Brand marks in the rail and header: shown at once, decoded off the main thread.
+      loading="eager"
+      decoding="async"
     />
   );
 });

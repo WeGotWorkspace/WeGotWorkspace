@@ -131,6 +131,33 @@ describe("MailHtmlFrame remote images", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("shows quiet lines until the message has loaded, then the message at its height", () => {
+    const { container } = frame({ html: "<p>Hi</p>", images: [] });
+    const box = container.querySelector(".mail-html__box");
+    expect(container.querySelector(".mail-html__placeholder")).not.toBeNull();
+    expect(box?.getAttribute("data-shown")).toBeNull();
+    fireEvent.load(screen.getByTitle(L.htmlBodyTitle));
+    expect(container.querySelector(".mail-html__placeholder")).toBeNull();
+    expect(box?.getAttribute("data-shown")).toBe("true");
+  });
+
+  it("waits for the message's own images before it loads the frame, not past the limit", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = frame({
+        html: '<img src="cid:logo">',
+        images: [],
+        inlineImages: [{ cid: "logo", attachmentId: "a1" }],
+        inlineImageUrl: () => new Promise<string>(() => undefined),
+      });
+      expect(container.querySelector("iframe")).toBeNull();
+      act(() => vi.advanceTimersByTime(1500));
+      expect(container.querySelector("iframe")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows no banner for a message without remote images", () => {
     frame({ html: "<p>Plain</p>", images: [] });
     expect(screen.queryByRole("status")).toBeNull();
@@ -200,13 +227,15 @@ describe("MailHtmlFrame inline images", () => {
       inlineImages: [{ cid: "logo", attachmentId: "a1" }],
       inlineImageUrl: () => Promise.resolve("blob:logo"),
     });
-    await waitFor(() => expect(srcDoc()).toContain('<img src="blob:logo">'));
+    await waitFor(() =>
+      expect(srcDoc()).toContain('<img loading="lazy" decoding="async" src="blob:logo">'),
+    );
     expect(screen.getByRole("status").textContent).toContain(L.remoteImagesBlocked);
     expect(srcDoc()).not.toContain("suite.example");
     fireEvent.click(screen.getByRole("button", { name: L.loadRemoteImages }));
     await waitFor(() => expect(srcDoc()).toContain(LOCAL));
     const doc = srcDoc();
-    expect(doc).toContain('<img src="blob:logo">');
+    expect(doc).toContain('<img loading="lazy" decoding="async" src="blob:logo">');
     expect(doc).toContain('img-src data: blob: cid:">');
   });
 });
