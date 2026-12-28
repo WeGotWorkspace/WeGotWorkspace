@@ -25,7 +25,7 @@ import {
   threadMatchesTags,
 } from "@/mail-core/src/mail-search";
 import { useMailServerSearch } from "@/mail-core/src/use-mail-server-search";
-import { compareThreadsDesc, mailTagsInUse, threadUnread } from "@/mail-core/src/mail-thread-utils";
+import { mailTagsInUse, sortThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-utils";
 import {
   applyMailFilters,
   messageRows,
@@ -134,14 +134,15 @@ export function useMailShell({
           .map((mailbox) => mailbox.id),
       );
       // What the server found counts too: a word deep in a body, or mail this device lacks.
-      rows = threads
-        .filter((thread) => !hidden.has(thread.mailboxId))
-        .filter(
-          (thread) =>
-            threadMatchesSearch(thread, query) ||
-            (serverSearch.hits.has(thread.id) && threadMatchesTags(thread, query)),
-        )
-        .sort(compareThreadsDesc);
+      rows = sortThreadsDesc(
+        threads
+          .filter((thread) => !hidden.has(thread.mailboxId))
+          .filter(
+            (thread) =>
+              threadMatchesSearch(thread, query) ||
+              (serverSearch.hits.has(thread.id) && threadMatchesTags(thread, query)),
+          ),
+      );
     }
     const filtered = applyMailFilters(rows, filters);
     return threaded ? filtered : messageRows(filtered);

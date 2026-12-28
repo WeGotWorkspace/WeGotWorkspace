@@ -88,16 +88,25 @@ export function useMailSidebarModel({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const nowKey = now.getTime();
 
-  return useMemo(() => {
+  // The counts follow the mail, not the open view: choosing a row does not count them again.
+  const badges = useMemo(() => {
     const at = new Date(nowKey);
+    const counts = new Map<string, number | undefined>();
+    return (target: string) => {
+      if (!counts.has(target)) {
+        const count = viewBadgeCount(threads, mailboxes, target, at);
+        counts.set(target, count > 0 ? count : undefined);
+      }
+      return counts.get(target);
+    };
+  }, [threads, mailboxes, nowKey]);
+
+  return useMemo(() => {
     const choose = (next: string) => () => {
       selectView(next);
       onChosen?.();
     };
-    const badge = (target: string) => {
-      const count = viewBadgeCount(threads, mailboxes, target, at);
-      return count > 0 ? count : undefined;
-    };
+    const badge = badges;
     const row = (
       target: string,
       label: string,
@@ -169,9 +178,8 @@ export function useMailSidebarModel({
     accounts,
     mailboxes,
     tags,
-    threads,
+    badges,
     view,
-    nowKey,
     collapsed,
     selectView,
     dropZoneProps,

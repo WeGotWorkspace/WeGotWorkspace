@@ -1,6 +1,6 @@
 import { parseTimestamp } from "@/lib/datetime/format-list-date";
 import type { MailMailbox, MailThread, MailUIData } from "@/lib/models/mail-types";
-import { compareThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-utils";
+import { sortThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-utils";
 
 /** Every account's Inbox in one list. */
 export const MAIL_VIEW_ALL_INBOXES = "all-inboxes";
@@ -50,8 +50,15 @@ export function isSnoozed(thread: MailThread, now: Date): boolean {
   return until !== null && until > now.getTime();
 }
 
-function roleOf(mailboxes: readonly MailMailbox[], thread: MailThread) {
-  return mailboxes.find((mailbox) => mailbox.id === thread.mailboxId)?.role;
+type MailboxRoles = ReadonlyMap<string, MailMailbox["role"]>;
+
+/** Each mailbox's role by id, so a thread's role is a lookup, not a scan of every mailbox. */
+function mailboxRoles(mailboxes: readonly MailMailbox[]): MailboxRoles {
+  return new Map(mailboxes.map((mailbox) => [mailbox.id, mailbox.role]));
+}
+
+function roleOf(roles: MailboxRoles, thread: MailThread) {
+  return roles.get(thread.mailboxId);
 }
 
 const NO_KEPT: ReadonlyMap<string, string> = new Map();
@@ -65,11 +72,23 @@ export function threadsForView(
   /** Threads that stay in Unread after they are read, while they stay in the mailbox they had: id to mailbox id. */
   keepUnread: ReadonlyMap<string, string> = NO_KEPT,
 ): MailThread[] {
+  return sortThreadsDesc(threadsInView(threads, mailboxes, view, now, keepUnread), now.getTime());
+}
+
+/** The threads in the view, in no particular order (a count needs no sort). */
+function threadsInView(
+  threads: readonly MailThread[],
+  mailboxes: readonly MailMailbox[],
+  view: string,
+  now: Date,
+  keepUnread: ReadonlyMap<string, string> = NO_KEPT,
+): MailThread[] {
+  const roles = mailboxRoles(mailboxes);
   const mailboxId = viewMailboxId(view);
   const tag = viewTagId(view);
   const unified = viewRole(view);
   const visible = threads.filter((thread) => {
-    const role = roleOf(mailboxes, thread);
+    const role = roleOf(roles, thread);
     const hidden = role === "trash" || role === "spam";
     if (mailboxId) {
       if (thread.mailboxId !== mailboxId) return false;
@@ -89,8 +108,7 @@ export function threadsForView(
     // all-inboxes
     return role === "inbox" && !isSnoozed(thread, now);
   });
-  const listed = view === MAIL_VIEW_SNOOZED ? withoutCopies(visible, mailboxes) : visible;
-  return listed.sort((a, b) => compareThreadsDesc(a, b, now.getTime()));
+  return view === MAIL_VIEW_SNOOZED ? withoutCopies(visible, roles) : visible;
 }
 
 /**
@@ -98,7 +116,7 @@ export function threadsForView(
  * already show inside the Inbox row (your own reply is part of it): leave out such a part
  * when another listed row holds every one of its messages.
  */
-function withoutCopies(threads: MailThread[], mailboxes: readonly MailMailbox[]): MailThread[] {
+function withoutCopies(threads: MailThread[], roles: MailboxRoles): MailThread[] {
   const shownElsewhere = (thread: MailThread) =>
     threads.some(
       (other) =>
@@ -107,7 +125,7 @@ function withoutCopies(threads: MailThread[], mailboxes: readonly MailMailbox[])
         thread.messages.every((message) => other.messages.some((m) => m.id === message.id)),
     );
   return threads.filter((thread) => {
-    const role = roleOf(mailboxes, thread);
+    const role = roleOf(roles, thread);
     return !((role === "sent" || role === "drafts") && shownElsewhere(thread));
   });
 }
@@ -123,10 +141,10 @@ export function viewBadgeCount(
   const role = mailboxId
     ? mailboxes.find((mailbox) => mailbox.id === mailboxId)?.role
     : viewRole(view);
-  if (role === "drafts") return threadsForView(threads, mailboxes, view, now).length;
+  if (role === "drafts") return threadsInView(threads, mailboxes, view, now).length;
   if (role === "archive" || role === "sent" || role === "trash") return 0;
   if (view === MAIL_VIEW_STARRED || view === MAIL_VIEW_SNOOZED) return 0;
-  return threadsForView(threads, mailboxes, view, now).filter(threadUnread).length;
+  return threadsInView(threads, mailboxes, view, now).filter(threadUnread).length;
 }
 
 export function viewTitle(

@@ -42,6 +42,28 @@ export function compareThreadsDesc(a: MailThread, b: MailThread, now = Date.now(
   return b.id.localeCompare(a.id);
 }
 
+/**
+ * Sorts `threads` in place, newest first, the order `compareThreadsDesc` gives. Each thread's
+ * time is read once, not on every comparison (a list of thousands has tens of thousands).
+ */
+export function sortThreadsDesc(threads: MailThread[], now = Date.now()): MailThread[] {
+  const times = new Map<MailThread, number>();
+  const timeOf = (thread: MailThread) => {
+    let time = times.get(thread);
+    if (time === undefined) {
+      time = sortTime(thread, now);
+      times.set(thread, time);
+    }
+    return time;
+  };
+  return threads.sort((a, b) => {
+    const da = timeOf(a);
+    const db = timeOf(b);
+    if (da !== db) return db - da;
+    return b.id.localeCompare(a.id);
+  });
+}
+
 export function addressLabel(address: MailAddress): string {
   return address.name?.trim() || address.email;
 }
