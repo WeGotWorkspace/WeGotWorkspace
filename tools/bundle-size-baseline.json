@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:mail": {
-    "gzip": 332306,
-    "brotli": 280378,
-    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer, the device mirror and the outbox; remote images add the allow-list store and REST transport, the proxy URL rewrite and the banner (item 5), measured at 332306 gzip in a local production build of feat/401-mail-remote-images-ui on 2026-12-24 (+3.2 KiB over 329078). The send belt (per-note send lock, pending-send rows, held-in-Sent $draft) measured 330041 gzip in CI run 51555167230 on 2026-12-24. Kept the higher of the two after merging both; to be re-measured on the merged build. Settings → Mail reads its accounts from a small module, so the outbox stays out of the shared chunk. Also: +2.4 KiB gzip for Save to Drive on attachments (#401 item 6): the split chip menu, Download all, labels and the save hook; Drive's folder picker, Drive operations and the folder lookup load in their own chunks when the picker opens. Measured at 331531 gzip / 279612 brotli in a local production build of feat/401-mail-attachments-to-drive-ui on 2026-12-24 (the branch base measured 329078). Merged on the Mail UI iteration branch: the higher value per field is kept."
+    "gzip": 334176,
+    "brotli": 282049,
+    "reason": "Offline drafts (#401): drafts kept on the device and replayed from the outbox, the draft queue, and the save state in the composer (+4.0 KiB gzip over 330041). Measured in the CI build of run 52105474929 on 2026-12-27. Earlier: The Mail send belt (#401): the per-note send lock, the pending-send rows with noteId, and the held-in-Sent $draft handling in the outbox and JMAP source (+3.5 KiB gzip over 326501). Measured in the CI build of run 51555167230 on 2026-12-24. Earlier: The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
   },
   "route:meet": {
     "gzip": 511965,

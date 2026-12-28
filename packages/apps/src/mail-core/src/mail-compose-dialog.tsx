@@ -21,6 +21,8 @@ export type MailComposeDialogProps = {
   /** Open while a draft is set. */
   draft: MailComposeDraft | null;
   saveState?: MailDraftSaveState;
+  /** Why the last save failed, shown with the form. */
+  saveError?: string | null;
   accounts: readonly MailAccount[];
   contacts: readonly MailAddress[];
   L: MailUILabels;
@@ -49,6 +51,7 @@ function isSaveShortcut(event: KeyboardEvent): boolean {
 export function MailComposeDialog({
   draft,
   saveState = "idle",
+  saveError = null,
   accounts,
   contacts,
   L,
@@ -102,6 +105,8 @@ export function MailComposeDialog({
       <Tag label={L.composeSaving} tone="pending" dot />
     ) : saveState === "saved" ? (
       <Tag label={L.composeDraftSaved} tone="success" dot />
+    ) : saveState === "failed" ? (
+      <Tag label={L.composeNotSaved} tone="danger" dot />
     ) : null;
 
   return (
@@ -125,7 +130,7 @@ export function MailComposeDialog({
                 accounts={accounts}
                 contacts={contacts}
                 L={L}
-                error={error}
+                error={error ?? saveError}
                 // A reply starts in the text, a new message or a forward at its recipients.
                 autoFocusBody={
                   draft.mode === "reply" || draft.mode === "replyAll" || draft.to.length > 0

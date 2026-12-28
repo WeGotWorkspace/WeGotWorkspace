@@ -1,6 +1,12 @@
+import {
+  textParagraphs,
+  uiMessageId,
+  type JmapEmailMeta,
+  type JmapMailboxRecord,
+  type MailBodyView,
+} from "@/lib/api/wgw/mail-jmap-mapping";
 import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { wgwFetch } from "@/lib/api/wgw/http";
-import type { JmapEmailMeta, JmapMailboxRecord } from "@/lib/api/wgw/mail-jmap-mapping";
 import { MAIL_IETF_CAPABILITY } from "@/lib/api/wgw/mail-session-accounts";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
@@ -14,8 +20,10 @@ import {
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { patchedEmail } from "@/lib/api/wgw/mail-jmap-writes";
 import {
+  createdMessageId,
   onSuccessMove,
-  type MailOutboxPayload,
+  type MailDraftPayload,
+  type MailSendPayload,
   type PendingMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
 
@@ -46,14 +54,16 @@ type Addresses = JmapEmailMeta["to"];
 
 /**
  * A send waiting in the outbox as the list shows it after a reload: in Sent (or Drafts), in the
- * conversation it answers. Its id never reaches the server.
+ * conversation it answers. A draft saved without a connection shows in Drafts, as a conversation
+ * of its own. Its id never reaches the server.
  */
 export function queuedEmail(
   rowId: string,
   createdAt: number,
-  payload: Extract<MailOutboxPayload, { kind: "send" }>,
+  payload: MailSendPayload | MailDraftPayload,
 ): JmapEmailMeta | null {
-  const holding = payload.sent ?? payload.drafts;
+  const draft = payload.kind === "draft";
+  const holding = draft ? payload.drafts : (payload.sent ?? payload.drafts);
   if (!holding) return null;
   const create = payload.create as {
     messageId?: string[];
@@ -68,9 +78,9 @@ export function queuedEmail(
   return {
     id,
     blobId: "",
-    threadId: payload.threadId ?? id,
+    threadId: (!draft && payload.threadId) || id,
     mailboxIds: { [holding]: true },
-    keywords: { $seen: true },
+    keywords: draft ? { $seen: true, $draft: true } : { $seen: true },
     size: 0,
     receivedAt: new Date(createdAt).toISOString(),
     messageId: create.messageId ?? null,
@@ -85,6 +95,19 @@ export function queuedEmail(
     preview: payload.input.text.slice(0, 256),
     sendAt: (payload.create as { sendAt?: string }).sendAt ?? null,
   };
+}
+
+/** The body of a queued draft, so the composer opens it again with what was written. */
+export function queuedDraftBody(write: PendingMailWrite): [string, MailBodyView] | null {
+  const { payload } = write;
+  if (payload.kind !== "draft" || payload.discard) return null;
+  const { input } = payload;
+  const view = {
+    body: textParagraphs(input.text),
+    html: input.html,
+    attachments: input.attachments,
+  };
+  return [uiMessageId(payload.accountId, `queued-${write.id}`), view];
 }
 
 /** The people mail was from or to, for recipient suggestions (at most 500). */
@@ -128,7 +151,24 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
     }
   } else if (payload.kind === "destroy") {
     for (const id of payload.ids) emails.delete(id);
-  } else if (payload.kind === "send") {
+  } else if (payload.kind === "send" || payload.kind === "draft") {
+    // The stored draft a queued save replaces is not shown beside it.
+    // A queued send hides the draft it was written from the same way.
+    if (payload.kind === "send" && payload.replaces) emails.delete(payload.replaces);
+    if (payload.kind === "draft" && !payload.discard && payload.replaces) {
+      emails.delete(payload.replaces);
+    }
+    // A create stored whose answer was lost: its Email, or an earlier copy, is not shown either,
+    // also when the row was discarded or sent meanwhile and only its flush destroys the copy.
+    if (payload.kind === "draft") {
+      const hidden = new Set(payload.stale ?? []);
+      const own = payload.create ? createdMessageId(payload.create) : undefined;
+      if (own) hidden.add(own);
+      for (const [id, email] of emails) {
+        if (email.messageId?.some((messageId) => hidden.has(messageId))) emails.delete(id);
+      }
+      if (payload.discard) return;
+    }
     const email = queuedEmail(write.id, write.createdAt, payload);
     if (email) emails.set(email.id, email);
   } else {

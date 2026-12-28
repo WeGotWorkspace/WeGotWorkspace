@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { MailAddress, MailThread } from "@/lib/models/mail-types";
+import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   composedMessage,
   draftHasContent,
@@ -37,9 +38,12 @@ export function useMailDraftAutosave({
   setCompose: Dispatch<SetStateAction<MailComposeState | null>>;
   accountAddress: (accountId: string) => MailAddress;
 }) {
-  const { L, operations, setThreads, clock, show, showMutationError } = shell;
+  const { L, operations, setThreads, clock } = shell;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastThreadIdRef = useRef<string | null>(null);
+  /** Counts changes, so a save that ends after a newer change does not say "Saved". */
+  const changesRef = useRef(0);
+  /** Why the last save failed, also when its composer was closed meanwhile (Save as draft). */
+  const lastSaveErrorRef = useRef<string | null>(null);
 
   const clearSaveTimer = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -48,15 +52,17 @@ export function useMailDraftAutosave({
   useEffect(() => clearSaveTimer, [clearSaveTimer]);
 
   /**
-   * Writes the open draft to its Drafts thread (creating it the first time). Answers the
-   * backend's store, or null when there is nothing to keep.
+   * Writes the open draft to its Drafts thread (creating it the first time). Resolves to false
+   * when the save failed: the compose window then says why, and a new draft leaves Drafts again.
    */
-  const persistDraft = useCallback((): Promise<void> | null => {
+  const persistDraft = useCallback(async (): Promise<boolean> => {
     const state = composeRef.current;
-    if (!state || !draftHasContent(state.draft)) return null;
-    const { draft } = state;
+    if (!state || !draftHasContent(state.draft)) return true;
+    lastSaveErrorRef.current = null;
+    const { draft, sessionKey } = state;
+    const change = changesRef.current;
+    const isNew = state.draftThreadId === null;
     const threadId = state.draftThreadId ?? nextMailLocalId();
-    lastThreadIdRef.current = threadId;
     const stored: MailThread = {
       id: threadId,
       accountId: draft.accountId,
@@ -79,11 +85,40 @@ export function useMailDraftAutosave({
         ? prev.map((thread) => (thread.id === threadId ? stored : thread))
         : [stored, ...prev],
     );
-    setCompose((prev) => (prev ? { ...prev, draftThreadId: threadId, saveState: "saved" } : prev));
-    return Promise.resolve(
-      operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId }),
+    const same = (prev: MailComposeState | null) => prev !== null && prev.sessionKey === sessionKey;
+    setCompose((prev) => (same(prev) ? { ...prev!, draftThreadId: threadId } : prev));
+    try {
+      await operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId });
+    } catch (error) {
+      if (isNew) {
+        setThreads((prev) => prev.filter((thread) => thread.id !== threadId));
+      }
+      // A draft this device cannot keep says why; anything else gets the general sentence.
+      const reason =
+        error instanceof MailError && error.type === "offline" && error.description
+          ? error.description
+          : L.composeSaveFailed;
+      lastSaveErrorRef.current = reason;
+      setCompose((prev) =>
+        same(prev)
+          ? {
+              ...prev!,
+              draftThreadId: isNew ? null : prev!.draftThreadId,
+              saveState: "failed",
+              saveError: reason,
+            }
+          : prev,
+      );
+      return false;
+    }
+    // A newer change is saving already: it says "Saved" when it is done.
+    setCompose((prev) =>
+      same(prev) && changesRef.current === change
+        ? { ...prev!, saveState: "saved", saveError: null }
+        : prev,
     );
-  }, [accountAddress, clock, composeRef, operations, setCompose, setThreads]);
+    return true;
+  }, [L.composeSaveFailed, accountAddress, clock, composeRef, operations, setCompose, setThreads]);
 
   /** An autosave or a close: a refusal is not shown, the next save tries again. */
   const persistQuietly = useCallback(() => {
@@ -92,9 +127,12 @@ export function useMailDraftAutosave({
 
   const changeDraft = useCallback(
     (draft: MailComposeDraft) => {
-      setCompose((prev) => (prev ? { ...prev, draft, saveState: "saving" } : prev));
+      changesRef.current += 1;
+      setCompose((prev) =>
+        prev ? { ...prev, draft, saveState: "saving", saveError: null } : prev,
+      );
       clearSaveTimer();
-      saveTimerRef.current = setTimeout(persistQuietly, AUTOSAVE_DELAY_MS);
+      saveTimerRef.current = setTimeout(() => void persistDraft(), AUTOSAVE_DELAY_MS);
     },
     [clearSaveTimer, persistQuietly, setCompose],
   );
@@ -114,37 +152,5 @@ export function useMailDraftAutosave({
     return () => clearTimeout(timer);
   }, [saveState, draftThreadId, setCompose]);
 
-  /**
-   * Save as draft: the composer closes at once and the draft is stored behind it. A refusal opens
-   * it again with what was written, and says so. Answers whether it closed.
-   */
-  const saveDraftAndClose = useCallback(async (): Promise<boolean> => {
-    const state = composeRef.current;
-    if (!state) return false;
-    clearSaveTimer();
-    const threadIdBefore = state.draftThreadId;
-    const stored = persistDraft();
-    // The Drafts thread the save just wrote to, so a reopened composer keeps saving there.
-    const draftThreadId = threadIdBefore ?? lastThreadIdRef.current;
-    setCompose(null);
-    if (!stored) return true;
-    try {
-      await stored;
-      show(L.toastSavedToDrafts);
-    } catch {
-      setCompose((prev) => prev ?? { ...state, draftThreadId, saveState: "idle" });
-      showMutationError();
-    }
-    return true;
-  }, [
-    L.toastSavedToDrafts,
-    clearSaveTimer,
-    composeRef,
-    persistDraft,
-    setCompose,
-    show,
-    showMutationError,
-  ]);
-
-  return { clearSaveTimer, persistQuietly, changeDraft, saveDraftAndClose };
+  return { clearSaveTimer, persistDraft, changeDraft, lastSaveErrorRef };
 }

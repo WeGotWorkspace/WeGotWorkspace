@@ -23,6 +23,8 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
       parentId: folderId ?? "node-mail-attachments",
     }),
     loadOlder: async () => false,
+    // Storybook holds all its mail: the search on this device finds everything.
+    searchMail: async () => ({ threadIds: [], cursor: null, incomplete: false, offline: false }),
     subscribeNotices: () => () => {},
     imageSenders: createMemoryMailImageSenders(),
     createMailbox: async ({ accountId, parentId, name }) => ({

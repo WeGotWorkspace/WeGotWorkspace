@@ -401,6 +401,7 @@ function MailWorkspaceScoped({
         key={composer.compose?.sessionKey ?? "closed"}
         draft={composer.compose?.draft ?? null}
         saveState={composer.compose?.saveState}
+        saveError={composer.compose?.saveError}
         accounts={data.accounts}
         contacts={data.contacts}
         L={L}

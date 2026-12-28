@@ -1193,6 +1193,165 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("drafts written without a connection: kept across a reload and a second tab, stored once, kept by Undo", async ({
+    browser,
+  }) => {
+    test.setTimeout(360_000);
+    const subject = `${RUN} offline draft`;
+    const undone = `${RUN} offline undo`;
+    const aliceAccount = await personalAccount(OWNER);
+    const drafts = await roleMailbox(OWNER, aliceAccount, "drafts");
+    /** The previews of the drafts on the server with `text` in the subject. */
+    const draftsOnServer = async (text: string): Promise<string[]> => {
+      const responses = await jmap(OWNER, [
+        [
+          "Email/query",
+          { accountId: aliceAccount, filter: { subject: text, inMailbox: drafts } },
+          "q",
+        ],
+        [
+          "Email/get",
+          {
+            accountId: aliceAccount,
+            "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+            properties: ["preview"],
+          },
+          "g",
+        ],
+      ]);
+      return result<{ list: Array<{ preview: string }> }>(responses, "g").list.map(
+        (email) => email.preview,
+      );
+    };
+    const oneDraftWith = (text: string, needle: string, what: string) =>
+      waitFor(
+        () => draftsOnServer(text),
+        (list) => list.length === 1 && list[0].includes(needle),
+        what,
+        90_000,
+      );
+    const serverDown = () => context.route("**/api/v1/**", (route) => route.abort("failed"));
+    const serverUp = () => context.unroute("**/api/v1/**");
+    const context = await openUser(browser, OWNER);
+    const a = (await context.newPage()) as Tab;
+    const b = (await context.newPage()) as Tab;
+    const composer = a.getByRole("dialog");
+    const openDraft = async (page: Page, name: string) => {
+      await folder(page, "Drafts").click();
+      // A draft that was just saved gets a new id when the list catches up, which can drop
+      // the selection right after the click: click again until the draft shows.
+      await expect(async () => {
+        await row(page, name).click();
+        await page.getByRole("button", { name: "Edit draft" }).first().click({ timeout: 3_000 });
+      }).toPass({ timeout: 45_000 });
+      await page.getByRole("dialog").getByRole("textbox", { name: "Message" }).click();
+      await page.keyboard.press("ControlOrMeta+End");
+    };
+    try {
+      await openMail(a);
+      await openMail(b);
+
+      // (a) Offline: write a new message and close it; it stays on this device.
+      await setTabOffline(a, true);
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
+      await addRecipient(a, BOB.email);
+      await fillSubject(composer, subject);
+      await composer.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Written offline.");
+      await a.keyboard.press("Escape");
+      await expectComposerClosed(a);
+      await expect(a.getByRole("alert")).toHaveCount(0);
+      expect(await draftsOnServer(subject)).toEqual([]);
+
+      // (b) A reload without the server: the draft is in Drafts and opens with its text.
+      await serverDown();
+      await setTabOffline(a, false);
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await folder(a, "Drafts").click();
+      await row(a, subject).click();
+      // An HTML body shows in a sandboxed frame.
+      await expect(a.frameLocator(".mail-thread iframe").first().locator("body")).toContainText(
+        "Written offline.",
+      );
+
+      // (c) Back online: the server holds exactly one draft with that text.
+      await serverUp();
+      await setTabOffline(a, true);
+      await setTabOffline(a, false);
+      await oneDraftWith(subject, "Written offline.", "the offline draft reaches the server once");
+
+      // (d) Edited online and closed: still one draft, with the new text.
+      await a.reload();
+      await openMail(a);
+      await openDraft(a, subject);
+      await a.keyboard.type(" Edited online.");
+      await a.keyboard.press("Escape");
+      await expectComposerClosed(a);
+      await oneDraftWith(subject, "Edited online.", "the online edit replaces the draft");
+
+      // (e) Tab A writes offline with the composer open; tab B, online, stores that save. Tab A's
+      // next save replaces what B stored, and Discard in A leaves nothing behind.
+      await openDraft(a, subject);
+      await setTabOffline(a, true);
+      await a.keyboard.type(" Typed offline in tab A.");
+      await expect(composer.getByText("Saved", { exact: false })).toBeVisible({ timeout: 15_000 });
+      await setTabOffline(b, true);
+      await setTabOffline(b, false);
+      await oneDraftWith(subject, "Typed offline in tab A.", "tab B stores tab A's offline save");
+      await setTabOffline(a, false);
+      await a.keyboard.type(" Back online in tab A.");
+      await a.keyboard.press("Escape");
+      await expectComposerClosed(a);
+      await oneDraftWith(subject, "Back online in tab A.", "tab A replaces the copy tab B stored");
+      await a.waitForTimeout(5_000);
+      expect(await draftsOnServer(subject)).toHaveLength(1);
+      await openDraft(a, subject);
+      await composer.getByRole("button", { name: "Discard draft" }).click();
+      await a.getByRole("alertdialog").getByRole("button", { name: "Discard draft" }).click();
+      await expectComposerClosed(a);
+      await waitFor(
+        () => draftsOnServer(subject),
+        (list) => list.length === 0,
+        "Discard leaves no draft",
+        60_000,
+      );
+
+      // (f) Offline: write, Send, Undo, reload: the draft and its text are still there.
+      await setTabOffline(a, true);
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
+      await addRecipient(a, BOB.email);
+      await fillSubject(composer, undone);
+      await composer.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Sent and taken back.");
+      await expect(composer.getByText("Saved", { exact: false })).toBeVisible({ timeout: 15_000 });
+      await composer.getByRole("button", { name: "Send", exact: true }).click();
+      await a.getByRole("button", { name: "Undo" }).click();
+      await expect(composer).toBeVisible();
+      await serverDown();
+      await setTabOffline(a, false);
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await folder(a, "Drafts").click();
+      await row(a, undone).click();
+      // An HTML body shows in a sandboxed frame.
+      await expect(a.frameLocator(".mail-thread iframe").first().locator("body")).toContainText(
+        "Sent and taken back.",
+      );
+      await serverUp();
+      await setTabOffline(a, true);
+      await setTabOffline(a, false);
+      await oneDraftWith(undone, "Sent and taken back.", "the undone draft is stored, not sent");
+      expect(await find(TEAMMATE, undone)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("what you type in a new message stays where you type it while the page is busy (#3102)", async ({
     browser,
   }) => {
@@ -1468,6 +1627,79 @@ test.describe("Mail against Dovecot (#401)", () => {
       // Nothing ever left the browser for the sender's host: the frame's policy blocks it.
       // Chromium names that end "csp" (net::ERR_BLOCKED_BY_CSP in other builds).
       expect(senderHost.filter((end) => !/^csp$|BLOCKED_BY_CSP/.test(end))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a search on a shared device finds old mail through the server, one request per mailbox", async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    const subject = `${RUN} search minutes`;
+    const word = `quokka${Date.now().toString(36)}`;
+    const accountId = await personalAccount(OWNER);
+    const archive = await roleMailbox(OWNER, accountId, "archive").catch(() =>
+      roleMailbox(OWNER, accountId, "inbox"),
+    );
+    // Old mail whose word sits deep in the body: past the preview, so only the server finds it.
+    const body = `${"Filler line about nothing much.\n".repeat(400)}The ${word} plan.`;
+    const created = await jmap(OWNER, [
+      [
+        "Email/set",
+        {
+          accountId,
+          create: {
+            m: {
+              mailboxIds: { [archive]: true },
+              keywords: { $seen: true },
+              // A note the account stored itself: a message's sender is the account's own address.
+              from: [{ name: ALICE.name, email: ALICE.email }],
+              to: [{ name: BOB.name, email: BOB.email }],
+              subject,
+              receivedAt: "2019-03-01T10:00:00Z",
+              bodyValues: { t: { value: body } },
+              textBody: [{ partId: "t", type: "text/plain" }],
+            },
+          },
+        },
+        "e",
+      ],
+    ]);
+    expect(
+      result<{ created?: Record<string, unknown> }>(created, "e").created?.m,
+      JSON.stringify(created).slice(0, 400),
+    ).toBeTruthy();
+    const session = (await api(OWNER, "GET", "/jmap/session")).json as {
+      accounts: Record<string, { accountCapabilities: Record<string, unknown> }>;
+    };
+    const mailboxes = Object.values(session.accounts).filter(
+      (account) => "urn:ietf:params:jmap:mail" in account.accountCapabilities,
+    ).length;
+
+    const context = await openUser(browser, OWNER);
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        "wgw.device.storagePolicy",
+        JSON.stringify({ version: 1, profile: "shared", modes: {}, budgets: {} }),
+      );
+    });
+    const page = await context.newPage();
+    try {
+      await openMail(page);
+      const searches: string[] = [];
+      page.on("request", (request) => {
+        const sent = request.postData() ?? "";
+        if (request.method() === "POST" && sent.includes(`"text":"${word}"`)) {
+          searches.push(JSON.parse(sent).methodCalls[0][1].accountId as string);
+        }
+      });
+      await page.getByPlaceholder("Search mail").fill(word);
+      await expect(row(page, subject)).toBeVisible({ timeout: 30_000 });
+      // Typing stopped once: one request per mailbox, each mailbox once.
+      await page.waitForTimeout(1_500);
+      expect(searches).toHaveLength(mailboxes);
+      expect(new Set(searches).size).toBe(mailboxes);
     } finally {
       await context.close();
     }

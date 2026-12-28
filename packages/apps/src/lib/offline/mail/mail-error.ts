@@ -6,9 +6,12 @@
 export class MailError extends Error {
   readonly type: string;
   readonly status = 503;
+  /** The sentence alone, without the type (shown to the user for an `offline` error). */
+  readonly description: string | null;
 
   constructor(type: string, description?: string) {
     super(description ? `${type}: ${description}` : type);
     this.type = type;
+    this.description = description ?? null;
   }
 }

@@ -22,7 +22,9 @@ import {
   mailSearchIsEmpty,
   parseMailSearch,
   threadMatchesSearch,
+  threadMatchesTags,
 } from "@/mail-core/src/mail-search";
+import { useMailServerSearch } from "@/mail-core/src/use-mail-server-search";
 import { compareThreadsDesc, mailTagsInUse, threadUnread } from "@/mail-core/src/mail-thread-utils";
 import {
   applyMailFilters,
@@ -103,6 +105,7 @@ export function useMailShell({
 
   const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
   const searching = !mailSearchIsEmpty(query);
+  const serverSearch = useMailServerSearch(operations, query);
   const nowKey = nowDate.getTime();
   const viewThreads = useMemo(
     () => threadsForView(threads, mailboxes, view, new Date(nowKey), keepUnread),
@@ -130,14 +133,19 @@ export function useMailShell({
           .filter((mailbox) => mailbox.role === "trash" || mailbox.role === "spam")
           .map((mailbox) => mailbox.id),
       );
+      // What the server found counts too: a word deep in a body, or mail this device lacks.
       rows = threads
         .filter((thread) => !hidden.has(thread.mailboxId))
-        .filter((thread) => threadMatchesSearch(thread, query))
+        .filter(
+          (thread) =>
+            threadMatchesSearch(thread, query) ||
+            (serverSearch.hits.has(thread.id) && threadMatchesTags(thread, query)),
+        )
         .sort(compareThreadsDesc);
     }
     const filtered = applyMailFilters(rows, filters);
     return threaded ? filtered : messageRows(filtered);
-  }, [viewThreads, searching, threads, mailboxes, query, filters, threaded]);
+  }, [viewThreads, searching, threads, mailboxes, query, filters, threaded, serverSearch.hits]);
 
   /** Every tag in use, for the sidebar and the tag menu. */
   const allTags = useMemo(() => mailTagsInUse(threads), [threads]);
@@ -208,6 +216,7 @@ export function useMailShell({
     allTags,
     visibleThreads,
     searching,
+    serverSearch,
     searchQuery,
     setSearchQuery,
     filters,

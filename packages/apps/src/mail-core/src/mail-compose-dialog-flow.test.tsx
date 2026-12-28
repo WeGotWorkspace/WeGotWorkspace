@@ -246,8 +246,8 @@ describe("Mail: Save as draft", () => {
     // Closed while the server still stores it.
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => refuse(new Error("offline")));
-    await waitFor(() => expect(toast.showError).toHaveBeenCalledTimes(1));
     const reopened = await composer();
+    expect(await reopened.findByText(/This draft could not be saved/)).toBeTruthy();
     expect(reopened.getByRole("textbox", { name: "Subject" })).toHaveProperty(
       "value",
       `Re: ${SUBJECT}`,

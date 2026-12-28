@@ -441,14 +441,37 @@ final class ImapClient
     }
 
     /**
+     * UID SEARCH TEXT: the messages whose headers or body contain $text, as the provider's own
+     * search finds it (what a user typed). Sent as a literal, so quotes, backslashes and 8-bit
+     * text need no escaping; CHARSET UTF-8 only when the text is not plain ASCII.
+     *
+     * @return list<int>
+     */
+    public function searchTextUids(string $text): array
+    {
+        if ($text === '' || strlen($text) > 512 || preg_match('/[\x00\r\n]/', $text) === 1 || ! mb_check_encoding($text, 'UTF-8')) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search text.');
+        }
+        $command = preg_match('/[\x80-\xff]/', $text) === 1 ? 'UID SEARCH CHARSET UTF-8 TEXT' : 'UID SEARCH TEXT';
+
+        return self::searchResult($this->connection->commandWithLiteral($command, $text, ImapException::PROTOCOL_ERROR));
+    }
+
+    /**
      * UID SEARCH with criteria already checked by the caller: the UIDs, ascending, once each.
      *
      * @return list<int>
      */
     private function uidSearch(string $criteria): array
     {
+        return self::searchResult($this->connection->command('UID SEARCH '.$criteria, ImapException::PROTOCOL_ERROR));
+    }
+
+    /** @return list<int> the UIDs of `* SEARCH` lines, ascending, once each */
+    private static function searchResult(ImapResponse $response): array
+    {
         $uids = [];
-        foreach ($this->connection->command('UID SEARCH '.$criteria, ImapException::PROTOCOL_ERROR)->untagged as $line) {
+        foreach ($response->untagged as $line) {
             if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $match) !== 1) {
                 continue;
             }
