@@ -261,6 +261,16 @@
   @apply w-full resize-none bg-transparent py-3 text-base leading-relaxed outline-none;
 }
 
+/*
+ * The body grows with its text and the window scrolls, so the editor must not be a scroller of
+ * its own: then its format bar sticks to the top of the window while a long message scrolls, as
+ * in Docs. `clip` keeps a wide table or image from widening the window without making a scroller.
+ */
+.mail-compose .text-editor.mail-compose__body {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
 .mail-compose__attachments {
   @apply flex flex-wrap gap-2 pb-2;
 }
