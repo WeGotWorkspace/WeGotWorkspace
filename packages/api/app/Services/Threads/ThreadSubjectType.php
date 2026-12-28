@@ -11,10 +11,10 @@ namespace App\Services\Threads;
  */
 interface ThreadSubjectType
 {
-    /** The short name in routes and in `X-WGW-SUBJECT-TYPE`, such as `task`. */
+    /** The `subjectType` of a ThreadEntry and the `X-WGW-SUBJECT-TYPE` value, such as `task`. */
     public function type(): string;
 
-    /** Null when $username cannot see the subject; the route then answers 404. */
+    /** Null when $username cannot see the subject; ThreadEntry then answers notFound. */
     public function resolve(string $username, string $subjectId): ?ThreadSubject;
 
     /**

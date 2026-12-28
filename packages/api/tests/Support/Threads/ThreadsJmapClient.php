@@ -181,10 +181,12 @@ final class ThreadsJmapClient
      */
     public function get(array $ids): TasksJmapResult
     {
-        [$args, $error, $raw, $status] = $this->call('ThreadEntry/get', ['ids' => $ids]);
-        if ($error !== null) {
-            return new TasksJmapResult([], $error, $raw, $status);
+        $result = $this->getAnswer($ids);
+        if (! $result->succeeded()) {
+            return $result;
         }
+        $args = (array) $result->json();
+        $raw = $result->jmap();
         if (count($ids) === 1) {
             $entry = $args['list'][0] ?? null;
 
@@ -194,6 +196,18 @@ final class ThreadsJmapClient
         }
 
         return new TasksJmapResult($args, null, $raw);
+    }
+
+    /**
+     * ThreadEntry/get as answered: `{list, notFound, state}`, whatever the number of ids.
+     *
+     * @param  list<string>  $ids
+     */
+    public function getAnswer(array $ids): TasksJmapResult
+    {
+        [$args, $error, $raw, $status] = $this->call('ThreadEntry/get', ['ids' => $ids]);
+
+        return new TasksJmapResult($error === null ? $args : [], $error, $raw, $status);
     }
 
     /** ThreadEntry/changes (account-wide). */

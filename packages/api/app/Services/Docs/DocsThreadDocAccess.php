@@ -10,7 +10,7 @@ use App\Services\Drive\DriveShareAuthorizer;
 use App\Storage\StoragePaths;
 
 /**
- * Which Doc a thread route may touch. A Doc the caller may not read is not found (404);
+ * Which Doc a thread method may touch. A Doc the caller may not read is not found (404);
  * only a reader learns that it lacks the right to comment (403).
  */
 final class DocsThreadDocAccess

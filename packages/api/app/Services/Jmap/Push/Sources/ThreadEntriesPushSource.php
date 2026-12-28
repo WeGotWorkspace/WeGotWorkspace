@@ -45,6 +45,6 @@ final class ThreadEntriesPushSource extends AbstractPushSource
 
     public function note(): string
     {
-        return 'WGW type (#2581, #3224); an open thread calls `ThreadEntry/queryChanges`';
+        return 'JMAP type (#2581, #3224); an open thread calls `ThreadEntry/queryChanges`';
     }
 }

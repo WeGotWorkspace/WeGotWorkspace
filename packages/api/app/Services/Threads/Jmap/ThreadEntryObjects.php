@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Threads\Jmap;
 
+use App\Services\Docs\DocsThreadRepository;
+use App\Services\Threads\ThreadEntryPresenter;
 use App\Services\Threads\ThreadSubject;
 
 /**
@@ -29,7 +31,7 @@ final class ThreadEntryObjects
     ];
 
     /**
-     * @param  array<string, mixed>  $entry  {@see \App\Services\Threads\ThreadEntryPresenter}
+     * @param  array<string, mixed>  $entry  {@see ThreadEntryPresenter}
      * @return array<string, mixed>
      */
     public static function fromShared(array $entry, ThreadSubject $subject): array
@@ -46,7 +48,7 @@ final class ThreadEntryObjects
     /**
      * Thread order: each root, then its replies.
      *
-     * @param  list<array<string, mixed>>  $threads  {@see \App\Services\Docs\DocsThreadRepository::list()}
+     * @param  list<array<string, mixed>>  $threads  {@see DocsThreadRepository::list()}
      * @return list<array<string, mixed>>
      */
     public static function fromDocsThreads(array $threads, string $path): array

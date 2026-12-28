@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ConfiguresAppSettings;
 use Tests\Support\Tasks\TasksJmapClient;
 use Tests\Support\Tasks\TasksOverJmap;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -36,6 +37,7 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
 {
     use ConfiguresAppSettings;
     use TasksOverJmap;
+    use ThreadsOverJmap;
 
     private const OWNER = 'carol';
 
@@ -135,9 +137,9 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $docPath = '/groups/'.self::GROUP.'/'.$marker.'-doc.md';
         app(WgwStorage::class)->files()->put(ltrim($docPath, '/'), "# Doc\n\nBody\n");
         $this->reindex();
-        $this->as(self::SHAREE, 'POST', '/files/threads?path='.urlencode($docPath), [
+        $this->threadsAs(self::SHAREE, $this->token(self::SHAREE))->createDocThread($docPath, [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $marker.' thread comment', 'anchorText' => 'Doc',
-        ])->assertCreated();
+        ])->assertSucceeded();
         $this->reindex();
         $types = array_unique(array_column($this->hits(self::SHAREE, $marker), 'sourceType'));
         sort($types);
@@ -162,9 +164,9 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
             'path' => $docPath, 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => [self::SHAREE => ['access' => 'edit']],
         ])->assertCreated()->json('data.id');
-        $this->as(self::OWNER, 'POST', '/files/threads?path='.urlencode($docPath), [
+        $this->threadsAs(self::OWNER, $this->token(self::OWNER))->createDocThread($docPath, [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $marker.' thread comment', 'anchorText' => 'Doc',
-        ])->assertCreated();
+        ])->assertSucceeded();
         app(AddressBookProvisioner::class)->ensureForPrincipal('principals/'.self::OWNER, 'Carol');
         $this->jmap(self::OWNER, JmapCapabilities::CONTACTS, [
             ['ContactCard/set', ['accountId' => self::OWNER, 'create' => ['k' => [

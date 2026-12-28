@@ -13,7 +13,7 @@ use App\Services\Threads\ThreadRepository;
 
 /**
  * ThreadEntry/set writes (#3224) on the two thread stores. Every write goes through the
- * repository the REST routes used, so access, scope, idempotency, mentions, notifications and
+ * repository the removed REST routes used, so access, scope, idempotency, mentions, notifications and
  * the push state behave as before.
  *
  * - create: `subjectType`, `subjectId`, `body`, and `parentId` for a reply. A shared subject

@@ -573,7 +573,7 @@ final class DocCollabDocumentService
     {
         $document = $this->readableDocument($request, $room);
         // View-only member grants may load the document/Yjs snapshot read-only. Comment and
-        // suggestion discussion persists via REST `/files/threads` (mayComment), not this PUT.
+        // suggestion discussion persists via JMAP `ThreadEntry/set` (mayComment), not this PUT.
         if (! $document['mayEditContent']) {
             $this->fail('forbidden', 403);
         }
