@@ -43,6 +43,11 @@ const ROLE_ICONS: Record<MailMailboxRole, ReactNode> = {
   trash: <Trash2 className="size-3.5" aria-hidden />,
 };
 
+const MAIL_ICON = <Mail className="size-3.5" aria-hidden />;
+const STAR_ICON = <Star className="size-3.5" aria-hidden />;
+const CLOCK_ICON = <Clock className="size-3.5" aria-hidden />;
+const FOLDER_ICON = <Folder className="size-3.5" aria-hidden />;
+
 export type MailSidebarAccountSection = {
   account: MailAccount;
   items: MenuItemProps[];
@@ -108,12 +113,12 @@ export function useMailSidebarModel({
 
     // Views across every mailbox; each mailbox's own folders stay in its section below.
     const primaryItems: MenuItemProps[] = [
-      row(MAIL_VIEW_UNREAD, L.viewUnread, <Mail className="size-3.5" aria-hidden />),
+      row(MAIL_VIEW_UNREAD, L.viewUnread, MAIL_ICON),
       row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, ROLE_ICONS.inbox),
       row(roleView("drafts"), L.viewAllDrafts, ROLE_ICONS.drafts),
       row(roleView("sent"), L.viewAllSent, ROLE_ICONS.sent),
-      row(MAIL_VIEW_STARRED, L.viewStarred, <Star className="size-3.5" aria-hidden />, false),
-      row(MAIL_VIEW_SNOOZED, L.viewSnoozed, <Clock className="size-3.5" aria-hidden />, false),
+      row(MAIL_VIEW_STARRED, L.viewStarred, STAR_ICON, false),
+      row(MAIL_VIEW_SNOOZED, L.viewSnoozed, CLOCK_ICON, false),
       row(roleView("spam"), L.viewAllSpam, ROLE_ICONS.spam),
       row(roleView("trash"), L.viewAllTrash, ROLE_ICONS.trash),
     ];
@@ -138,7 +143,7 @@ export function useMailSidebarModel({
             ...row(
               target,
               mailboxLabel(mailbox, L),
-              mailbox.role ? ROLE_ICONS[mailbox.role] : <Folder className="size-3.5" aria-hidden />,
+              mailbox.role ? ROLE_ICONS[mailbox.role] : FOLDER_ICON,
             ),
             ...(depth > 0
               ? {
