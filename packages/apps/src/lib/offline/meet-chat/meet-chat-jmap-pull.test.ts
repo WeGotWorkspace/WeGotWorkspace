@@ -310,6 +310,28 @@ describe("chat inbound over JMAP (#3218)", () => {
     expect(server.requestCount).toBe(4);
   }, 60_000);
 
+  it("a delete between two windows does not hide an older message", async () => {
+    seedChannels(1, 0);
+    const ids: string[] = [];
+    for (let i = 0; i < 1200; i += 1) {
+      const row = message("chat-0", `m ${i}`);
+      ids.push(row.id);
+      server.seedRecord("ChatMessage", row as never);
+    }
+    let queries = 0;
+    server.beforeRequest = (calls) => {
+      if (!calls.some(([name]) => name === "ChatMessage/query")) return;
+      queries += 1;
+      if (queries === 2) server.remoteDestroyRecord("ChatMessage", ids[1100]);
+    };
+
+    await syncMeetChatInbound(username);
+
+    const cached = new Set((await listCachedChatMessages(username)).map((row) => row.id));
+    const expected = ids.filter((id) => id !== ids[1100]);
+    expect(expected.filter((id) => !cached.has(id))).toEqual([]);
+  }, 60_000);
+
   it("confirms a mesh preview the server has, in the same request", async () => {
     const [id] = seedChannels(1, 0);
     await syncMeetChatInbound(username);

@@ -301,6 +301,8 @@ type HistoryWalk = {
   total: number | null;
   /** How many ids from the newest end were read so far. */
   fromEnd: number;
+  /** The oldest id read so far in this pass; the next window overlaps it. */
+  oldest: string | null;
   pages: number;
   rows: Map<string, WgwChatMessage>;
   /** The channel's cached ids when its walk started: only those can be gone. */
@@ -345,6 +347,7 @@ export async function pullChatHistories(
       window: whole ? maxGet : Math.max(1, Math.min(scope.recentCount ?? maxGet, maxGet)),
       total: null,
       fromEnd: 0,
+      oldest: null,
       pages: 0,
       rows: new Map(),
       cachedBefore: null,
@@ -374,9 +377,10 @@ export async function pullChatHistories(
       const query = client.nextCallId();
       const get = client.nextCallId();
       callIds.set(walk, { query, get });
-      // The first window counts from the newest end; later ones know the total.
+      // The first window counts from the newest end; later ones know the total and
+      // re-read the oldest id so far, to notice positions that moved.
       const [position, limit] =
-        walk.total === null
+        walk.total === null || walk.oldest === null
           ? [-walk.window, walk.window]
           : windowBefore(walk.total - walk.fromEnd, walk.window);
       calls.push(
@@ -414,11 +418,23 @@ export async function pullChatHistories(
         const got = answerOf<{ list: WgwChatMessage[] }>(response, ids.get, "ChatMessage/get");
         for (const row of got.list) walk.rows.set(row.id, row);
         walk.total = query.total ?? query.ids.length;
-        walk.fromEnd += query.ids.length;
         walk.pages += 1;
+        const overlapped = walk.oldest !== null && walk.fromEnd > 0;
+        if (overlapped && query.ids[query.ids.length - 1] !== walk.oldest) {
+          // A message went away mid-walk and the positions moved: start again
+          // from the newest end, keeping the rows already read.
+          walk.fromEnd = 0;
+          walk.oldest = null;
+          walk.total = null;
+          if (walk.pages < MAX_HISTORY_PAGES) continue;
+        } else {
+          walk.fromEnd += query.ids.length - (overlapped ? 1 : 0);
+          walk.oldest = query.ids[0] ?? walk.oldest;
+        }
         const more =
           walk.whole &&
-          query.ids.length > 0 &&
+          walk.total !== null &&
+          query.ids.length > (overlapped ? 1 : 0) &&
           walk.fromEnd < walk.total &&
           walk.pages < MAX_HISTORY_PAGES;
         if (more) continue;
@@ -436,10 +452,13 @@ export async function pullChatHistories(
   return { changed };
 }
 
-/** Positive window ending just before the `remaining` oldest unread ids. */
+/**
+ * Positive window ending at the newest id already read, which sits at position
+ * `remaining`: it is asked again so the caller can tell the positions held.
+ */
 function windowBefore(remaining: number, window: number): [number, number] {
-  const position = Math.max(0, remaining - window);
-  return [position, Math.max(1, remaining - position)];
+  const position = Math.max(0, remaining - (window - 1));
+  return [position, remaining - position + 1];
 }
 
 /**
@@ -461,7 +480,7 @@ async function settleHistory(
       changed = true;
     }
   }
-  const truncated = walk.total !== null && walk.fromEnd < walk.total;
+  const truncated = walk.total === null || walk.fromEnd < walk.total;
   const oldestListed = [...walk.rows.keys()].reduce<string | null>(
     (min, id) => (min === null || id < min ? id : min),
     null,
