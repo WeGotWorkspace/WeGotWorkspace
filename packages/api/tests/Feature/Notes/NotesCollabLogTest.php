@@ -140,7 +140,7 @@ final class NotesCollabLogTest extends WgwDatabaseTestCase
         try {
             $this->withBearer($this->bob())
                 ->putCollaboration('/api/v1/notes/items/'.$id, $body, self::STATE, ['If-None-Match' => '*'], $title)
-                ->assertOk();
+                ->assertNoContent();
         } finally {
             $this->defaultHeaders = $previous;
         }

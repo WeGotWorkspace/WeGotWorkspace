@@ -43,7 +43,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
     public function test_load_append_and_fold_with_text(): void
     {
-        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->firstSave('Plan', 'Typed')->assertNoContent();
 
         $this->append("\x02a")->assertCreated()->assertJsonPath('seq', 1);
         $this->append("\x02b")->assertCreated()->assertJsonPath('seq', 2);
@@ -102,7 +102,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
     public function test_old_clients_are_refused_once_the_task_has_a_log(): void
     {
-        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->firstSave('Plan', 'Typed')->assertNoContent();
         $this->append("\x02a")->assertCreated();
 
         $this->withBearer($this->bob())->get($this->textUrl().'?format=yjs')
@@ -122,10 +122,10 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->updateTaskViaPdo('bob', 'multi.ics', str_replace("END:VCALENDAR\r\n", $second."END:VCALENDAR\r\n", $current));
 
         $this->taskId = 'multi#multi-first';
-        $this->firstSave('First', 'Typed')->assertOk();
+        $this->firstSave('First', 'Typed')->assertNoContent();
         $this->append("\x02first")->assertCreated();
         $this->taskId = 'multi#multi-second';
-        $this->firstSave('Second', 'Also typed')->assertOk();
+        $this->firstSave('Second', 'Also typed')->assertNoContent();
         $this->append("\x02second-a")->assertCreated()->assertJsonPath('seq', 1);
         $this->append("\x02second-b")->assertCreated()->assertJsonPath('seq', 2);
 
@@ -139,7 +139,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->withBearer($this->bob())
             ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
             ->deleteJson($this->taskUrl())
-            ->assertOk();
+            ->assertNoContent();
         $this->assertSame(1, CollabUpdateLogEntry::query()->count());
         $this->taskId = 'multi#multi-first';
         $this->assertSame(["\x02first"], self::readLogFrame((string) $this->load()->getContent())['entries']);
@@ -147,13 +147,13 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
     public function test_deleting_the_task_drops_its_log(): void
     {
-        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->firstSave('Plan', 'Typed')->assertNoContent();
         $this->append("\x02a")->assertCreated();
 
         $this->withBearer($this->bob())
             ->withHeader('If-Match', (string) $this->showTask()->json('etag'))
             ->deleteJson($this->taskUrl())
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame(0, CollabUpdateLogEntry::query()->count());
         $this->assertSame(0, CollabEpoch::query()->count());
@@ -161,7 +161,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
     public function test_a_move_to_another_list_drops_the_log_with_the_state(): void
     {
-        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->firstSave('Plan', 'Typed')->assertNoContent();
         $this->append("\x02wiped in list A")->assertCreated();
         $sourceId = (int) CalendarObject::query()->where('uri', 'log.ics')->value('id');
         $documentId = CollabLogIds::task($sourceId, self::UID);
@@ -192,7 +192,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
 
     public function test_a_yjs_only_append_over_a_native_edit_is_refused(): void
     {
-        $this->firstSave('Plan', 'Typed')->assertOk();
+        $this->firstSave('Plan', 'Typed')->assertNoContent();
         $this->updateTaskViaPdo('bob', 'log.ics', $this->todo('Plan', 'From Reminders', self::UID));
 
         $this->append("\x02a")
