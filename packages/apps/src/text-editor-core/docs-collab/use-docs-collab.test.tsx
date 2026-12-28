@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
@@ -23,6 +24,11 @@ import {
   DEFAULT_DOCS_COLLAB_URLS,
   resetDocsCollabBackoffForTests,
 } from "./use-docs-collab";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 const rtcMocks = vi.hoisted(() => ({
   mockJoin: vi.fn(),

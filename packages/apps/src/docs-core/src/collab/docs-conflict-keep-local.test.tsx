@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { resetConnectivityHubForTests } from "@/lib/offline/core/browser-online";
@@ -14,6 +15,11 @@ import { useDocsCollabSave } from "@/text-editor-core/docs-collab/use-docs-colla
 import { useDocsCollabSessionRefs } from "@/text-editor-core/docs-collab/use-docs-collab-session-refs";
 import { useDocsConflictResolution } from "./use-docs-conflict-resolution";
 import { DEFAULT_DOCS_COLLAB_WIRE } from "@/text-editor-core/docs-collab/docs-collab-wire";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 /**
  * Pins the Keep-mine branches of the Docs conflict dialog (#1364).

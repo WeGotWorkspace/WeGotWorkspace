@@ -14,6 +14,20 @@ import {
   noteCollabVersionRead,
 } from "@/lib/versions/offline-collab-base";
 import { VERSION_HEADERS, VERSION_RESPONSE_HEADERS } from "@/lib/versions/types";
+import {
+  advanceCollabLogPosition,
+  COLLAB_EPOCH_HEADER,
+  collabLogPosition,
+  collabLogSavesEnabled,
+  collabLogStateAsUpdate,
+  collabLogUrl,
+  encodeCollabFoldBody,
+  forgetCollabLogPosition,
+  GENESIS_EPOCH,
+  parseCollabLogFrame,
+  readCollabFoldResult,
+  rememberCollabLogPosition,
+} from "./collab-log-io";
 
 const textEncoder = new TextEncoder();
 
@@ -154,6 +168,13 @@ export async function fetchYjsSnapshot(
   /** The FileNode of the room, for a URL without `&node=` (offline version base). */
   nodeId?: string | null,
 ): Promise<YjsSnapshot> {
+  // `&fallback=markdown` (offline pinning) has no log form; it stays a legacy read.
+  if (collabLogSavesEnabled() && !yjsUrl.includes("fallback=")) {
+    return fetchCollabLogSnapshot(yjsUrl, authToken, nodeId);
+  }
+  // The kill switch is off: no fold may build on a position from an earlier log
+  // load. A pinning read leaves the live document's position alone.
+  if (!collabLogSavesEnabled()) forgetCollabLogPosition(yjsUrl);
   const res = await fetch(yjsUrl, {
     headers: withBearerAuth({}, authToken),
   });
@@ -178,6 +199,51 @@ export async function fetchYjsSnapshot(
   return {
     update,
     etag: res.headers.get("ETag"),
+    externalWrite: externalWriteFromHeader(res.headers),
+    contentTag: res.headers.get(COLLAB_CONTENT_TAG_HEADER),
+    versionId: res.headers.get(VERSION_RESPONSE_HEADERS.versionId),
+  };
+}
+
+/**
+ * #2446 phase 1: the base plus the log, applied into one v1 update so every
+ * caller keeps today's snapshot contract. `etag` is the base tag (the fold's
+ * `If-Match`, the same value a legacy read gives). The log position is kept
+ * for the next fold. The header's `contentTag` names the stored text (the
+ * fold's `textMatch`); `X-Wgw-Content-Tag` (Notes, Tasks) names the text the
+ * state was written from (#2208), as on the legacy read.
+ */
+async function fetchCollabLogSnapshot(
+  yjsUrl: string,
+  authToken?: string,
+  nodeId?: string | null,
+): Promise<YjsSnapshot> {
+  const known = collabLogPosition(yjsUrl);
+  const res = await fetch(collabLogUrl(yjsUrl), {
+    headers: withBearerAuth({ [COLLAB_EPOCH_HEADER]: known?.epoch ?? GENESIS_EPOCH }, authToken),
+  });
+  if (!res.ok) {
+    throw new CollabHttpError(
+      `Could not load snapshot (${res.status})`,
+      res.status,
+      parseRetryAfterMs(res.headers.get("Retry-After")),
+    );
+  }
+  noteCollabVersionRead(yjsUrl, res.headers, null, nodeId);
+  const frame = parseCollabLogFrame(new Uint8Array(await res.arrayBuffer()));
+  if (!frame) throw new CollabHttpError("Could not load snapshot (bad frame)", res.status);
+  const { header } = frame;
+  rememberCollabLogPosition(yjsUrl, {
+    epoch: header.epoch,
+    lastSeq: header.lastSeq,
+    contentTag: header.contentTag,
+    mode: header.mode,
+  });
+  const update = await collabLogStateAsUpdate(frame);
+  if (update.length === 0) return { update: null, etag: null, externalWrite: false };
+  return {
+    update,
+    etag: header.baseEtag,
     externalWrite: externalWriteFromHeader(res.headers),
     contentTag: res.headers.get(COLLAB_CONTENT_TAG_HEADER),
     versionId: res.headers.get(VERSION_RESPONSE_HEADERS.versionId),
@@ -212,6 +278,18 @@ export async function saveDocument(
   externalWriteSeen: string | null = null,
   extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
+  // #2446 phase 1: a client that loaded the log saves by fold. Without a log
+  // load (no position) or a base precondition, the save is today's full save.
+  const position = collabLogSavesEnabled() ? collabLogPosition(documentUrl) : null;
+  if (position && position.contentTag !== null && precondition) {
+    return foldDocument(documentUrl, markdown, ydoc, {
+      authToken,
+      precondition,
+      externalWriteSeen,
+      extraHeaders,
+      position: { ...position, contentTag: position.contentTag },
+    });
+  }
   const documentBytes = textEncoder.encode(markdown);
   const state = Y.encodeStateAsUpdate(ydoc);
   // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
@@ -261,6 +339,97 @@ export async function saveDocument(
   noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });
 
   return res.headers.get("ETag");
+}
+
+/** The stored base as this shape stores it: Sheets gzip their sidecar, Docs and Notes do not. */
+async function storedStateOf(ydoc: Y.Doc): Promise<Uint8Array> {
+  const state = Y.encodeStateAsUpdate(ydoc);
+  return collabShapeOf(ydoc)?.compressSidecar ? gzipSidecar(state) : state;
+}
+
+/**
+ * Phase 1 save (#2446): the whole state as the new base, `foldsThrough` the
+ * last seq this client loaded, `If-Match` on the base tag, the text under
+ * `textMatch`. Returns the new base tag, the value the next `If-Match` names.
+ *
+ * A text part the server skipped (`textWritten: false`: the stored text moved
+ * under this client) counts as a divergence: the caller reloads, merges and
+ * saves again with the tag the server answered.
+ */
+async function foldDocument(
+  documentUrl: string,
+  markdown: string,
+  ydoc: Y.Doc,
+  input: {
+    authToken?: string;
+    precondition: NonNullable<CollabSidecarPrecondition>;
+    externalWriteSeen: string | null;
+    extraHeaders: Readonly<Record<string, string>>;
+    position: { epoch: string; lastSeq: number; contentTag: string };
+  },
+): Promise<string | null> {
+  const { position } = input;
+  const title = noteTitleForSave(ydoc);
+  const body = encodeCollabFoldBody({
+    epoch: position.epoch,
+    foldsThrough: position.lastSeq,
+    yjs: await storedStateOf(ydoc),
+    text: {
+      bytes: textEncoder.encode(markdown),
+      textMatch: position.contentTag,
+      ...(title !== undefined ? { title } : {}),
+    },
+  });
+  const headers = withBearerAuth(
+    {
+      ...input.extraHeaders,
+      "Content-Type": "application/octet-stream",
+      Accept: "application/json",
+      [COLLAB_EPOCH_HEADER]: position.epoch,
+      [input.precondition.name]: input.precondition.value,
+    },
+    input.authToken,
+  );
+  if (input.externalWriteSeen) headers[EXTERNAL_WRITE_HEADER] = input.externalWriteSeen;
+  const versionHeaders = await collabSaveVersionHeaders(documentUrl);
+  const mergeCheckpoint: string | null = versionHeaders[VERSION_HEADERS.mergesCheckpoint] ?? null;
+
+  const put = (extra: Record<string, string>) =>
+    fetch(documentUrl, { method: "PUT", headers: { ...headers, ...extra }, body });
+  let res = await put(versionHeaders);
+  let text = await res.text();
+  let sentMergeCheckpoint: string | null = mergeCheckpoint;
+  if (mergeCheckpoint && isVersionNotInFile(res.status, text)) {
+    await dropCollabMergeCheckpoint(documentUrl, mergeCheckpoint);
+    sentMergeCheckpoint = null;
+    res = await put({});
+    text = await res.text();
+  }
+  if (!res.ok) throw collabSaveError(res, text);
+
+  const json = parseJsonOrNull(text);
+  const result = readCollabFoldResult(json);
+  advanceCollabLogPosition(documentUrl, {
+    ...(result.epoch ? { epoch: result.epoch } : {}),
+    ...(result.lastSeq !== null ? { lastSeq: result.lastSeq } : {}),
+    ...(result.contentTag ? { contentTag: result.contentTag } : {}),
+  });
+  if (result.textWritten === false) {
+    // The base landed; the text did not. Reload and save again (the 412 path).
+    throw new CollabHttpError("text_stale: the stored text moved on", 412, null, "text_stale");
+  }
+  noteCollabSaved({ url: documentUrl, markdown, body: json, sentMergeCheckpoint });
+  return result.baseEtag;
+}
+
+function collabSaveError(res: Response, text: string): CollabHttpError {
+  const code = parseApiErrorJson(text.trim())?.code;
+  return new CollabHttpError(
+    wgwErrorMessageFromBody(text, res.status, res.statusText),
+    res.status,
+    null,
+    typeof code === "string" ? code : undefined,
+  );
 }
 
 function isVersionNotInFile(status: number, text: string): boolean {

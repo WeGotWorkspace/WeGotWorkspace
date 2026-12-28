@@ -55,6 +55,8 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->assertSame('append', $frame['header']['mode']);
         $contentTag = '"'.sha1("Typed\0Plan").'"';
         $this->assertSame($contentTag, $frame['header']['contentTag']);
+        // The text the state was written from, as the legacy read names it (#2208).
+        $load->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, $contentTag);
         $this->load(['If-None-Match' => (string) $load->headers->get('ETag')])->assertStatus(304);
 
         $this->withBearer($this->bob())
@@ -73,6 +75,7 @@ final class TaskTextCollabLogTest extends WgwDatabaseTestCase
         $this->assertSame("\x01folded", $after['base']);
         $this->assertSame([], $after['entries']);
         $this->load()->assertHeaderMissing(CollabExternalWrite::HEADER);
+        $this->load()->assertHeader(CollabExternalWrite::CONTENT_TAG_HEADER, '"'.sha1("Typed together\0Plan, renamed").'"');
     }
 
     public function test_an_append_before_the_first_state_holds_its_text_for_the_first_fold(): void

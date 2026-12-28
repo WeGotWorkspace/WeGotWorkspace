@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import * as Y from "yjs";
 import { decodeFramedPayload } from "@/lib/wire/framed-payload";
 import { loadYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
@@ -8,6 +9,11 @@ import {
   sidecarPrecondition,
 } from "@/lib/collab/docs-collab-etag";
 import { isServerDivergenceError, SERVER_ORIGIN } from "@/lib/collab/docs-collab-utils";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 const DOCUMENT_URL = "/api/v1/files/collaboration?path=docs%2Ftogether.md";
 const YJS_URL = `${DOCUMENT_URL}&format=yjs`;
