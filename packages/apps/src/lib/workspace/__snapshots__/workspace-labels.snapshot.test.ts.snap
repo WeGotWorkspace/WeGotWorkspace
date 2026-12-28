@@ -176,6 +176,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventMeetChannelsEmpty": "No channels yet",
   "eventMeetChannelsError": "Could not load channels. Try again",
   "eventMeetChannelsLoading": "Loading channels…",
+  "eventMeetChannelsMore": "More channels",
   "eventMeetDeadLink": "This meeting is not active. Ask the host for a fresh invite link.",
   "eventMeetEmailGuestsNoAccessHint": "Email guests will receive a calendar invite but cannot join this Meet. The channel is members-only.",
   "eventMeetJoin": "Join",
