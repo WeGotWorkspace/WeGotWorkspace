@@ -11,6 +11,8 @@ import {
   type TaskWorkflowStatus,
 } from "@/tasks-core/src/tasks-task-utils";
 import { useTasksNewTaskPrefs } from "@/lib/tasks-new-task-prefs";
+import { normalizeTag } from "@/lib/tags/tag-rules";
+import { tagOfView } from "@/tasks-core/src/tasks-tags";
 import { useAssigneeTargetLists } from "@/tasks-core/src/use-assignee-target-lists";
 
 export type QuickAddList = { id: string; name: string; color?: string | null };
@@ -21,6 +23,7 @@ export type QuickAddList = { id: string; name: string; color?: string | null };
  *  - a colleague's "Assigned to" view: the lists you share with them (the first is
  *    picked), and the task is assigned to them;
  *  - "Assigned to" you: every list you can write to, assigned to you;
+ *  - a tag view: every list you can write to, and the task starts with that tag;
  *  - any other view: every list you can write to, your default list picked.
  * The menu beside the field shows these lists and keeps the choice until the view changes.
  */
@@ -41,6 +44,7 @@ export function useQuickAddTarget({
   createTask: (form: TasksTaskFormValue) => Promise<void>;
 }) {
   const colleague = isAssigneeView(view) ? view.slice(ASSIGNEE_VIEW_PREFIX.length) : null;
+  const viewTag = tagOfView(view);
   const targets = useAssigneeTargetLists({
     username: colleague,
     lists: taskLists,
@@ -93,9 +97,10 @@ export function useQuickAddTarget({
         ...(assignee
           ? { participants: { [memberParticipantId(assignee)]: assigneeParticipant(assignee) } }
           : {}),
+        ...(viewTag ? { categories: [normalizeTag(viewTag)] } : {}),
       });
     },
-    [colleague, createTask, meMember, newTaskPrefs, selected, targets.options, view],
+    [colleague, createTask, meMember, newTaskPrefs, selected, targets.options, view, viewTag],
   );
 
   return {

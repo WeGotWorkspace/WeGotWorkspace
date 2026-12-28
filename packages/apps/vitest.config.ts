@@ -7,10 +7,12 @@ import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const storybookVitestSmoke = process.env.STORYBOOK_VITEST_SMOKE === "1";
-const storybookVitestTags = storybookVitestSmoke
-  ? { include: ["vitest-ci"] }
-  : { include: ["test"], exclude: ["live"] };
+/**
+ * CI run of the Storybook project (`test:storybook:ci`): every `test` story, like the local
+ * full run, but all story files share one iframe (see `isolate` below). It used to run only
+ * the `vitest-ci` stories, and the other play functions drifted unseen (#2998).
+ */
+const storybookVitestCi = process.env.STORYBOOK_VITEST_CI === "1";
 
 /**
  * Node 25+ enables Web Storage by default; without a backing file the global is a
@@ -45,6 +47,7 @@ export default defineConfig({
         "**/*.d.ts",
         "src/jsdom-setup.ts",
         "src/editor-view-leak-guard.ts",
+        "src/memory-tab-responders-guard.ts",
       ],
     },
     projects: [
@@ -63,6 +66,7 @@ export default defineConfig({
           setupFiles: [
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
             path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+            path.resolve(__dirname, "src/memory-tab-responders-guard.ts"),
           ],
         },
       },
@@ -83,6 +87,7 @@ export default defineConfig({
             path.resolve(__dirname, "src/jsdom-setup.ts"),
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
             path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+            path.resolve(__dirname, "src/memory-tab-responders-guard.ts"),
           ],
         },
       },
@@ -106,13 +111,13 @@ export default defineConfig({
           tailwindcss(),
           storybookTest({
             configDir: path.join(__dirname, ".storybook"),
-            tags: storybookVitestTags,
+            tags: { include: ["test"], exclude: ["live"] },
           }),
         ],
         test: {
           name: "storybook",
           testTimeout: 30_000,
-          // Smoke run (CI): all story files share one iframe per browser page.
+          // CI run: all story files share one iframe per browser page.
           // With isolation, every file gets a fresh iframe, and after roughly
           // 60–150 heavy story files on one page Chromium resets all of that
           // page's connections: "Browser connection was closed" (#2266). CI's
@@ -121,8 +126,8 @@ export default defineConfig({
           // story; turning isolation off is what stops it, and the run is
           // about twice as fast. Trade-off: CSS that a story file imports stays
           // in the shared iframe, so a story can now see an earlier file's
-          // styles. The full local `test:storybook` run keeps isolation.
-          isolate: !storybookVitestSmoke,
+          // styles. The local `test:storybook` run keeps isolation.
+          isolate: !storybookVitestCi,
           browser: {
             enabled: true,
             headless: true,

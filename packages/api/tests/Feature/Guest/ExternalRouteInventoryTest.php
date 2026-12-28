@@ -46,8 +46,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET notifications' => 'own notifications',
         'POST notifications/ack' => 'own notifications',
         'POST notifications/local-ack' => 'own notifications',
-        'POST notifications/{id}/ack' => 'own notifications',
-        'POST notifications/{id}/local-ack' => 'own notifications',
+        'POST notifications/{notificationId}/ack' => 'own notifications',
+        'POST notifications/{notificationId}/local-ack' => 'own notifications',
         'GET notifications/push/vapid-public-key' => 'push for own account',
         'POST notifications/push/subscriptions' => 'push for own account',
         'DELETE notifications/push/subscriptions' => 'push for own account',
@@ -63,6 +63,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET files/content' => 'grant-checked',
         'GET files/collaboration' => 'grant-checked',
         'PUT files/collaboration' => 'grant-checked; edit needs an edit grant',
+        'POST files/collaboration/updates' => 'grant-checked; edit needs an edit grant',
+        'GET files/collaboration/archive' => 'grant-checked',
         'GET files/versions' => 'grant-checked; viewers get 404',
         'GET files/versions/{versionId}/content' => 'grant-checked; viewers get 404',
         'POST files/versions' => 'grant-checked; edit needs an edit grant',
@@ -126,6 +128,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE tasks/items/{taskId}' => 'access-checked',
         'GET tasks/items/{taskId}/text' => 'access-checked',
         'PUT tasks/items/{taskId}/text' => 'access-checked',
+        'POST tasks/items/{taskId}/text/updates' => 'access-checked',
+        'GET tasks/items/{taskId}/text/archive' => 'access-checked',
         'GET notes/notebooks' => 'reached notebooks only',
         'POST notes/notebooks' => 'personal create refused in NotebookRepository',
         'GET notes/notebooks/changes' => 'reached notebooks only',
@@ -137,6 +141,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET notes/items/changes' => 'access-checked',
         'GET notes/items/{noteId}' => 'access-checked',
         'PUT notes/items/{noteId}' => 'access-checked',
+        'POST notes/items/{noteId}/updates' => 'access-checked',
+        'GET notes/items/{noteId}/archive' => 'access-checked',
         'PATCH notes/items/{noteId}' => 'access-checked',
         'DELETE notes/items/{noteId}' => 'access-checked',
         'POST notes/items/{noteId}/star' => 'own star',
@@ -167,8 +173,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST threads/{subjectType}/{subjectId}/entries/{entryId}/reactions' => 'subject access-checked',
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
         'GET projects' => 'membership read; a guest sees only the Projects they collaborate on (#2841)',
-        'GET projects/{project}' => 'membership read; 404 for a guest outside the Project (#2841)',
-        'GET projects/{project}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
+        'GET projects/{projectId}' => 'membership read; 404 for a guest outside the Project (#2841)',
+        'GET projects/{projectId}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
     ];
 
     public function test_every_member_route_is_gated_or_allowed(): void

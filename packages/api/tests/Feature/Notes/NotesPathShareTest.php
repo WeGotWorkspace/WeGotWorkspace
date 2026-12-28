@@ -100,7 +100,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
                 'defaultAccess' => $access,
                 'shareWith' => ['alice' => ['access' => $access]],
             ])
-                ->assertOk()
+                ->assertCreated()
                 ->assertJsonPath('data.path', $notePath)
                 ->assertJsonPath('data.defaultAccess', $access)
                 ->assertJsonPath('data.kind', 'member');
@@ -142,14 +142,14 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
             'path' => $notePath,
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $swm = $this->withBearer($aliceToken)->getJson('/api/v1/files/shared-with-me');
         $swm->assertOk();
@@ -176,7 +176,7 @@ final class NotesPathShareTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         // Owner retains write after granting view-only to a teammate.
         $this->withBearer($ownerToken)

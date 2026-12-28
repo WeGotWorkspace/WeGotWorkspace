@@ -96,7 +96,7 @@ final class McpScopesTest extends TestCase
         );
         $groups = McpScopes::groupConsentScopes($scopes);
         $labels = array_column($groups, 'label');
-        $this->assertSame(['Calendar', 'Profile'], $labels);
+        $this->assertSame(['Calendar', 'Settings'], $labels);
         $calendarIds = array_map(
             static fn (object $scope): string => $scope->id,
             $groups[0]['scopes'],
@@ -107,6 +107,14 @@ final class McpScopesTest extends TestCase
         );
     }
 
+    public function test_consent_groups_follow_the_app_rail_order(): void
+    {
+        $this->assertSame(
+            ['Calendar', 'Contacts', 'Docs', 'Drive', 'Meet', 'Notes', 'Tasks', 'Settings'],
+            array_column(McpScopes::consentGroups(), 'label'),
+        );
+    }
+
     public function test_group_consent_scopes_hides_offline_access(): void
     {
         $scopes = array_map(
@@ -114,7 +122,7 @@ final class McpScopesTest extends TestCase
             [McpScopes::DRIVE_READ, McpScopes::OFFLINE_ACCESS, McpScopes::SETTINGS],
         );
         $groups = McpScopes::groupConsentScopes($scopes);
-        $this->assertSame(['Drive', 'Profile'], array_column($groups, 'label'));
+        $this->assertSame(['Drive', 'Settings'], array_column($groups, 'label'));
         $ids = [];
         foreach ($groups as $group) {
             foreach ($group['scopes'] as $scope) {
@@ -151,7 +159,7 @@ final class McpScopesTest extends TestCase
         ));
         $this->assertSame(['Drive'], array_column($groups, 'label'));
         $this->assertSame('calendar', McpScopes::consentAppIcon('Calendar'));
-        $this->assertSame('settings', McpScopes::consentAppIcon('Profile'));
+        $this->assertSame('settings', McpScopes::consentAppIcon('Settings'));
         $this->assertNull(McpScopes::consentAppIcon('Connection'));
     }
 }

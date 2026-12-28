@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Services\Mcp;
 
 use App\Services\Mcp\McpOAuthLoginRedirect;
+use App\Services\Native\NativeClient;
 use Illuminate\Http\Request;
 use Tests\TestCase;
 
@@ -42,7 +43,8 @@ final class McpOAuthLoginRedirectTest extends TestCase
 
     public function test_spa_login_url_carries_bare_authorize_path_and_intent(): void
     {
-        $url = McpOAuthLoginRedirect::spaLoginUrl('intent-token', 'invalid');
+        $request = $this->requestWithIntended(url('/oauth/authorize?client_id=a'));
+        $url = McpOAuthLoginRedirect::spaLoginUrl($request, 'intent-token', 'invalid');
         $query = [];
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
@@ -50,6 +52,17 @@ final class McpOAuthLoginRedirectTest extends TestCase
         $this->assertSame(McpOAuthLoginRedirect::AUTHORIZE_PATH, $query['return'] ?? null);
         $this->assertSame('intent-token', $query['intent'] ?? null);
         $this->assertSame('invalid', $query['error'] ?? null);
+    }
+
+    public function test_spa_login_url_carries_native_authorize_path_for_a_native_client(): void
+    {
+        $request = $this->requestWithIntended(url('/oauth/native/authorize?client_id=a&state=1'));
+        $url = McpOAuthLoginRedirect::spaLoginUrl($request, 'intent-token');
+        $query = [];
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        $this->assertSame(NativeClient::AUTHORIZE_PATH, $query['return'] ?? null);
+        $this->assertSame('intent-token', $query['intent'] ?? null);
     }
 
     private function requestWithIntended(string $intended): Request

@@ -31,6 +31,8 @@ final class FailureLogLevelTest extends TestCase
         'vapid_send_failed' => 'transient, per endpoint',
         // The background sweep sends whatever the deferred send left behind.
         'urgent_push_failed' => 'the sweep retries',
+        // A failed lookup leaves that kind's rows on the neutral line; the upgrade continues.
+        'notification_references_rewrite_failed' => 'rows keep the neutral line and the upgrade goes on',
     ];
 
     public function test_failure_events_log_at_error_unless_listed(): void

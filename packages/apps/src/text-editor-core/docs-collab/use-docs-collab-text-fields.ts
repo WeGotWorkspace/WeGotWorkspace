@@ -14,6 +14,8 @@ import { SEED_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import {
   markTextFieldsDoc,
   observeTextFieldsSeeds,
+  readTextFields,
+  sameTextFields,
   seedTextFields,
 } from "./docs-collab-text-fields";
 import { rereadTextFields, type TextFieldsRereadResult } from "./docs-collab-text-fields-reread";
@@ -152,7 +154,14 @@ export function useDocsCollabTextFields({
       // `replaced` also clears the loading status, which a 204 never would.
       if (result === "replaced" || result === "seeded")
         return { settlement: "replaced", keptLocalEdits: false };
-      return { settlement: "adopted", keptLocalEdits: pendingLocalWork };
+      // Typing the local copy holds but the server does not, with no pending flag: a
+      // reload cut the save off before the flag was written. The restored text is
+      // unsaved work all the same; without this it is shown but never uploaded.
+      const holdsUnsavedText = !sameTextFields(readTextFields(ydoc), {
+        title: served.title ?? "",
+        description: served.markdown,
+      });
+      return { settlement: "adopted", keptLocalEdits: pendingLocalWork || holdsUnsavedText };
     },
     [reread, refs, room, textFields],
   );

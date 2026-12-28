@@ -14,6 +14,9 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     countUnsyncedChanges: async () => 0,
+    // Set here, not read from storage: another story in the same browser may
+    // have marked the device as shared.
+    readProfile: (): "own" | "shared" | null => "own",
     isGuestSession: () => false,
     isOnline: () => true,
     completeLogout: fn(async () => "member_login" as const),
@@ -60,6 +63,54 @@ export const UploadsAndUnsynced: Story = {
     const dialog = await screen.findByRole("alertdialog", { name: "Uploads are not finished" });
     await expect(
       within(dialog).getByText(/1 file is still waiting to upload\..*2 unsynced changes/),
+    ).toBeInTheDocument();
+  },
+};
+
+/** A shared device always asks first: signing out deletes what the device saved. */
+export const SharedDeviceAlwaysAsks: Story = {
+  name: "Shared device, nothing unsent",
+  tags: ["vitest-ci"],
+  args: {
+    readProfile: () => "shared",
+    planSharedSignOut: async () => ({
+      unsent: 0,
+      inMemory: 0,
+      queuedUploads: 0,
+      needsDialog: false,
+    }),
+  },
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Sign out and clear this shared device?",
+    });
+    await expect(
+      within(dialog).getByText(
+        "The files and data saved on this device are deleted when you sign out.",
+      ),
+    ).toBeInTheDocument();
+    await expect(args.completeLogout).not.toHaveBeenCalled();
+  },
+};
+
+export const SharedDeviceWithUnsent: Story = {
+  name: "Shared device, unsent changes",
+  tags: ["vitest-ci"],
+  args: {
+    readProfile: () => "shared",
+    planSharedSignOut: async () => ({
+      unsent: 2,
+      inMemory: 1,
+      queuedUploads: 1,
+      needsDialog: true,
+    }),
+  },
+  play: async () => {
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Sign out and clear this shared device?",
+    });
+    await expect(
+      within(dialog).getByText(/are deleted when you sign out\..*2 unsynced changes/),
     ).toBeInTheDocument();
   },
 };

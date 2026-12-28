@@ -44,9 +44,8 @@ async function choose(scope: Locator, page: Page, calendar: string, option: stri
 
 async function openCalendarSettingsDialog(page: Page) {
   await openCalendarWeek(page);
-  // Suite norm (#1980): the app's Settings is the last option of the primary button's menu.
-  await page.getByRole("button", { name: "More calendar actions" }).click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  // The app's Settings is the button in the sidebar header, next to the app switcher.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("switch", { name: SWITCH })).toBeVisible();
   return dialog;

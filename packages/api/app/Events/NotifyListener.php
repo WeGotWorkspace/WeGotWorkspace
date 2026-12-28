@@ -8,6 +8,9 @@ use App\Models\Notification;
 use App\Models\NotificationDelivery;
 use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationCopyFormatter;
+use App\Services\Notify\NotificationNeutralTitle;
+use App\Services\Notify\NotificationSource;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\UrgentPushService;
 use Illuminate\Support\Carbon;
@@ -17,7 +20,9 @@ use Illuminate\Support\Str;
  * Curated notify consumer. Allow-list only — most WorkspaceEvents are ignored.
  *
  * Stores structured facts in {@see Notification::$data}; title/body columns are
- * denormalized via {@see NotificationCopyFormatter} for legacy readers.
+ * denormalized via {@see NotificationCopyFormatter} for legacy readers. A kind
+ * with a {@see NotificationSource} stores only its references, the neutral line
+ * as title and no body (#3034).
  *
  * Urgent actions ({@see UrgentPushService::ACTIONS}) skip the local-ack grace:
  * their Web Push goes out right after the response (#1670).
@@ -46,6 +51,7 @@ final class NotifyListener implements WorkspaceEventListener
         ['chat', 'message_posted'],
         ['chat', 'mentioned'],
         ['meet', 'started'],
+        ['security', 'app_password_needed'],
     ];
 
     public function handle(WorkspaceEvent $event): void
@@ -141,10 +147,18 @@ final class NotifyListener implements WorkspaceEventListener
             ->where('dedupe_key', $dedupe)
             ->first();
         $facts = NotificationCopyFormatter::factsFromEventData($event->data);
+        // A kind with a source stores references only; its text is built when
+        // the row is read (#3034).
+        $source = app(NotificationViews::class)->sourceForKind($event->domain, $event->action);
+        if ($source !== null) {
+            $facts = $source->references($facts ?? []);
+        }
         $navigate = app(ExternalNotifications::class)
             ->navigate($principal, $this->stringData($event, 'navigate', '/') ?? '/');
         $tag = $this->stringData($event, 'tag', $event->domain.'.'.$event->action);
-        $copy = $this->copyForWrite($event, $facts);
+        $copy = $source !== null
+            ? ['title' => NotificationNeutralTitle::for($event->domain, $event->action), 'body' => null]
+            : $this->copyForWrite($event, $facts);
         $projectId = $this->stringData($event, 'projectId', null);
         $groupSlug = $this->stringData($event, 'groupSlug', null);
 
@@ -251,25 +265,6 @@ final class NotifyListener implements WorkspaceEventListener
 
     private function defaultTitle(WorkspaceEvent $event): string
     {
-        return match ($event->domain.'.'.$event->action) {
-            'docs.shared' => 'A document was shared with you',
-            'docs.thread_activity' => 'New activity on a document',
-            'docs.mentioned' => 'You were mentioned in a document',
-            'sheets.mentioned' => 'You were mentioned in a spreadsheet',
-            'tasks.mentioned' => 'You were mentioned on a task',
-            'calendar.alert_due' => 'Calendar reminder',
-            'calendar.invite' => 'Calendar invitation',
-            'calendar.rsvp' => 'Calendar RSVP update',
-            'calendar.shared' => 'A calendar was shared with you',
-            'notes.shared' => 'A notebook was shared with you',
-            'tasks.alert_due' => 'Task reminder',
-            'tasks.list_shared' => 'A task list was shared with you',
-            'tasks.status_changed' => 'Task status changed',
-            'tasks.assigned' => 'You were assigned a task',
-            'chat.message_posted' => 'New chat message',
-            'chat.mentioned' => 'You were mentioned in chat',
-            'meet.started' => 'A meeting started',
-            default => 'Notification',
-        };
+        return NotificationNeutralTitle::for($event->domain, $event->action);
     }
 }

@@ -451,10 +451,10 @@ final class HttpSignalingStore
      * (message fetch/delete, roster serialization) is skipped. The ack runs before that
      * fast path, so a 204 still shrinks the mailbox.
      *
-     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool}|array{unchanged: true, rosterSig: string}
      */
     /**
-     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool}|array{unchanged: true, rosterSig: string}
      */
     public function poll(
         string $room,
@@ -467,7 +467,7 @@ final class HttpSignalingStore
     }
 
     /**
-     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string, hasMoreChanges: bool}
      */
     public function pendingMailbox(string $room, string $peerId, ?bool $withOwner = null): array
     {

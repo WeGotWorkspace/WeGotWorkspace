@@ -7,14 +7,16 @@ namespace App\Providers;
 use App\Auth\SabreUserProvider;
 use App\Dav\Server\CalDavDeliveryRecipients;
 use App\Services\Auth\AdminRoleResolver;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\SabreCredentialValidator;
 use App\Services\Calendars\Imip\Dkim\DnsTxtResolver;
 use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
-use App\Services\Calendars\Imip\ImapSocketTransport;
-use App\Services\Calendars\Imip\ImapTransport;
+use App\Services\Collab\Log\CollabLogNodes;
 use App\Services\Drive\DriveShareOwnerReach;
 use App\Services\Federation\Host\HttpPartnerDiscovery;
 use App\Services\Federation\Host\PartnerDiscovery;
+use App\Services\Imap\ImapSocketTransport;
+use App\Services\Imap\ImapTransport;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
@@ -97,6 +99,8 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
         $this->app->scoped(FileNodeContentHasher::class);
+        // One read of the security policy per request (#3049); the writer forgets it after a save.
+        $this->app->scoped(SecurityPolicy::class);
         $this->app->singleton(FreeSpaceSource::class, DiskFreeSpaceSource::class);
 
         // One marker batch per request: every index write in it shares the pending root set.
@@ -113,6 +117,7 @@ final class WgwServiceProvider extends ServiceProvider
             return $locks;
         });
         $this->app->scoped(VersionRecorder::class);
+        $this->app->scoped(CollabLogNodes::class);
 
         // Group memberships and account status of share owners, cached for one request. Laravel only flushes scoped
         // instances in Octane and queue workers, and route-cached controllers keep the instance
@@ -129,6 +134,9 @@ final class WgwServiceProvider extends ServiceProvider
             }
             if ($app->resolved(VersionRecorder::class)) {
                 $app->make(VersionRecorder::class)->forgetHeldReplacements();
+            }
+            if ($app->resolved(CollabLogNodes::class)) {
+                $app->make(CollabLogNodes::class)->forgetHeld();
             }
         });
 

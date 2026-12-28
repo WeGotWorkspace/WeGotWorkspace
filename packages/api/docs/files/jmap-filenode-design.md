@@ -107,6 +107,14 @@ Indexed and exposed: the account's personal tree (`users/{username}/…`) and me
 6. Tests: rename/move id-stability (one `updated`, same id); WebDAV-side write visible in `/changes`; tombstone pruning → `cannotCalculateChanges`; `.notes` (and `.archive` under it) indexed while Drive browse still hides `.notes`; sidecar / other-dot exclusion; `onExists` matrix; group-tree visibility; lifecycle contract test per the spec folder.
 7. Docs: envelope dispatch rows, deviations (out-of-band rename changes ids; shared-with-me deferred; no symlinks), draft revision pinned.
 
+## Changes in pages
+
+`FileNode/changes` honours `maxChanges`. Without it the answer is everything at once, as the web apps ask for it. With it, an answer that stops early has `hasMoreChanges: true` and a `newState` of the form `<token>.<scopeHash>.<nodeId>`: every change up to that node, within that sequence, was delivered. A client treats it as any other state. The node is in the state because one folder copy or move writes all its nodes under one sequence, which can be more than a page.
+
+- Each page answers for the state it starts from: a node is compared as it is now with how it was at that state. Walking the pages ends in the server's tree, also when files change in between.
+- A node created and edited later can be `created` in one page and `updated` in a later one, and an id the client never had can be `destroyed`. Both are harmless to a client that stores what `FileNode/get` returns.
+- The feed reads only rows under the caller's roots. With 100,000 changes on the server of which 100 were the caller's, an answer took 10 ms and 0.4 MB instead of 527 ms and 188 MB (SQLite, one laptop, the feed alone). The database still walks the index of recent changes; it no longer loads them.
+
 ## Open questions (explicitly deferred, not blockers)
 
 - Shared-with-me exposure (decision 5) — needs node-rooted shares or a share→node join; candidate follow-up epic item.

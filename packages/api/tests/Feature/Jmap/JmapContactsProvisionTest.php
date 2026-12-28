@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Dav\Server\WgwCardBackend;
 use App\Models\Addressbook;
 use App\Models\CalendarInstance;
@@ -15,7 +16,6 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -69,7 +69,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'email' => 'dave@example.test',
                 'groups' => [],
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertDatabaseHas('addressbooks', [
             'principaluri' => 'principals/dave',
@@ -98,7 +98,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertDatabaseHas('addressbooks', [
             'principaluri' => 'principals/groups/studio',
@@ -162,7 +162,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
 
@@ -173,7 +173,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $joined = $this->jmapAs('bob', [
             ['AddressBook/get', ['accountId' => 'bob', 'ids' => null], 'c1'],
@@ -186,7 +186,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->deleteJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $left = $this->jmapAs('bob', [
             ['AddressBook/get', ['accountId' => 'bob', 'ids' => null], 'c2'],
@@ -201,11 +201,11 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->withBearer($this->adminBearerToken())
             ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
 
@@ -232,10 +232,10 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
         $this->withBearer($this->adminBearerToken())
             ->putJson('/api/v1/admin/groups/studio/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $groupId = AddressBookCollectionUris::groupApiId('studio');
         $cardId = $this->jmapAs('bob', [
@@ -274,7 +274,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $principalUri = 'principals/groups/studio';
         $this->seedGroupDavObjects($principalUri, 'studio');
@@ -332,7 +332,7 @@ final class JmapContactsProvisionTest extends WgwDatabaseTestCase
     private function seedGroupDavObjects(string $principalUri, string $slug): void
     {
         $pdo = DB::connection('wgw')->getPdo();
-        $caldav = new CalPDO($pdo);
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ($caldav->getCalendarsForUser($principalUri) as $cal) {
             $uri = (string) ($cal['uri'] ?? '');
             $id = $cal['id'] ?? null;

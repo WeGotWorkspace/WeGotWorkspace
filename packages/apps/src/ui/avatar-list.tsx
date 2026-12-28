@@ -5,8 +5,20 @@ import { cn } from "@/lib/utils";
 import "@/ui/avatar-list.css";
 
 /** A list of people or Teams, one {@link AvatarListRow} each, split by the suite hairline. */
-export function AvatarList({ children, className }: { children: ReactNode; className?: string }) {
-  return <ul className={cn("avatar-list", className)}>{children}</ul>;
+export function AvatarList({
+  children,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  children: ReactNode;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <ul className={cn("avatar-list", className)} aria-label={ariaLabel}>
+      {children}
+    </ul>
+  );
 }
 
 export type AvatarListRowProps = {

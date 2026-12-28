@@ -66,7 +66,8 @@ describe("control height tokens", () => {
   it("keeps phones on the desktop height scale so fields align with selects and buttons", () => {
     expect(phoneBlocks(styles)).not.toMatch(/--control-height-(?:sm|md):/);
 
-    const root = styles.match(/:root\s*\{([\s\S]*?)\n\}/);
+    // The main token block also re-declares itself for a dark call screen inside a light page.
+    const root = styles.match(/:root,\s*\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/);
     expect(root?.[1]).toMatch(/--control-height-sm:\s*2rem;/);
     expect(root?.[1]).toMatch(/--control-height-md:\s*2\.25rem;/);
   });

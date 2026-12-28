@@ -44,6 +44,7 @@ function setup(
     timeoutMs?: number;
     refreshGraceMs?: number;
     readScopes?: () => Promise<string[]>;
+    isSharedDevice?: () => Promise<boolean>;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -95,6 +96,7 @@ function setup(
     timeoutMs: opts.timeoutMs,
     refreshGraceMs: opts.refreshGraceMs,
     readScopes: opts.readScopes ?? (async () => []),
+    isSharedDevice: opts.isSharedDevice,
   };
   return { deps, calls, pushManager, created, lockNames, lockState };
 }
@@ -102,6 +104,18 @@ function setup(
 const callKeys = (calls: Call[]) => calls.map((c) => `${c.method} ${c.url}`);
 
 describe("handlePushSubscriptionChange", () => {
+  it("makes and posts nothing on a shared device", async () => {
+    const { deps, calls, pushManager } = setup({}, { isSharedDevice: async () => true });
+    const oldSub = fakeSubscription("https://push.example/old", [1, 2, 3]);
+
+    await expect(
+      handlePushSubscriptionChange({ oldSubscription: oldSub, newSubscription: null }, deps),
+    ).resolves.toBe("shared-device");
+
+    expect(calls).toEqual([]);
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
   it("posts the browser's new subscription and removes the old endpoint", async () => {
     const { deps, calls, pushManager, lockNames } = setup();
     const oldSub = fakeSubscription("https://push.example/old", [1, 2, 3]);

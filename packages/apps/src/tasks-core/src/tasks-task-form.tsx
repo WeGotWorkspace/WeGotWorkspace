@@ -41,6 +41,8 @@ export type TasksTaskFormValue = {
   alerts?: Task["alerts"];
   /** Assignees and any other participants, as the task has them (#2172). */
   participants?: Task["participants"];
+  /** Tags a new task starts with (a task added in a tag view). Edits never send them. */
+  categories?: string[];
 };
 
 export const DEFAULT_WORKFLOW_STATUS: TaskWorkflowStatus = "needs-action";

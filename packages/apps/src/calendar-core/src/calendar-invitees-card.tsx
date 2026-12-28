@@ -22,7 +22,8 @@ import {
 import type { InviteeAvailabilityMap } from "@/calendar-core/src/calendar-invitee-availability";
 import {
   CalendarInviteeBusyTooltip,
-  inviteeBusyRows,
+  inviteeAvailabilityWarning,
+  type InviteeAvailabilityWarning,
 } from "@/calendar-core/src/calendar-invitee-availability-tag";
 import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import { useCalendarDisplayPrefs } from "@/calendar-core/src/use-calendar-display-prefs";
@@ -143,8 +144,8 @@ type ParticipantTagProps = {
   toneClass?: string;
   removeLabel: string;
   onRemove?: () => void;
-  /** Overlapping periods when this teammate is busy at the event's time (#1614). */
-  busyRows?: string[] | null;
+  /** Busy at the event's time (#1614) or outside working hours (#2933). */
+  warning?: InviteeAvailabilityWarning | null;
   labels: CalendarUILabels;
 };
 
@@ -159,8 +160,7 @@ function ParticipantTag({
   toneClass,
   removeLabel,
   onRemove,
-  busyRows,
-  labels,
+  warning,
 }: ParticipantTagProps) {
   const teammate = inviteeForAttendee(attendee, invitees);
   const name = teammate?.name || attendee.name;
@@ -173,13 +173,11 @@ function ParticipantTag({
           className="calendar-invitees-card__tag"
           tabIndex={0}
           // A screen reader hears the clash too, not only the tooltip's sighted users.
-          aria-label={[label, statusLabel, busyRows && labels.eventAttendeesAvailabilityBusyWith]
-            .filter(Boolean)
-            .join(", ")}
+          aria-label={[label, statusLabel, warning?.title].filter(Boolean).join(", ")}
         >
           <Tag
             label={label}
-            className={cn(toneClass, busyRows && "calendar-invitees-card__tag--busy")}
+            className={cn(toneClass, warning && "calendar-invitees-card__tag--busy")}
             dot
             size="lg"
             removable={Boolean(onRemove)}
@@ -194,8 +192,8 @@ function ParticipantTag({
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        {busyRows ? (
-          <CalendarInviteeBusyTooltip rsvpLabel={statusLabel} rows={busyRows} labels={labels} />
+        {warning ? (
+          <CalendarInviteeBusyTooltip rsvpLabel={statusLabel} warning={warning} />
         ) : (
           statusLabel
         )}
@@ -345,7 +343,7 @@ export function CalendarInviteesCard({
       {listed.map((attendee) => {
         const status =
           rsvpLabel(attendee.participationStatus, labels) ?? labels.eventAttendeesRsvpNeedsAction;
-        const busyRows = inviteeBusyRows(
+        const warning = inviteeAvailabilityWarning(
           availability?.get(normalizeParticipantAddress(attendee.email)),
           { labels, locale, timeZone },
         );
@@ -368,7 +366,7 @@ export function CalendarInviteesCard({
                       ),
                     )
             }
-            busyRows={busyRows}
+            warning={warning}
             labels={labels}
           />
         );

@@ -3,9 +3,11 @@ import { CircleCheck } from "lucide-react";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import { isTaskCompleted, taskListTitle } from "@/lib/models/task-fields";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import { TasksListRowMarks, TasksListRowMeta } from "@/tasks-core/src/tasks-list-row";
+import { TagGroup } from "@/tag/src/tag";
 import "@/tasks-core/src/tasks-board.css";
 
 /** What a dragged card carries; the board's drop handler reads it back. */
@@ -16,6 +18,8 @@ export type TasksBoardCardProps = {
   L: TasksUILabels;
   taskList: TaskList | undefined;
   taskLists: TaskList[];
+  /** Done / total of the task's subtasks, when it has any (#1415). */
+  subtasks?: SubtaskProgress;
   /** The card whose quick view is open. */
   selected: boolean;
   /** Drag needs a mouse and a writable list; phones change the status in the task instead. */
@@ -27,11 +31,12 @@ export type TasksBoardCardProps = {
 /**
  * One task on the board. The list row's meta and marks, on a card that drags (Pragmatic
  * drag and drop: the browser's own drag, no per-move React work) and opens the
- * quick view on click, Enter or Space.
+ * quick view on click, Enter or Space. Its tags show as chips at the bottom right, before the marks, view only
+ * (list rows show none, as in Notes); they are edited in the quick view.
  */
 export const TasksBoardCard = memo(
   forwardRef<HTMLDivElement, TasksBoardCardProps>(function TasksBoardCard(
-    { task, L, taskList, taskLists, selected, canDrag, onOpen },
+    { task, L, taskList, taskLists, subtasks, selected, canDrag, onOpen },
     forwardedRef,
   ) {
     const ref = useRef<HTMLDivElement | null>(null);
@@ -76,16 +81,22 @@ export const TasksBoardCard = memo(
           {completed ? <CircleCheck className="tasks-board-card__done-mark" aria-hidden /> : null}
           {taskListTitle(task, "") || L.untitledTask}
         </span>
-        <span className="tasks-board-card__foot">
+        <div className="tasks-board-card__foot">
           <TasksListRowMeta
             task={task}
             L={L}
             taskList={taskList}
             taskLists={taskLists}
+            subtasks={subtasks}
             hideStatus
           />
-          <TasksListRowMarks task={task} L={L} hideEmptyPriority />
-        </span>
+          <span className="tasks-board-card__end">
+            {task.categories && task.categories.length > 0 ? (
+              <TagGroup tags={task.categories} readonly className="tasks-board-card__tags" />
+            ) : null}
+            <TasksListRowMarks task={task} L={L} hideEmptyPriority />
+          </span>
+        </div>
       </div>
     );
   }),

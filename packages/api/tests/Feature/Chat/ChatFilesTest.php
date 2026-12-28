@@ -17,6 +17,7 @@ use App\Services\Chat\Conversion\ChatMessageJournalConverter;
 use App\Services\Drive\DriveShareService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Notify\NotificationViews;
 use App\Services\Teams\TeamColleagues;
 use App\Services\Versions\WriteKind;
 use Illuminate\Support\Carbon;
@@ -516,7 +517,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
         $this->assertSame([], $plain['files']);
         $id = $this->send('bob', $dm, [['nodeId' => $nodeId]])->assertCreated()->json('id');
 
-        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
 
         $this->assertSame([], $this->messageFor('bob', $dm, $id)['files']);
         $this->assertSame(['id', 'channelId', 'authorId', 'authorName', 'body', 'createdAt', 'editedAt', 'deletedAt', 'parentId', 'replyCount', 'reactions', 'mentions', 'attachments', 'files', 'previews'], array_keys($plain));
@@ -549,7 +550,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
         ])->assertCreated();
         $this->postWithImages('bob', $dm, [$image]);
 
-        $bodies = Notification::query()->where('principal', 'carol')->where('action', 'message_posted')->orderBy('id')->pluck('body')->all();
+        $bodies = $this->notificationBodies('carol');
         $this->assertSame(['shared a file', 'shared 2 files', 'sent a photo and 2 files', 'sent a photo'], $bodies);
     }
 
@@ -612,7 +613,7 @@ final class ChatFilesTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
             ...$extra,
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
     }
 
     /**
@@ -656,5 +657,20 @@ final class ChatFilesTest extends WgwDatabaseTestCase
             }
         }
         $this->fail('Message not listed.');
+    }
+
+    /**
+     * What the bell shows as each chat row's body, oldest first: rows keep
+     * references and are worded when read (#3034).
+     *
+     * @return list<string|null>
+     */
+    private function notificationBodies(string $principal): array
+    {
+        $rows = Notification::query()->where('principal', $principal)->where('action', 'message_posted')->orderBy('id')->get();
+        $views = app(NotificationViews::class);
+        $views->prime($rows);
+
+        return array_values($rows->map(fn (Notification $row): ?string => $views->of($row)->body)->all());
     }
 }

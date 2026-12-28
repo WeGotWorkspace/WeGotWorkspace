@@ -53,6 +53,16 @@ final class CalendarMeetLinkHref
             return null;
         }
 
+        return $this->roomCode($href);
+    }
+
+    /**
+     * The room code in a Meet link's path or query, whatever its origin.
+     * Indexes store this so a changed app.url needs no rebuild; callers that
+     * act on a room check the origin with parseWgwRoom().
+     */
+    public function roomCode(string $href): ?string
+    {
         $parts = parse_url($href);
         if (! is_array($parts)) {
             return null;

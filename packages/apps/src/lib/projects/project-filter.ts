@@ -4,6 +4,7 @@
  * `t:<teamSlug>` narrows to everything of one Team: its default Project and all others.
  * Other tabs follow through the `storage` event; this tab through a custom event.
  */
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 export type ProjectFilterValue = "all" | "personal" | `p:${string}` | `t:${string}`;
 
 /**
@@ -63,7 +64,7 @@ export function readProjectFilter(): ProjectFilterValue {
 }
 
 export function writeProjectFilter(value: ProjectFilterValue): void {
-  if (typeof localStorage !== "undefined") {
+  if (typeof localStorage !== "undefined" && !sharedDeviceSignedOut()) {
     try {
       if (value === "all") localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
       else localStorage.setItem(PROJECT_FILTER_STORAGE_KEY, value);

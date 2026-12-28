@@ -12,7 +12,7 @@ import {
 /**
  * #2261: Tasks and Drive in several tabs of one browser.
  *
- * Tasks: one tab polls and pulls `tasks/tasklists/changes`; the other tabs
+ * Tasks: one tab polls and pulls `Task/changes` over JMAP; the other tabs
  * repaint from the shared cache and send none. The next tab takes over when
  * the syncing tab closes, and a visible tab takes over from a hidden one, so
  * changes still arrive with push down.
@@ -163,12 +163,15 @@ test("Drive: tabs on the same folder share one pull per change", async ({ browse
       `one pull for the sub folder change: ${made},${otherMade}`,
     ).toBe(1);
 
-    // The tab that pulled closes: the others still get the next change, from one pull.
-    const closing = made.findIndex((count) => count > 0);
-    const fetching = closing === -1 ? 0 : closing;
-    await same[fetching]!.close();
-    const open = same.filter((_, index) => index !== fetching);
-    const openCalls = [...calls.filter((_, index) => index !== fetching), otherCalls];
+    // The tab that pulled closes, whichever of the four it was: the others still
+    // get the next change, from one pull made by a tab that is still open.
+    const tabs = [...same, other];
+    const counters = [...calls, otherCalls];
+    const closing = [...made, otherMade].findIndex((count) => count > 0);
+    expect(closing, "the tab that made the sub folder pull").toBeGreaterThanOrEqual(0);
+    await tabs[closing]!.close();
+    const openCalls = counters.filter((_, index) => index !== closing);
+    const open = same.filter((tab) => tab !== tabs[closing]);
     before = openCalls.map((count) => count());
     await put(folder, "after-close.txt");
     await Promise.all(open.map((tab) => shows(tab, "after-close.txt", PUSH_BOUND_MS)));
@@ -176,10 +179,10 @@ test("Drive: tabs on the same folder share one pull per change", async ({ browse
     made = openCalls.map((count, index) => count() - before[index]!);
     expect(
       made.reduce((sum, count) => sum + count, 0),
-      `one pull after the close: ${made}`,
+      `one pull after the close, from the open tabs: ${made}`,
     ).toBe(1);
 
-    // A delete reaches both tabs too.
+    // A delete reaches the folder tabs too.
     await dav("DELETE", `${enc(folder)}/${enc("seed.txt")}`);
     await Promise.all(
       open.map((tab) =>
@@ -296,8 +299,9 @@ async function dav(method: string, path: string, body?: string): Promise<void> {
 const put = (folder: string, name: string) =>
   dav("PUT", `${enc(folder)}/${enc(name)}`, `${name}\n`);
 
+/** A Tasks changes pull: one JMAP request with `Task/changes` (#3170). */
 const isTasksChanges = (request: Request) =>
-  request.url().includes("/api/v1/tasks/tasklists/changes");
+  request.url().endsWith("/api/v1/jmap") && (request.postData() ?? "").includes('"Task/changes"');
 /**
  * Drive's pull of what changed: `FileNode/changes` over JMAP, followed by a
  * `FileNode/get` of the new and changed nodes. Every tab repaints its folder

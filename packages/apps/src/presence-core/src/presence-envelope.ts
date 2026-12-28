@@ -1,3 +1,4 @@
+import { wakeEnvelope } from "@/lib/live/wake/wake-envelope";
 import type {
   PresenceChannelAttachment,
   PresenceChannelMessage,
@@ -66,7 +67,7 @@ export function presenceCallActiveEnvelope(
 
 /** The content-free "ask the server now" a writer sends to peers who share the data (#1662). */
 export function presenceCheckNowEnvelope(): Extract<PresenceEnvelope, { kind: "check-now" }> {
-  return { v: 1, kind: "check-now" };
+  return wakeEnvelope();
 }
 
 /** Parse an inbound data-channel payload; unknown or malformed envelopes yield null. */

@@ -11,6 +11,7 @@ import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import type { CalendarRouteState } from "@/calendar-core/src/calendar-route-search";
 import type { CalendarMeetOperations } from "@/lib/meetings/calendar-meet-link";
 import type { TasksUIData } from "@/lib/models/tasks-types";
+import type { ContactsUIData } from "@/lib/models/contacts-types";
 import type {
   TeamAvailabilityPreset,
   TeamAvailabilitySource,
@@ -43,6 +44,10 @@ export type CalendarWorkspaceProps = {
   taskDueBootstrap?: TasksUIData;
   /** App-owned navigation to `/tasks/lists/{listId}?task=`. */
   onOpenTaskInTasks?: (href: string) => void;
+  /** Story/test Contacts fixture for the Birthdays calendar. Omitted live: read the Contacts cache. */
+  contactsBootstrap?: ContactsUIData;
+  /** App-owned navigation to a contact (`/contacts/all/{cardId}`) from a birthday. */
+  onOpenContact?: (href: string) => void;
   /** `TeamMember/*` for the Team availability section (#1910); omitted = no section. */
   availabilitySource?: TeamAvailabilitySource | null;
   /** Story/test fixture for Team availability — skips Dexie and the network. */

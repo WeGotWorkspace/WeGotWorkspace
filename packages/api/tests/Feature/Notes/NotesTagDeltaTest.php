@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarObject;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -208,7 +208,7 @@ final class NotesTagDeltaTest extends WgwDatabaseTestCase
 
     private function seedJournalViaPdo(string $uri, string $ics, string $uid): void
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $row = DB::connection('wgw')->table('calendarinstances')
             ->where('principaluri', 'principals/bob')
             ->where('uri', CalendarCollectionUris::NOTE_GENERAL)

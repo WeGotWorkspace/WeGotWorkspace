@@ -18,6 +18,7 @@ import type {
 } from "@/lib/models/tasks-types";
 import { taskAlertsFromList } from "@/tasks-core/src/tasks-task-utils";
 import { applyTaskAlertsPatch } from "@/lib/models/task-alerts";
+import { taskRecurrenceRuleToRfc8984 } from "@/lib/models/task-recurrence";
 import { applyTaskParticipantsPatch } from "@/lib/offline/tasks/tasks-patch-merge";
 import {
   filterSharePrincipals,
@@ -112,6 +113,8 @@ function createMockTasksOperations(
             ...patch,
             taskListId: listId,
             categories: patch.categories ?? task.categories,
+            recurrenceRules:
+              patch.recurrenceRules?.map(taskRecurrenceRuleToRfc8984) ?? task.recurrenceRules,
             alerts: applyTaskAlertsPatch(task.alerts, patch.alerts),
             participants: applyTaskParticipantsPatch(task.participants, patch.participants),
           };

@@ -154,6 +154,53 @@ describe("teammateAttendees", () => {
 });
 
 describe("inviteeAvailabilityFromResponse", () => {
+  const nineToFive = {
+    timeZone: ZONE,
+    days: [1, 2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" })),
+  };
+
+  it("tags a free teammate outside working hours; busy wins; all-day is never checked", () => {
+    // Tuesday 07:00–08:00 in Amsterdam: before 09:00.
+    const early = eventAvailabilitySpan(timedForm("2030-01-08T07:00", "2030-01-08T08:00"), ZONE)!;
+    const hours = new Map([
+      ["ann", nineToFive],
+      ["cy", nineToFive],
+      ["dee", null],
+    ]);
+    const people = [
+      { id: "ann", complete: true, periods: [] },
+      { id: "cy", complete: true, periods: [timed("2030-01-08T06:30:00Z", "PT1H")] },
+      { id: "dee", complete: true, periods: [] },
+    ];
+    const result = inviteeAvailabilityFromResponse(people, addresses, early, ZONE, hours);
+    expect(result.get("ann@example.test")).toEqual({
+      status: "outside-hours",
+      workingHours: nineToFive,
+      eventStart: early.start,
+    });
+    expect(result.get("cy@example.test")?.status).toBe("busy");
+    expect(result.get("dee@example.test")).toEqual({ status: "free" });
+
+    const inside = inviteeAvailabilityFromResponse(
+      people.slice(0, 1),
+      addresses,
+      span,
+      ZONE,
+      hours,
+    );
+    expect(inside.get("ann@example.test")).toEqual({ status: "free" });
+
+    const allDay = inviteeAvailabilityFromResponse(
+      people.slice(0, 1),
+      addresses,
+      early,
+      ZONE,
+      hours,
+      true,
+    );
+    expect(allDay.get("ann@example.test")).toEqual({ status: "free" });
+  });
+
   const span = eventAvailabilitySpan(timedForm("2030-01-08T10:00", "2030-01-08T11:00"), ZONE)!;
   const addresses = new Map([
     ["ann", "ann@example.test"],

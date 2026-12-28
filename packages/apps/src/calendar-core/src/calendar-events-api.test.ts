@@ -213,6 +213,33 @@ describe("createCalendarEventsApi", () => {
     expect(mapped.get("family")?.myRights).toMatchObject({ mayWriteAll: false, mayShare: false });
   });
 
+  it("ignores move, resize, and remove on birthday overlay keys", () => {
+    const operations = operationsStub();
+    const key = "birthday:2033-01-12:ada";
+    const birthday: CalendarEvent = {
+      overlayKind: "birthday",
+      eventId: key,
+      data: {
+        summary: "Ada Lovelace",
+        start: Temporal.PlainDateTime.from("2033-01-12T00:00:00"),
+        duration: Temporal.Duration.from("P1D"),
+        allDay: true,
+        color: "#ec4899",
+      },
+    };
+    const events = new Map<string, CalendarEvent>([[key, birthday]]);
+    const context = createCalendarEventsApi({ getEvents: () => events, calendars, operations });
+
+    const delta = Temporal.Duration.from("P1D");
+    expect(context.move({ target: { key }, scope: "single", delta }).changes).toEqual([]);
+    const toEnd = Temporal.PlainDateTime.from("2033-01-14T00:00:00");
+    expect(context.resizeEnd({ target: { key }, scope: "single", toEnd }).changes).toEqual([]);
+    expect(context.remove({ target: { key }, scope: "single" }).changes).toEqual([]);
+    expect(operations.patchEvent).not.toHaveBeenCalled();
+    expect(operations.deleteEvent).not.toHaveBeenCalled();
+    expect(context.getEvents().has(key)).toBe(true);
+  });
+
   it("ignores move, resize, and remove on task due overlay keys", () => {
     const operations = operationsStub();
     const overlayEvent: CalendarEvent = {

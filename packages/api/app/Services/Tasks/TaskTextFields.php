@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Models\CalendarObject;
 use App\Models\TaskYjsState;
 use App\Services\Collab\CollabTextFields;
+use App\Services\Collab\Log\CollabTextLog;
 
 /**
  * Tasks' live text (#2208): DESCRIPTION then SUMMARY of one VTODO, stored in
@@ -16,8 +17,8 @@ use App\Services\Collab\CollabTextFields;
  */
 final class TaskTextFields implements CollabTextFields
 {
-    /** The largest state a task stores (spec: Shared server core). */
-    public const MAX_STATE_BYTES = 262_144;
+    /** The largest state a task stores: the text-fields hard base cap (#2446). */
+    public const MAX_STATE_BYTES = CollabTextLog::MAX_BASE_BYTES;
 
     public function __construct(
         private readonly TaskMapper $mapper,

@@ -53,7 +53,7 @@ final class DavUiSessionEpochTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $tokens['refresh_token'])
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk()
+            ->assertNoContent()
             ->assertCookieExpired('sabre_ui_auth');
 
         $this->propfind($cookie)->assertStatus(401);
@@ -71,7 +71,7 @@ final class DavUiSessionEpochTest extends WgwDatabaseTestCase
 
         $this->postJson('/api/v1/auth/password-resets/'.$token, [
             'password' => 'a-new-password',
-        ])->assertOk();
+        ])->assertNoContent();
 
         $this->propfind($cookie)->assertStatus(401);
     }

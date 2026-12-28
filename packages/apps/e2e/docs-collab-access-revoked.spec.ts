@@ -116,14 +116,16 @@ test.describe("Docs collab access revoked (live app)", () => {
         )
         .toBe(true);
 
+      // More text, still inside the save delay when access is lost: it lives only on this device.
+      await editor.click();
+      await editor.press("End");
+      await editor.pressSequentially(" member second", { delay: 20 });
+      await expect(editor).toContainText("member second");
+
       const revoked = await owner.page.request.delete(`${API}/api/v1/files/shares/${shareId}`, {
         headers,
       });
       expect(revoked.ok(), await revoked.text()).toBeTruthy();
-
-      await editor.click();
-      await editor.press("End");
-      await editor.pressSequentially(" member second", { delay: 20 });
 
       await expectGoneWithoutAccessLost(member.page);
       await member.page.getByRole("button", { name: "Keep local copy" }).click();

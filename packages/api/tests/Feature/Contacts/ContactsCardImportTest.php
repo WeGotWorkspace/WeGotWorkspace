@@ -6,6 +6,7 @@ namespace Tests\Feature\Contacts;
 
 use App\Models\Addressbook;
 use App\Models\Card;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -274,6 +275,35 @@ VCARD;
         $this->assertCount(2, $importedGroup['memberCardIds'] ?? []);
     }
 
+    public function test_import_google_yearless_birthday_creates_the_contact(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ñúñez-Çelik;Zoë;;;\r\nFN:Zoë Ñúñez-Çelik\r\nUID:4838843f0d8b20c0\r\n"
+            ."BDAY;VALUE=DATE,X-APPLE-OMIT-YEAR=1604:1604-12-24\r\nEND:VCARD\r\n";
+
+        $response = $this->call(
+            'POST',
+            '/api/v1/contacts/cards/import?addressBookId=default',
+            [],
+            [],
+            [],
+            [
+                'HTTP_AUTHORIZATION' => 'Bearer '.$this->userBearerToken(),
+                'CONTENT_TYPE' => 'text/vcard',
+                'HTTP_ACCEPT' => 'application/json',
+            ],
+            $vcard,
+        );
+
+        $response->assertCreated()
+            ->assertJsonCount(1, 'list')
+            ->assertJsonCount(0, 'errors')
+            ->assertJsonPath('list.0.name.full', 'Zoë Ñúñez-Çelik');
+        $anniversaries = array_values((array) $response->json('list.0.anniversaries'));
+        $this->assertCount(1, $anniversaries);
+        $this->assertSame('birth', $anniversaries[0]['kind'] ?? null);
+        $this->assertSame(['@type' => 'PartialDate', 'month' => 12, 'day' => 24], $anniversaries[0]['date'] ?? null);
+    }
+
     public function test_import_empty_body_returns_bad_request(): void
     {
         $this->call(
@@ -290,7 +320,7 @@ VCARD;
             '',
         )
             ->assertStatus(400)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('error', 'vCard body is required.');
     }
 
@@ -311,7 +341,7 @@ VCARD;
             '',
         )
             ->assertStatus(413)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('code', 'post_too_large');
     }
 
@@ -332,7 +362,7 @@ VCARD;
             '',
         )
             ->assertStatus(413)
-            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('code', 'post_too_large')
             ->assertJsonFragment(['code' => 'post_too_large']);
     }
@@ -382,6 +412,38 @@ VCARD;
         $raw = is_string($stored->carddata) ? $stored->carddata : (string) $stored->carddata;
         $this->assertStringContainsString('PHOTO', $raw);
         $this->assertStringContainsStringIgnoringCase('TYPE=JPEG', $raw);
+    }
+
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\nUID:urn:uuid:33333333-3333-4333-8333-333333333333\r\nEND:VCARD\r\n";
+        $this->importVcard($vcard)->assertCreated();
+
+        $this->importVcard($vcard)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('error', 'Nothing was imported: A contact with this UID already exists in this address book.')
+            ->assertJsonPath('list', [])
+            ->assertJsonPath('errors.0.code', 'alreadyExists');
+    }
+
+    public function test_vcard_property_parameters_are_a_json_object_even_when_empty(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\nUID:urn:uuid:44444444-4444-4444-8444-444444444444\r\nEND:VCARD\r\n";
+
+        $content = (string) $this->importVcard($vcard)->assertCreated()->getContent();
+
+        $this->assertStringContainsString('["VERSION",{},"text",["4.0"]]', $content);
+        $this->assertStringNotContainsString('["VERSION",[],', $content);
+    }
+
+    private function importVcard(string $vcard): TestResponse
+    {
+        return $this->call('POST', '/api/v1/contacts/cards/import?addressBookId=default', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->userBearerToken(),
+            'CONTENT_TYPE' => 'text/vcard',
+            'HTTP_ACCEPT' => 'application/json',
+        ], $vcard);
     }
 
     private function findBobCard(string $cardId): ?Card

@@ -149,7 +149,7 @@ final class JmapQuotaTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'edit',
             'shareWith' => ['carol' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $list = $this->jmap(
             [['Quota/get', ['accountId' => 'carol', 'ids' => null], 'q']],

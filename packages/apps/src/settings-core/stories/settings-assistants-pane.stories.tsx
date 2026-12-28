@@ -142,6 +142,6 @@ export const DisabledByAdmin: Story = {
     await expect(canvas.queryByRole("button", { name: "Connected assistants" })).toBeNull();
     await expect(canvas.queryByRole("textbox", { name: "Connection URL" })).toBeNull();
     await expect(canvas.queryByText("No assistants connected")).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Profile" })).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "Settings" })).toBeTruthy();
   },
 };

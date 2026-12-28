@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Husky pre-push: run the local apps done gate when packages/apps/** changed
-# in the push range (typecheck, OpenAPI contract, Storybook smoke, coverage).
+# in the push range (typecheck, OpenAPI contract, Storybook Vitest, coverage).
 # Unit and jsdom Vitest run in CI (APPS_DONE_GATE_FULL=1), not here.
 # Otherwise keep the lightweight typecheck that pre-push ran before #250.
 set -euo pipefail

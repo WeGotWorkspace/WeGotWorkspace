@@ -37,8 +37,7 @@
         ]
       },
       "clientId": {
-        "type": "string",
-        "nullable": true
+        "type": ["string", "null"]
       },
       "hasClientSecret": {
         "type": "boolean",
@@ -48,19 +47,16 @@
         "type": "string"
       },
       "createdAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "approvedAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "suspendedAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "type": ["string", "null"],
+        "format": "date-time"
       }
     }
   },
@@ -112,8 +108,7 @@
         "type": "integer"
       },
       "username": {
-        "type": "string",
-        "nullable": true,
+        "type": ["string", "null"],
         "description": "The generated local username of a person who came in; null for an invitation"
       },
       "displayName": {
@@ -146,14 +141,12 @@
         "description": "Invitations only"
       },
       "lastSignInAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "type": ["string", "null"],
+        "format": "date-time"
       },
       "createdAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "type": ["string", "null"],
+        "format": "date-time"
       }
     }
   },

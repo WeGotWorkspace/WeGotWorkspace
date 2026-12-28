@@ -16,7 +16,11 @@ import type {
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncReport, MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
-import type { MeetFramesKind, MeetFramesShareSource } from "@/meet-core/src/meet-frames-own-sender";
+import type {
+  MeetFramesKind,
+  MeetFramesShareSource,
+  MeetFramesStall,
+} from "@/meet-core/src/meet-frames-own-sender";
 
 /**
  * What the frames carrier (`meet-relay-frames-carrier.ts`) needs from the
@@ -24,15 +28,24 @@ import type { MeetFramesKind, MeetFramesShareSource } from "@/meet-core/src/meet
  * (`meet-frames-codecs.ts`); tests build them from fakes.
  */
 
+/** A codec choice's step, with the relay rung's bitrate when the tree priced one (#2936). */
+export type MeetFramesEncodeStep = FramesSendStep & { bitrate?: number };
+
 /** One encoded camera stream in the codec worker (`FramesSentStream` fits). */
 export type MeetFramesEncodeStream = {
   attach(track: MediaStreamTrack): void;
   /** A keyframe of the main rung (0, default) or the small rung (1). */
   requestKey(rung?: FramesRung): void;
-  /** Switch codec or size in place; false when the encoder could not. */
-  setStep(step: FramesSendStep): Promise<boolean>;
+  /** Switch codec, size or bitrate (a relay rung, #2936) in place; false when the encoder could not. */
+  setStep(step: MeetFramesEncodeStep): Promise<boolean>;
   /** Open or close the small rung (#2638); its frames come to the same `onFrame`. */
   setSmall(on: boolean): void;
+  /**
+   * Camera frames that reached the encoder so far, and how many it dropped
+   * (#2959): the camera watchdog tells a stalled encoder from a stalled
+   * camera. Null once the stream stopped; absent where the encoder cannot tell.
+   */
+  input?(): Promise<{ framesIn: number; dropped: number } | null>;
   stop(): void;
 };
 
@@ -41,7 +54,7 @@ export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
 > &
-  Partial<Pick<FramesCodecSender, "costP90Ms" | "gate">>;
+  Partial<Pick<FramesCodecSender, "costP90Ms" | "gate" | "setScaled">>;
 
 /**
  * One sender's camera from frames to track (`FramesVideoIn` fits): one
@@ -76,7 +89,7 @@ export type MeetFramesCodecs = {
   /** Open the camera encoder on a step, or null where this browser cannot send frames. */
   openEncoder:
     | ((
-        step: FramesSendStep,
+        step: MeetFramesEncodeStep,
         handlers: {
           onFrame: (frame: FramesEncodedFrame) => void;
           onStop: (reason: "stopped" | "ended" | "error", message?: string) => void;
@@ -130,6 +143,8 @@ export type MeetFramesHost = {
   trustedRelay: (sender: string) => string | null;
   /** Frame channels of a link opened or closed: the sender plans again. */
   linksChanged: () => void;
+  /** The camera stalled while sending frames (#2959): open it again. */
+  cameraStalled?: (track: MediaStreamTrack) => void;
   /** Lip sync: the sender's audio receiver on the direct connection. */
   audioReceiver?: (sender: string) => FramesAudioReceiver | null;
   /** Lip sync: audio delay the stats leave out, ms. */
@@ -164,6 +179,8 @@ export type MeetFramesSending = {
   failed: MeetFramesKind[];
   /** The last time an encoder stopped: why, and the error message (debug stats). */
   lastStop: { kind: MeetFramesKind; reason: string; message: string | null; at: number } | null;
+  /** What the camera watchdog last found, and what it did (#2959). */
+  stall: MeetFramesStall | null;
 };
 
 /** What the carrier decodes from one sender, for the e2e and the debug stats. */

@@ -83,6 +83,18 @@ final class IcsJmapTaskConverterTest extends TestCase
         $this->assertSame($tasks[0]['workflowStatus'], $roundTrip[0]['workflowStatus']);
     }
 
+    public function test_several_categories_are_written_as_separate_values_and_read_back_as_tags(): void
+    {
+        $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/simple-todo.ics"));
+        $task = [...$this->reader->tasksFromIcs($ics)[0], 'categories' => ['client-a', 'waiting', 'Work Stuff']];
+
+        $out = $this->converter->icsFromTask($task);
+
+        $this->assertStringContainsString('CATEGORIES:client-a,waiting,Work Stuff', $out);
+        $this->assertStringNotContainsString('\\,', $out);
+        $this->assertSame(['client-a', 'waiting', 'Work Stuff'], $this->reader->tasksFromIcs($out)[0]['categories']);
+    }
+
     public function test_sort_order_is_the_apple_sort_order_property_and_survives_a_round_trip(): void
     {
         $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/simple-todo.ics"));
@@ -131,6 +143,49 @@ final class IcsJmapTaskConverterTest extends TestCase
         $roundTrip = $this->converter->tasksFromIcs($this->converter->icsFromTask($tasks[0]));
         $this->assertSame('daily', $roundTrip[0]['recurrenceRules'][0]['frequency']);
         $this->assertSame(['2026-06-03T09:00:00'], $roundTrip[0]['excludedRecurrenceDates']);
+    }
+
+    /** #3145: tasks send RFC 8984 rules, like events; the old form stays one release. */
+    public function test_recurrence_rules_use_the_rfc_8984_form_with_a_legacy_copy(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:r1\r\nSUMMARY:Review\r\nDUE:20260602T100000\r\n"
+            ."RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=MO,-1FR;BYHOUR=9\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $task = $this->reader->tasksFromIcs($ics)[0];
+
+        $this->assertSame([[
+            '@type' => 'RecurrenceRule',
+            'frequency' => 'yearly',
+            'byDay' => [
+                ['@type' => 'NDay', 'day' => 'mo'],
+                ['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1],
+            ],
+            'byMonth' => ['3'],
+            'byHour' => [9],
+        ]], $task['recurrenceRules']);
+        $this->assertSame([[
+            '@type' => 'RecurrenceRule',
+            'frequency' => 'yearly',
+            'byDay' => ['MO', '-1FR'],
+            'byMonth' => [3],
+        ]], $task['recurrenceRulesLegacy']);
+    }
+
+    /** #3145: a rule written in either form is stored the same way. */
+    public function test_recurrence_rules_in_either_form_write_the_same_rrule(): void
+    {
+        $base = ['@type' => 'Task', 'uid' => 'r2', 'title' => 'Review', 'due' => '2026-06-02T10:00:00'];
+        $legacy = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
+            '@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['MO', '-1FR'], 'byMonth' => [3],
+        ]]]);
+        $rfc = $this->converter->icsFromTask($base + ['recurrenceRules' => [[
+            '@type' => 'RecurrenceRule', 'frequency' => 'yearly',
+            'byDay' => [['@type' => 'NDay', 'day' => 'mo'], ['@type' => 'NDay', 'day' => 'fr', 'nthOfPeriod' => -1]],
+            'byMonth' => ['3'],
+        ]]]);
+
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $legacy);
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=MO,-1FR;BYMONTH=3\r\n", $rfc);
     }
 
     public function test_recurrence_override_from_recurrence_id(): void

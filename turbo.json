@@ -52,11 +52,11 @@
     },
     "test:storybook": {
       "outputs": [],
-      "env": ["CI", "STORYBOOK_A11Y_GATE", "STORYBOOK_VITEST_SMOKE"]
+      "env": ["CI", "STORYBOOK_A11Y_GATE", "STORYBOOK_VITEST_CI"]
     },
     "test:storybook:ci": {
       "outputs": [],
-      "env": ["CI", "STORYBOOK_A11Y_GATE", "STORYBOOK_VITEST_SMOKE"]
+      "env": ["CI", "STORYBOOK_A11Y_GATE", "STORYBOOK_VITEST_CI"]
     },
     "dev": {
       "cache": false,

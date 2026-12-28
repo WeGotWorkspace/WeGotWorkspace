@@ -77,16 +77,5 @@
     "required": [
       "list"
     ]
-  },
-  "TeamWriteResponse": {
-    "type": "object",
-    "properties": {
-      "ok": {
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "ok"
-    ]
   }
 }

@@ -21,6 +21,7 @@ export type CalendarAvailabilityTeam = components["schemas"]["CalendarAvailabili
 export type CalendarAvailabilityTeamMember = components["schemas"]["CalendarAvailabilityTeamMember"];
 export type CalendarAvailabilityTeamMemberGetRequest = components["schemas"]["CalendarAvailabilityTeamMemberGetRequest"];
 export type CalendarAvailabilityTeamMemberGetResponse = components["schemas"]["CalendarAvailabilityTeamMemberGetResponse"];
+export type CalendarAvailabilityTeamMemberWorkingHours = components["schemas"]["CalendarAvailabilityTeamMemberWorkingHours"];
 export type CalendarCreate = components["schemas"]["CalendarCreate"];
 export type CalendarDeleteOptions = components["schemas"]["CalendarDeleteOptions"];
 export type CalendarEvent = components["schemas"]["CalendarEvent"];
@@ -28,6 +29,7 @@ export type CalendarEventAbsoluteAlertTrigger = components["schemas"]["CalendarE
 export type CalendarEventAlert = components["schemas"]["CalendarEventAlert"];
 export type CalendarEventCreate = components["schemas"]["CalendarEventCreate"];
 export type CalendarEventImportError = components["schemas"]["CalendarEventImportError"];
+export type CalendarEventImportFailed = components["schemas"]["CalendarEventImportFailed"];
 export type CalendarEventImportResponse = components["schemas"]["CalendarEventImportResponse"];
 export type CalendarEventLink = components["schemas"]["CalendarEventLink"];
 export type CalendarEventListResponse = components["schemas"]["CalendarEventListResponse"];
@@ -64,6 +66,8 @@ export type CalendarSubscription = components["schemas"]["CalendarSubscription"]
 export type CalendarSubscriptionCreateRequest = components["schemas"]["CalendarSubscriptionCreateRequest"];
 export type CalendarSubscriptionListResponse = components["schemas"]["CalendarSubscriptionListResponse"];
 export type CalendarTimeZone = components["schemas"]["CalendarTimeZone"];
-export type OkResponse = components["schemas"]["OkResponse"];
+export type CalendarWorkingHours = components["schemas"]["CalendarWorkingHours"];
+export type CalendarWorkingHoursDay = components["schemas"]["CalendarWorkingHoursDay"];
+export type CalendarWorkingHoursUpdate = components["schemas"]["CalendarWorkingHoursUpdate"];
 
 export type { components, paths };

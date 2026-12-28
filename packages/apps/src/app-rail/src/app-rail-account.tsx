@@ -1,7 +1,7 @@
 import { createContext, forwardRef, useContext, type ComponentPropsWithoutRef } from "react";
 import { createPortal } from "react-dom";
 import { LogOut } from "lucide-react";
-import { useConnectivity } from "@/hooks/use-connectivity";
+import { offlineStatusText, useConnectivity } from "@/hooks/use-connectivity";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { UserAvatar, initialsFromDisplayName } from "@/user-avatar/src/user-avatar";
@@ -51,17 +51,18 @@ const AccountTrigger = forwardRef<HTMLButtonElement, AccountTriggerProps>(functi
 
 /** Signed-in user at the foot of the rail: avatar + connectivity pip, menu with Log out. */
 function AppRailAccount({ name, initials, onLogout }: AppRailAccountProps) {
-  const { online } = useConnectivity();
+  const { online, offlineReason } = useConnectivity();
   const avatarName = name.trim() || initials.trim();
   if (!avatarName) return null;
   const connectivityLabel = online ? "online" : "offline";
+  const connectivityText = online ? "online" : offlineStatusText(offlineReason).toLowerCase();
 
   return (
     <DropdownMenu
       align="start"
       trigger={
         <AccountTrigger
-          hint={`${avatarName} (${connectivityLabel})`}
+          hint={`${avatarName} (${connectivityText})`}
           // The page's connectivity marker (e2e waits on it); the sidebar card had it before.
           data-connectivity={connectivityLabel}
         >
@@ -73,7 +74,7 @@ function AppRailAccount({ name, initials, onLogout }: AppRailAccountProps) {
             displayName={avatarName}
             compact
             presence={online ? "online" : "away"}
-            ariaLabel={`${avatarName}, ${initialsFromDisplayName(avatarName) || "?"}, ${connectivityLabel}. Account menu`}
+            ariaLabel={`${avatarName}, ${initialsFromDisplayName(avatarName) || "?"}, ${connectivityText}. Account menu`}
           />
         </AccountTrigger>
       }

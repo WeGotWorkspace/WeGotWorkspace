@@ -134,7 +134,7 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
             'username' => 'a-fed-user',
             'password' => 'a-long-enough-password',
             'displayName' => 'Fed',
-        ])->assertOk();
+        ])->assertNoContent();
     }
 
     public function test_install_env_refuses_the_fed_prefix(): void
@@ -157,6 +157,6 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
         $this->assertNull(Principal::forUsername($name)?->email);
 
         // Renaming the display name and disabling are still the admin's.
-        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Anna H.'])->assertOk();
+        $this->withBearer($token)->patchJson('/api/v1/admin/users/'.$name, ['displayName' => 'Anna H.'])->assertNoContent();
     }
 }

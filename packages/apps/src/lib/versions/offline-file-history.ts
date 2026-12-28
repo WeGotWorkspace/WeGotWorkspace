@@ -1,4 +1,4 @@
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import type { FileVersionsSource } from "@/lib/versions/file-versions-source";
 import { replayCheckpoints } from "@/lib/versions/offline-checkpoint-rules";
 import {
@@ -70,7 +70,7 @@ export async function loadFileHistoryPage(input: {
         offlineContentIds: db ? await cachedContentIds(db, file.nodeId) : new Set(),
       };
     } catch (error) {
-      if (!isFetchNetworkError(error)) throw error;
+      if (!isServerUnreachableError(error)) throw error;
     }
   }
   const cached = db ? await readCachedHistory(db, file.nodeId) : null;
@@ -127,7 +127,7 @@ export async function readVersionContent(input: {
     try {
       return await input.source.content(input.versionId, input.signal);
     } catch (error) {
-      if (!isFetchNetworkError(error)) throw error;
+      if (!isServerUnreachableError(error)) throw error;
     }
   }
   return db ? readCachedVersionContent(db, input.versionId) : null;

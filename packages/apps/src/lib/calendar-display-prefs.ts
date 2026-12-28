@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 import { Temporal } from "@js-temporal/polyfill";
 import {
   COMMON_EVENT_TIME_ZONES,
@@ -102,7 +103,7 @@ export function readCalendarDisplayPrefs(): CalendarDisplayPrefs {
 
 /** Returns false when storage is missing or the write throws (quota / private mode). */
 export function writeCalendarDisplayPrefs(prefs: CalendarDisplayPrefs): boolean {
-  if (!hasWindowStorage()) return false;
+  if (!hasWindowStorage() || sharedDeviceSignedOut()) return false;
   try {
     window.localStorage.setItem(CALENDAR_DISPLAY_PREFS_STORAGE_KEY, JSON.stringify(prefs));
     return true;

@@ -137,8 +137,20 @@ A WGW extension to draft-ietf-jmap-filenode-14, advertised in the Session (`{}`)
 - The update object may carry **`expectedBlobId`**. If the node no longer has that blobId, that one update fails with SetError **`versionMismatch`** (`existingId`, `existingBlobId`) before anything about the node changes; the rest of the request still applies. Without the property, behaviour is unchanged.
 - `expectedBlobId` is allowed per request: the set of update keys is computed for each request and includes it only when the capability is in `using`. Without it the key is unknown and the update fails with `invalidProperties` naming it — never accepted and ignored, which would be a plain overwrite.
 - On a hash-pending node `expectedBlobId` is always `versionMismatch`: those files were written outside WGW, where size and mtime are a weak version. FileNodes carry `contentHashPending: Boolean` for clients that use the capability, so they do not offer *Replace* for such a file.
+- A destroy has no object to carry the property, so `FileNode/set` takes the argument **`destroyExpectedBlobIds`**: `{nodeId: blobId}` for ids that are in `destroy`. A file that changed since is kept and reported in `notDestroyed` as `versionMismatch`; the other ids are still destroyed. A folder in the same call that holds such a file is kept too (`nodeHasChildren`), also with `onDestroyRemoveChildren`. Files inside a destroyed folder that the call does not name are not checked. Folders have no version, so naming one is `invalidProperties`. Without the capability, or with an id that is not in `destroy`, the whole call is `invalidArguments`: ignoring the argument would be a plain delete.
 
 Why not the standard tools: `ifInState` is account-wide, and `onExists: "newest"` compares timestamps only (and defaults a missing `modified` to the current time, so without it `newest` behaves like `replace`). The version is the content hash in the `fnb-` id, so A → B → A counts as unchanged; accepted.
+
+## Client modification time (`https://wegotworkspace.org/jmap/filenode-client-modified`)
+
+A WGW extension to draft-ietf-jmap-filenode-14 for sync clients, advertised in the Session (`{}`). Without it a synced file shows the time of the upload.
+
+- With the capability in `using`, `modified` on a `FileNode/set` create or update becomes the file's mtime on disk, so WebDAV, downloads and `FileNode/get` show it too. An update may carry only `modified`; that needs `mayModifyContent` and shows up in `FileNode/changes`.
+- Without the capability nothing changes: an update with `modified` fails with `invalidProperties`, and a create uses it only to decide `onExists: "newest"`.
+- The value is a date and time with a time zone, stored in whole seconds. More than a day ahead is a wrong clock and becomes the server's time. Anything else is `invalidProperties` and the entry is not applied.
+- The `updated` entry returns the stored `modified`. It can differ from the one sent: new bytes with the same size and time as the version they replace get one second more, because WebDAV ETags are built from size and mtime.
+- The mtime is set before the index records the write, so version history does not see it as a change made outside the workspace.
+- Search results show the new time after the next content write.
 
 ## Running out of space
 

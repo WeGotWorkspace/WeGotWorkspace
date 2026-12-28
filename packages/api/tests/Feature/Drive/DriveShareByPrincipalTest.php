@@ -44,14 +44,14 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=alice'
@@ -82,7 +82,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/design-team' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=priya'
@@ -106,7 +106,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal='.urlencode('wren@outside.dev')
@@ -118,7 +118,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->assertCount(1, $entries);
         $this->assertSame('pending', $entries[0]['status']);
         $this->assertSame('active', $entries[0]['source']['status']);
-        $this->assertSame('deleteInvite', $entries[0]['removal']['method']);
+        $this->assertSame('delete_invite', $entries[0]['removal']['method']);
     }
 
     public function test_email_accepted_guest_grant(): void
@@ -128,7 +128,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'wren@outside.dev')
@@ -150,7 +150,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->assertSame('active', $entries[0]['status']);
         $this->assertSame('user', $entries[0]['principalType']);
         $this->assertSame('wren@outside.dev', $entries[0]['invitedEmail']);
-        $this->assertSame('patchShareWith', $entries[0]['removal']['method']);
+        $this->assertSame('patch_share_with', $entries[0]['removal']['method']);
         $this->assertSame($guest, $entries[0]['removal']['principal']);
     }
 
@@ -161,7 +161,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['wren@outside.dev' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()
             ->where('grantee_email', 'wren@outside.dev')
@@ -191,7 +191,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal='.urlencode('groups/team')
@@ -218,14 +218,14 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal=alice&scope='.urlencode('/users/bob/projects/q3')

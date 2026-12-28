@@ -54,6 +54,13 @@ export type CalendarUILabels = {
   untitledTask: string;
   taskDueOpenInTasks: string;
   taskDueListLabel: string;
+  /** Sidebar section for generated calendars (Birthdays). */
+  otherCalendarsSection: string;
+  birthdaysCalendar: string;
+  birthdayOpenInContacts: string;
+  birthdayAddressBookLabel: string;
+  /** "Turns 36" in the birthday popover; `{age}` is replaced. */
+  birthdayTurnsAge: string;
   subscribedCalendarsSection: string;
   teamCalendarBadge: string;
   viewOnlyCalendarBadge: string;
@@ -289,6 +296,10 @@ export type CalendarUILabels = {
   eventAttendeesAvailabilityBusyUntitled: string;
   /** Busy tooltip time for an all-day period. */
   eventAttendeesAvailabilityAllDay: string;
+  /** #2933: free, but outside the teammate's working hours. */
+  eventAttendeesAvailabilityOutsideHours: string;
+  eventAttendeesAvailabilityWorks: (hours: string, timeZone: string) => string;
+  eventAttendeesAvailabilityDayOff: (weekday: string) => string;
   rsvpAccept: string;
   rsvpMaybe: string;
   rsvpDecline: string;
@@ -389,6 +400,11 @@ export const defaultCalendarLabels: CalendarUILabels = {
   untitledTask: "Untitled task",
   taskDueOpenInTasks: "Open in Tasks",
   taskDueListLabel: "List",
+  otherCalendarsSection: "Other",
+  birthdaysCalendar: "Birthdays",
+  birthdayOpenInContacts: "Open in Contacts",
+  birthdayAddressBookLabel: "Address book",
+  birthdayTurnsAge: "Turns {age}",
   subscribedCalendarsSection: "Subscriptions",
   teamCalendarBadge: "Team calendar",
   viewOnlyCalendarBadge: workspaceLabels.sharing.viewOnly,
@@ -606,6 +622,9 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesAvailabilityBusyWith: "Busy at this time",
   eventAttendeesAvailabilityBusyUntitled: "Busy",
   eventAttendeesAvailabilityAllDay: "All day",
+  eventAttendeesAvailabilityOutsideHours: "Outside working hours",
+  eventAttendeesAvailabilityWorks: (hours, timeZone) => `Works ${hours} (${timeZone})`,
+  eventAttendeesAvailabilityDayOff: (weekday) => `Not working on ${weekday}`,
   rsvpAccept: "Accept",
   rsvpMaybe: "Maybe",
   rsvpDecline: "Decline",

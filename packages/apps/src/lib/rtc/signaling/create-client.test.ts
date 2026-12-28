@@ -3,10 +3,10 @@ import { createRtcSignalingClient } from "@/lib/rtc/signaling/create-client";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 
 describe("createRtcSignalingClient caps", () => {
-  it("advertises bin on principal join and the docs caps on collab", async () => {
+  it("advertises bin and ice-batch on principal join and the docs caps on collab", async () => {
     const expected = {
-      collab: ["bin", "yjs-http", "relay-jit"],
-      principal: ["bin"],
+      collab: ["bin", "ice-batch", "yjs-http", "relay-jit"],
+      principal: ["bin", "ice-batch"],
     } as const;
     for (const channel of ["collab", "principal"] as const) {
       const fetchImpl = vi.fn<HttpSignalingFetch>(

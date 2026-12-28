@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ownership;
 
+use App\Models\CalendarObject;
+use App\Models\CollabUpdateLogEntry;
 use App\Services\Calendars\CalendarCollectionUris;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabUpdateLog;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -18,6 +22,7 @@ use Tests\Support\Ownership\OwnershipPrincipals;
 use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
+use Tests\Support\SendsCollabLog;
 use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -39,6 +44,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 {
     use OwnershipAssertions;
     use OwnershipWorld;
+    use SendsCollabLog;
     use SendsFramedCollaboration;
 
     private const USING = [JmapCapabilities::CORE, JmapCapabilities::NOTES];
@@ -50,6 +56,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /notes/items',
         'GET /notes/items/changes',
         'GET /notes/items/{noteId}',
+        'GET /notes/items/{noteId}/archive',
     ];
 
     private const JMAP_READ_OPS = [
@@ -65,6 +72,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'PATCH /notes/items/{noteId}',
         'PUT /notes/items/{noteId}',
         'DELETE /notes/items/{noteId}',
+        'POST /notes/items/{noteId}/updates',
     ];
 
     private const STAR_OPS = [
@@ -391,6 +399,8 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'POST /notes/items' => $this->runNoteCreate($case, $target),
             'PATCH /notes/items/{noteId}', 'PUT /notes/items/{noteId}', 'DELETE /notes/items/{noteId}' => $this->runNoteWrite($case, $target),
             'POST /notes/items/{noteId}/star', 'DELETE /notes/items/{noteId}/star' => $this->runStar($case, $target),
+            'POST /notes/items/{noteId}/updates' => $this->runNoteAppend($case, $target),
+            'GET /notes/items/{noteId}/archive' => $this->runNoteArchive($case, $target),
             'JMAP Notebook/get' => $this->runJmapNotebookGet($case, $target),
             'JMAP Notebook/changes', 'JMAP Note/changes' => $this->runJmapChanges($case, $target),
             'JMAP Notebook/set' => $this->runJmapNotebookSet($case, $target),
@@ -486,7 +496,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                 $this->share($owner, $ownerNotebookId, $grantee, write: true);
                 $target['actorNotebookId'] = $this->copyIdFor($grantee, $name);
                 $target = $this->beforeLoss($case, $target);
-                $this->requestAsUsername($grantee, 'DELETE', '/notes/notebooks/'.$target['actorNotebookId'])->assertOk();
+                $this->requestAsUsername($grantee, 'DELETE', '/notes/notebooks/'.$target['actorNotebookId'])->assertNoContent();
                 break;
             case Scope::FormerGroup:
                 $target = $this->beforeLoss($case, $target);
@@ -533,7 +543,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['since'] = (string) $this->jmap($case->actor, $method, ['ids' => []])->assertOk()->json('methodResponses.0.1.state');
         }
         if ($case->operation === 'DELETE /notes/items/{noteId}/star' || $case->variant === 'starred') {
-            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertOk();
+            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertNoContent();
         }
 
         return $target;
@@ -902,7 +912,7 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     private function runStarredIndex(OwnershipCase $case, array $target): void
     {
         if (in_array($case->scope, self::VISIBLE, true)) {
-            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertOk();
+            $this->requestAs($case->actor, 'POST', '/notes/items/'.$target['noteId'].'/star')->assertNoContent();
         }
 
         $ids = $this->rowIds($this->requestAs($case->actor, 'GET', '/notes/items?starred=true'));
@@ -1076,6 +1086,61 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     }
 
     /**
+     * #2446: a log append, with the phase setting on.
+     *
+     * @param  array{owner: string, name: string, ownerNotebookId: string, actorNotebookId: string, noteId: string, etag: string, since: ?string}  $target
+     */
+    private function runNoteAppend(OwnershipCase $case, array $target): void
+    {
+        config(['wgw.collab.epochs' => true]);
+        $send = fn (): TestResponse => $this->sendLog(
+            'POST',
+            '/api/v1/notes/items/'.$target['noteId'].'/updates',
+            self::logFrame(['epoch' => 'e0'], "\x02update"),
+            $this->headersFor($case->actor),
+        );
+
+        if ($case->outcome === Outcome::Allowed || $case->outcome === Outcome::Unauthenticated) {
+            $this->assertRestOutcome($send(), $case);
+            $this->assertSame($case->outcome === Outcome::Allowed ? 1 : 0, CollabUpdateLogEntry::query()->count(), $case->key());
+
+            return;
+        }
+
+        $response = $this->assertUnchanged(
+            fn () => [$this->ownerSnapshot($target, false), CollabUpdateLogEntry::query()->count()],
+            $send,
+            $case->key(),
+        );
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * #2446: the owner's note has an archived epoch `e0`.
+     *
+     * @param  array{owner: string, name: string, ownerNotebookId: string, actorNotebookId: string, noteId: string, etag: string, since: ?string}  $target
+     */
+    private function runNoteArchive(OwnershipCase $case, array $target): void
+    {
+        $objectId = (int) CalendarObject::query()->where('uid', $target['noteId'])->value('id');
+        $this->assertNotSame(0, $objectId, $case->key());
+        $log = app(CollabUpdateLog::class);
+        $log->append(CollabLogIds::note($objectId), 'e0', "\x02owner edit", 0);
+        $log->compact(CollabLogIds::note($objectId), 'e0', 'e0000000000000001', 1, "\x01owner base", sha1('next'), 0);
+
+        $response = $this->requestAs($case->actor, 'GET', '/notes/items/'.$target['noteId'].'/archive?epoch=e0');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $frame = self::readLogFrame((string) $response->getContent());
+            $this->assertSame("\x01owner base", $frame['base'], $case->key());
+            $this->assertSame(["\x02owner edit"], $frame['entries'], $case->key());
+        }
+        if ($case->outcome === Outcome::NotFound) {
+            $this->assertSameAsMissing($response, fn () => $this->requestAs($case->actor, 'GET', '/notes/items/'.Str::uuid().'/archive?epoch=e0'), $case);
+        }
+    }
+
+    /**
      * The actor moves its own note into the scope's notebook. A refused move
      * leaves the note where it was and adds nothing to the target notebook.
      *
@@ -1133,10 +1198,10 @@ final class NotesOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $actorIsOwner = $target['owner'] === $this->usernameFor($case->actor);
         if ($unstar && ! $actorIsOwner) {
             // The owner starred it too; the actor's unstar must not clear that.
-            $this->requestAsUsername($target['owner'], 'POST', $path)->assertOk();
+            $this->requestAsUsername($target['owner'], 'POST', $path)->assertNoContent();
         }
         if ($unstar && in_array($case->scope, self::VISIBLE, true)) {
-            $this->requestAs($case->actor, 'POST', $path)->assertOk();
+            $this->requestAs($case->actor, 'POST', $path)->assertNoContent();
         }
 
         if ($case->outcome === Outcome::Allowed) {

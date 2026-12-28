@@ -10,11 +10,21 @@ import {
   ensureContactsDownloaded,
   refreshCachedContacts,
 } from "@/lib/offline/contacts/contacts-hybrid-operations";
-import type { ContactCard } from "@/lib/models/contacts-types";
+import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 export type CalendarContactInviteesState = {
   cards: ContactCard[];
+  /** The cached address books: Birthdays names a card's book and follows the Project filter. */
+  addressBooks: AddressBook[];
   refreshCards: () => void;
+  /** The Contacts first download in this browser is finished. */
+  cacheComplete: boolean;
+  /**
+   * Starts or joins the shared, paced Contacts first download (Birthdays, #2934). Unlike
+   * `refreshCards` it is not tied to a load generation: the cache-changed topic re-reads.
+   */
+  startDownload: () => void;
 };
 
 /**
@@ -47,6 +57,7 @@ export async function refreshCalendarContactCards(username: string): Promise<Con
 
 export function useCalendarContactInvitees(username?: string): CalendarContactInviteesState {
   const [cards, setCards] = useState<ContactCard[]>([]);
+  const [addressBooks, setAddressBooks] = useState<AddressBook[]>([]);
   // A cache exists and its first download is finished, so sync tokens are stored.
   const [cacheComplete, setCacheComplete] = useState(false);
   const loadGen = useRef(0);
@@ -56,7 +67,10 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
   const rereadCache = useCallback(async () => {
     if (!account) return;
     const cached = await readContactsBootstrapFromCache(account);
-    if (cached) setCards(cached.data.cards);
+    if (cached) {
+      setCards(cached.data.cards);
+      setAddressBooks(cached.data.addressBooks);
+    }
   }, [account]);
 
   const readCacheState = useCallback(
@@ -65,7 +79,10 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
       const coldDownload = cached ? await readContactsColdDownload(account) : null;
       if (loadGen.current !== gen) return;
       setCacheComplete(Boolean(cached) && !coldDownload);
-      if (cached) setCards(cached.data.cards);
+      if (cached) {
+        setCards(cached.data.cards);
+        setAddressBooks(cached.data.addressBooks);
+      }
     },
     [account],
   );
@@ -96,13 +113,21 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
   useEffect(() => {
     if (!account) {
       setCards([]);
+      setAddressBooks([]);
       setCacheComplete(false);
       return;
     }
     const gen = ++loadGen.current;
     setCards([]);
+    setAddressBooks([]);
     setCacheComplete(false);
     void readCacheState(gen);
+  }, [account, readCacheState]);
+
+  // A first-download page, the detail pass (birthdays) or another tab wrote the cache.
+  useEffect(() => {
+    if (!account) return;
+    return subscribeContactsCacheChanged(account, () => void readCacheState(loadGen.current));
   }, [account, readCacheState]);
 
   const refreshCards = useCallback(() => {
@@ -120,5 +145,15 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
     });
   }, [account, readCacheState]);
 
-  return { cards, refreshCards };
+  return {
+    cards,
+    addressBooks,
+    refreshCards,
+    cacheComplete,
+    startDownload: startSharedContactsDownload,
+  };
+}
+
+function startSharedContactsDownload(): void {
+  void ensureContactsDownloaded().catch(() => undefined);
 }

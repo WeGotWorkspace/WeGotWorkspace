@@ -32,6 +32,8 @@ final class CalendarInviteNotify
      *     start: string|null,
      *     end: string|null,
      *     location: string|null,
+     *     organizerUsername: string|null,
+     *     uid: string,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string,
@@ -46,6 +48,7 @@ final class CalendarInviteNotify
         ?string $location,
         string $uid,
         bool $allDay = false,
+        ?string $organizerUsername = null,
     ): array {
         $place = $location !== null ? trim($location) : '';
 
@@ -55,6 +58,8 @@ final class CalendarInviteNotify
             'start' => NotificationCopyFormatter::dateFact($start, $allDay),
             'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'location' => $place !== '' ? $place : null,
+            'organizerUsername' => $organizerUsername !== null && trim($organizerUsername) !== '' ? strtolower(trim($organizerUsername)) : null,
+            'uid' => trim($uid),
             'navigate' => self::navigate($uid),
             'tag' => self::tag($uid),
             'dedupe_key' => self::dedupeKey($uid),
@@ -128,6 +133,8 @@ final class CalendarInviteNotify
      *     start: string|null,
      *     end: string|null,
      *     location: string|null,
+     *     organizerUsername: string|null,
+     *     uid: string,
      *     navigate: string,
      *     tag: string,
      *     dedupe_key: string,
@@ -156,6 +163,7 @@ final class CalendarInviteNotify
             $location,
             $uid,
             $vevent !== null && isset($vevent->DTSTART) && ! $vevent->DTSTART->hasTime(),
+            $organizerUsername,
         );
     }
 

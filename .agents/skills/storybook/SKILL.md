@@ -10,7 +10,7 @@ paths:
 
 Config: `packages/apps/.storybook/main.ts`, `preview.ts`.
 
-Addons in use: `@storybook/addon-a11y`, `@ljcl/storybook-addon-cssprops`, `@storybook/addon-docs`.
+Addons in use: `@storybook/addon-a11y`, `@storybook/addon-docs`, `@storybook/addon-vitest`. The cssprops addon is out until it supports Storybook 11; the `cssprops` story parameters stay and are ignored meanwhile.
 
 ## Quick decision matrix
 

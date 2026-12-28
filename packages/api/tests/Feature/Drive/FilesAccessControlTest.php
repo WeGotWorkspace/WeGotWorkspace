@@ -134,6 +134,31 @@ final class FilesAccessControlTest extends WgwDatabaseTestCase
         $this->assertNotContains('findme-carol.md', $names);
     }
 
+    public function test_drive_search_pages_with_cursor_to_the_end(): void
+    {
+        $token = $this->userBearerToken();
+        foreach (['a', 'b', 'c', 'd', 'e'] as $suffix) {
+            $this->createDriveFile($token, '/users/bob', 'pagehit-'.$suffix.'.md');
+        }
+
+        $names = [];
+        $cursor = null;
+        $pages = 0;
+        do {
+            $url = '/api/v1/files?search=pagehit&limit=2'.($cursor === null ? '' : '&cursor='.$cursor);
+            $page = $this->withBearer($token)->getJson($url)->assertOk()->json();
+            $this->assertLessThanOrEqual(2, count($page['list']));
+            array_push($names, ...array_column($page['list'], 'name'));
+            $cursor = $page['nextCursor'];
+            $pages++;
+        } while ($cursor !== null && $pages < 10);
+
+        $this->assertSame(3, $pages);
+        $this->assertCount(5, array_unique($names));
+
+        $this->withBearer($token)->getJson('/api/v1/files?search=pagehit&cursor=garbage')->assertStatus(400);
+    }
+
     public function test_notes_directory_is_hidden_from_children_listing(): void
     {
         app(WgwStorage::class)->files()->put('users/bob/.notes/hidden-note.md', 'note body');

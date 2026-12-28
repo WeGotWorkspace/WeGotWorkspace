@@ -189,7 +189,7 @@ describe("user-initiated logout", () => {
   it("deletes offline databases and remembered usernames", async () => {
     installSession(Date.now() + 3_600_000, Date.now() + 86_400_000);
     window.localStorage.setItem("wgw.offline.deviceContentSettings", '{"contentSyncEnabled":true}');
-    window.localStorage.setItem("wgw.ui.theme", "dark");
+    window.localStorage.setItem("wgw.theme", "dark");
     const policy = '{"version":1,"profile":"own","modes":{"notes":"lean"},"budgets":{}}';
     window.localStorage.setItem("wgw.device.storagePolicy", policy);
     await seedOfflineAccount("Alice", "calendars");
@@ -209,8 +209,9 @@ describe("user-initiated logout", () => {
     expect(window.localStorage.getItem("wgw.offline.deviceContentSettings")).toBe(
       '{"contentSyncEnabled":true}',
     );
-    expect(window.localStorage.getItem("wgw.ui.theme")).toBe("dark");
-    expect(window.localStorage.getItem("wgw.device.storagePolicy")).toBe(policy);
+    // The sign-out the user starts removes the device choice: the next sign-in asks again.
+    expect(window.localStorage.getItem("wgw.theme")).toBe("dark");
+    expect(window.localStorage.getItem("wgw.device.storagePolicy")).toBeNull();
     expect(window.localStorage.getItem(LOGGED_OUT_KEY)).toBe("1");
     expect(window.localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
     const names = await indexedDbNames();

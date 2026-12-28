@@ -62,6 +62,8 @@ export type { DropdownOption } from "./Dropdown.js";
 export type { TabSwitchOption } from "./TabSwitch.js";
 
 export type {
+  CalendarBackdrop,
+  TimelineBackdrop,
   TimelineEvent,
   TimelineEventMoveCommitDetail,
   TimelineEventResizeCommitDetail,

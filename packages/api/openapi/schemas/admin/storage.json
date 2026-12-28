@@ -1,0 +1,56 @@
+{
+  "AdminStorage": {
+    "type": "object",
+    "description": "Drive storage use, per kind of file.",
+    "required": [
+      "usedBytes",
+      "fileCount",
+      "diskFreeBytes",
+      "kinds"
+    ],
+    "properties": {
+      "usedBytes": {
+        "type": "integer"
+      },
+      "fileCount": {
+        "type": "integer"
+      },
+      "diskFreeBytes": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Free space on the data disk, null when unknown."
+      },
+      "kinds": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "fileCount",
+            "bytes"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "images",
+                "video",
+                "documents",
+                "spreadsheets",
+                "other"
+              ]
+            },
+            "fileCount": {
+              "type": "integer"
+            },
+            "bytes": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  }
+}

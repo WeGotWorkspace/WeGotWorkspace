@@ -39,7 +39,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
 
@@ -89,7 +89,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
             'password' => 'super-secret',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
 
@@ -126,7 +126,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'kind' => 'public',
             'defaultAccess' => 'view',
             'password' => 'super-secret',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
         $shareId = (string) $share->json('data.id');
@@ -147,7 +147,7 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
             'path' => self::SHARE_ROOT,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $share->json('data.publicToken');
         $this->assertNotSame('', $publicToken);

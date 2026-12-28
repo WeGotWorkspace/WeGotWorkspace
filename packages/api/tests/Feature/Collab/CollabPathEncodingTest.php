@@ -84,8 +84,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putCollaboration($url, '# Café & co (v2)', "\x01\x02\x03\xff")
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $storage = app(WgwStorage::class)->files();
         $this->assertSame('# Café & co (v2)', $storage->get(ltrim($path, '/')));
@@ -128,8 +127,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
                 'type' => 'offer',
                 'payload' => ['type' => 'offer', 'sdp' => 'v=0'],
             ])
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertOk();
 
         $poll = $this->withBearer($bobToken)
             ->getJson('/api/v1/rooms/'.$roomId.'/events?peerId='.$bobPeerId.'&since=0');
@@ -140,8 +138,7 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
 
         $this->withBearer($bobToken)
             ->deleteJson('/api/v1/rooms/'.$roomId.'/participants/'.$bobPeerId)
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
     }
 
     #[DataProvider('documentPathProvider')]
@@ -202,12 +199,12 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
                 'name' => 'Bob',
             ])
             ->assertForbidden()
-            ->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You do not have access to this document.']);
+            ->assertProblem('forbidden', 'forbidden', 'You do not have access to this document.');
 
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->putCollaboration('/api/v1/files/collaboration?path='.urlencode(self::ACCENTS), 'nope')
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found']);
+            ->assertProblem('not_found', 'not_found');
 
         $this->assertSame([], CollabPeer::query()->pluck('room')->all());
     }
@@ -219,12 +216,12 @@ final class CollabPathEncodingTest extends WgwDatabaseTestCase
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->postJson('/api/v1/rooms/'.$roomId.'/participants', ['name' => 'Alice'])
             ->assertBadRequest()
-            ->assertExactJson(['error' => 'invalid_room', 'code' => 'invalid_room']);
+            ->assertProblem('invalid_room', 'invalid_room');
 
         $this->withBearer($this->issueBearerTokenFor('alice'))
             ->get('/api/v1/files/collaboration?path='.urlencode('/users/alice/docs/../../bob/secret.md'))
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found']);
+            ->assertProblem('not_found', 'not_found');
     }
 
     private static function longPath(): string

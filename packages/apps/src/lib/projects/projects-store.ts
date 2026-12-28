@@ -1,4 +1,6 @@
 import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
+import { readStoragePolicyState } from "@/lib/offline/core/storage-policy";
 import { useSyncExternalStore } from "react";
 import {
   createWorkspaceSource,
@@ -93,6 +95,9 @@ function readCache(): CachedProjects | null {
 function writeCache(value: CachedProjects): void {
   // A guest without a Project keeps no offline copy (Epic #2840 chunk F).
   if (keepsNoOfflineCopy()) return;
+  // A shared device keeps nothing; a refresh that ends after sign-out must not write it back.
+  const policy = readStoragePolicyState();
+  if (policy.profile === "shared" || policy.pendingAnswer || sharedDeviceSignedOut()) return;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(value));

@@ -63,13 +63,13 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'edit',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $publicToken = (string) $this->withBearer($owner)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/my folder/note.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
         $this->assertNotSame('', $publicToken);
 
         $this->dav($dav, 'MOVE', '/files/users/bob/my%20folder', null, [
@@ -152,7 +152,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             'path' => '/users/bob/report.docx',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.publicToken');
+        ])->assertCreated()->json('data.publicToken');
 
         $this->dav($dav, 'MOVE', '/files/users/bob/report.docx', null, [
             'HTTP_DESTINATION' => '/files/users/bob/~WRL0001.tmp',
@@ -184,7 +184,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             'path' => '/users/bob/report.docx',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->dav($dav, 'MOVE', '/files/users/bob/report.docx', null, [
             'HTTP_DESTINATION' => '/files/users/bob/'.rawurlencode($destinationName),
@@ -223,7 +223,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'edit',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->dav($dav, 'MOVE', '/files/users/bob/shared', null, [
             'HTTP_DESTINATION' => '/files/users/bob/'.rawurlencode($destinationName),
@@ -258,7 +258,7 @@ final class DriveShareWebdavMoveTest extends WgwDatabaseTestCase
             'path' => '/users/bob/keep.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->dav($dav, 'MOVE', '/files/users/bob/keep.md', null, [
             'HTTP_DESTINATION' => '/files/users/bob/other.md',

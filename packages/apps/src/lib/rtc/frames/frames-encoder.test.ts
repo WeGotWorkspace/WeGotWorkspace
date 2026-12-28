@@ -449,6 +449,24 @@ describe("FramesEncoder setStep (#2637)", () => {
     expect(out.at(-1)).toMatchObject({ codec: 0, width: 640, height: 360, configChange: true });
   });
 
+  it("runs a relay rung's bitrate, and its own again on a step without one (#2936)", async () => {
+    const { encoder, fake } = await setup();
+    encoder.encode(frame(), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360, bitrate: 500_000 });
+    encoder.encode(frame(), 2);
+    fake().output();
+    expect(fake().configs.at(-1)).toMatchObject({ width: 640, height: 360, bitrate: 500_000 });
+    // A camera resize keeps the step's bitrate.
+    encoder.encode(frame(1280, 720), 3);
+    fake().output();
+    expect(fake().configs.at(-1)).toMatchObject({ bitrate: 500_000 });
+    await encoder.setStep({ codec: 0, width: 960, height: 540 });
+    encoder.encode(frame(), 4);
+    fake().output();
+    expect(fake().configs.at(-1)).toMatchObject({ bitrate: FRAMES_TUNING.mainBitrate });
+  });
+
   it("flags the step's keyframe as a config change even when the size stays the same", async () => {
     const { encoder, out, fake } = await setup();
     encoder.encode(frame(640, 360), 1);

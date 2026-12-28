@@ -37,6 +37,7 @@ import {
   docsCollabRoomKey,
 } from "@/lib/collab/docs-collab-persistence";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
 
 const username = "alice";
 
@@ -417,6 +418,41 @@ describe("applyFetchedDirectorySnapshot", () => {
       expect(await databaseNames()).toContain(docsCollabIndexedDbKey(room));
     } finally {
       deleteDatabase.mockRestore();
+    }
+  });
+
+  it("keeps the database and the row of a document an editor still has open", async () => {
+    const path = "/users/alice/open-editor.md";
+    await upsertDriveEntry(username, entry(path));
+    await writeDocsAvailability(username, { id: path, location: "My Drive" });
+    await seedPendingSave(path);
+    const room = docsCollabRoomKey(path);
+    const ydoc = new Y.Doc();
+    const persistence = new IndexeddbPersistence(docsCollabIndexedDbKey(room), ydoc);
+    await persistence.whenSynced;
+    await persistence.del(PENDING_SERVER_SAVE_KEY);
+    await persistence.destroy();
+    ydoc.destroy();
+
+    // The editor holds the store's lock: the lock request finds it taken.
+    const heldBy = new Set<string>();
+    const request = vi.fn(
+      (name: string, _options: unknown, callback: (lock: unknown) => unknown) => {
+        heldBy.add(name);
+        return Promise.resolve(callback(null));
+      },
+    );
+    vi.stubGlobal("navigator", { ...globalThis.navigator, locks: { request } });
+    try {
+      const result = await applyFetchedDirectorySnapshot(username, "/users/alice", []);
+
+      expect(result.removedPaths).not.toContain("users/alice/open-editor.md");
+      expect(await readDirectoryEntriesFromCache(username, "/users/alice")).toHaveLength(1);
+      await expect(readDocsAvailability(username, path)).resolves.toBeDefined();
+      expect(await databaseNames()).toContain(docsCollabIndexedDbKey(room));
+      expect(heldBy.has(collabUploadLockName(docsCollabIndexedDbKey(room)))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

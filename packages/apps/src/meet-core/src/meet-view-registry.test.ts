@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseMeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
@@ -32,6 +32,40 @@ describe("MeetViewRegistry", () => {
     expect(sent.at(-1)?.at).toBe(500);
   });
 
+  it("caps a touch grid tile at 360p/15, never a featured one, and flags a letterboxed tile", () => {
+    const { registry, sent, advance, state } = harness(2);
+    state.touch = true;
+    const grid = registry.register("ada", { featured: false });
+    grid.update({ w: 183, h: 274 });
+    const pinned = registry.register("bob", { featured: true, contain: true });
+    pinned.update({ w: 390, h: 600 });
+    advance(500);
+    const last = (id: string) => sent.filter((entry) => entry.remoteId === id).at(-1)?.frame;
+    expect(last("ada")).toMatchObject({ w: 183, h: 274, maxH: 360, maxFps: 15 });
+    expect(last("ada")).not.toHaveProperty("contain");
+    expect(last("bob")).toMatchObject({ feat: true, contain: true });
+    expect(last("bob")).not.toHaveProperty("maxH");
+    // The frame survives the wire: the sender reads the caps back.
+    expect(parseMeetDcView(JSON.stringify(last("ada")))).toMatchObject({ maxH: 360, maxFps: 15 });
+    // The pinned tile turns to fill (cover): the flag goes.
+    pinned.setContain(false);
+    advance(3_000);
+    expect(last("bob")).not.toHaveProperty("contain");
+  });
+
+  it("caps a tile only partly in view at 180p/10, on any device", () => {
+    const { registry, sent, advance } = harness(2);
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 160, h: 90, partial: true });
+    advance(500);
+    expect(sent.at(-1)?.frame).toMatchObject({ maxH: 180, maxFps: 10 });
+    // A desktop grid tile fully in view has no cap.
+    tile.update({ w: 640, h: 360 });
+    advance(500);
+    expect(sent.at(-1)?.frame).toMatchObject({ w: 640, h: 360 });
+    expect(sent.at(-1)?.frame).not.toHaveProperty("maxH");
+  });
+
   it("sends a step down only after the hold", () => {
     const { registry, sent, advance } = harness();
     const tile = registry.register("ada", { featured: false });
@@ -55,6 +89,76 @@ describe("MeetViewRegistry", () => {
     tile.update({ w: 1280, h: 720 });
     advance(5_000);
     expect(sent).toHaveLength(3);
+  });
+
+  it("repeats the current view to an open link every refresh period (heartbeat)", () => {
+    const { registry, sent, advance } = harness();
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 640, h: 360 });
+    registry.channelOpened("ada");
+    expect(sent).toHaveLength(1);
+    // Sent just now: nothing to repeat yet.
+    registry.refresh();
+    expect(sent).toHaveLength(1);
+    advance(VIEW_HINT_TUNING.refreshMs);
+    registry.refresh();
+    expect(sent).toHaveLength(2);
+    expect(sent.at(-1)?.frame).toEqual(sent[0]?.frame);
+    // "Not shown" is repeated too, so the sender knows it is still current.
+    tile.setInView(false);
+    advance(VIEW_HINT_TUNING.downHoldMs);
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    advance(VIEW_HINT_TUNING.refreshMs);
+    registry.refresh();
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    expect(sent).toHaveLength(4);
+  });
+
+  it("settle: every tile measures again once, shortly after a burst of changes", () => {
+    const { registry, advance } = harness();
+    const recheck = vi.fn();
+    registry.register("ada", { featured: false, recheck });
+    registry.register("bob", { featured: false, recheck });
+    registry.settle();
+    registry.settle();
+    expect(recheck).not.toHaveBeenCalled();
+    advance(300);
+    expect(recheck).toHaveBeenCalledTimes(2);
+  });
+
+  it("tick: a beat every tick while the call settles, then one per refresh period", () => {
+    const { registry, sent, advance } = harness();
+    registry.register("ada", { featured: false }).update({ w: 640, h: 360 });
+    // A channel opening settles the call.
+    registry.channelOpened("ada");
+    expect(sent).toHaveLength(1);
+    for (let i = 0; i < 4; i += 1) {
+      advance(VIEW_HINT_TUNING.settleTickMs);
+      registry.tick();
+    }
+    expect(sent).toHaveLength(5);
+    advance(VIEW_HINT_TUNING.settleMs);
+    registry.tick();
+    const settled = sent.length;
+    for (let i = 0; i < 10; i += 1) {
+      advance(VIEW_HINT_TUNING.settleTickMs);
+      registry.tick();
+    }
+    expect(sent.length - settled).toBe(2);
+  });
+
+  it("sends a dropped view again once the channel opens", () => {
+    const { registry, sent, advance, state } = harness();
+    registry.channelOpened("ada");
+    state.drop = true;
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 640, h: 360 });
+    advance(VIEW_HINT_TUNING.refreshMs * 2);
+    registry.refresh();
+    expect(sent).toEqual([]);
+    state.drop = false;
+    registry.channelOpened("ada");
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
   });
 
   it("ignores a size change inside the band", () => {
@@ -225,7 +329,9 @@ describe("MeetViewRegistry", () => {
         registry.detach();
         for (const tile of tiles) tile.unregister();
         registry.attach({
-          send: (remoteId, frame) => sent.push({ remoteId, frame: { ...frame }, at: 0 }),
+          send: (remoteId, frame) => {
+            sent.push({ remoteId, frame: { ...frame }, at: 0 });
+          },
           call: () => call,
         });
       }
@@ -282,7 +388,7 @@ describe("MeetViewRegistry", () => {
       expect(sent).toHaveLength(4);
     });
 
-    it("reports shown again through the up path when visible", () => {
+    it("reports shown again at once when visible", () => {
       const { registry, sent, advance, state } = harness();
       const ada = registry.register("ada", { featured: false });
       ada.update({ w: 640, h: 360 });
@@ -293,11 +399,10 @@ describe("MeetViewRegistry", () => {
       expect(sent.at(-1)?.frame).toEqual(off);
       advance(1_000);
 
+      // A paused link resumes at once: no up debounce after "off".
       state.hidden = false;
       registry.visibilityChanged();
-      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
-      expect(sent).toHaveLength(2);
-      advance(1);
+      expect(sent).toHaveLength(3);
       expect(sent.at(-1)?.frame).toEqual({
         t: "view",
         v: 1,
@@ -381,11 +486,9 @@ describe("MeetViewRegistry", () => {
       expect(sent.at(-1)).toEqual({ remoteId: "ada", frame: off, at: 8_150 });
       advance(1_000);
 
-      // Scrolled back: shown again through the up path, at its own size.
+      // Scrolled back: shown again at once (no up debounce after "off"), at its own size.
       ada.setInView(true);
-      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
-      expect(sent).toHaveLength(2);
-      advance(1);
+      expect(sent).toHaveLength(3);
       expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
     });
 

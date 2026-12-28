@@ -7,15 +7,17 @@ import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { markDeviceAnswerPending } from "@/lib/offline/core/storage-policy";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
-import { sendWgwRequest, type WgwRequestInit } from "@/lib/api/wgw/send-with-upload-progress";
+import { sendWgwApiRequest, type WgwRequestInit } from "@/lib/api/wgw/send-api-request";
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-account";
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 
 export { WgwSessionRenewalError, WgwSignInRequiredError };
 
@@ -217,11 +219,11 @@ export function clearWgwSession(reason: WgwSessionClearReason): void {
 }
 
 async function postJson(path: string, body: unknown, auth?: string): Promise<Response> {
-  const base = wgwApiBaseUrl();
-  const url = `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const p = path.startsWith("/") ? path : `/${path}`;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (auth) headers.Authorization = `Bearer ${auth}`;
-  return fetch(url, {
+  // A host answer that the server is down fails as ServerUnavailableError (#3194).
+  return sendWgwApiRequest(`${wgwApiBaseUrl()}${p}`, p, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -238,8 +240,7 @@ async function readTokenResponse(res: Response): Promise<TokenResponse> {
     throw new UnexpectedApiResponseError(`Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      j && typeof j === "object" && "error" in j ? String((j as { error: unknown }).error) : text;
+    const err = apiErrorText(j) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
   return tokenResponseFromBody(j);
@@ -252,7 +253,7 @@ function tokenResponseFromBody(j: unknown): TokenResponse {
     throw new UnexpectedApiResponseError("Auth response missing access_token");
   }
   const expiresIn = Number(o.expires_in);
-  const refreshExpiresIn = Number(o.refresh_expires_in);
+  const refreshExpiresIn = Number(o.refreshExpiresIn);
   return {
     access_token: at,
     expires_in: Number.isFinite(expiresIn) ? expiresIn : undefined,
@@ -261,6 +262,7 @@ function tokenResponseFromBody(j: unknown): TokenResponse {
 }
 
 function applyTokens(tokens: TokenResponse, kind: WgwSessionKind): void {
+  if (!accessToken && kind === "member") markDeviceAnswerPending();
   accessToken = tokens.access_token;
   sessionKind = kind;
   accessExpiresAt = resolveAccessExpiresAt(tokens);
@@ -542,10 +544,7 @@ async function assertOkResponse(res: Response): Promise<void> {
     throw new AuthHttpError(res.status, `Auth response was not JSON (${res.status})`);
   }
   if (!res.ok) {
-    const err =
-      payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error: unknown }).error)
-        : text;
+    const err = apiErrorText(payload) ?? text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
 }
@@ -555,6 +554,7 @@ export async function wgwLogout(): Promise<void> {
   const guest = wgwIsGuestSession();
   setLoggedOutMarker(true);
   if (!guest) {
+    await offlineWipe.wipeOtherTabsBeforeSignOut(() => setLoggedOutMarker(false));
     await offlineWipe.runLogoutStep(() => offlineWipe.releasePushOnLogout(wgwFetch), "push");
   }
   await offlineWipe.runLogoutStep(async () => {
@@ -563,9 +563,7 @@ export async function wgwLogout(): Promise<void> {
     }
   }, "revoke");
   setLoggedOutMarker(true);
-  if (!guest) {
-    await offlineWipe.runLogoutStep(offlineWipe.wipeOfflineAccountData, "wipe");
-  }
+  if (!guest) await offlineWipe.runSignOutWipe();
   clearWgwSession("user_initiated");
 }
 
@@ -575,7 +573,6 @@ export async function wgwEnsureSession(): Promise<void> {
   if (accessToken && !isAccessTokenExpired()) return;
 
   if (wgwIsGuestSession()) {
-    if (accessToken && !isAccessTokenExpired()) return;
     clearWgwSession("refresh_expired");
     throw new WgwGuestSessionMissingError("Share session expired. Open the link again.");
   }
@@ -612,7 +609,7 @@ function failRefresh(error: unknown): false {
     noteRefreshFailure();
     maybeClearOnRetryCap();
   }
-  refreshUnreachable = http === null && isFetchNetworkError(error);
+  refreshUnreachable = http === null && isServerUnreachableError(error);
   const reason = http !== null ? "http" : refreshUnreachable ? "network" : "error";
   appendRefreshFailure(reason, {
     status: http?.status ?? null,
@@ -717,7 +714,7 @@ export async function wgwFetch(path: string, init: WgwRequestInit = {}): Promise
   const doOnce = (token: string) => {
     const headers = new Headers(requestInit.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    return sendWgwRequest(url, { ...requestInit, headers });
+    return sendWgwApiRequest(url, p, { ...requestInit, headers });
   };
 
   const token = accessToken!;
@@ -744,9 +741,14 @@ export function wgwLooksLikeHtml(body: string): boolean {
 
 export function parseApiErrorJson(
   body: string,
-): { error?: unknown; message?: unknown; code?: unknown } | null {
+): { detail?: unknown; error?: unknown; message?: unknown; code?: unknown } | null {
   try {
-    return JSON.parse(body) as { error?: unknown; message?: unknown; code?: unknown };
+    return JSON.parse(body) as {
+      detail?: unknown;
+      error?: unknown;
+      message?: unknown;
+      code?: unknown;
+    };
   } catch {
     const start = body.indexOf("{");
     const end = body.lastIndexOf("}");
@@ -755,6 +757,7 @@ export function parseApiErrorJson(
     }
     try {
       return JSON.parse(body.slice(start, end + 1)) as {
+        detail?: unknown;
         error?: unknown;
         message?: unknown;
         code?: unknown;
@@ -773,16 +776,9 @@ export function wgwErrorMessageFromBody(body: string, status: number, statusText
   }
   const json = parseApiErrorJson(trimmed);
   if (json) {
-    const candidate =
-      typeof json.error === "string"
-        ? json.error
-        : typeof json.message === "string"
-          ? json.message
-          : typeof json.code === "string"
-            ? json.code
-            : null;
-    if (candidate?.trim()) {
-      return candidate.trim();
+    const candidate = apiErrorText(json) ?? (typeof json.code === "string" ? json.code.trim() : "");
+    if (candidate) {
+      return candidate;
     }
   }
   return fallback;

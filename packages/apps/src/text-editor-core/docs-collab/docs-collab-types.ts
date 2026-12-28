@@ -38,6 +38,8 @@ export type DocsCollabMeshMessage =
   | { type: "dc-open"; from: string }
   /** A data-channel send failed. The mesh should sync this peer again. */
   | { type: "resync"; from: string }
+  /** A room wake (#2983): the content-free envelope, nothing else is read from it. */
+  | { type: "wake"; v: 1; kind: "check-now"; from?: string; trust?: DocsCollabSenderTrust }
   /** The server refused the poll: read access is gone, leave the room. */
   | { type: "forbidden" }
   | { type: "link" };
@@ -48,6 +50,8 @@ export type DocsCollabTabSyncApi = {
   relayMeshMessage: (msg: DocsCollabMeshMessage) => void;
   publishMeshState: (state: import("./docs-collab-tab-sync").TabMeshStateSnapshot) => void;
   isMeshLeader: () => boolean;
+  /** Ask the tab that holds the mesh to send a room wake (#2983). */
+  requestWake: () => void;
 };
 
 export type DocsCollabUrls = {
@@ -198,4 +202,6 @@ export type DocsCollabSessionRefs = {
    * runs it, so the refusal decides as a read-time outside write does.
    */
   rereadServerRef: MutableRefObject<((authToken: string | undefined) => Promise<boolean>) | null>;
+  /** Room wakes over this document's mesh (#2983), while joined. */
+  roomWakeRef: MutableRefObject<import("./docs-collab-room-wake").DocsCollabRoomWake | null>;
 };

@@ -10,7 +10,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
  * Collision names for product trash (`{base} {n}{ext}`), shared by REST rename
  * and grantee FileNode/set destroy (#990).
  */
-final class DriveTrashNames
+class DriveTrashNames
 {
     public function isTrashDestination(string $virtualPath): bool
     {

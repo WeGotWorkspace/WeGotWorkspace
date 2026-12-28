@@ -14,9 +14,15 @@ final class JmapCapabilities
 {
     public const CORE = 'urn:ietf:params:jmap:core';
 
+    /** The longest window CalendarEvent/query expands (draft-ietf-jmap-calendars). */
+    public const MAX_EXPANDED_QUERY_DURATION = 'P1Y';
+
     public const CALENDARS = 'urn:ietf:params:jmap:calendars';
 
     public const CONTACTS = 'urn:ietf:params:jmap:contacts';
+
+    /** draft-ietf-jmap-tasks-07 (Epic #3170): TaskList, Task and an empty TaskNotification. */
+    public const TASKS = 'urn:ietf:params:jmap:tasks';
 
     public const FILENODE = 'urn:ietf:params:jmap:filenode';
 
@@ -39,6 +45,12 @@ final class JmapCapabilities
     public const FILENODE_VERSION_CHECK = 'https://wegotworkspace.org/jmap/filenode-version-check';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14: `modified` on a
+     * FileNode/set create or update becomes the file's modification time.
+     */
+    public const FILENODE_CLIENT_MODIFIED = 'https://wegotworkspace.org/jmap/filenode-client-modified';
+
+    /**
      * WGW extension to draft-ietf-jmap-filenode-14 (#2063): the FileNode
      * property `shareFlags` { hasShares, hasPublicShare, hasTeamShare } with
      * the caller's own shares on the node.
@@ -52,6 +64,11 @@ final class JmapCapabilities
      * client can page the whole visible tree in a few chained requests.
      */
     public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
+
+    /**
+     * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
+     */
+    public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
 
     /**
      * Vendor Notes envelope over CalDAV VJOURNAL. There is no IETF Notes
@@ -137,9 +154,29 @@ final class JmapCapabilities
             'maxCalendarsPerEvent' => 1,
             'minDateTime' => '1970-01-01T00:00:00Z',
             'maxDateTime' => '2100-01-01T00:00:00Z',
-            'maxExpandedQueryDuration' => 'P1Y',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
             'maxParticipantsPerEvent' => null,
             'mayCreateCalendar' => true,
+        ];
+    }
+
+    /**
+     * draft-ietf-jmap-tasks-07 §1.5.1 account-level capability object. The
+     * session-level value for the tasks URN is the empty object. The date
+     * bounds are Calendar's: both live in the same CalDAV store.
+     *
+     * @return array<string, mixed>
+     */
+    public static function tasksAccountCapability(bool $mayCreateTaskList): array
+    {
+        return [
+            // Storage keys each VTODO object to exactly one CalDAV collection.
+            'maxTaskListsPerTask' => 1,
+            'minDateTime' => '1970-01-01T00:00:00Z',
+            'maxDateTime' => '2100-01-01T00:00:00Z',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
+            // An invited guest has no lists of their own (Epic #2840).
+            'mayCreateTaskList' => $mayCreateTaskList,
         ];
     }
 

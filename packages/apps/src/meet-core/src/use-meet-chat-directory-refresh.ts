@@ -1,5 +1,5 @@
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { refreshMeetChatDirectoryCache } from "@/lib/offline/meet-chat/meet-chat-hybrid-operations";
 
@@ -24,7 +24,7 @@ export function useMeetChatDirectoryRefresh({
     await refreshMeetChatDirectoryCache(username);
     await patchFromCache();
   };
-  const tracked = Boolean(username) && wgwLiveApiEnabled() && !keepsNoOfflineCopy();
+  const tracked = Boolean(username) && wgwLiveApiEnabled() && !isExternalAccount();
   useLivePull("Projects", reread, { enabled: tracked && enabled });
   return async () => {
     if (tracked) await reread();

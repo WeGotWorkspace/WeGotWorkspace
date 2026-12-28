@@ -112,6 +112,20 @@ describe("portal-theme-vars", () => {
     expect(content.style.backgroundColor).toBe("");
   });
 
+  it("makes a menu opened from a dark part of the page dark itself, without copying the page", () => {
+    document.body.innerHTML = `
+      <main class="workspace-app-layout__main" style="background-color: #ffffff">
+        <section data-theme="dark">
+          <button aria-haspopup="menu" data-state="open" aria-controls="menu-1">Devices</button>
+        </section>
+      </main>
+      <div id="menu-1" role="menu"></div>`;
+    const content = document.getElementById("menu-1") as HTMLElement;
+    bridgePortalThemeFromOpenTrigger(content, { frost: true });
+    expect(content.getAttribute("data-theme")).toBe("dark");
+    expect(content.style.getPropertyValue("--workspace-surface")).toBe("");
+  });
+
   it("bridges cascaded outline washes onto the portaled target", () => {
     const source = document.createElement("div");
     source.style.setProperty(

@@ -8,6 +8,7 @@ use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
+use App\Support\IsoTime;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -125,12 +126,15 @@ final class DriveSharePresenter
         $rights = DriveShareAccess::rightsFor($grantAccess, $isCollabDoc, false, $isNotePath);
         $rights['mayManageStructure'] = false;
 
+        $time = max(0, $disk->lastModified($key));
+
         return [
             'type' => $isDir ? 'dir' : 'file',
             'path' => $path,
             'name' => basename($path),
             'size' => $isDir ? 0 : max(0, $disk->size($key)),
-            'time' => max(0, $disk->lastModified($key)),
+            'time' => $time,
+            'modifiedAt' => IsoTime::fromUnix($time),
             'permissions' => 0,
             'myRights' => $rights,
         ];

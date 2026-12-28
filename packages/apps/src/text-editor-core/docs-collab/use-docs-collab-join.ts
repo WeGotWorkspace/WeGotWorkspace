@@ -3,7 +3,10 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
 import type { StorageApp } from "@/lib/offline/core/storage-policy";
-import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isServerUnreachableError,
+} from "@/lib/offline/core/browser-online";
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
 import {
@@ -540,7 +543,6 @@ export function useDocsCollabJoin({
     const allowServerRequests = online && roomServerAllowed(room) && !urls.roomNotPersistent;
     refs.seedDoneRef.current = false;
     setDocStatus("");
-
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
     shape.prepareDoc(ydoc);
@@ -565,7 +567,7 @@ export function useDocsCollabJoin({
           })
           .catch((error) => {
             markRoomServerFailure(room);
-            if (online && !isFetchNetworkError(error)) throw error;
+            if (online && !isServerUnreachableError(error)) throw error;
             console.warn("[docs-collab] auth unavailable, continuing with local cache", error);
             return undefined;
           })

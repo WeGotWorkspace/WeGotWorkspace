@@ -436,7 +436,7 @@ final class DriveShareAtPathQuery
             ];
 
             if (! $editable) {
-                $entry['editConstraint'] = 'groupOnly';
+                $entry['editConstraint'] = 'group_only';
                 $entry['editHint'] = 'Change the team grant or remove this member from the team.';
             }
 
@@ -540,7 +540,7 @@ final class DriveShareAtPathQuery
             $entry['status'] = 'pending';
             $entry['inviteId'] = (string) $grant->id;
             $entry['removal'] = [
-                'method' => 'deleteInvite',
+                'method' => 'delete_invite',
                 'shareId' => $winner['shareId'],
             ];
         } elseif ($grant->grantee_type === 'user') {
@@ -548,13 +548,13 @@ final class DriveShareAtPathQuery
                 $entry['invitedEmail'] = (string) $grant->grantee_email;
             }
             $entry['removal'] = [
-                'method' => 'patchShareWith',
+                'method' => 'patch_share_with',
                 'shareId' => $winner['shareId'],
                 'principal' => $principalKey,
             ];
         } elseif ($grant->grantee_type === 'group') {
             $entry['removal'] = [
-                'method' => 'patchShareWith',
+                'method' => 'patch_share_with',
                 'shareId' => $winner['shareId'],
                 'principal' => $principalKey,
             ];
@@ -571,14 +571,14 @@ final class DriveShareAtPathQuery
     {
         if ($winner['grantKind'] === 'group' && $winner['granteeGroup'] !== null) {
             return [
-                'method' => 'patchShareWith',
+                'method' => 'patch_share_with',
                 'shareId' => $winner['shareId'],
                 'principal' => 'groups/'.$winner['granteeGroup'],
             ];
         }
 
         return [
-            'method' => 'patchShareWith',
+            'method' => 'patch_share_with',
             'shareId' => $winner['shareId'],
             'principal' => $username,
         ];

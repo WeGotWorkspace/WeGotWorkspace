@@ -39,18 +39,21 @@ const activeRow: NotesVjournalNote = {
   body: "Body",
   categories: ["ideas"],
   status: null,
+  archived: false,
   etag: '"etag-1"',
 };
 
 const cancelledRow: NotesVjournalNote = {
   ...activeRow,
   status: "CANCELLED",
+  archived: true,
   etag: '"etag-2"',
 };
 
 const restoredRow: NotesVjournalNote = {
   ...activeRow,
   status: "FINAL",
+  archived: false,
   etag: '"etag-3"',
 };
 
@@ -61,21 +64,21 @@ describe("archiveNoteItem / restoreNoteItem", () => {
     vi.mocked(getNote).mockResolvedValue(activeRow);
   });
 
-  it("PATCHes STATUS CANCELLED with If-Match and maps archived", async () => {
+  it("PATCHes archived true with If-Match and maps archived", async () => {
     vi.mocked(patchNote).mockResolvedValue(cancelledRow);
 
     const saved = await archiveNoteItem("n-1");
 
     expect(patchNote).toHaveBeenCalledWith(
       "n-1",
-      { status: "CANCELLED" },
+      { archived: true },
       expect.objectContaining({ ifMatch: '"etag-1"' }),
     );
     expect(saved.archived).toBe(true);
     expect(saved.id).toBe("n-1");
   });
 
-  it("PATCHes STATUS FINAL with If-Match and clears archived", async () => {
+  it("PATCHes archived false with If-Match and clears archived", async () => {
     vi.mocked(getNote).mockResolvedValue(cancelledRow);
     vi.mocked(patchNote).mockResolvedValue(restoredRow);
 
@@ -83,7 +86,7 @@ describe("archiveNoteItem / restoreNoteItem", () => {
 
     expect(patchNote).toHaveBeenCalledWith(
       "n-1",
-      { status: "FINAL" },
+      { archived: false },
       expect.objectContaining({ ifMatch: '"etag-2"' }),
     );
     expect(saved.archived).toBe(false);
@@ -102,13 +105,13 @@ describe("archiveNoteItem / restoreNoteItem", () => {
     expect(patchNote).toHaveBeenNthCalledWith(
       1,
       "n-1",
-      { status: "CANCELLED" },
+      { archived: true },
       expect.objectContaining({ ifMatch: '"stale"' }),
     );
     expect(patchNote).toHaveBeenNthCalledWith(
       2,
       "n-1",
-      { status: "CANCELLED" },
+      { archived: true },
       expect.objectContaining({ ifMatch: '"fresh"' }),
     );
     expect(saved.archived).toBe(true);

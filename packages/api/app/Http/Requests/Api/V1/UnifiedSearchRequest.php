@@ -25,8 +25,9 @@ final class UnifiedSearchRequest extends FormRequest
             'q' => ['sometimes', 'string', 'min:2', 'max:'.UnifiedSearchService::MAX_QUERY_LENGTH],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'integer', 'min:0'],
+            'cursor' => ['sometimes', 'string', 'max:64'],
             'sources' => ['sometimes', 'array'],
-            'sources.*' => ['string', Rule::in(['file', 'note', 'caldav', 'carddav'])],
+            'sources.*' => ['string', Rule::in(['file', 'note', 'carddav'])],
             'categories' => ['sometimes', 'array'],
             'categories.*' => ['string', 'min:1', 'max:64'],
             'extensions' => ['sometimes', 'array'],
@@ -37,8 +38,28 @@ final class UnifiedSearchRequest extends FormRequest
         ];
     }
 
+    /**
+     * Errors name the field as the web app sends it (#3139).
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'modified_from' => 'modifiedFrom',
+            'modified_to' => 'modifiedTo',
+            'path_prefix' => 'pathPrefix',
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
+        // The snake_case names are the old ones, accepted one release (#3139).
+        foreach (['modifiedFrom' => 'modified_from', 'modifiedTo' => 'modified_to', 'pathPrefix' => 'path_prefix'] as $new => $old) {
+            if ($this->has($new)) {
+                $this->merge([$old => $this->input($new)]);
+            }
+        }
         $merge = [
             'sources' => $this->normalizeListParam($this->input('sources')),
             'categories' => $this->normalizeListParam($this->input('categories')),
@@ -121,7 +142,7 @@ final class UnifiedSearchRequest extends FormRequest
                 return;
             }
             if ($to < $from) {
-                $validator->errors()->add('modified_to', 'The modified_to must be greater than or equal to modified_from.');
+                $validator->errors()->add('modified_to', 'modifiedTo must be the same as or later than modifiedFrom.');
             }
         });
     }

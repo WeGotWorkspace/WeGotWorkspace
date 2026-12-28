@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\FileNodes;
 
-use App\Models\JmapFileNode;
 use App\Models\JmapFileNodeDeparture;
-use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -35,67 +34,53 @@ final class FileNodeDepartures
     }
 
     /**
-     * Nodes that moved across the edge of the caller's sight since $since, from one read of
-     * the departures table. The first departure after $since holds the key the node had at
-     * $since; a move records every moved descendant, so a moved folder's subtree is here too.
+     * The key each of these nodes had at the cursor: the one its first later move left.
+     * A node that did not move after the cursor is not in the result.
      *
-     * - `destroyed` (#2036): visible at $since, out of sight now. A node created after $since
-     *   is left out, like in the main changes loop. A node that is gone now but still visible
-     *   stays with the main loop, which reports its tombstone.
-     * - `arrived` (#2063): out of sight at $since, live and visible now, and created at or
-     *   before $since. `recordMove` bumps only the moved node, so without this a folder dragged
-     *   from someone's home into a Team drive reaches the other members without its children.
-     *   A node created after $since is in the main loop's `created` already. A node that was
-     *   visible but under a dot folder (`.notes`, `.attachments`; not a list path) and is on a
-     *   list path now arrives the same way, so a folder moved out of `.notes` brings its subtree.
-     *
-     * @param  Closure(string): bool  $isVisible
-     * @return array{destroyed: list<string>, arrived: list<string>}
+     * @param  list<string>  $nodeIds
+     * @return array<string, string>
      */
-    public function movedSince(int $since, Closure $isVisible): array
+    public function keysAt(FileNodeChangeCursor $since, array $nodeIds): array
     {
-        $keyAtSince = [];
-        $rows = JmapFileNodeDeparture::query()
-            ->where('seq', '>', $since)
-            ->orderBy('seq')
-            ->orderBy('id')
-            ->get(['node_id', 'from_key']);
-        foreach ($rows as $row) {
-            $keyAtSince[(string) $row->node_id] ??= (string) $row->from_key;
-        }
-
-        $destroyed = [];
-        $arrived = [];
-        foreach (array_chunk(array_keys($keyAtSince), 500) as $chunk) {
-            $chunk = array_map('strval', $chunk);
-            $current = JmapFileNode::query()->whereIn('node_id', $chunk)
-                ->get(['node_id', 'storage_key', 'created_seq', 'deleted_at'])->keyBy('node_id');
-            foreach ($chunk as $nodeId) {
-                $wasVisible = $isVisible($keyAtSince[$nodeId]);
-                $node = $current->get($nodeId);
-                if ($node === null) {
-                    // The row itself is gone: the caller cannot see it either.
-                    if ($wasVisible) {
-                        $destroyed[] = $nodeId;
-                    }
-
-                    continue;
-                }
-                if ((int) $node->created_seq > $since) {
-                    continue;
-                }
-                $currentKey = (string) $node->storage_key;
-                $isVisibleNow = $isVisible($currentKey);
-                if ($wasVisible && ! $isVisibleNow) {
-                    $destroyed[] = $nodeId;
-                } elseif ($isVisibleNow && $node->deleted_at === null && (! $wasVisible
-                    || (! FileNodeVisibility::isListKey($keyAtSince[$nodeId]) && FileNodeVisibility::isListKey($currentKey)))) {
-                    $arrived[] = $nodeId;
-                }
+        $keys = [];
+        foreach (array_chunk($nodeIds, 500) as $chunk) {
+            $rows = JmapFileNodeDeparture::query()
+                ->whereIn('node_id', $chunk)
+                ->where(fn (Builder $later) => $since->after($later, 'seq', 'node_id'))
+                ->orderBy('seq')
+                ->orderBy('id')
+                ->get(['node_id', 'from_key']);
+            foreach ($rows as $row) {
+                $keys[(string) $row->node_id] ??= (string) $row->from_key;
             }
         }
 
-        return ['destroyed' => $destroyed, 'arrived' => $arrived];
+        return $keys;
+    }
+
+    /**
+     * Moves after the cursor of nodes that were, or are now, under one of the roots, in feed order.
+     *
+     * @param  list<string>  $roots
+     * @return list<JmapFileNodeDeparture>
+     */
+    public function touching(array $roots, FileNodeChangeCursor $after, ?int $limit): array
+    {
+        $query = JmapFileNodeDeparture::query()
+            ->from('jmap_file_node_departures as move')
+            ->leftJoin('jmap_file_nodes as node', 'node.node_id', '=', 'move.node_id')
+            ->where(fn (Builder $later) => $after->after($later, 'move.seq', 'move.node_id'))
+            ->where(function (Builder $either) use ($roots): void {
+                $either->where(fn (Builder $from) => FileNodeTreeScope::underRoots($from, $roots, 'move.from_key'))
+                    ->orWhere(fn (Builder $now) => FileNodeTreeScope::underRoots($now, $roots, 'node.storage_key'));
+            })
+            ->orderBy('move.seq')
+            ->orderBy('move.node_id');
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query->get(['move.node_id', 'move.seq'])->all());
     }
 
     /**

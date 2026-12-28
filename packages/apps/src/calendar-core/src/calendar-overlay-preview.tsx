@@ -6,9 +6,12 @@ import {
   type AvailabilityPreview,
 } from "@/calendar-core/src/calendar-availability-preview";
 import {
+  isBirthdayOverlayKey,
   parseAvailabilityOverlayKey,
   parseTaskDueOverlayKey,
 } from "@/lib/calendar/calendar-render-overlay";
+import { CalendarBirthdayPopover } from "@/calendar-core/src/calendar-birthday-popover";
+import type { BirthdayOverlayMarker } from "@/calendar-core/src/calendar-birthday-overlay";
 import { CalendarTaskDuePopover } from "@/calendar-core/src/calendar-task-due-popover";
 import type { TaskDueOverlayMarker } from "@/calendar-core/src/calendar-task-due-overlay";
 import type { TeamAvailabilityState } from "@/calendar-core/src/use-team-availability";
@@ -16,11 +19,13 @@ import type { TeamAvailabilityState } from "@/calendar-core/src/use-team-availab
 /** The read-only popover open for a render-only grid card. */
 export type CalendarOverlayPreview = { key: string; origin?: CalendarEventSelectionOrigin } & (
   | { kind: "task"; marker: TaskDueOverlayMarker }
+  | { kind: "birthday"; marker: BirthdayOverlayMarker }
   | { kind: "availability"; preview: AvailabilityPreview }
 );
 
 export type CalendarOverlayPreviewSources = {
   taskDueMarkers: readonly TaskDueOverlayMarker[];
+  birthdayMarkers?: readonly BirthdayOverlayMarker[];
   availability: Pick<TeamAvailabilityState, "periodsByUser" | "members"> &
     Partial<Pick<TeamAvailabilityState, "colors">>;
 };
@@ -32,7 +37,7 @@ export type CalendarOverlayPreviewSources = {
 export function resolveCalendarOverlayPreview(
   key: string,
   origin: CalendarEventSelectionOrigin | undefined,
-  { taskDueMarkers, availability }: CalendarOverlayPreviewSources,
+  { taskDueMarkers, birthdayMarkers = [], availability }: CalendarOverlayPreviewSources,
 ): CalendarOverlayPreview | null | undefined {
   const taskId = parseTaskDueOverlayKey(key);
   if (taskId) {
@@ -40,6 +45,10 @@ export function resolveCalendarOverlayPreview(
       taskDueMarkers.find((entry) => entry.key === key) ??
       taskDueMarkers.find((entry) => entry.taskId === taskId);
     return marker ? { kind: "task", key: marker.key, marker, origin } : null;
+  }
+  if (isBirthdayOverlayKey(key)) {
+    const marker = birthdayMarkers.find((entry) => entry.key === key);
+    return marker ? { kind: "birthday", key, marker, origin } : null;
   }
   if (parseAvailabilityOverlayKey(key)) {
     const preview = resolveAvailabilityPreview(
@@ -60,6 +69,7 @@ export function CalendarOverlayPopover({
   timeZone,
   onClose,
   onOpenInTasks,
+  onOpenContact,
 }: {
   preview: CalendarOverlayPreview;
   labels: CalendarUILabels;
@@ -67,7 +77,20 @@ export function CalendarOverlayPopover({
   timeZone?: string;
   onClose: () => void;
   onOpenInTasks?: (href: string) => void;
+  onOpenContact?: (href: string) => void;
 }) {
+  if (preview.kind === "birthday") {
+    return (
+      <CalendarBirthdayPopover
+        marker={preview.marker}
+        labels={labels}
+        locale={locale}
+        origin={preview.origin}
+        onClose={onClose}
+        onOpenContact={onOpenContact}
+      />
+    );
+  }
   if (preview.kind === "availability") {
     return (
       <CalendarAvailabilityPopover

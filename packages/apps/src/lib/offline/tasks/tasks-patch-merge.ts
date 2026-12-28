@@ -1,5 +1,6 @@
 import type { Task, TaskCreate, TaskPatch } from "@/lib/models/tasks-types";
 import { applyTaskAlertsPatch } from "@/lib/models/task-alerts";
+import { taskRecurrenceRuleToRfc8984 } from "@/lib/models/task-recurrence";
 
 export function taskEtag(task: Task): string | undefined {
   return (task as Task & { etag?: string }).etag;
@@ -27,8 +28,11 @@ export function applyTaskParticipantsPatch(
 
 /** Applies a patch as the API does; alerts and participants merge per id and a null entry removes one. */
 export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
-  const { alerts, participants, ...rest } = patch;
+  const { alerts, participants, recurrenceRules, ...rest } = patch;
   const next: Task = { ...task, ...rest };
+  // Kept in the RFC 8984 form, whichever form the patch used (#3145).
+  if (recurrenceRules !== undefined)
+    next.recurrenceRules = recurrenceRules.map(taskRecurrenceRuleToRfc8984);
   if (participants !== undefined) {
     const mergedParticipants = applyTaskParticipantsPatch(task.participants, participants);
     if (mergedParticipants) next.participants = mergedParticipants;
@@ -67,7 +71,7 @@ export function taskCreateFromTask(task: Task, taskListId: string): TaskCreate {
   return {
     title: task.title ?? "",
     taskListIds: { [taskListId]: true },
-    uid: task.uid,
+    uid: task.uid ?? undefined,
     description: task.description,
     start: task.start,
     due: task.due,
@@ -79,11 +83,14 @@ export function taskCreateFromTask(task: Task, taskListId: string): TaskCreate {
     priority: task.priority,
     categories: task.categories,
     privacy: task.privacy,
-    recurrenceRules: task.recurrenceRules,
+    // RFC 8984 form (#3145), also for a task cached before it.
+    recurrenceRules: task.recurrenceRules?.map(taskRecurrenceRuleToRfc8984),
     excludedRecurrenceDates: task.excludedRecurrenceDates,
     recurrenceOverrides: task.recurrenceOverrides,
     alerts: task.alerts,
     participants: task.participants,
+    // A PUT rebuilds the task: without the link a moved subtask loses its parent (#1415).
+    relatedTo: task.relatedTo,
     icsProps: task.icsProps,
   };
 }

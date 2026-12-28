@@ -21,7 +21,7 @@ final class MeetRoomLifecycleTest extends WgwDatabaseTestCase
     {
         $this->getJson($this->meetStatusPath())
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found', 'message' => 'Meeting room is not reserved.']);
+            ->assertProblem('not_found', 'not_found', 'Meeting room is not reserved.');
     }
 
     public function test_reserved_empty_room_is_not_active(): void
@@ -50,7 +50,7 @@ final class MeetRoomLifecycleTest extends WgwDatabaseTestCase
 
         $this->deleteJson($this->meetRoomPath('/participants/solo-peer'), [
             'sessionKey' => $join['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         $this->getJson($this->meetStatusPath())
             ->assertOk()
@@ -101,7 +101,7 @@ final class MeetRoomLifecycleTest extends WgwDatabaseTestCase
                 ['kind' => 'admit', 'peerId' => $peerId],
                 JSON_THROW_ON_ERROR,
             ),
-        ])->assertOk();
+        ])->assertNoContent();
 
         $this->withoutBearer()->postJson($this->meetRoomPath('/participants'), [
             'peerId' => $peerId,
@@ -111,7 +111,7 @@ final class MeetRoomLifecycleTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson($this->meetRoomPath('/participants/host-peer'))
-            ->assertOk();
+            ->assertNoContent();
         $this->withoutBearer();
 
         return ['sessionKey' => $sessionKey, 'peerId' => $peerId];

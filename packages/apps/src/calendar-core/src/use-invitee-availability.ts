@@ -115,8 +115,32 @@ export function useInviteeAvailability({
   });
 
   // The effect runs per request key; the ref hands it this render's values.
-  const latest = useRef({ source, span, range, ids, excludeEventId, attendeeById, timeZone });
-  latest.current = { source, span, range, ids, excludeEventId, attendeeById, timeZone };
+  const workingHoursById = useMemo(
+    () => new Map((members ?? []).map((member) => [member.id, member.workingHours])),
+    [members],
+  );
+  const latest = useRef({
+    source,
+    span,
+    range,
+    ids,
+    excludeEventId,
+    attendeeById,
+    timeZone,
+    workingHoursById,
+    allDay,
+  });
+  latest.current = {
+    source,
+    span,
+    range,
+    ids,
+    excludeEventId,
+    attendeeById,
+    timeZone,
+    workingHoursById,
+    allDay,
+  };
 
   useEffect(() => {
     const request = latest.current;
@@ -141,6 +165,8 @@ export function useInviteeAvailability({
                 request.attendeeById,
                 eventSpan,
                 request.timeZone,
+                request.workingHoursById,
+                request.allDay,
               ),
             });
           },

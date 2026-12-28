@@ -20,6 +20,12 @@ import type {
   JmapTeamMemberGetAvailabilityArgs,
 } from "@/lib/jmap-client/availability/types";
 
+vi.mock("@/lib/offline/calendars/availability-cache", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/offline/calendars/availability-cache")>();
+  return { ...actual, writeCachedTeamMembers: vi.fn(actual.writeCachedTeamMembers) };
+});
+
 const viewer = "viewer";
 // Wednesday 11 Nov 2026, 08:00 UTC.
 const NOW = Date.parse("2026-11-11T08:00:00Z");
@@ -96,6 +102,7 @@ function renderAvailability(
 describe("useTeamAvailability", () => {
   beforeEach(async () => {
     window.localStorage.clear();
+    vi.mocked(writeCachedTeamMembers).mockClear();
     await resetDb();
   });
 
@@ -240,6 +247,37 @@ describe("useTeamAvailability", () => {
     await waitFor(async () =>
       expect(await readAvailabilityWeeks(viewer, ["alice"], ["2027-03-01"])).toEqual([]),
     );
+  });
+
+  it("paints no old-version week that answers while the new team list is being written", async () => {
+    shown(["alice"]);
+    await writeCachedTeamMembers(viewer, { state: "s1", list: [member("alice")] });
+    const fake = fakeSource([member("alice", "v2")]);
+    fake.setMembers([member("alice", "v2")], "s2");
+    const answer = fake.getAvailability.getMockImplementation()!;
+    let releaseOld!: () => void;
+    const oldGate = new Promise<void>((resolve) => (releaseOld = resolve));
+    // The first call is the visible-week fetch at v1; the follow-up at v2 never returns.
+    fake.getAvailability.mockImplementationOnce(async (args) => {
+      await oldGate;
+      return answer(args);
+    });
+    fake.getAvailability.mockImplementation(() => new Promise(() => undefined));
+    let releaseWrite!: () => void;
+    const writeGate = new Promise<void>((resolve) => (releaseWrite = resolve));
+    const realWrite = vi.mocked(writeCachedTeamMembers).getMockImplementation()!;
+    vi.mocked(writeCachedTeamMembers).mockImplementationOnce(async (...args) => {
+      await writeGate;
+      return realWrite(...args);
+    });
+    const { result } = renderAvailability({ source: fake.source });
+    await waitFor(() => expect(fake.getAvailability).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(writeCachedTeamMembers).toHaveBeenCalledTimes(2));
+    releaseOld();
+    await settle(50);
+    releaseWrite();
+    await settle(100);
+    expect(result.current.overlayEvents.size).toBe(0);
   });
 
   it("a cross-week period stays busy offline, and the notice says what is missing", async () => {

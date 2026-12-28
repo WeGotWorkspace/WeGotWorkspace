@@ -25,7 +25,7 @@ final class AdminSettingsService
 
     /**
      * @param  array<string, mixed>  $values
-     * @return array{ok: true, saved: list<string>}
+     * @return array{saved: list<string>}
      */
     public function save(array $values, bool $clearSmtpPassword = false, bool $clearTurnSecret = false): array
     {
@@ -46,9 +46,6 @@ final class AdminSettingsService
             }
             if ($key === SettingKeys::RTC_STUN_URL || $key === SettingKeys::RTC_TURN_URL) {
                 $value = $this->normalizeRtcUrls($value);
-            }
-            if ($key === SettingKeys::MEET_MAX_PEERS) {
-                $value = RtcSettingsService::normalizeMeetMaxPeers($value);
             }
             if ($key === SettingKeys::MEET_MAX_VIDEO_PROFILE) {
                 $value = MeetVideoProfile::normalize($value, RtcSettingsService::DEFAULT_MAX_VIDEO_PROFILE);
@@ -79,7 +76,7 @@ final class AdminSettingsService
             $this->mcpAudit->log(McpAuditLogger::KILL_SWITCH, 'ok', access: 'write', target: ['enabled' => true]);
         }
 
-        return ['ok' => true, 'saved' => $saved];
+        return ['saved' => $saved];
     }
 
     /**

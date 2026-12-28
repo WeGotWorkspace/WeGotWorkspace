@@ -14,6 +14,8 @@ export type CalendarViewPrefs = {
    * `hiddenTaskListIds`. Default (omitted / empty) = every list shown.
    */
   hiddenOverlayTaskListIds?: string[];
+  /** The Birthdays calendar (contact birthdays, #2934) is hidden on this device. Default: shown. */
+  birthdaysHidden?: boolean;
   /** Teammates ticked in Team availability. Default (omitted) = nobody: rows start hidden. */
   shownAvailabilityIds?: string[];
   /** Team availability section folded on this device. */
@@ -36,6 +38,7 @@ export const calendarViewPrefs = createViewPrefsStore<CalendarViewPrefs>(
     hiddenCalendarIds: viewPrefsField.idList,
     knownCalendarIds: viewPrefsField.idList,
     hiddenOverlayTaskListIds: viewPrefsField.idList,
+    birthdaysHidden: viewPrefsField.boolean,
     shownAvailabilityIds: viewPrefsField.idList,
     availabilityCollapsed: viewPrefsField.boolean,
     remindersCollapsed: viewPrefsField.boolean,

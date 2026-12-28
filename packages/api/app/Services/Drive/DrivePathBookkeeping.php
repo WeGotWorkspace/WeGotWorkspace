@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Drive;
 
 use App\Models\JmapFileNode;
+use App\Services\Collab\Log\CollabLogNodes;
 use App\Services\Docs\DocsThreadPathSync;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Versions\VersionMoves;
@@ -36,6 +37,7 @@ final class DrivePathBookkeeping
         private readonly DocsThreadPathSync $threads,
         private readonly VersionMoves $versionMoves,
         private readonly VersionRecorder $versions,
+        private readonly CollabLogNodes $collabLogs,
     ) {}
 
     /**
@@ -54,6 +56,8 @@ final class DrivePathBookkeeping
         $fromKey = trim($fromKey, '/');
         $toKey = trim($toKey, '/');
 
+        // #2446: the document a save swap renamed away, read before the version step consumes the ledger.
+        $swapped = $saveSwap ? $this->attempt('collab_log_sync_failed', fn (): ?JmapFileNode => $this->versionMoves->swappedDocument($fromKey, $toKey)) : null;
         $afterIndex = $this->attempt(
             'file_version_record_failed',
             fn (): \Closure => $this->versionMoves->afterMove($fromKey, $toKey, $saveSwap, $actor),
@@ -62,6 +66,7 @@ final class DrivePathBookkeeping
             'file_node_index_sync_failed',
             fn (): ?JmapFileNode => $this->index->recordMoveWithSidecar($fromKey, $toKey),
         );
+        $this->collabLogs->adoptSwap($swapped, $node, $toKey);
         if ($afterIndex !== null) {
             $this->attempt('file_version_record_failed', fn () => $afterIndex($node));
         }
@@ -104,6 +109,7 @@ final class DrivePathBookkeeping
         );
         // A hard delete: the history goes too, unless a replace adopts it.
         $this->versions->forgetDocuments($nodeIds);
+        $this->collabLogs->forget($nodeIds);
         $this->attempt(
             'docs_thread_path_sync_failed',
             fn () => $this->threads->dropPath('/'.$key),

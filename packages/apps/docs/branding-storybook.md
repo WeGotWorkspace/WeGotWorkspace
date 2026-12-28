@@ -44,6 +44,7 @@ Designer URL examples (Storybook id encoding may vary slightly):
 | -------------------------- | --------------------------------------------------- |
 | `Login`                    | Sign-in form, password recovery link on             |
 | `Connect Assistant`        | Same form with MCP `return=/oauth/authorize` copy   |
+| `Authorize app`            | Same form with native-app return path and copy      |
 | `Recovery off`             | Sign-in without forgot-password link                |
 | `Forgot / request success` | Forgot-password form → success message after submit |
 | `Reset / form`             | Reset-password form with valid token                |

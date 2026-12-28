@@ -17,7 +17,7 @@ import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 /** Backup `/changes` poll while push is not healthy. */
 export const CONTACTS_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Contacts.backup.intervalMs;
 
-type UseContactsLiveInboundArgs = {
+export type UseContactsLiveInboundArgs = {
   /** Account of the offline cache; null until the bootstrap knows it. */
   username: string | null;
   /** Online, bootstrapped and on the live API: the inbound sync may run. */

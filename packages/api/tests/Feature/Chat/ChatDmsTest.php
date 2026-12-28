@@ -180,7 +180,7 @@ final class ChatDmsTest extends WgwDatabaseTestCase
         $this->asUser('bob')->putJson('/api/v1/chat/channels/'.$dmId.'/read-marker', [
             'lastReadTs' => $edited['createdAt'],
             'lastReadUid' => $edited['id'],
-        ])->assertOk();
+        ])->assertNoContent();
         $this->assertSame(0, $this->asUser('bob')->getJson('/api/v1/chat/channels/'.$dmId)->json('unreadCount'));
 
         // Non-members can neither read nor write the DM.

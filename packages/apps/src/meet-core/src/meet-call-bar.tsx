@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   meetCallBarMeta,
   meetCallBarRoster,
@@ -70,30 +71,48 @@ export function MeetCallBar({
       label={meta ? `${meetLabels.meetingStarted} ${meta}` : meetLabels.meetingStarted}
       emphasis={meetLabels.meetingStarted}
       rest={meta}
-      end={
-        roster.length > 0 ? (
-          <ul className="meet-call-bar__avatars">
-            {roster.map((person) => (
-              <li key={person.id}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex">
-                      <UserAvatar
-                        displayName={person.name}
-                        ariaLabel={person.name}
-                        compact
-                        size="xs"
-                        color={avatarColorForUserId(person.id)}
-                      />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{person.name}</TooltipContent>
-                </Tooltip>
-              </li>
-            ))}
-          </ul>
-        ) : null
-      }
+      end={roster.length > 0 ? <MeetCallBarAvatars people={roster} /> : null}
     />
   );
 }
+
+type RosterPerson = { id: string; name: string };
+
+function samePeople(a: readonly RosterPerson[], b: readonly RosterPerson[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((person, index) => person.id === b[index]?.id && person.name === b[index]?.name)
+  );
+}
+
+/**
+ * The avatars with their tooltips. The bar re-renders every second for its
+ * timer; this row only when the people in it change.
+ */
+const MeetCallBarAvatars = memo(
+  function MeetCallBarAvatars({ people }: { people: readonly RosterPerson[] }) {
+    return (
+      <ul className="meet-call-bar__avatars">
+        {people.map((person) => (
+          <li key={person.id}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <UserAvatar
+                    displayName={person.name}
+                    ariaLabel={person.name}
+                    compact
+                    size="xs"
+                    color={avatarColorForUserId(person.id)}
+                  />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{person.name}</TooltipContent>
+            </Tooltip>
+          </li>
+        ))}
+      </ul>
+    );
+  },
+  (before, after) => samePeople(before.people, after.people),
+);

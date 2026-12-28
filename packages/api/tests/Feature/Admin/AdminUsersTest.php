@@ -35,8 +35,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'email' => 'dave@example.test',
                 'groups' => [],
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
@@ -48,7 +47,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'displayName' => 'Dave Updated',
                 'email' => 'dave.updated@example.test',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $state = $this->withBearer($token)->getJson('/api/v1/admin/state');
         $state->assertOk();
@@ -57,13 +56,16 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $this->assertSame('Dave Updated', $dave['displayName']);
         $this->assertSame('dave.updated@example.test', $dave['email']);
         $this->assertSame('dave', $dave['username']);
+        // The users table keeps no creation time, so there is none to send (#3137).
+        $this->assertArrayHasKey('createdAt', $dave);
+        $this->assertNull($dave['createdAt']);
         $this->assertTrue($dave['enabled']);
 
         $this->withBearer($token)
             ->patchJson('/api/v1/admin/users/dave', [
                 'password' => 'new-password12',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
@@ -72,7 +74,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/users/dave')
-            ->assertOk();
+            ->assertNoContent();
 
         $usernames = array_column(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -90,7 +92,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
             'displayName' => 'Dave',
             'email' => 'dave@example.test',
             'groups' => [],
-        ])->assertOk();
+        ])->assertNoContent();
         $login = fn () => (string) $this->postJson('/api/v1/auth/token', [
             'username' => 'dave',
             'password' => 'dave-secret',
@@ -104,7 +106,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $feed = '/api/v1/calendars/availability/feeds/'.basename($url);
         $this->get($feed)->assertOk();
 
-        $this->withBearer($admin)->deleteJson('/api/v1/admin/users/dave')->assertOk();
+        $this->withBearer($admin)->deleteJson('/api/v1/admin/users/dave')->assertNoContent();
         $this->get($feed)->assertNotFound();
 
         $create();
@@ -121,7 +123,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
                 'displayName' => 'Robert',
                 'username' => 'hacker',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -200,8 +202,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
             ->patchJson('/api/v1/admin/users/bob', [
                 'enabled' => false,
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),
@@ -227,7 +228,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
             ->patchJson('/api/v1/admin/users/bob', [
                 'enabled' => true,
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->postJson('/api/v1/auth/token', [
             'username' => 'bob',

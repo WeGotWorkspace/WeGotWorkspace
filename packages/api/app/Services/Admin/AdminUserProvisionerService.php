@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Dav\Server\WgwCardBackend;
 use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarReplyMailbox;
@@ -29,7 +30,6 @@ use App\Support\WgwSettings;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 
 final class AdminUserProvisionerService
 {
@@ -172,7 +172,7 @@ final class AdminUserProvisionerService
             $pdo = DB::connection('wgw')->getPdo();
 
             if (Schema::connection('wgw')->hasTable('calendars')) {
-                $caldav = new CalPDO($pdo);
+                $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
                 foreach ($caldav->getCalendarsForUser($principalUri) as $cal) {
                     if (isset($cal['id']) && is_array($cal['id'])) {
                         $caldav->deleteCalendar($cal['id']);

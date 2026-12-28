@@ -37,7 +37,7 @@ final class CollabTicketIssuer
         }
 
         $signingInput = CollabTicketCodec::signingInput($payload);
-        if (! openssl_sign($signingInput, $der, $key, OPENSSL_ALGO_SHA256)) {
+        if (! openssl_sign($signingInput, $der, $key, OPENSSL_ALGO_SHA384)) {
             throw new \RuntimeException('Could not sign the collaboration ticket.');
         }
 

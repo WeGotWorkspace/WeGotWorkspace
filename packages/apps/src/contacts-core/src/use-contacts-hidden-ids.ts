@@ -1,33 +1,13 @@
 import { useEffect, useMemo } from "react";
 import { useHiddenCollectionIds } from "@/collection-sidebar/src/use-hidden-collection-ids";
 import { contactsHiddenAddressBooks } from "@/contacts-core/src/contacts-view-prefs";
-import { isPersonalFilter } from "@/lib/projects/project-filter";
-import { useProjectFilter, useSelectedProjectTeamSlug } from "@/lib/projects/use-project-filter";
+import {
+  addressBooksHiddenByProject,
+  teamAddressBookId,
+  useAddressBooksHiddenByProject,
+} from "@/lib/projects/address-book-scope";
 
-/** The Team address book of a Team: `group-{slug}` (server-set id). */
-export function teamAddressBookId(teamSlug: string): string {
-  return `group-${teamSlug}`;
-}
-
-/**
- * Address books the Project filter hides (#818 C3). A Team or a selected Project keeps only
- * the owning Team's address book; Personal drops every Team address book (`group-*`) and
- * keeps the rest; All Teams hides nothing.
- */
-export function addressBooksHiddenByProject(
-  books: ReadonlyArray<{ id: string }>,
-  teamSlug: string | null,
-  personal = false,
-): ReadonlySet<string> {
-  if (teamSlug !== null) {
-    const keep = teamAddressBookId(teamSlug);
-    return new Set(books.map((book) => book.id).filter((id) => id !== keep));
-  }
-  if (personal) {
-    return new Set(books.map((book) => book.id).filter((id) => id.startsWith("group-")));
-  }
-  return new Set();
-}
+export { addressBooksHiddenByProject, teamAddressBookId };
 
 /** The view to show instead: "all" when `view` is a `book:{id}` the Project filter hides. */
 export function viewAfterProjectFilter(
@@ -40,17 +20,7 @@ export function viewAfterProjectFilter(
 }
 
 /** The address books the Project filter currently hides. */
-export function useContactsProjectHiddenIds(
-  books: ReadonlyArray<{ id: string }>,
-): ReadonlySet<string> {
-  const teamSlug = useSelectedProjectTeamSlug();
-  const [filter] = useProjectFilter();
-  const personal = isPersonalFilter(filter);
-  return useMemo(
-    () => addressBooksHiddenByProject(books, teamSlug, personal),
-    [books, teamSlug, personal],
-  );
-}
+export const useContactsProjectHiddenIds = useAddressBooksHiddenByProject;
 
 /**
  * Address books the list leaves out: the device-local hidden set (same localStorage

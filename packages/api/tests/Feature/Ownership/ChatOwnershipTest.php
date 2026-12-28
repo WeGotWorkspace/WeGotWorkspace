@@ -523,7 +523,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
                 break;
             case Scope::GrantDismissed:
                 $this->share($owner, $channelId, $self, write: true);
-                $this->requestAs($actor, 'DELETE', '/chat/channels/'.$channelId)->assertOk();
+                $this->requestAs($actor, 'DELETE', '/chat/channels/'.$channelId)->assertNoContent();
                 break;
             case Scope::FormerGroup:
                 $this->requestAs($actor, 'GET', '/chat/channels/'.$channelId)->assertOk();

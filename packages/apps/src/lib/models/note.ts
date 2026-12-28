@@ -29,7 +29,7 @@ export type Note = {
   wordCount: number;
   /** From REST `note.starred` (`note_stars` for the caller). */
   starred?: boolean;
-  /** From REST `status === CANCELLED`. */
+  /** From REST `archived` (older cached rows: `status === CANCELLED`). */
   archived?: boolean;
   /**
    * Made here and not yet on the server. The id is already final (the app

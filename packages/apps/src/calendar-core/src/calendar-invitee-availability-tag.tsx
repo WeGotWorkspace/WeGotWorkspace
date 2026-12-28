@@ -4,6 +4,8 @@ import {
   type TeamAvailabilityPeriod,
 } from "@/calendar-core/src/calendar-invitee-availability";
 import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
+import { workingHoursOnStartDay } from "@/calendar-core/src/calendar-working-hours";
+import { calendarWeekdayLabel, formatTimeZoneLabel } from "@/lib/calendar-display-prefs";
 
 /** "10:00 – 11:00 · Design review" or "All day · Vacation", in the viewer's zone. */
 export function formatAvailabilityOverlap(
@@ -38,22 +40,60 @@ export function inviteeBusyRows(
   return availability.overlaps.map((period) => formatAvailabilityOverlap(period, options));
 }
 
-/** Busy participant tag tooltip: RSVP status, "Busy at this time", then the overlaps. */
+/** What the tag warns about: a heading ("Busy at this time") and the rows under it. */
+export type InviteeAvailabilityWarning = { title: string; rows: string[] };
+
+function formatTime(time: string, locale: string): string {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2000, 0, 3, hour, minute)));
+}
+
+/**
+ * The tag's warning for one invitee, or `null` when there is nothing to warn about. Busy lists
+ * the overlaps (#1614). Outside working hours (#2933) says the teammate's hours on the day the
+ * event starts, in their zone, or that it is their day off.
+ */
+export function inviteeAvailabilityWarning(
+  availability: InviteeAvailability | undefined,
+  options: { labels: CalendarUILabels; locale: string; timeZone: string },
+): InviteeAvailabilityWarning | null {
+  const { labels, locale } = options;
+  if (availability?.status === "busy") {
+    return {
+      title: labels.eventAttendeesAvailabilityBusyWith,
+      rows: inviteeBusyRows(availability, options) ?? [],
+    };
+  }
+  if (availability?.status !== "outside-hours") return null;
+  const hours = availability.workingHours;
+  const { weekday, range } = workingHoursOnStartDay(hours, availability.eventStart);
+  const end = range?.end === "24:00" ? "00:00" : range?.end;
+  const row = range
+    ? labels.eventAttendeesAvailabilityWorks(
+        `${formatTime(range.start, locale)} – ${formatTime(end ?? "00:00", locale)}`,
+        formatTimeZoneLabel(hours.timeZone, locale),
+      )
+    : labels.eventAttendeesAvailabilityDayOff(calendarWeekdayLabel(weekday, locale));
+  return { title: labels.eventAttendeesAvailabilityOutsideHours, rows: [row] };
+}
+
+/** Warning participant tag tooltip: RSVP status, the warning's heading, then its rows. */
 export function CalendarInviteeBusyTooltip({
   rsvpLabel,
-  rows,
-  labels,
+  warning,
 }: {
   rsvpLabel: string;
-  rows: string[];
-  labels: CalendarUILabels;
+  warning: InviteeAvailabilityWarning;
 }) {
+  const rows = warning.rows;
   return (
     <div className="calendar-invitee-busy-tooltip">
       <p>{rsvpLabel}</p>
-      <p className="calendar-invitee-busy-tooltip__title">
-        {labels.eventAttendeesAvailabilityBusyWith}
-      </p>
+      <p className="calendar-invitee-busy-tooltip__title">{warning.title}</p>
       <ul>
         {rows.map((row, index) => (
           <li key={`${index}:${row}`}>{row}</li>

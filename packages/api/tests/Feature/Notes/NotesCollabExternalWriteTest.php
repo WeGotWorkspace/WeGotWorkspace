@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\NoteYjsState;
@@ -11,9 +12,7 @@ use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Notes\Conversion\NoteJournalConverter;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
@@ -71,7 +70,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         $this->save($id, 'Body, kept', 'Inside', [
             'If-Match' => $this->stateEtag(),
             CollabExternalWrite::HEADER => $seen,
-        ])->assertOk();
+        ])->assertNoContent();
 
         $this->readNote($id)->assertOk()->assertJsonPath('body', 'Body, kept');
         $this->withBearer($this->issueBearerTokenFor('bob'))
@@ -90,7 +89,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         $this->save($id, 'Body, kept', 'Inside', [
             'If-Match' => $this->stateEtag(),
             CollabExternalWrite::HEADER => $seen,
-        ])->assertOk();
+        ])->assertNoContent();
     }
 
     public function test_a_save_that_saw_older_content_is_refused(): void
@@ -128,7 +127,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         // note refuses every save (#1535, NotesArchivedReadOnlyTest).
         $this->rewriteViaCalDav($id, ['categories' => ['tagged-outside']]);
 
-        $this->save($id, 'Body, edited', 'Inside', ['If-Match' => $this->stateEtag()])->assertOk();
+        $this->save($id, 'Body, edited', 'Inside', ['If-Match' => $this->stateEtag()])->assertNoContent();
     }
 
     public function test_a_save_without_a_state_row_is_not_refused(): void
@@ -136,7 +135,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         $id = $this->createNote('Inside', 'Body');
         $this->rewriteViaCalDav($id, ['body' => 'From outside']);
 
-        $this->save($id, 'Body, edited', 'Inside', ['If-None-Match' => '*'])->assertOk();
+        $this->save($id, 'Body, edited', 'Inside', ['If-None-Match' => '*'])->assertNoContent();
     }
 
     public function test_the_note_json_carries_its_content_tag(): void
@@ -151,7 +150,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
     private function noteSavedThroughTheApp(string $title, string $body): string
     {
         $id = $this->createNote($title, $body);
-        $this->save($id, $body, $title, ['If-None-Match' => '*'])->assertOk();
+        $this->save($id, $body, $title, ['If-None-Match' => '*'])->assertNoContent();
 
         return $id;
     }
@@ -203,7 +202,7 @@ final class NotesCollabExternalWriteTest extends WgwDatabaseTestCase
         $instance = CalendarInstance::query()->where('calendarid', (int) $object->calendarid)->first();
         $this->assertNotNull($instance);
         $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-        (new CalPDO(DB::connection('wgw')->getPdo()))->updateCalendarObject(
+        (app(WgwCalendarBackendFactory::class)->calBackend())->updateCalendarObject(
             [(int) $instance->calendarid, (int) $instance->id],
             (string) $object->uri,
             app(NoteJournalConverter::class)->mergeIntoIcs($raw, $patch),

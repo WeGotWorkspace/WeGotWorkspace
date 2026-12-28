@@ -73,6 +73,41 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $this->assertSame("retry: 3000\n\n", $response->getContent());
     }
 
+    public function test_the_shared_profile_announces_a_15_s_slow_class(): void
+    {
+        config(['wgw.traffic.profile' => 'shared', 'wgw.jmap_push.mesh_ms' => null]);
+
+        $response = $this->eventSource($this->userBearerToken())->assertOk();
+
+        $this->assertSame('v=1; mesh=15000', $response->headers->get('X-WGW-Bell-Cadence'));
+    }
+
+    public function test_other_profiles_announce_no_slow_class(): void
+    {
+        config(['wgw.jmap_push.mesh_ms' => null]);
+        $token = $this->userBearerToken();
+
+        foreach (['standard', 'off'] as $profile) {
+            config(['wgw.traffic.profile' => $profile]);
+            $this->assertFalse($this->eventSource($token)->assertOk()->headers->has('X-WGW-Bell-Cadence'), $profile);
+        }
+    }
+
+    public function test_the_slow_class_setting_wins_and_stays_between_retry_and_45_s(): void
+    {
+        config(['wgw.traffic.profile' => 'standard', 'wgw.jmap_push.retry_ms' => 3000]);
+        $token = $this->userBearerToken();
+
+        foreach (['8000' => 8000, '120000' => 45_000, '1000' => 3000] as $setting => $mesh) {
+            config(['wgw.jmap_push.mesh_ms' => $setting]);
+            $this->assertSame(
+                'v=1; mesh='.$mesh,
+                $this->eventSource($token)->assertOk()->headers->get('X-WGW-Bell-Cadence'),
+                'WGW_BELL_MESH_MS='.$setting,
+            );
+        }
+    }
+
     public function test_retry_follows_the_setting(): void
     {
         config(['wgw.jmap_push.retry_ms' => 7000]);

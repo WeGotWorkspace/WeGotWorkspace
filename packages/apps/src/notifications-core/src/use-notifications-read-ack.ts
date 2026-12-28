@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { isApiError } from "@/lib/api/api-error";
 import { ackNotifications } from "@/lib/api/wgw/notifications";
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
+import type { NotificationCarrier } from "@/lib/notifications/notification-consumers";
 
 /** Same cap as `POST /notifications/ack` (and the inbox page size). */
 export const READ_ACK_BATCH_MAX = 100;
@@ -29,6 +30,12 @@ export type NotificationsReadAck = {
    * rejects; a failure is retried (see {@link READ_ACK_RETRY_MS}).
    */
   markRead: (ids: Iterable<string>) => Promise<void>;
+  /**
+   * Mark rows read through another request that carries them (#2986): the
+   * Meet read-marker post. The rows stay out of the tray meanwhile. When
+   * `carry` resolves false or throws, they go through {@link markRead}.
+   */
+  markReadVia: (ids: Iterable<string>, carry: NotificationCarrier) => Promise<void>;
   /** The list without rows marked read here that the server may still list as unread. */
   hideMarkedRead: (payload: NotificationInboxList) => NotificationInboxList;
   /** Send what is still unconfirmed. The inbox calls it on every refresh. */
@@ -152,12 +159,40 @@ export function useNotificationsReadAck(deps: ReadAckDeps = defaultDeps): Notifi
     [flush],
   );
 
+  /** Rows another request is carrying; hidden like unconfirmed ones. */
+  const carriedRef = useRef(new Set<string>());
+
+  const markReadVia = useCallback(
+    async (ids: Iterable<string>, carry: NotificationCarrier): Promise<void> => {
+      const fresh = [...ids].filter(
+        (id) => !carriedRef.current.has(id) && !unconfirmedRef.current.has(id),
+      );
+      if (fresh.length === 0) return;
+      for (const id of fresh) carriedRef.current.add(id);
+      let carried = false;
+      try {
+        carried = await carry(fresh);
+      } catch {
+        carried = false;
+      }
+      for (const id of fresh) carriedRef.current.delete(id);
+      if (!carried) {
+        await markRead(fresh);
+        return;
+      }
+      const at = depsRef.current.now();
+      for (const id of fresh) settledRef.current.set(id, at);
+    },
+    [markRead],
+  );
+
   const hideMarkedRead = useCallback((payload: NotificationInboxList): NotificationInboxList => {
     const now = depsRef.current.now();
     for (const [id, at] of settledRef.current) {
       if (now - at > READ_ACK_SETTLE_MS) settledRef.current.delete(id);
     }
-    const hidden = (id: string) => unconfirmedRef.current.has(id) || settledRef.current.has(id);
+    const hidden = (id: string) =>
+      unconfirmedRef.current.has(id) || carriedRef.current.has(id) || settledRef.current.has(id);
     const list = payload.list.filter((row) => !hidden(row.id));
     const dropped = payload.list.length - list.length;
     if (dropped === 0) return payload;
@@ -184,7 +219,7 @@ export function useNotificationsReadAck(deps: ReadAckDeps = defaultDeps): Notifi
   }, []);
 
   return useMemo(
-    () => ({ markRead, hideMarkedRead, retryUnconfirmed }),
-    [markRead, hideMarkedRead, retryUnconfirmed],
+    () => ({ markRead, markReadVia, hideMarkedRead, retryUnconfirmed }),
+    [markRead, markReadVia, hideMarkedRead, retryUnconfirmed],
   );
 }

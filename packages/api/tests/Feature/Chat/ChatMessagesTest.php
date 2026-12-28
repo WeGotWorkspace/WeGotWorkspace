@@ -174,10 +174,10 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->assertNotNull($edited['editedAt']);
 
         $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)
-            ->assertOk()->assertJsonPath('ok', true);
+            ->assertNoContent();
         // Idempotent tombstone: repeating the delete stays ok.
         $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$id)
-            ->assertOk()->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         // The tombstone keeps the timeline slot: body cleared, deletedAt set.
         $tombstone = collect($this->asUser('alice')->getJson($this->messagesPath())->json('list'))
@@ -273,7 +273,7 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
 
         // The delete tombstone travels as a modification, NOT a destroy — the
         // object stays for thread integrity; clients render the tombstone.
-        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$id)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/messages/'.$id)->assertNoContent();
         $afterDelete = $this->asUser('alice')->getJson($changesPath.'&since='.$afterReaction['newState'])->assertOk()->json();
         $this->assertSame([$id], $afterDelete['updated']);
         $this->assertSame([], $afterDelete['destroyed']);
@@ -346,6 +346,35 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->asUser('alice')->getJson($this->messagesPath().'?since='.$this->ulid('ZZ'))->assertStatus(400);
     }
 
+    public function test_cursor_pages_back_to_the_end_with_next_cursor(): void
+    {
+        $ids = [];
+        foreach (['AA', 'AB', 'AC', 'AD', 'AE'] as $suffix) {
+            $ids[] = $this->ulid($suffix);
+            $this->asUser('alice')->postJson($this->messagesPath(), [
+                'id' => $this->ulid($suffix), 'body' => 'msg '.$suffix,
+            ])->assertCreated();
+        }
+
+        $page1 = $this->asUser('alice')->getJson($this->messagesPath().'?limit=2')->assertOk()->json();
+        $this->assertSame([$ids[3], $ids[4]], array_column($page1['list'], 'id'));
+        $this->assertSame($ids[3], $page1['nextCursor']);
+
+        $page2 = $this->asUser('alice')->getJson($this->messagesPath().'?limit=2&cursor='.$page1['nextCursor'])->assertOk()->json();
+        $this->assertSame([$ids[1], $ids[2]], array_column($page2['list'], 'id'));
+        $this->assertSame($ids[1], $page2['nextCursor']);
+
+        $page3 = $this->asUser('alice')->getJson($this->messagesPath().'?limit=2&cursor='.$page2['nextCursor'])->assertOk()->json();
+        $this->assertSame([$ids[0]], array_column($page3['list'], 'id'));
+        $this->assertNull($page3['nextCursor']);
+        $this->assertFalse($page3['hasMore']);
+
+        // Forward paging reports where it continues too.
+        $forward = $this->asUser('alice')->getJson($this->messagesPath().'?since='.$ids[0].'&limit=2')->assertOk()->json();
+        $this->assertSame($ids[2], $forward['nextCursor']);
+        $this->asUser('alice')->getJson($this->messagesPath().'?cursor='.$this->ulid('ZZ'))->assertStatus(400);
+    }
+
     public function test_read_marker_and_unread_math(): void
     {
         // bob posts three messages in ULID order; alice posts one of her own.
@@ -373,7 +402,7 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->asUser('alice')->putJson('/api/v1/chat/channels/'.$this->channelId.'/read-marker', [
             'lastReadTs' => $second['createdAt'],
             'lastReadUid' => $second['id'],
-        ])->assertOk()->assertJsonPath('ok', true);
+        ])->assertNoContent();
 
         $channel = $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$this->channelId)->assertOk()->json();
         $this->assertSame(1, $channel['unreadCount']);
@@ -384,7 +413,7 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->asUser('alice')->putJson('/api/v1/chat/channels/'.$this->channelId.'/read-marker', [
             'lastReadTs' => $third['createdAt'],
             'lastReadUid' => $third['id'],
-        ])->assertOk();
+        ])->assertNoContent();
         $channel = $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$this->channelId)->assertOk()->json();
         $this->assertSame(0, $channel['unreadCount']);
 
@@ -415,7 +444,7 @@ final class ChatMessagesTest extends WgwDatabaseTestCase
         $this->assertSame(2, $parent['replyCount']);
 
         // Tombstoned replies stop counting; the thread slot itself remains.
-        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$replyIds[0])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/messages/'.$replyIds[0])->assertNoContent();
         $parent = collect($this->asUser('alice')->getJson($this->messagesPath())->json('list'))
             ->firstWhere('id', $parentId);
         $this->assertSame(1, $parent['replyCount']);

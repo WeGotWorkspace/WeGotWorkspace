@@ -52,6 +52,7 @@
 :where(.meet-call-stage),
 :where(.meet-call-expanded),
 :where(.meet-peer-tile),
+:where(.meet-call-phone),
 :where(.share-dialog),
 :where(.share-access-card),
 :where(.dropdown-menu-ui__content),

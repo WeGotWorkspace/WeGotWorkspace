@@ -112,8 +112,8 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $this->withBearer($this->userBearerToken())
             ->getJson('/api/v1/settings/mcp-grants')
             ->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai')
-            ->assertJsonPath('grants.0.clientName', 'Claude');
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai')
+            ->assertJsonPath('list.0.clientName', 'Claude');
     }
 
     public function test_list_grants_omits_offline_access_from_scopes(): void
@@ -124,9 +124,9 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
 
         $list = $this->withBearer($this->userBearerToken())->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai');
-        $this->assertContains(McpScopes::DRIVE, $list->json('grants.0.scopes'));
-        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('grants.0.scopes'));
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai');
+        $this->assertContains(McpScopes::DRIVE, $list->json('list.0.scopes'));
+        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('list.0.scopes'));
     }
 
     public function test_list_and_revoke_grants(): void
@@ -138,17 +138,16 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         $token = $this->userBearerToken();
         $list = $this->withBearer($token)->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk()
-            ->assertJsonPath('grants.0.clientOrigin', 'https://claude.ai')
-            ->assertJsonPath('grants.0.clientName', 'Claude');
-        $this->assertContains(McpScopes::DRIVE, $list->json('grants.0.scopes'));
-        $this->assertContains(McpScopes::MAIL_READ, $list->json('grants.0.scopes'));
-        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('grants.0.scopes'));
+            ->assertJsonPath('list.0.clientOrigin', 'https://claude.ai')
+            ->assertJsonPath('list.0.clientName', 'Claude');
+        $this->assertContains(McpScopes::DRIVE, $list->json('list.0.scopes'));
+        $this->assertContains(McpScopes::MAIL_READ, $list->json('list.0.scopes'));
+        $this->assertNotContains(McpScopes::OFFLINE_ACCESS, $list->json('list.0.scopes'));
 
-        $clientId = $list->json('grants.0.clientId');
+        $clientId = $list->json('list.0.clientId');
         $this->withBearer($token)
             ->deleteJson('/api/v1/settings/mcp-grants/'.$clientId)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->getJson('/api/v1/settings/mcp-grants')
@@ -223,15 +222,15 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
 
         $list = $this->withBearer($this->userBearerToken())->getJson('/api/v1/settings/mcp-grants');
         $list->assertOk();
-        $calls = $list->json('grants.0.shareCalls');
+        $calls = $list->json('list.0.shareCalls');
         $this->assertIsArray($calls);
         $this->assertCount(20, $calls);
         $this->assertSame('calendar_share', $calls[0]['tool']);
         $this->assertSame('ok', $calls[0]['outcome']);
-        $this->assertMatchesRegularExpression(
-            '/^2026-10-04T12:19:00\+00:00$/',
-            (string) $calls[0]['createdAt'],
-        );
+        $this->assertSame('2026-10-04T12:19:00Z', $calls[0]['createdAt']);
+        // Every time in the grant is ISO 8601 in UTC with a Z (#3137).
+        $this->assertSame('2026-10-05T12:00:00Z', $list->json('list.0.lastUsedAt'));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', (string) $list->json('list.0.connectedAt'));
         $this->assertSame('cal-19', $calls[0]['target']);
         $tools = array_column($calls, 'tool');
         $this->assertNotContains('drive_write', $tools);
@@ -262,6 +261,31 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         );
         $this->assertMatchesRegularExpression(
             '/<input[^>]*value="drive\.share"(?![^>]*\bchecked\b)[^>]*>/',
+            $html,
+        );
+    }
+
+    public function test_consent_page_renders_for_a_share_only_request(): void
+    {
+        $html = view('mcp.authorize', [
+            'authToken' => 'token',
+            'client' => (object) [
+                'id' => 'client-1',
+                'name' => 'Claude',
+                'redirect_uris' => ['https://claude.ai/callback'],
+            ],
+            'user' => (object) ['username' => 'bob'],
+            'scopes' => [
+                (object) ['id' => 'drive.share', 'description' => 'Share'],
+            ],
+        ])->render();
+
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*value="drive\.share"(?![^>]*\bchecked\b)[^>]*>/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/<option value="none" selected>None<\/option>/',
             $html,
         );
     }

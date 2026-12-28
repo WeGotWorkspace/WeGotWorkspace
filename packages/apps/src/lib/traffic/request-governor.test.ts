@@ -16,6 +16,7 @@ type Overrides = {
 
 function harness(overrides: Overrides = {}) {
   let clock = 0;
+  let fail = overrides.fail ?? false;
   const sent: string[] = [];
   const governor = new RequestGovernor({
     backgroundPerMinute: 30,
@@ -30,17 +31,25 @@ function harness(overrides: Overrides = {}) {
     fetch: async (request) => {
       if (request.signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
       sent.push(new URL(request.url).pathname);
-      if (overrides.fail) throw new TypeError("Failed to fetch");
+      if (fail) throw new TypeError("Failed to fetch");
       return new Response("{}", { status: overrides.status ?? 200, headers: overrides.headers });
     },
   });
-  return { governor, sent, advance: (ms: number) => (clock += ms), now: () => clock };
+  return {
+    governor,
+    sent,
+    advance: (ms: number) => (clock += ms),
+    now: () => clock,
+    setFail: (value: boolean) => (fail = value),
+  };
 }
 
 const get = (path: string, headers: Record<string, string> = {}) =>
   new Request(`https://suite.test/api/v1${path}`, { headers });
 const signedIn = (path: string, token = "token-a") =>
   get(path, { Authorization: `Bearer ${token}` });
+const priority = (path: string) =>
+  get(path, { Authorization: "Bearer token-a", "X-WGW-Traffic": "priority" });
 
 describe("classifyRequest", () => {
   const url = (path: string) => new URL(`https://suite.test${path}`);
@@ -225,9 +234,6 @@ describe("RequestGovernor background budget", () => {
 });
 
 describe("RequestGovernor priority room polls (#2804)", () => {
-  const priority = (path: string) =>
-    get(path, { Authorization: "Bearer token-a", "X-WGW-Traffic": "priority" });
-
   it("accepts the marker only on a room poll read", () => {
     const url = (path: string) => new URL(`https://suite.test${path}`);
     expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"), "/api/v1", "priority")).toBe(
@@ -435,6 +441,41 @@ describe("RequestGovernor brake", () => {
     expect(now() - before).toBeGreaterThanOrEqual(2_000);
   });
 
+  it("lets the signaling lane and priority polls through a network brake (#2937)", async () => {
+    const { governor, now, setFail } = harness({ fail: true, burst: 50 });
+    // A minute without network: the brake has grown to a minute.
+    for (let index = 0; index < 8; index += 1) {
+      await expect(governor.handle(get("/notifications"), "background")).rejects.toThrow();
+    }
+    setFail(false);
+    const back = now();
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    governor.signalLane("negotiating");
+    await governor.handle(get("/rooms/r/events"), "background");
+    expect(now()).toBe(back);
+  });
+
+  it("ends a network brake with the first good answer", async () => {
+    const { governor, now, setFail } = harness({ fail: true, burst: 50 });
+    for (let index = 0; index < 8; index += 1) {
+      await expect(governor.handle(get("/notifications"), "background")).rejects.toThrow();
+    }
+    setFail(false);
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    const after = now();
+    await governor.handle(get("/notifications"), "background");
+    expect(now()).toBe(after);
+  });
+
+  it("keeps a server brake on the lane, also when the network fails during it", async () => {
+    const { governor, now, setFail } = harness({ status: 503 });
+    await governor.handle(get("/rooms/r/events"), "background");
+    setFail(true);
+    governor.signalLane("negotiating");
+    await expect(governor.handle(priority("/rooms/r/events"), "priority")).rejects.toThrow();
+    expect(now()).toBeGreaterThan(0);
+  });
+
   it("follows Retry-After but waits no longer than the poll maximum", async () => {
     const { governor, now } = harness({ status: 429, headers: { "Retry-After": "20" } });
     await governor.handle(get("/changes"), "background");
@@ -572,5 +613,131 @@ describe("traffic budget header", () => {
     await governor.handle(get("/changes"), "background");
     await governor.handle(get("/changes"), "background");
     expect(clock).toBeGreaterThan(0);
+  });
+});
+
+describe("RequestGovernor Meet first during a call", () => {
+  /** Opens the lane and spends the notification burst (3); each test spends the lane tokens itself. */
+  async function drained(governor: RequestGovernor, call: boolean) {
+    if (call) governor.signalLane("call");
+    governor.signalLane("negotiating");
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+  }
+
+  it("leaves the lane's last tokens to the Meet room while a call is on", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    // Presence polls ride the lane only while more than the Meet reserve (3) is left.
+    for (let index = 0; index < 7; index += 1) {
+      await governor.handle(get("/rooms/p_team/events"), "background");
+    }
+    expect(now()).toBe(0);
+    // The next presence poll no longer gets the lane: it waits in the queue.
+    const presence = governor.handle(get("/rooms/p_team/events"), "background");
+    // The Meet room still gets its three reserved lane tokens at once.
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    expect(sent.filter((path) => path.endsWith("/rooms/meet-1/events"))).toHaveLength(3);
+    await presence;
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("gives the whole lane to any room outside a call", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    await drained(governor, false);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/p_team/events"), "background");
+    }
+    expect(now()).toBe(0);
+  });
+
+  it("lets a Meet room poll the lane cannot serve take the next token ahead of the queue", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    sent.length = 0;
+    // Lane and bucket are empty. A notification read queues first, then the Meet poll.
+    const queued = governor.handle(get("/notifications"), "background");
+    const meet = governor.handle(get("/rooms/meet-1/events"), "background");
+    await Promise.all([queued, meet]);
+    expect(sent).toEqual(["/api/v1/rooms/meet-1/events", "/api/v1/notifications"]);
+    // No debt: each waited for its own refill (2 s at 30 a minute).
+    // (The queue head may spend one 1 ms step while the Meet poll takes its token.)
+    expect(now()).toBeGreaterThanOrEqual(4_000);
+    expect(now()).toBeLessThan(4_010);
+  });
+
+  it("lets a queued read go out within seconds while a Meet room polls fast with the lane closed", async () => {
+    // A clock where sleepers wake in time order, so the Meet loop and the queued reads interleave
+    // as they do in a browser.
+    let clock = 0;
+    const timers: { at: number; resolve: () => void }[] = [];
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => timers.push({ at: clock + ms, resolve }));
+    const governor = new RequestGovernor({
+      backgroundPerMinute: 30,
+      burst: 3,
+      bulkPerMinute: 20,
+      coalesceTtlMs: 15_000,
+      maxWaitMs: 30_000,
+      now: () => clock,
+      sleep,
+      fetch: async () => new Response("{}", { status: 200 }),
+    });
+    governor.signalLane("call");
+    const end = 120_000;
+    let longestRead = 0;
+    const meetLoop = (async () => {
+      while (clock < end) {
+        await governor.handle(get("/rooms/meet-1/events"), "background");
+        await sleep(1_200);
+      }
+    })();
+    const readLoop = (async () => {
+      while (clock < end) {
+        const started = clock;
+        await governor.handle(get("/notifications"), "background");
+        longestRead = Math.max(longestRead, clock - started);
+        await sleep(5_000);
+      }
+    })();
+    const loops = Promise.all([meetLoop, readLoop]);
+    let done = false;
+    void loops.then(() => (done = true));
+    while (!done) {
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (done) break;
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (!next) continue;
+      clock = Math.max(clock, next.at);
+      next.resolve();
+    }
+    expect(longestRead).toBeLessThan(5_000);
+  });
+
+  it("queues a presence or collab poll the lane cannot serve, as before", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    await governor.handle(get("/rooms/f_doc/events"), "background");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("queues a Meet room poll outside a call", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+    await governor.handle(get("/rooms/meet-1/events"), "background");
+    expect(now()).toBeGreaterThan(0);
   });
 });

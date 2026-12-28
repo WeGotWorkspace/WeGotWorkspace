@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Dav\Server\WgwCardBackend;
 use App\Models\Addressbook;
 use App\Models\AddressBookShareDismissal;
@@ -23,7 +24,6 @@ use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 
 final class AdminGroupManagementService
 {
@@ -167,7 +167,7 @@ final class AdminGroupManagementService
         $pdo = DB::connection('wgw')->getPdo();
 
         if (Schema::connection('wgw')->hasTable('calendars')) {
-            $caldav = new CalPDO($pdo);
+            $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
             foreach ($caldav->getCalendarsForUser($principalUri) as $cal) {
                 if (isset($cal['id']) && is_array($cal['id'])) {
                     $caldav->deleteCalendar($cal['id']);

@@ -8,6 +8,7 @@ use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarAvailabilityOwner;
 use App\Models\CalendarAvailabilityPref;
 use App\Models\CalendarInstance;
+use App\Models\CalendarWorkingHours;
 use App\Services\Calendars\CalendarCollectionAccess;
 use Illuminate\Support\Carbon;
 
@@ -104,8 +105,8 @@ final class AvailabilitySettings
     }
 
     /**
-     * The latest switch, include or detail change for this person, or null
-     * when they never set anything. Any such change moves it.
+     * The latest switch, include, detail or working-hours change for this
+     * person, or null when they never set anything. Any such change moves it.
      */
     public function settingsStamp(string $username): ?string
     {
@@ -113,6 +114,7 @@ final class AvailabilitySettings
         $stamps = array_filter([
             CalendarAvailabilityOwner::query()->where('principal_uri', $principalUri)->max('updated_at'),
             CalendarAvailabilityPref::query()->where('principal_uri', $principalUri)->max('updated_at'),
+            CalendarWorkingHours::query()->where('principal_uri', $principalUri)->max('updated_at'),
         ], static fn (mixed $stamp): bool => is_string($stamp) && $stamp !== '');
 
         return $stamps === [] ? null : (string) max($stamps);

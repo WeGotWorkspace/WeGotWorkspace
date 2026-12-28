@@ -404,6 +404,23 @@ final class ContactsCardDavInteropTest extends WgwDatabaseTestCase
         $this->assertNotNull($this->findBobCard('fresh'));
     }
 
+    public function test_carddav_put_of_a_google_yearless_birthday_is_stored_not_a_500(): void
+    {
+        $this->bootDavInstall();
+        $card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ñúñez-Çelik;Zoë;;;\r\nFN:Zoë Ñúñez-Çelik\r\nUID:4838843f0d8b20c0\r\n"
+            ."BDAY;VALUE=DATE,X-APPLE-OMIT-YEAR=1604:1604-12-24\r\nitem1.EMAIL;TYPE=PREF:zoe@example.org\r\nitem1.X-ABLabel:\r\nEND:VCARD\r\n";
+
+        $response = $this->davAsBob('PUT', '/addressbooks/bob/default/google-bday.vcf', $card);
+
+        $response->assertStatus(201);
+        $this->assertFalse($response->headers->has('ETag'), 'A repaired body must not get the client\'s ETag.');
+        $stored = $this->findBobCard('google-bday');
+        $this->assertNotNull($stored);
+        $carddata = is_string($stored->carddata) ? $stored->carddata : (string) $stored->carddata;
+        $this->assertStringContainsString('X-APPLE-OMIT-YEAR=1604', $carddata);
+        $this->assertStringNotContainsString('VALUE=DATE,', $carddata);
+    }
+
     private function assertNoUidConflict(TestResponse $response, string $existingHref): void
     {
         $response->assertStatus(403);

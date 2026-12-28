@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Resources\Api\V1\AuthTokenResource;
+use App\Http\Support\ApiProblem;
 use App\Models\AuthChallenge;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Mfa\MfaSignIn;
@@ -30,7 +31,7 @@ final class MfaChallengeController
             $challenge,
             AuthChallenge::CLIENT_SPA,
             $this->stringInput($request, 'code'),
-            $this->stringInput($request, 'recovery_code'),
+            $this->stringInput($request, 'recoveryCode') ?? $this->stringInput($request, 'recovery_code'),
             (string) $request->ip(),
             $request->getHost(),
         );
@@ -45,12 +46,36 @@ final class MfaChallengeController
     {
         $code = $this->stringInput($request, 'code');
         if ($code === null || trim($code) === '') {
-            return response()->json(['error' => 'Send the code from your authenticator app.', 'code' => 'bad_request'], 400);
+            return ApiProblem::response(400, 'Send the code from your authenticator app.', 'bad_request');
         }
 
         $result = $this->mfa->replace($challenge, AuthChallenge::CLIENT_SPA, $code, (string) $request->ip());
 
         return $this->signedIn($result['username'], $result['recovery_codes']);
+    }
+
+    /**
+     * The setup step the admin policy asks for (#3049): a code from the new
+     * secret turns two-factor on, then tokens and the recovery codes.
+     */
+    public function setUp(Request $request, string $challenge): JsonResponse
+    {
+        $code = $this->stringInput($request, 'code');
+        if ($code === null || trim($code) === '') {
+            return ApiProblem::response(400, 'Send the code from your authenticator app.', 'bad_request');
+        }
+
+        $result = $this->mfa->setUp($challenge, AuthChallenge::CLIENT_SPA, $code, (string) $request->ip());
+
+        return $this->signedIn($result['username'], $result['recovery_codes']);
+    }
+
+    /** Skips the setup step, only before the policy's deadline. */
+    public function skip(Request $request, string $challenge): JsonResponse
+    {
+        $result = $this->mfa->skip($challenge, AuthChallenge::CLIENT_SPA, (string) $request->ip());
+
+        return $this->signedIn($result['username'], null, $result['epoch']);
     }
 
     /**
@@ -61,6 +86,8 @@ final class MfaChallengeController
         $payload = $this->tokens->issueForUsername($username, $epoch);
         $body = (new AuthTokenResource($payload))->resolve();
         if ($recoveryCodes !== null) {
+            $body['recoveryCodes'] = $recoveryCodes;
+            // Old name, kept one release (#3139); #3146 removes it.
             $body['recovery_codes'] = $recoveryCodes;
         }
 

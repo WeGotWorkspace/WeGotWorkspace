@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { namedPlan, tileGaps, trimFramesState } from "@/meet-core/src/meet-stats-beacon";
+import {
+  linkRow,
+  meetCameraTrackState,
+  namedPlan,
+  receiverReport,
+  type StatEntry,
+  tileGaps,
+  trimFramesState,
+} from "@/meet-core/src/meet-stats-beacon";
 import {
   meetClearEncodeCostFromLink,
   MEET_STATS_BEACON_KEY,
@@ -109,10 +117,33 @@ describe("trimFramesState", () => {
         kind: null,
         failed: [],
         lastStop: null,
+        stall: null,
       },
       recv: { s1: ["r1", "main", 0, 1] },
     });
     expect(trimFramesState(null)).toBe(null);
+  });
+
+  it("keeps what the camera watchdog last found (#2959)", () => {
+    const stall = { kind: "encoder", framesIn: 150, framesOut: 0, action: "restart" };
+    expect(trimFramesState({ sending: { stall } })).toMatchObject({ send: { stall } });
+  });
+});
+
+describe("meetCameraTrackState (#2959)", () => {
+  it("tells readyState, muted and enabled of the local camera, or null without one", () => {
+    expect(meetCameraTrackState({ readyState: "live", muted: false, enabled: true })).toEqual([
+      "live",
+      false,
+      true,
+    ]);
+    expect(meetCameraTrackState({ readyState: "ended", muted: true, enabled: false })).toEqual([
+      "ended",
+      true,
+      false,
+    ]);
+    expect(meetCameraTrackState(null)).toBeNull();
+    expect(meetCameraTrackState(undefined)).toBeNull();
   });
 });
 
@@ -127,5 +158,85 @@ describe("namedPlan", () => {
       viewers: [["Hint 1", true, true, false, true, 150_000]],
     });
     expect(namedPlan(null, new Map())).toBeNull();
+  });
+});
+
+function stats(...list: StatEntry[]): Map<string, StatEntry> {
+  return new Map(list.map((entry) => [entry.id, entry]));
+}
+
+describe("linkRow", () => {
+  const pc = { connectionState: "connected", iceConnectionState: "connected" } as const;
+
+  it("reads the selected pair: candidate types, protocol, RTT and outgoing estimate", () => {
+    const entries = stats(
+      { id: "T", type: "transport", dtlsState: "connected", selectedCandidatePairId: "P" },
+      {
+        id: "P",
+        type: "candidate-pair",
+        localCandidateId: "L",
+        remoteCandidateId: "R",
+        currentRoundTripTime: 0.012,
+        availableOutgoingBitrate: 2_284_000,
+      },
+      { id: "L", type: "local-candidate", candidateType: "host", protocol: "udp" },
+      { id: "R", type: "remote-candidate", candidateType: "srflx" },
+    );
+    expect(linkRow("Hint 1", pc, entries)).toEqual([
+      "Hint 1",
+      "connected",
+      "connected",
+      "connected",
+      "host",
+      "srflx",
+      "udp",
+      12,
+      2284,
+    ]);
+  });
+
+  it("falls back to the nominated pair, and leaves the rest empty without one", () => {
+    const nominated = stats(
+      { id: "T", type: "transport", dtlsState: "connected" },
+      {
+        id: "P",
+        type: "candidate-pair",
+        nominated: true,
+        state: "succeeded",
+        localCandidateId: "L",
+        remoteCandidateId: "R",
+      },
+      { id: "L", type: "local-candidate", candidateType: "host", protocol: "udp" },
+      { id: "R", type: "remote-candidate", candidateType: "host" },
+    );
+    expect(linkRow("A23", pc, nominated).slice(4)).toEqual(["host", "host", "udp", null, null]);
+
+    const checking = { connectionState: "connecting", iceConnectionState: "checking" } as const;
+    expect(
+      linkRow("A06", checking, stats({ id: "T", type: "transport", dtlsState: "new" })),
+    ).toEqual(["A06", "connecting", "checking", "new", "", "", "", null, null]);
+  });
+});
+
+describe("receiverReport", () => {
+  const outbound: StatEntry = { id: "O", type: "outbound-rtp", remoteId: "RI" };
+
+  it("reads loss and RTT from the receiver's report", () => {
+    const entries = stats(outbound, {
+      id: "RI",
+      type: "remote-inbound-rtp",
+      fractionLost: 0.0234,
+      packetsLost: 17,
+      roundTripTime: 0.0455,
+    });
+    expect(receiverReport(entries, outbound)).toEqual({ loss: 0.023, lost: 17, rtt: 46 });
+  });
+
+  it("is null until the first report arrives", () => {
+    expect(receiverReport(stats(outbound), outbound)).toEqual({
+      loss: null,
+      lost: null,
+      rtt: null,
+    });
   });
 });

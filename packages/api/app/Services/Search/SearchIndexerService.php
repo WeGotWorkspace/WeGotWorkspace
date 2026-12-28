@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Search;
 
 use App\Dav\Server\TeamCollectionName;
-use App\Models\CalendarObject;
 use App\Models\Card;
 use App\Models\JmapFileNode;
 use App\Storage\StorageKeyClass;
 use App\Storage\WgwStorage;
-use Illuminate\Support\Facades\Log;
-use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VCard;
 use Sabre\VObject\Reader;
 
@@ -44,12 +41,6 @@ final class SearchIndexerService
             return;
         }
 
-        if (str_starts_with($normalized, 'calendars/')) {
-            $this->indexCalendarObjectFromPath($normalized);
-
-            return;
-        }
-
         if (str_starts_with($normalized, 'addressbooks/')) {
             $this->indexCardObjectFromPath($normalized);
         }
@@ -68,15 +59,6 @@ final class SearchIndexerService
                 return;
             }
             $this->deleteFileLikeDocuments($storageKey);
-
-            return;
-        }
-
-        if (str_starts_with($normalized, 'calendars/')) {
-            $sourceKey = $this->calendarSourceKeyFromPath($normalized);
-            if ($sourceKey !== null) {
-                $this->store->delete('caldav', $sourceKey);
-            }
 
             return;
         }
@@ -183,94 +165,6 @@ final class SearchIndexerService
         $this->store->upsert($sourceType, $key, $document, $tokens);
     }
 
-    public function indexCalendarObjectFromPath(string $path): void
-    {
-        $sourceKey = $this->calendarSourceKeyFromPath($path);
-        $stored = $this->rawDavSegments($path, 'calendars');
-        if ($sourceKey === null || $stored === null) {
-            return;
-        }
-        [$principal, $calendarUri, $objectUri] = explode('|', $sourceKey, 3);
-        // The uri column is the segment Sabre stored. The source key decodes it.
-        [$rawPrincipal, $rawCalendarUri, $rawObjectUri] = $stored;
-        $row = CalendarObject::query()
-            ->from('calendarobjects as o')
-            ->join('calendarinstances as i', 'i.calendarid', '=', 'o.calendarid')
-            ->where('i.principaluri', 'principals/'.$rawPrincipal)
-            ->where('i.uri', $rawCalendarUri)
-            ->where('o.uri', $rawObjectUri)
-            ->select([
-                'i.id as instance_id',
-                'o.id as object_id',
-                'i.principaluri',
-                'i.uri as calendar_uri',
-                'i.displayname as calendar_name',
-                'o.uri',
-                'o.calendardata',
-                'o.componenttype',
-                'o.size',
-                'o.firstoccurence',
-                'o.lastoccurence',
-                'o.lastmodified',
-            ])
-            ->first();
-
-        if ($row === null) {
-            $this->store->delete('caldav', $sourceKey);
-
-            return;
-        }
-
-        if (! is_string($row->calendardata)) {
-            Log::error('Skipping calendar object with null calendardata.', [
-                'principal' => $principal,
-                'calendarUri' => $calendarUri,
-                'objectUri' => $objectUri,
-            ]);
-
-            return;
-        }
-
-        $raw = $row->calendardata;
-        $parsed = $this->extractCalendarSearchPayload($raw);
-        $calendarName = $row->getAttribute('calendar_name');
-        $document = [
-            'source_subtype' => is_string($row->componenttype) ? strtolower($row->componenttype) : 'calendar',
-            'owner_username' => $principal,
-            'collection_id' => $row->getAttribute('instance_id'),
-            'object_id' => $row->getAttribute('object_id'),
-            'title' => $parsed['title'] ?? $objectUri,
-            'category' => 'calendar',
-            'content_type' => 'text/calendar',
-            'size' => (int) ($row->size ?? 0),
-            'created_at_ts' => is_numeric($row->firstoccurence ?? null) ? (int) $row->firstoccurence : null,
-            'modified_at_ts' => (int) ($row->lastmodified ?? time()),
-            'body_text' => $parsed['body'] ?? null,
-            'metadata' => [
-                'principal' => $principal,
-                'calendarUri' => $calendarUri,
-                'calendarName' => is_string($calendarName) ? $calendarName : null,
-                'objectUri' => $objectUri,
-                'componentType' => $row->componenttype,
-                'firstOccurrence' => $row->firstoccurence,
-                'lastOccurrence' => $row->lastoccurence,
-            ],
-        ];
-        $tokens = [
-            'title' => $this->tokens->tokenize((string) $document['title']),
-            'meta' => $this->tokens->tokenize(
-                implode(' ', [
-                    (string) ($parsed['location'] ?? ''),
-                    (string) ($parsed['organizer'] ?? ''),
-                    implode(' ', $parsed['attendees'] ?? []),
-                    implode(' ', $parsed['categories'] ?? []),
-                ])
-            ),
-            'body' => $this->tokens->tokenize((string) ($document['body_text'] ?? '')),
-        ];
-        $this->store->upsert('caldav', $sourceKey, $document, $tokens);
-    }
-
     public function indexCardObjectFromPath(string $path): void
     {
         $sourceKey = $this->cardSourceKeyFromPath($path);
@@ -357,7 +251,9 @@ final class SearchIndexerService
     }
 
     /**
-     * Project live file nodes into search, then rebuild caldav and carddav.
+     * Project live file nodes into search, then rebuild carddav. Calendar
+     * objects (events, tasks, notes, chat, comments) are not indexed: no
+     * screen searches them on the server, and each copy is plaintext at rest.
      * Upserts in place and sweeps orphans at the end of each phase. Callers
      * must backfill the file index first; SearchReindexRunner does. An
      * interrupted run leaves existing rows in place.
@@ -381,29 +277,9 @@ final class SearchIndexerService
                 }
             });
         $this->store->deleteFileLikeOrphans();
-
-        $caldavCutoff = gmdate('c');
-        /** @var list<object{principaluri:string, calendar_uri:string, object_uri:string}> $calendarRows */
-        $calendarRows = CalendarObject::query()
-            ->from('calendarobjects as o')
-            ->join('calendarinstances as i', 'i.calendarid', '=', 'o.calendarid')
-            ->selectRaw('i.principaluri as principaluri, i.uri as calendar_uri, o.uri as object_uri')
-            ->get()
-            ->all();
-        $totalCal = count($calendarRows);
-        foreach ($calendarRows as $idx => $row) {
-            $principal = $this->keys->principal((string) $row->principaluri);
-            if ($principal === null) {
-                continue;
-            }
-            $this->indexCalendarObjectFromPath(
-                'calendars/'.$principal.'/'.$row->calendar_uri.'/'.$row->object_uri
-            );
-            if ($progress !== null) {
-                $progress($idx + 1, max(1, $totalCal), 'caldav');
-            }
-        }
-        $this->store->deleteStaleRows('caldav', $caldavCutoff);
+        // Calendar objects are no longer indexed (#3035). Drop any row an older
+        // server wrote, for example during a rolling deploy.
+        $this->store->deleteSourceType('caldav');
 
         $carddavCutoff = gmdate('c');
         /** @var list<object{principaluri:string, book_uri:string, card_uri:string}> $cardRows */
@@ -604,11 +480,6 @@ final class SearchIndexerService
         }
     }
 
-    private function calendarSourceKeyFromPath(string $path): ?string
-    {
-        return $this->decodedDavSourceKey($path, 'calendars');
-    }
-
     private function cardSourceKeyFromPath(string $path): ?string
     {
         return $this->decodedDavSourceKey($path, 'addressbooks');
@@ -652,60 +523,6 @@ final class SearchIndexerService
         }
 
         return $principal.'|'.$middle.'|'.$leaf;
-    }
-
-    /**
-     * @return array{title?: string|null, body?: string, location?: string|null, organizer?: string|null, attendees?: list<string>, categories?: list<string>}
-     */
-    private function extractCalendarSearchPayload(string $raw): array
-    {
-        try {
-            $vobject = Reader::read($raw);
-        } catch (\Throwable) {
-            return ['body' => trim($raw)];
-        }
-        if (! $vobject instanceof VCalendar) {
-            return ['body' => trim($raw)];
-        }
-
-        $target = null;
-        foreach (['VEVENT', 'VTODO', 'VJOURNAL'] as $component) {
-            if (isset($vobject->$component)) {
-                $target = $vobject->$component;
-                break;
-            }
-        }
-        if ($target === null) {
-            return ['body' => trim($raw)];
-        }
-
-        $summary = isset($target->SUMMARY) ? trim((string) $target->SUMMARY->getValue()) : null;
-        $description = isset($target->DESCRIPTION) ? trim((string) $target->DESCRIPTION->getValue()) : null;
-        $location = isset($target->LOCATION) ? trim((string) $target->LOCATION->getValue()) : null;
-        $organizer = isset($target->ORGANIZER) ? trim((string) $target->ORGANIZER->getValue()) : null;
-        $categories = [];
-        if (isset($target->CATEGORIES)) {
-            foreach ($target->CATEGORIES as $category) {
-                $categories = array_merge($categories, $category->getParts());
-            }
-        }
-        $attendees = [];
-        if (isset($target->ATTENDEE)) {
-            foreach ($target->ATTENDEE as $attendee) {
-                $attendees[] = trim((string) $attendee->getValue());
-            }
-        }
-
-        $bodyParts = array_filter([$summary, $description, $location, $organizer, implode(' ', $attendees), implode(' ', $categories)]);
-
-        return [
-            'title' => $summary ?: null,
-            'body' => trim(implode("\n", $bodyParts)),
-            'location' => $location ?: null,
-            'organizer' => $organizer ?: null,
-            'attendees' => array_values(array_filter($attendees, static fn (string $v): bool => $v !== '')),
-            'categories' => array_values(array_filter(array_map('trim', $categories), static fn (string $v): bool => $v !== '')),
-        ];
     }
 
     /**

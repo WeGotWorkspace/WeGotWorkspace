@@ -48,6 +48,9 @@ function toNode(row: (typeof server.nodes)[number]): JmapFileNode {
   } as JmapFileNode;
 }
 
+const wake = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/live/wake/wake-after-write", () => ({ wakeAfterWrite: wake }));
+
 vi.mock("@/lib/api/wgw/drive-jmap", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/wgw/drive-jmap")>()),
   driveJmapSession: async () => ({
@@ -244,6 +247,24 @@ describe("drive uploader", () => {
     expect(xhr).not.toHaveBeenCalled();
     expect(lockNames.every((name) => name === driveUploaderLockName(user))).toBe(true);
     expect(lockNames.length).toBeGreaterThan(0);
+  });
+
+  it("wakes the Team room of the folder after each finished file, and none for a personal folder", async () => {
+    wake.mockClear();
+    await queue([testFile("personal.txt")]);
+    await runUploader();
+    expect(wake).toHaveBeenCalledWith([]);
+
+    wake.mockClear();
+    const batch = await enqueueDriveUploadBatch(user, {
+      folderPath: "/groups/acme/docs",
+      targetFolder: { kind: "server", id: "fn-docs" },
+      files: [testFile("team.txt")],
+    });
+    await releaseDriveUploadBatch(user, batch.batchId, { keepOffline: "remove" });
+    await runUploader();
+    expect(wake).toHaveBeenCalledTimes(1);
+    expect(wake).toHaveBeenCalledWith([{ room: "team", teamSlug: "acme" }]);
   });
 
   it("replaces each placeholder with the real FileNode row", async () => {

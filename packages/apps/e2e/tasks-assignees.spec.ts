@@ -3,6 +3,7 @@
 // The picker offers the list audience, cached on the last online visit. Offline
 // assignments queue as one patch that merges person by person; a rescue into
 // another list keeps only the assignees that list accepts.
+import { readTask, taskListsOf, tasksOnList, writeTaskListDelete } from "./helpers/tasks-jmap";
 import { expect, test } from "./helpers/live-test";
 import {
   api,
@@ -32,7 +33,7 @@ async function audience(listId: string): Promise<Map<string, string>> {
 
 /** The assignee ids a task has on the server, as `user` sees it (the organizer left out). */
 async function assigneeIds(taskId: string, user = OWNER): Promise<string[]> {
-  const res = await api(user, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+  const res = await readTask(taskId, user);
   const task = res.json as { participants?: Record<string, unknown> | null };
   return Object.keys(task.participants ?? {})
     .filter((id) => id !== "org")
@@ -41,7 +42,7 @@ async function assigneeIds(taskId: string, user = OWNER): Promise<string[]> {
 
 /** The organizer's address on the server: the server sets it to the first assigner. */
 async function organizerEmail(taskId: string): Promise<string | null> {
-  const res = await api(OWNER, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+  const res = await readTask(taskId);
   const task = res.json as { participants?: Record<string, { email?: string }> | null };
   return task.participants?.org?.email ?? null;
 }
@@ -56,6 +57,9 @@ async function openTask(tab: Tab, title: string) {
   await row(tab, title).locator(".list-item__button").click();
   const detail = tab.locator(".tasks-detail-view");
   await expect(detail.getByRole("textbox", { name: "Task name" })).toHaveValue(title);
+  // The detail re-renders while its comments and text load; a picker opened before
+  // that settles is closed again. A person waits for the page to finish too.
+  await expect(detail.getByText("Loading comments")).toHaveCount(0);
   return detail;
 }
 
@@ -135,6 +139,44 @@ test("assignments made offline merge per person and land once online", async ({ 
   }
 });
 
+test("assigning a second person online keeps the first", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const id = `asg2${Date.now().toString(36)}`;
+  const title = `T ${id}`;
+  const owner = await openUser(browser, OWNER);
+  try {
+    const listId = await createList(`L ${id}`);
+    await shareList(listId, TEAMMATE, "write");
+    const task = await createTask(listId, title);
+    const names = await audience(listId);
+    const a = await openTasksTab(owner, "A", []);
+    await openList(a, listId);
+
+    await openTask(a, title);
+    await openPicker(a);
+    await toggle(a, names.get(OWNER)!);
+    await a.keyboard.press("Escape");
+    await expect.poll(() => assigneeIds(task.id), { timeout: 30_000 }).toEqual([`u:${OWNER}`]);
+
+    // A second patch names only the new person: the first must stay.
+    await openPicker(a);
+    await toggle(a, names.get(TEAMMATE)!);
+    await a.keyboard.press("Escape");
+    await expect
+      .poll(() => assigneeIds(task.id), { timeout: 30_000 })
+      .toEqual([`u:${OWNER}`, `u:${TEAMMATE}`].sort());
+    await a.reload();
+    await waitForTasks(a);
+    await openList(a, listId);
+    await expect(row(a, title).locator(".tasks-assignee-avatars__item")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+  } finally {
+    await owner.close().catch(() => undefined);
+    await cleanUpCase(id).catch(() => undefined);
+  }
+});
+
 test("the picker offline with no cached audience assigns no one", async ({ browser }) => {
   test.setTimeout(120_000);
   const id = `asn${Date.now().toString(36)}`;
@@ -181,11 +223,9 @@ test("a rescued task keeps only the assignees its new list accepts", async ({ br
     const me = names.get(OWNER)!;
 
     // A shared list has another id for the teammate.
-    const mateLists = (await api(TEAMMATE, "GET", "/tasks/tasklists")).json as {
-      list?: Array<{ id: string; name: string }>;
-    };
-    const mateListAId = mateLists.list?.find((l) => l.name === listA)?.id ?? "";
-    const mateListBId = mateLists.list?.find((l) => l.name === listB)?.id ?? "";
+    const mateLists = await taskListsOf(TEAMMATE);
+    const mateListAId = mateLists.find((l) => l.name === listA)?.id ?? "";
+    const mateListBId = mateLists.find((l) => l.name === listB)?.id ?? "";
     expect(mateListAId).not.toBe("");
     expect(mateListBId).not.toBe("");
     const b = await openTasksTab(mateContext, "B", events, TEAMMATE);
@@ -219,14 +259,9 @@ test("a rescued task keeps only the assignees its new list accepts", async ({ br
     await expect
       .poll(
         async () => {
-          const res = await api(
-            TEAMMATE,
-            "GET",
-            `/tasks/items?taskListId=${encodeURIComponent(mateListBId)}`,
+          const rescued = (await tasksOnList(mateListBId, TEAMMATE)).filter(
+            (t) => t.title === title,
           );
-          const rescued = (
-            (res.json as { list?: Array<{ id: string; title?: string }> }).list ?? []
-          ).filter((t) => t.title === title);
           rescuedId = rescued[0]?.id ?? "";
           return rescued.length;
         },
@@ -239,12 +274,9 @@ test("a rescued task keeps only the assignees its new list accepts", async ({ br
   } finally {
     await mateContext.close().catch(() => undefined);
     await cleanUpCase(id).catch(() => undefined);
-    const mine = await api(TEAMMATE, "GET", "/tasks/tasklists");
-    for (const list of (mine.json as { list?: Array<{ id: string; name: string }> }).list ?? []) {
+    for (const list of await taskListsOf(TEAMMATE).catch(() => [])) {
       if (list.name.includes(id)) {
-        await api(TEAMMATE, "DELETE", `/tasks/tasklists/${encodeURIComponent(list.id)}`, {
-          onDestroyRemoveContents: true,
-        }).catch(() => undefined);
+        await writeTaskListDelete(list.id, TEAMMATE).catch(() => undefined);
       }
     }
   }
