@@ -8,11 +8,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
+import {
+  defaultMailAccountId,
+  mailPrefsLabels as T,
+  type MailRemoteImages,
+} from "@/lib/mail-prefs";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
 import { SettingsMailImageSendersDialog } from "@/settings-core/src/settings-mail-image-senders";
 import {
+  mailboxName,
   newMailSignature,
   SettingsMailSignatures,
 } from "@/settings-core/src/settings-mail-signatures";
@@ -29,7 +34,7 @@ const isRemoteImages = (value: string): value is MailRemoteImages =>
   value === "never" || value === "ask" || value === "always";
 
 /**
- * Device settings for Mail: conversations, remote images (and the senders whose images always
+ * Device settings for Mail: the default mailbox (with more than one), conversations, remote images (and the senders whose images always
  * load, a list kept on the server), then Signatures: any number, each for the mailboxes you pick.
  */
 export function SettingsMailPane({
@@ -55,6 +60,36 @@ export function SettingsMailPane({
   return (
     <Form {...controller.form}>
       <SettingsPaneCard continued={continued}>
+        {accounts.length > 1 ? (
+          <FormField
+            control={control}
+            name="defaultAccountId"
+            render={({ field }) => (
+              <FieldLabelRow
+                layout="inline"
+                label={T.defaultMailbox}
+                description={T.defaultMailboxHint}
+              >
+                <Select
+                  value={defaultMailAccountId({ defaultAccountId: field.value }, accounts) ?? ""}
+                  onValueChange={field.onChange}
+                >
+                  <CollectionGhostSelectTrigger
+                    aria-label={T.defaultMailbox}
+                    label={<SelectValue />}
+                  />
+                  <SelectContent>
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {mailboxName(account)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FieldLabelRow>
+            )}
+          />
+        ) : null}
         <FormField
           control={control}
           name="threaded"

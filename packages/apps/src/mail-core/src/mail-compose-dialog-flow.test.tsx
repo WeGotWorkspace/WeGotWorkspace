@@ -258,7 +258,7 @@ describe("Mail: Save as draft", () => {
   it("a new message saves from the menu too", async () => {
     const saveDraft = vi.fn(async (_input: MailSendInput) => {});
     await renderMail({ saveDraft });
-    fireEvent.click(screen.getByRole("button", { name: "Compose" }));
+    fireEvent.click(screen.getByRole("button", { name: "New email" }));
     const dialog = await composer();
     fireEvent.change(dialog.getByRole("textbox", { name: "Subject" }), {
       target: { value: "Plan" },

@@ -21,7 +21,7 @@ import { Textarea } from "@/ui/textarea";
 import "@/settings-core/src/settings-mail-signatures.css";
 
 /** A mailbox as the sidebar in Mail names it: Personal, or the Team's name. */
-function mailboxName(account: MailAccount): string {
+export function mailboxName(account: MailAccount): string {
   return account.kind === "personal" ? T.personalMailbox : account.name;
 }
 

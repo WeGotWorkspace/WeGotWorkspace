@@ -16,6 +16,8 @@ export type MailSignature = {
 
 /** Mail preferences of this device. */
 export type MailPrefs = {
+  /** The mailbox New email starts from; null (or one that is gone) means the personal one. */
+  defaultAccountId: string | null;
   /** Group messages into conversations in the list. */
   threaded: boolean;
   remoteImages: MailRemoteImages;
@@ -26,6 +28,7 @@ export type MailPrefs = {
 };
 
 export const MAIL_PREFS_DEFAULT: MailPrefs = {
+  defaultAccountId: null,
   threaded: true,
   remoteImages: "ask",
   signatures: [],
@@ -33,6 +36,8 @@ export const MAIL_PREFS_DEFAULT: MailPrefs = {
 };
 
 export const mailPrefsLabels = {
+  defaultMailbox: "Default mailbox",
+  defaultMailboxHint: "Where New email starts from",
   threaded: "Group messages into conversations",
   threadedHint: "Off lists every message on its own row.",
   remoteImages: "Remote images",
@@ -116,6 +121,10 @@ function normalise(raw: unknown): MailPrefs {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<MailPrefs>;
   const signatures = readSignatures(value.signatures);
   return {
+    defaultAccountId:
+      typeof value.defaultAccountId === "string" && value.defaultAccountId
+        ? value.defaultAccountId
+        : null,
     threaded: typeof value.threaded === "boolean" ? value.threaded : MAIL_PREFS_DEFAULT.threaded,
     remoteImages:
       value.remoteImages === "never" || value.remoteImages === "always"
@@ -179,4 +188,18 @@ export function signaturesFor(prefs: MailPrefs, accountId: string): MailSignatur
 /** The signature compose starts with for an account: the first that applies, or none. */
 export function defaultSignatureFor(prefs: MailPrefs, accountId: string): MailSignature | null {
   return signaturesFor(prefs, accountId)[0] ?? null;
+}
+
+/** The mailbox New email starts from: the chosen default while it exists, else the personal one. */
+export function defaultMailAccountId(
+  prefs: Pick<MailPrefs, "defaultAccountId">,
+  accounts: readonly { id: string; kind: string }[],
+): string | null {
+  const chosen = accounts.find((account) => account.id === prefs.defaultAccountId);
+  return (
+    chosen?.id ??
+    accounts.find((account) => account.kind === "personal")?.id ??
+    accounts[0]?.id ??
+    null
+  );
 }

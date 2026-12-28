@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import { defaultSignatureFor } from "@/lib/mail-prefs";
+import { defaultMailAccountId, defaultSignatureFor } from "@/lib/mail-prefs";
 import type { MailAccount, MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
 import {
   buildReplyDraft,
@@ -15,7 +15,6 @@ import {
   type MailComposeMode,
 } from "@/mail-core/src/mail-compose-model";
 import { addressLabel, lastMessage } from "@/mail-core/src/mail-thread-utils";
-import { viewMailboxId } from "@/mail-core/src/mail-views";
 import { useMailDraftAutosave } from "@/mail-core/src/use-mail-draft-autosave";
 import type { MailListState } from "@/mail-core/src/use-mail-list";
 import { useMailSend } from "@/mail-core/src/use-mail-send";
@@ -53,8 +52,7 @@ function useKeptAccounts(accounts: readonly MailAccount[]): readonly MailAccount
 
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
-  const { L, prefs, data, mailboxes, session, setThreads, myEmails, show, view, operations } =
-    shell;
+  const { L, prefs, data, session, setThreads, myEmails, show, operations } = shell;
   const [compose, setCompose] = useState<MailComposeState | null>(null);
   const composeRef = useRef(compose);
   composeRef.current = compose;
@@ -84,17 +82,11 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     toLine: L.quoteTo,
   };
 
-  /** New mail starts from the account of the mailbox you are looking at. */
-  const defaultAccountId = useCallback(() => {
-    const mailboxId = viewMailboxId(view);
-    const mailbox = mailboxId ? mailboxes.find((item) => item.id === mailboxId) : null;
-    return (
-      mailbox?.accountId ??
-      data.accounts.find((account) => account.kind === "personal")?.id ??
-      data.accounts[0]?.id ??
-      null
-    );
-  }, [view, mailboxes, data.accounts]);
+  /** New email starts from the default mailbox (Settings → Mail), else the personal one. */
+  const defaultAccountId = useCallback(
+    () => defaultMailAccountId(prefs, data.accounts),
+    [prefs, data.accounts],
+  );
 
   const { clearSaveTimer, persistQuietly, changeDraft, saveDraftAndClose } = useMailDraftAutosave({
     shell,

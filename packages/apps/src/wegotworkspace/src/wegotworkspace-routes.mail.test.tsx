@@ -62,7 +62,7 @@ describe("mail routes (#401)", () => {
     });
     render(<RouterProvider router={router} />);
     expect(
-      await screen.findByRole("button", { name: "Compose" }, { timeout: 10_000 }),
+      await screen.findByRole("button", { name: "New email" }, { timeout: 10_000 }),
     ).toBeTruthy();
   });
 });

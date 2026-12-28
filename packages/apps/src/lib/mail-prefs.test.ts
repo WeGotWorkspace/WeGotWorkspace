@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  defaultMailAccountId,
   defaultSignatureFor,
   MAIL_PREFS_DEFAULT,
   readMailPrefs,
@@ -51,5 +52,19 @@ describe("mail prefs: signatures", () => {
     expect(signaturesFor(prefs, "team").map((s) => s.id)).toEqual(["a", "b"]);
     expect(defaultSignatureFor(prefs, "me")?.id).toBe("b");
     expect(defaultSignatureFor(prefs, "other")).toBeNull();
+  });
+});
+
+describe("defaultMailAccountId", () => {
+  const accounts = [
+    { id: "team", kind: "team" },
+    { id: "me", kind: "personal" },
+  ];
+
+  it("is the chosen mailbox while it exists, else the personal one", () => {
+    expect(defaultMailAccountId({ defaultAccountId: "team" }, accounts)).toBe("team");
+    expect(defaultMailAccountId({ defaultAccountId: null }, accounts)).toBe("me");
+    expect(defaultMailAccountId({ defaultAccountId: "gone" }, accounts)).toBe("me");
+    expect(defaultMailAccountId({ defaultAccountId: null }, [])).toBeNull();
   });
 });

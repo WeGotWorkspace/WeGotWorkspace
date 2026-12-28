@@ -25,7 +25,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Q1 planning: agenda and pre-reads")).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Compose" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "New email" })).toBeInTheDocument();
   },
 };
 
@@ -64,7 +64,7 @@ export const ComposeAndSend: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Compose" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
     await userEvent.type(
       within(dialog).getByRole("combobox", { name: "To" }),

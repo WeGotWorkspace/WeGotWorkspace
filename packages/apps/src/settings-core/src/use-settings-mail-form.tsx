@@ -11,6 +11,7 @@ import {
 import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-form";
 
 export const settingsMailFormSchema = z.object({
+  defaultAccountId: z.string().nullable(),
   threaded: z.boolean(),
   remoteImages: z.enum(["never", "ask", "always"]),
   // `z.custom`: `readMailPrefs` already checked each signature.

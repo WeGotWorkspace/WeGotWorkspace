@@ -82,6 +82,7 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   moveDialogDescription: string;
   moveDialogConfirm: (mailbox: string) => string;
   moveLocation: string;
+  moveColumnName: string;
   moveNewFolder: string;
   moveNewFolderName: string;
   moveNewFolderDefault: string;
@@ -230,7 +231,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 export const defaultMailLabels: MailUILabels = {
   ...workspaceDestructiveDialogLabels,
   appName: "Mail",
-  compose: "Compose",
+  compose: "New email",
   composeMenu: "More ways to compose",
   newFolderMenu: "New folder…",
   newFolderTitle: "New folder",
@@ -305,6 +306,7 @@ export const defaultMailLabels: MailUILabels = {
   moveDialogDescription: "Choose a folder in the same account, or make a new one.",
   moveDialogConfirm: (mailbox) => `Move to ${mailbox}`,
   moveLocation: "Location",
+  moveColumnName: "Name",
   moveNewFolder: "New folder",
   moveNewFolderName: "Folder name",
   moveNewFolderDefault: "New folder",
@@ -387,7 +389,7 @@ export const defaultMailLabels: MailUILabels = {
   alwaysFromSender: "Always from this sender",
   alwaysFromSenderOffline: "Always from this sender needs a connection.",
   alwaysFromSenderFailed: "Could not save this sender. Images load for this message only.",
-  composeTitle: "New message",
+  composeTitle: "New email",
   composeReplyTitle: "Reply",
   composeForwardTitle: "Forward",
   composeFrom: "From",

@@ -126,7 +126,7 @@ describe("MailWorkspace", () => {
     render(<MailWorkspace {...props(full)} />);
     expect(screen.getAllByText(/filter keeps no mailbox/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Toggle sidebar")).toBeTruthy();
-    expect(screen.queryByText("Compose")).toBeNull();
+    expect(screen.queryByText("New email")).toBeNull();
     expect(controller).toHaveBeenCalled();
   });
 
