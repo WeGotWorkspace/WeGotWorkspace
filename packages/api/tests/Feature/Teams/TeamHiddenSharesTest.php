@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -37,6 +38,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class TeamHiddenSharesTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
+    use TasksOverJmap;
 
     /** @var array<string, string> */
     private array $tokens = [];
@@ -113,37 +115,38 @@ final class TeamHiddenSharesTest extends WgwDatabaseTestCase
 
     public function test_task_list_notebook_and_channel_changes_report_hidden_as_destroyed_and_returning_as_created(): void
     {
-        $routes = ['/api/v1/tasks/tasklists/changes', '/api/v1/notes/notebooks/changes', '/api/v1/chat/channels/changes'];
+        $routes = ['TaskList/changes', '/api/v1/notes/notebooks/changes', '/api/v1/chat/channels/changes'];
         $states = [];
         foreach ($routes as $route) {
-            $states[$route] = (string) $this->asUser('dave')->getJson($route)->assertOk()->json('newState');
+            $states[$route] = (string) $this->collectionChanges($route)['newState'];
         }
-        $this->sharedCollection('/api/v1/tasks/tasklists/', (string) app(TaskListRepository::class)->create('bob', ['name' => 'Shared list'])['id'], ['dave' => ['mayReadItems' => true]]);
+        $sharedList = (string) app(TaskListRepository::class)->create('bob', ['name' => 'Shared list'])['id'];
+        $this->tasksAs('bob')->updateTaskList($sharedList, ['shareWith' => ['dave' => ['mayReadItems' => true]]])->assertSucceeded();
         $this->sharedCollection('/api/v1/notes/notebooks/', (string) app(NotebookRepository::class)->create('bob', ['name' => 'Shared notebook'])['id'], ['dave' => ['mayWriteAll' => true]]);
         $this->sharedCollection('/api/v1/chat/channels/', (string) app(ChatChannelRepository::class)->create('bob', ['name' => 'Shared channel', 'kind' => 'channel'])['id'], ['dave' => ['mayWriteAll' => true]]);
         $shared = [];
         foreach ($routes as $route) {
-            $delta = $this->asUser('dave')->getJson($route.'?since='.urlencode($states[$route]))->assertOk();
+            $delta = $this->collectionChanges($route, $states[$route]);
             // The sharee's id for the collection, exactly one new one per route.
-            $shared[$route] = (array) $delta->json('created');
+            $shared[$route] = (array) $delta['created'];
             $this->assertCount(1, $shared[$route], $route);
-            $states[$route] = (string) $delta->json('newState');
+            $states[$route] = (string) $delta['newState'];
         }
 
         $this->leave('dave', 't1');
 
         foreach ($routes as $route) {
-            $delta = $this->asUser('dave')->getJson($route.'?since='.urlencode($states[$route]))->assertOk();
+            $delta = $this->collectionChanges($route, $states[$route]);
             // Leaving T1 also drops the Team's own collections; the hidden share is among them.
-            $this->assertContains($shared[$route][0], (array) $delta->json('destroyed'), $route);
-            $states[$route] = (string) $delta->json('newState');
+            $this->assertContains($shared[$route][0], (array) $delta['destroyed'], $route);
+            $states[$route] = (string) $delta['newState'];
         }
 
         $this->join('dave', 't1');
 
         foreach ($routes as $route) {
-            $delta = $this->asUser('dave')->getJson($route.'?since='.urlencode($states[$route]))->assertOk();
-            $this->assertContains($shared[$route][0], (array) $delta->json('created'), $route);
+            $delta = $this->collectionChanges($route, $states[$route]);
+            $this->assertContains($shared[$route][0], (array) $delta['created'], $route);
         }
     }
 
@@ -430,6 +433,26 @@ final class TeamHiddenSharesTest extends WgwDatabaseTestCase
      *
      * @param  array<string, array<string, bool>>  $shareWith
      */
+    /**
+     * Dave's REST `GET <route>?since=`, or TaskList/changes over JMAP (task
+     * lists left REST in #3170); without a state, the current one.
+     *
+     * @return array<string, mixed>
+     */
+    private function collectionChanges(string $route, ?string $since = null): array
+    {
+        if ($route !== 'TaskList/changes') {
+            return (array) $this->asUser('dave')->getJson($route.($since === null ? '' : '?since='.urlencode($since)))->assertOk()->json();
+        }
+        if ($since === null) {
+            return ['newState' => $this->tasksAs('dave')->state()];
+        }
+        [$args, $error] = $this->tasksAs('dave')->call($route, ['sinceState' => $since]);
+        $this->assertNull($error, (string) json_encode($error));
+
+        return $args;
+    }
+
     private function sharedCollection(string $route, string $id, array $shareWith): string
     {
         $this->asUser('bob')->patchJson($route.$id, ['shareWith' => $shareWith])->assertOk();

@@ -16,6 +16,7 @@ use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Projects\ProjectKind;
 use App\Storage\WgwStorage;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -25,6 +26,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DefaultProjectBackfillTest extends WgwDatabaseTestCase
 {
     use ProjectsWorld;
+    use TasksOverJmap;
 
     protected function tearDown(): void
     {
@@ -114,10 +116,10 @@ final class DefaultProjectBackfillTest extends WgwDatabaseTestCase
         app(DefaultProjectProvisioner::class)->ensureForAllTeams();
         $resources = $this->listProjects('dave')->assertOk()->json('list.0.resources');
 
-        $this->asUser('dave')->postJson('/api/v1/tasks/items', [
+        $this->tasksAs('dave')->create([
             'taskListIds' => [$resources['taskListId'] => true],
             'title' => 'Book the venue',
-        ])->assertCreated();
+        ])->assertSucceeded();
         $this->asUser('dave')->postJson('/api/v1/notes/items', [
             'notebookId' => $resources['notebookId'],
             'title' => 'Venue options',

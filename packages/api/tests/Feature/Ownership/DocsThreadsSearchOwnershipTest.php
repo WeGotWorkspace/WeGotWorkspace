@@ -21,6 +21,7 @@ use Tests\Support\Ownership\OwnershipPrincipals;
 use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
+use Tests\Support\Tasks\TasksJmapClient;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -660,11 +661,12 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
 
                 return;
             case 'task':
-                $listId = (string) $this->requestAsUsername($owner, 'POST', '/tasks/tasklists', ['name' => $marker.' list'] + $groupPayload)
-                    ->assertCreated()->json('id');
-                $this->requestAsUsername($owner, 'POST', '/tasks/items', [
+                $tasks = new TasksJmapClient($owner, fn (array $body): TestResponse => $this->requestAsUsername($owner, 'POST', '/jmap', $body));
+                $listId = (string) $tasks->createTaskList(['name' => $marker.' list'] + $groupPayload)
+                    ->assertSucceeded()->json('id');
+                $tasks->create([
                     'taskListIds' => [$listId => true], 'title' => $marker.' task',
-                ])->assertCreated();
+                ])->assertSucceeded();
 
                 return;
             case 'event':

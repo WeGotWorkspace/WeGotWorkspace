@@ -25,6 +25,7 @@ use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Tasks\TasksJmapClient;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -77,7 +78,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
     /** The share operation of each domain. */
     private const SHARE_OPS = [
         self::CALENDARS => 'JMAP Calendar/set',
-        self::TASKS => 'PATCH /tasks/tasklists/{taskListId}',
+        self::TASKS => 'JMAP TaskList/set',
         self::NOTES => 'PATCH /notes/notebooks/{notebookId}',
         self::CHAT => 'PATCH /chat/channels/{channelId}',
         self::CONTACTS => 'JMAP AddressBook/set',
@@ -96,6 +97,8 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
     private const USING_CALENDARS = [JmapCapabilities::CORE, JmapCapabilities::CALENDARS];
 
     private const USING_CONTACTS = [JmapCapabilities::CORE, JmapCapabilities::CONTACTS];
+
+    private const USING_TASKS = [JmapCapabilities::CORE, JmapCapabilities::TASKS];
 
     private const START = '2030-01-15T10:00:00Z';
 
@@ -337,12 +340,16 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
                     ['Calendar/set', ['accountId' => $self, 'update' => [$target['id'] => ['groupSlug' => null]]], 'u'],
                 ], self::USING_CALENDARS);
             }
-            $uri = $domain === self::TASKS ? '/tasks/tasklists/'.$target['id'] : '/chat/channels/'.$target['id'];
+            if ($domain === self::TASKS) {
+                return $this->jmapAs($case->actor, [
+                    ['TaskList/set', ['accountId' => $self, 'update' => [$target['id'] => ['wgw:groupSlug' => null]]], 'u'],
+                ], self::USING_TASKS);
+            }
 
-            return $this->requestAs($case->actor, 'PATCH', $uri, ['groupSlug' => null]);
+            return $this->requestAs($case->actor, 'PATCH', '/chat/channels/'.$target['id'], ['groupSlug' => null]);
         };
         $assertOutcome = function (TestResponse $response) use ($case, $domain, $target): void {
-            $domain === self::CALENDARS
+            in_array($domain, [self::CALENDARS, self::TASKS], true)
                 ? $this->assertJmapSetOutcome($response, 'update', $target['id'], $case)
                 : $this->assertRestOutcome($response, $case);
         };
@@ -389,10 +396,10 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
                 $target['itemId'] = (string) $response->json('methodResponses.1.1.created.e.id');
                 break;
             case self::TASKS:
-                $target['id'] = (string) $this->requestAsUsername($dave, 'POST', '/tasks/tasklists', ['name' => $name, 'groupSlug' => $crew])->assertCreated()->json('id');
-                $target['itemId'] = (string) $this->requestAsUsername($dave, 'POST', '/tasks/items', [
+                $target['id'] = (string) $this->tasksUser($dave)->createTaskList(['name' => $name, 'groupSlug' => $crew])->assertSucceeded()->json('id');
+                $target['itemId'] = (string) $this->tasksUser($dave)->create([
                     'taskListIds' => [$target['id'] => true], 'title' => $itemTitle,
-                ])->assertCreated()->json('id');
+                ])->assertSucceeded()->json('id');
                 break;
             case self::NOTES:
                 $target['id'] = (string) $this->requestAsUsername($dave, 'POST', '/notes/notebooks', ['name' => $name, 'groupSlug' => $crew])->assertCreated()->json('id');
@@ -446,7 +453,9 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
             self::CALENDARS => $this->jmapAs($actor, [
                 ['Calendar/set', ['accountId' => $self, 'update' => [$id => ['shareWith' => [$grantee => $rights]]]], 's'],
             ], self::USING_CALENDARS),
-            self::TASKS => $this->requestAs($actor, 'PATCH', '/tasks/tasklists/'.$id, ['shareWith' => [$grantee => $rights]]),
+            self::TASKS => $this->jmapAs($actor, [
+                ['TaskList/set', ['accountId' => $self, 'update' => [$id => ['shareWith/'.str_replace(['~', '/'], ['~0', '~1'], $grantee) => $rights]]], 's'],
+            ], self::USING_TASKS),
             self::NOTES => $this->requestAs($actor, 'PATCH', '/notes/notebooks/'.$id, ['shareWith' => [$grantee => $rights]]),
             self::CHAT => $this->requestAs($actor, 'PATCH', '/chat/channels/'.$id, ['shareWith' => [$grantee => $rights]]),
             self::CONTACTS => $this->jmapAs($actor, [
@@ -467,7 +476,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
      */
     private function assertShareResponse(OwnershipCase $case, array $target, TestResponse $response): void
     {
-        if (in_array($target['domain'], [self::CALENDARS, self::CONTACTS], true)) {
+        if (in_array($target['domain'], [self::CALENDARS, self::CONTACTS, self::TASKS], true)) {
             $this->assertJmapSetOutcome($response, 'update', (string) $target['id'], $case);
 
             return;
@@ -501,8 +510,8 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
                 ];
             case self::TASKS:
                 return [
-                    'listed' => $this->rowsMatch((array) $this->asCarol('GET', '/tasks/tasklists')->assertOk()->json('list'), $target),
-                    'readable' => $this->asCarol('GET', '/tasks/items/'.$target['itemId'])->getStatusCode() === 200,
+                    'listed' => $this->rowsMatch((array) $this->tasksUser(OwnershipPrincipals::CAROL)->taskLists()->assertSucceeded()->json('list'), $target),
+                    'readable' => $this->tasksUser(OwnershipPrincipals::CAROL)->task((string) $target['itemId'])->succeeded(),
                 ];
             case self::NOTES:
                 return [
@@ -592,7 +601,9 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
                     ['ContactCard/set', ['accountId' => $carol, 'create' => ['n' => ['addressBookIds' => [$id => true], 'name' => ['full' => $title]]]], 'w'],
                 ]));
             case self::TASKS:
-                return $this->restResult($this->asCarol('POST', '/tasks/items', ['taskListIds' => [$id => true], 'title' => $title]));
+                $written = $this->tasksUser($carol)->create(['taskListIds' => [$id => true], 'title' => $title]);
+
+                return $written->succeeded() ? 'allowed' : (string) ($written->error()['type'] ?? 'unknown');
             case self::NOTES:
                 return $this->restResult($this->asCarol('POST', '/notes/items', ['notebookId' => $id, 'title' => $title, 'body' => $title]));
             case self::CHAT:
@@ -617,7 +628,7 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
     private function carolIdFor(array $target): string
     {
         $rows = match ($target['domain']) {
-            self::TASKS => (array) $this->asCarol('GET', '/tasks/tasklists')->json('list'),
+            self::TASKS => (array) $this->tasksUser(OwnershipPrincipals::CAROL)->taskLists()->json('list'),
             self::NOTES => (array) $this->asCarol('GET', '/notes/notebooks')->json('list'),
             self::CALENDARS => (array) $this->jmapUser(OwnershipPrincipals::CAROL, self::USING_CALENDARS, [
                 ['Calendar/get', ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null, 'properties' => ['id', 'name']], 'a'],
@@ -672,10 +683,10 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
 
                 return $this->collectionView($list !== [], $list[0]['groupSlug'] ?? null, (array) $response->json('methodResponses.1.1.ids'));
             case self::TASKS:
-                $list = $this->requestAsUsername($username, 'GET', '/tasks/tasklists/'.$id);
-                $items = $this->requestAsUsername($username, 'GET', '/tasks/items?taskListId='.urlencode($id));
+                $list = $this->tasksUser($username)->taskList($id);
+                $items = $this->tasksUser($username)->tasksIn($id);
 
-                return $this->collectionView($list->getStatusCode() === 200, $list->json('groupSlug'), array_column((array) $items->json('list'), 'id'));
+                return $this->collectionView($list->succeeded(), $list->json('groupSlug'), array_column((array) $items->json('list'), 'id'));
             case self::NOTES:
                 $items = $this->requestAsUsername($username, 'GET', '/notes/items?notebookId='.urlencode($id));
 
@@ -718,6 +729,12 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
     /**
      * @param  array<string, mixed>  $data
      */
+    /** Task lists and tasks as a fixture principal, over JMAP (#3170). */
+    private function tasksUser(string $username): TasksJmapClient
+    {
+        return new TasksJmapClient($username, fn (array $body): TestResponse => $this->requestAsUsername($username, 'POST', '/jmap', $body));
+    }
+
     private function asCarol(string $method, string $uri, array $data = []): TestResponse
     {
         return $this->requestAsUsername(OwnershipPrincipals::CAROL, $method, $uri, $data);

@@ -16,6 +16,7 @@ use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -27,6 +28,7 @@ final class JmapEventSourceSharingTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use InteractsWithJmapEventSource;
+    use TasksOverJmap;
 
     private string $davDataDir = '';
 
@@ -80,25 +82,25 @@ final class JmapEventSourceSharingTest extends WgwDatabaseTestCase
     public function test_a_sharee_hears_an_owner_rest_write_and_a_stranger_does_not(): void
     {
         $alice = $this->issueBearerTokenFor('alice');
-        $this->withBearer($alice)->postJson('/api/v1/tasks/tasklists', ['name' => 'Errands', 'id' => 'errands'])
-            ->assertCreated();
-        $this->withBearer($alice)->patchJson('/api/v1/tasks/tasklists/errands', [
+        $errands = (string) $this->tasksAs('alice', $alice)->createTaskList(['name' => 'Errands'])
+            ->assertSucceeded()->json('id');
+        $this->tasksAs('alice', $alice)->updateTaskList($errands, [
             'shareWith' => ['bob' => ['mayReadItems' => true]],
-        ])->assertOk();
-        $this->withBearer($this->userBearerToken())->getJson('/api/v1/tasks/tasklists/changes')->assertOk();
+        ])->assertSucceeded();
+        $this->tasksAs('bob')->state();
         $bob = $this->readEventSource($this->userBearerToken());
         $carol = $this->readEventSource($this->issueBearerTokenFor('carol'));
 
-        $this->withBearer($alice)->postJson('/api/v1/tasks/items', [
-            'taskListIds' => ['errands' => true],
+        $this->tasksAs('alice', $alice)->create([
+            'taskListIds' => [$errands => true],
             'title' => 'Buy stamps',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $after = $this->readEventSource($this->userBearerToken(), '*', $bob['id']);
         $changed = $this->changedStates($after, 'bob');
         $this->assertSame(['Task', 'TaskList'], array_keys($changed));
         $this->assertSame(
-            $this->withBearer($this->userBearerToken())->getJson('/api/v1/tasks/tasklists/changes')->json('newState'),
+            $this->tasksAs('bob')->state(),
             $changed['TaskList'],
         );
 

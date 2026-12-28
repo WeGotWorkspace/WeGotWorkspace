@@ -124,6 +124,9 @@ final class TasksJmapResult
      */
     public function __call(string $method, array $arguments): mixed
     {
+        // The REST-shaped body always answers 200: a status read would hide a SetError.
+        Assert::assertNotContains($method, ['status', 'getStatusCode'], 'Use succeeded(), assertSucceeded() or assertSetError() on a JMAP result.');
+
         if (str_starts_with($method, 'assert')) {
             $this->assertSucceeded();
         }

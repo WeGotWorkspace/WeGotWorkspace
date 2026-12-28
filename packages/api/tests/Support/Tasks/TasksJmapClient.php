@@ -194,6 +194,19 @@ final class TasksJmapClient
         return $etag;
     }
 
+    /**
+     * The current `TaskList` or `Task` state, as `/get` answers it. It stands
+     * in for the `newState` of REST `GET /tasks/tasklists/changes`.
+     */
+    public function state(string $type = 'TaskList'): string
+    {
+        [$args, $error] = $this->call($type.'/get', ['ids' => []]);
+        Assert::assertNull($error, $type.'/get failed: '.json_encode($error));
+        Assert::assertIsString($args['state'] ?? null);
+
+        return (string) $args['state'];
+    }
+
     // ---- Task lists ----------------------------------------------------------
 
     /** REST `GET /tasks/tasklists`: `{list: [...]}`. */

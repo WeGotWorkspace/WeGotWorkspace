@@ -10,12 +10,14 @@ use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
 {
     use SeedsWgwIdentity;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -43,9 +45,8 @@ final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
         $this->assertTrue($result['migrated']);
         $this->assertSame(2, $result['movedObjects']);
 
-        $inboxTasks = $this->withBearer($this->issueBearerTokenFor('mixed-user'))
-            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI)
-            ->assertOk()
+        $inboxTasks = $this->tasksAs('mixed-user')->tasksIn(InboxTaskListProvisioner::URI)
+            ->assertSucceeded()
             ->json('list');
 
         $this->assertCount(2, $inboxTasks);
@@ -89,7 +90,7 @@ final class DefaultMixedCalendarMigratorTest extends WgwDatabaseTestCase
         app(InboxTaskListProvisioner::class)->ensureForPrincipal($principalUri);
 
         $token = $this->issueBearerTokenFor('legacy-mixed');
-        $ids = collect($this->withBearer($token)->getJson('/api/v1/tasks/tasklists')->json('list'))->pluck('id')->all();
+        $ids = collect($this->tasksAs('legacy-mixed', $token)->taskLists()->json('list'))->pluck('id')->all();
         $this->assertNotContains('default', $ids);
         $this->assertContains(InboxTaskListProvisioner::URI, $ids);
     }

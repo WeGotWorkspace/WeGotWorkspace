@@ -10,6 +10,7 @@ use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Tasks\TaskListRepository;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -82,7 +83,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->withBearer($bob)->postJson('/api/v1/notes/notebooks', ['name' => 'Ideas'])->assertCreated();
         $this->dump('04 notebook');
 
-        $this->withBearer($bob)->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated();
+        // Straight to the repository the REST route used: a `/jmap` request would also
+        // provision the other apps' default collections and change the golden dumps.
+        app(TaskListRepository::class)->create('bob', ['name' => 'Chores']);
         $this->dump('05 task list');
 
         app(AddressBookProvisioner::class)->ensureForPrincipal('principals/bob', 'Bob');

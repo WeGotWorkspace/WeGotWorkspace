@@ -6,11 +6,13 @@ namespace Tests\Support\Ownership;
 
 use Illuminate\Testing\TestResponse;
 use LogicException;
+use Tests\Support\Tasks\TasksJmapClient;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * One task list and one task per ownership scope, seen from the actor
- * (TasksOwnershipTest; TaskThreadsOwnershipTest for the threads on it, #2173).
+ * (the Tasks ownership suites; TaskThreadsOwnershipTest for the threads on it,
+ * #2173). Seeded over JMAP since #3170.
  *
  * @phpstan-require-extends WgwDatabaseTestCase
  */
@@ -63,12 +65,12 @@ trait SeedsTaskListOwnershipTargets
             case Scope::GrantRevoked:
                 $this->share($owner, $ownerListId, $grantee, write: true);
                 $actorListId = $this->copyIdFor($grantee, $name);
-                $this->requestAsUsername($owner, 'PATCH', '/tasks/tasklists/'.$ownerListId, ['shareWith' => [$grantee => null]])->assertOk();
+                $this->tasksFor($owner)->updateTaskList($ownerListId, ['shareWith' => [$grantee => null]])->assertSucceeded();
                 break;
             case Scope::GrantDismissed:
                 $this->share($owner, $ownerListId, $grantee, write: true);
                 $actorListId = $this->copyIdFor($grantee, $name);
-                $this->requestAsUsername($grantee, 'DELETE', '/tasks/tasklists/'.$actorListId)->assertNoContent();
+                $this->tasksFor($grantee)->deleteTaskList($actorListId)->assertSucceeded();
                 break;
             case Scope::FormerGroup:
                 $this->leaveFormerGroup($actor);
@@ -87,32 +89,67 @@ trait SeedsTaskListOwnershipTargets
             $payload['groupSlug'] = $groupSlug;
         }
 
-        return (string) $this->requestAsUsername($owner, 'POST', '/tasks/tasklists', $payload)->assertCreated()->json('id');
+        return (string) $this->tasksFor($owner)->createTaskList($payload)->assertSucceeded()->json('id');
     }
 
     protected function createTask(string $owner, string $listId, string $title): string
     {
-        return (string) $this->requestAsUsername($owner, 'POST', '/tasks/items', [
+        return (string) $this->tasksFor($owner)->create([
             'taskListIds' => [$listId => true],
             'title' => $title,
-        ])->assertCreated()->json('id');
+        ])->assertSucceeded()->json('id');
     }
 
     protected function share(string $owner, string $listId, string $grantee, bool $write): void
     {
         $rights = $write ? ['mayWriteAll' => true] : ['mayReadItems' => true];
-        $this->requestAsUsername($owner, 'PATCH', '/tasks/tasklists/'.$listId, ['shareWith' => [$grantee => $rights]])->assertOk();
+        $this->tasksFor($owner)->updateTaskList($listId, ['shareWith' => [$grantee => $rights]])->assertSucceeded();
     }
 
     protected function copyIdFor(string $username, string $name): string
     {
-        foreach ($this->listRows($this->requestAsUsername($username, 'GET', '/tasks/tasklists')) as $row) {
+        foreach ($this->taskListRows($username) as $row) {
             if (($row['name'] ?? null) === $name) {
                 return (string) $row['id'];
             }
         }
 
         $this->fail($username.' does not see shared list '.$name);
+    }
+
+    /**
+     * Task lists and tasks as any fixture principal, over JMAP (#3170): the
+     * REST-shaped facade on `POST /jmap` with that principal's matrix token.
+     */
+    protected function tasksFor(string $username): TasksJmapClient
+    {
+        return new TasksJmapClient($username, fn (array $body): TestResponse => $this->requestAsUsername($username, 'POST', '/jmap', $body));
+    }
+
+    /**
+     * The task lists $username sees (TaskList/get), REST-shaped.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function taskListRows(string $username): array
+    {
+        $rows = $this->tasksFor($username)->taskLists()->assertSucceeded()->json('list');
+
+        return is_array($rows) ? array_values($rows) : [];
+    }
+
+    /**
+     * The ids of the tasks $username sees in a list; empty when the list is not visible.
+     *
+     * @return list<string>
+     */
+    protected function taskIdsIn(string $username, string $listId): array
+    {
+        $rows = $this->tasksFor($username)->tasksIn($listId)->json('list');
+        $ids = array_map(static fn (mixed $row): string => is_array($row) ? (string) ($row['id'] ?? '') : '', is_array($rows) ? $rows : []);
+        sort($ids);
+
+        return $ids;
     }
 
     /**
