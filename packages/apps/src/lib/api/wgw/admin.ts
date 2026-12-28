@@ -455,6 +455,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "check" }),
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok)
         throw new WgwRequestError(`POST /admin/update-jobs failed (${res.status})`, res.status);
@@ -484,6 +485,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "apply", version }),
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok) {
         if (res.status === 400 || res.status === 503) {
@@ -566,6 +568,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       const res = await wgwFetch("/admin/updates/backups", {
         method: "POST",
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (res.status === 404) {
         throw new WgwRequestError(
@@ -582,6 +585,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       const res = await wgwFetch(`/admin/backups/${encodeURIComponent(name)}`, {
         method: "GET",
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok)
         throw new WgwRequestError(`GET /admin/backups/${name} failed (${res.status})`, res.status);

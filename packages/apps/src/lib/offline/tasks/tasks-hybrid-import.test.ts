@@ -20,7 +20,7 @@ const bootstrap = createTasksAppBootstrap({
 
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
-  isFetchNetworkError: vi.fn(() => false),
+  isServerUnreachableError: vi.fn(() => false),
   subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 
@@ -36,13 +36,13 @@ vi.mock("@/lib/offline/tasks/tasks-offline-store", async (importOriginal) => {
 
 import { createTaskList, importTasksLive } from "@/lib/api/wgw/tasks";
 import { upsertTaskInCache } from "@/lib/offline/tasks/tasks-offline-store";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 
 describe("hybrid importTasks", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.mocked(readBrowserOnline).mockReturnValue(true);
-    vi.mocked(isFetchNetworkError).mockReturnValue(false);
+    vi.mocked(isServerUnreachableError).mockReturnValue(false);
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
     await db.outbox.clear();
     await tasksItemsTable(db).clear();
@@ -129,7 +129,7 @@ describe("hybrid importTasks", () => {
     it("is not queued when the network drops during the create", async () => {
       const dropped = new TypeError("Failed to fetch");
       vi.mocked(createTaskList).mockRejectedValue(dropped);
-      vi.mocked(isFetchNetworkError).mockReturnValue(true);
+      vi.mocked(isServerUnreachableError).mockReturnValue(true);
 
       await expect(
         createHybridTasksOperations(username).createTaskList!(

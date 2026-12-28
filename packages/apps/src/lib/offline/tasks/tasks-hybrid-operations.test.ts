@@ -37,7 +37,7 @@ const seededBootstrap = {
 
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
-  isFetchNetworkError: vi.fn((error: unknown) => {
+  isServerUnreachableError: vi.fn((error: unknown) => {
     if (error instanceof TypeError) {
       return error.message.toLowerCase().includes("network");
     }
