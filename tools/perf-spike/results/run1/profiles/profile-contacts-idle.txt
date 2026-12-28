@@ -1,0 +1,60 @@
+# contacts-idle
+
+## self time by function
+28108 ms  (idle)
+1623 ms  (anon) @ contacts-core/src/contacts-display-utils.ts
+720 ms  (program)
+264 ms  k @ contacts-core/src/contacts-display-utils.ts
+163 ms  (garbage collector)
+159 ms  se @ contacts-core/src/contacts-display-utils.ts
+106 ms  (anon) @ npm:dexie
+75 ms  y @ contacts-core/src/contacts-display-utils.ts
+63 ms  (anon) @ lib/offline/core/mirror-cache.ts
+59 ms  continue @ (native)
+56 ms  put @ (native)
+42 ms  get @ (native)
+28 ms  get result @ (native)
+26 ms  ie @ contacts-core/src/contacts-display-utils.ts
+20 ms  un.onsuccess @ npm:dexie
+15 ms  (anon) @ workspace-list/src/use-workspace-list-window.ts
+14 ms  Fle @ lib/models/contacts-display.ts
+13 ms  fetch @ (native)
+11 ms  getBoundingClientRect @ (native)
+11 ms  Kwe @ npm:react-dom
+10 ms  jo @ npm:dexie
+10 ms  lee @ npm:@radix-ui/react-slot
+10 ms  le @ contacts-core/src/contacts-display-utils.ts
+10 ms  $le @ lib/models/contacts-display.ts
+10 ms  $Ve @ lib/models/contacts-display.ts
+9 ms  PO @ npm:react-dom
+9 ms  (anon) @ contacts-core/src/contacts-group-utils.ts
+9 ms  tt @ contacts-core/src/contacts-group-utils.ts
+8 ms  Ke @ contacts-core/src/contacts-display-utils.ts
+8 ms  _e @ npm:react-dom
+
+## self time by source file
+2169 ms  contacts-core/src/contacts-display-utils.ts
+236 ms  (native)
+152 ms  npm:dexie
+134 ms  npm:react-dom
+64 ms  lib/offline/core/mirror-cache.ts
+40 ms  lib/models/contacts-display.ts
+25 ms  contacts-core/src/contacts-group-utils.ts
+16 ms  npm:@radix-ui/react-slot
+15 ms  workspace-list/src/use-workspace-list-window.ts
+15 ms  npm:react
+14 ms  lib/offline/contacts/contacts-offline-store.ts
+11 ms  npm:lucide-react
+9 ms  hooks/use-list-reorder-animation.ts
+8 ms  npm:@radix-ui/react-context
+4 ms  lib/rtc/session/push-heartbeat-peers.ts
+4 ms  workspace-list/src/use-workspace-list-measure.ts
+3 ms  lib/api/wgw/contacts-sync.ts
+3 ms  contacts-core/src/contacts-list-rows.ts
+3 ms  npm:@radix-ui/react-select
+3 ms  contacts-core/src/use-contacts-controller.tsx
+3 ms  lib/api/wgw/contacts.ts
+3 ms  contacts-core/src/contacts-list-panel.tsx
+3 ms  lib/api/wgw/jwt-exp.ts
+3 ms  lib/jmap-client/push/sse-reader.ts
+3 ms  lib/view-prefs-store.ts

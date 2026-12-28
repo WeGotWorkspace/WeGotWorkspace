@@ -1,0 +1,2537 @@
+{
+  "contacts": {
+    "route": "/contacts/all",
+    "cold": {
+      "readyMs": 1232,
+      "fcp": 488,
+      "lcp": 980,
+      "cls": 0.128,
+      "nav": {
+        "dcl": 245,
+        "load": 247
+      },
+      "longTasks": 3,
+      "longTaskMs": 227,
+      "maxLongTask": 113,
+      "tbt": 77,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 35,
+      "rendered": 8966,
+      "mounted": 1646,
+      "top": [
+        [
+          "?",
+          2694
+        ],
+        [
+          "Presence",
+          463
+        ],
+        [
+          "TooltipProvider",
+          310
+        ],
+        [
+          "Popper",
+          291
+        ],
+        [
+          "PopperProvider",
+          291
+        ],
+        [
+          "PopperAnchor",
+          291
+        ],
+        [
+          "ContactsListRow2",
+          275
+        ],
+        [
+          "Tooltip",
+          224
+        ]
+      ],
+      "requests": {
+        "total": 348,
+        "api": 22,
+        "assets": 326,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "2x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/events/*/state/0",
+          "4x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 7,
+        "groups": [
+          [
+            "POST /jmap ContactCard/get",
+            3
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "GET page contacts",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "POST /notifications/local-ack",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get+ContactCard/query+ContactCard/query+ContactCard/get",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "sidebar click": {
+        "wallMs": 3466,
+        "longTasks": 3,
+        "longTaskMs": 219,
+        "maxLongTask": 75,
+        "tbt": 69,
+        "interactions": 2,
+        "worstEvent": 96,
+        "p75Event": 96,
+        "commits": 17,
+        "rendered": 5044,
+        "mounted": 18,
+        "top": [
+          [
+            "?",
+            1490
+          ],
+          [
+            "Presence",
+            236
+          ],
+          [
+            "ContactsListRow2",
+            213
+          ],
+          [
+            "TooltipProvider",
+            162
+          ],
+          [
+            "Popper",
+            144
+          ],
+          [
+            "PopperProvider",
+            144
+          ],
+          [
+            "PopperAnchor",
+            144
+          ],
+          [
+            "UserAvatar",
+            126
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 3609,
+        "longTasks": 2,
+        "longTaskMs": 238,
+        "maxLongTask": 133,
+        "tbt": 138,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 49,
+        "rendered": 5684,
+        "mounted": 1626,
+        "top": [
+          [
+            "?",
+            1157
+          ],
+          [
+            "ContactsListRow2",
+            412
+          ],
+          [
+            "UserAvatar",
+            355
+          ],
+          [
+            "ListItem",
+            341
+          ],
+          [
+            "ContactUserAvatar",
+            341
+          ],
+          [
+            "ContactsListAddressBook",
+            341
+          ],
+          [
+            "CollectionColorDot",
+            341
+          ],
+          [
+            "Presence",
+            186
+          ]
+        ],
+        "requests": {
+          "total": 4,
+          "api": 4,
+          "assets": 0,
+          "duplicates": [
+            "2x GET /api/v1/jmap/events/*/state/0",
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 2,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              2
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              2
+            ]
+          ]
+        }
+      },
+      "type search 'adams'": {
+        "wallMs": 1320,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 6,
+        "worstEvent": 48,
+        "p75Event": 40,
+        "commits": 10,
+        "rendered": 1282,
+        "mounted": 76,
+        "top": [
+          [
+            "?",
+            404
+          ],
+          [
+            "Presence",
+            57
+          ],
+          [
+            "ContactsListRow2",
+            46
+          ],
+          [
+            "TooltipProvider",
+            41
+          ],
+          [
+            "Popper",
+            37
+          ],
+          [
+            "PopperProvider",
+            37
+          ],
+          [
+            "PopperAnchor",
+            37
+          ],
+          [
+            "UserAvatar",
+            33
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "clear search": {
+        "wallMs": 814,
+        "longTasks": 1,
+        "longTaskMs": 127,
+        "maxLongTask": 127,
+        "tbt": 77,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 4,
+        "rendered": 688,
+        "mounted": 107,
+        "top": [
+          [
+            "?",
+            177
+          ],
+          [
+            "ContactsListRow2",
+            41
+          ],
+          [
+            "UserAvatar",
+            31
+          ],
+          [
+            "ListItem",
+            29
+          ],
+          [
+            "ContactUserAvatar",
+            29
+          ],
+          [
+            "ContactsListAddressBook",
+            29
+          ],
+          [
+            "CollectionColorDot",
+            29
+          ],
+          [
+            "Presence",
+            27
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "open contact": {
+        "wallMs": 1863,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 15,
+        "rendered": 4940,
+        "mounted": 223,
+        "top": [
+          [
+            "?",
+            1516
+          ],
+          [
+            "ContactsListRow2",
+            211
+          ],
+          [
+            "Presence",
+            196
+          ],
+          [
+            "Popper",
+            130
+          ],
+          [
+            "PopperProvider",
+            130
+          ],
+          [
+            "PopperAnchor",
+            130
+          ],
+          [
+            "UserAvatar",
+            126
+          ],
+          [
+            "TooltipProvider",
+            125
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "open next contact": {
+        "wallMs": 1894,
+        "longTasks": 1,
+        "longTaskMs": 174,
+        "maxLongTask": 174,
+        "tbt": 124,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 17,
+        "rendered": 6573,
+        "mounted": 297,
+        "top": [
+          [
+            "?",
+            2044
+          ],
+          [
+            "ContactsListRow2",
+            262
+          ],
+          [
+            "Presence",
+            254
+          ],
+          [
+            "UserAvatar",
+            171
+          ],
+          [
+            "CollectionColorDot",
+            171
+          ],
+          [
+            "Popper",
+            168
+          ],
+          [
+            "PopperProvider",
+            168
+          ],
+          [
+            "PopperAnchor",
+            168
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 20,
+        "api": 20,
+        "assets": 0,
+        "duplicates": [
+          "7x GET /api/v1/jmap/events/*/state/0",
+          "12x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 17,
+        "groups": [
+          [
+            "POST /jmap ContactCard/get",
+            8
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            7
+          ],
+          [
+            "POST /jmap ContactCard/changes",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/changes",
+            1
+          ]
+        ]
+      },
+      "longTasks": 9,
+      "longTaskMs": 1911,
+      "maxLongTask": 249,
+      "tbt": 1461,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 46,
+      "rendered": 29789,
+      "mounted": 302,
+      "top": [
+        [
+          "?",
+          9224
+        ],
+        [
+          "ContactsListRow2",
+          1366
+        ],
+        [
+          "Presence",
+          1104
+        ],
+        [
+          "UserAvatar",
+          805
+        ],
+        [
+          "CollectionColorDot",
+          805
+        ],
+        [
+          "ContactUserAvatar",
+          735
+        ],
+        [
+          "Popper",
+          734
+        ],
+        [
+          "PopperProvider",
+          734
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 818,
+      "fcp": 324,
+      "lcp": 816,
+      "cls": 0,
+      "nav": {
+        "dcl": 140,
+        "load": 141
+      },
+      "longTasks": 5,
+      "longTaskMs": 953,
+      "maxLongTask": 269,
+      "tbt": 703,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 37,
+      "rendered": 10483,
+      "mounted": 1609,
+      "top": [
+        [
+          "?",
+          3168
+        ],
+        [
+          "Presence",
+          532
+        ],
+        [
+          "TooltipProvider",
+          346
+        ],
+        [
+          "Popper",
+          336
+        ],
+        [
+          "PopperProvider",
+          336
+        ],
+        [
+          "PopperAnchor",
+          336
+        ],
+        [
+          "ContactsListRow2",
+          333
+        ],
+        [
+          "Tooltip",
+          248
+        ]
+      ],
+      "requests": {
+        "total": 20,
+        "api": 16,
+        "assets": 4,
+        "duplicates": [
+          "3x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/events/*/state/0",
+          "6x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 9,
+        "groups": [
+          [
+            "GET /jmap/session",
+            3
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/changes",
+            2
+          ],
+          [
+            "HEAD page ",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/changes",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  },
+  "drive": {
+    "route": "/drive?view=folder&path=My%20Drive%2FSpike%20Big%20Folder",
+    "cold": {
+      "readyMs": 5367,
+      "fcp": 460,
+      "lcp": 5368,
+      "cls": 0,
+      "nav": {
+        "dcl": 243,
+        "load": 244
+      },
+      "longTasks": 6,
+      "longTaskMs": 433,
+      "maxLongTask": 98,
+      "tbt": 133,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 52,
+      "rendered": 35076,
+      "mounted": 6719,
+      "top": [
+        [
+          "?",
+          10405
+        ],
+        [
+          "Presence",
+          1667
+        ],
+        [
+          "Popper",
+          1297
+        ],
+        [
+          "PopperProvider",
+          1297
+        ],
+        [
+          "PopperAnchor",
+          1297
+        ],
+        [
+          "TooltipProvider",
+          1031
+        ],
+        [
+          "IconButton2",
+          932
+        ],
+        [
+          "DropdownMenu",
+          916
+        ]
+      ],
+      "requests": {
+        "total": 369,
+        "api": 35,
+        "assets": 334,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "3x GET /api/v1/jmap/session",
+          "2x GET /api/v1/files/starred",
+          "2x GET /api/v1/notifications?unread=1",
+          "4x GET /api/v1/files/context",
+          "8x POST /api/v1/jmap",
+          "3x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 17,
+        "groups": [
+          [
+            "GET /files/{id}",
+            7
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            6
+          ],
+          [
+            "GET /jmap/session",
+            3
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            3
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET page drive",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "POST /notifications/local-ack",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "scroll folder (grid)": {
+        "wallMs": 4538,
+        "longTasks": 4,
+        "longTaskMs": 415,
+        "maxLongTask": 197,
+        "tbt": 215,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 78,
+        "rendered": 305040,
+        "mounted": 44617,
+        "top": [
+          [
+            "?",
+            83932
+          ],
+          [
+            "Presence",
+            12204
+          ],
+          [
+            "Popper",
+            11588
+          ],
+          [
+            "PopperProvider",
+            11588
+          ],
+          [
+            "PopperAnchor",
+            11588
+          ],
+          [
+            "IconButton2",
+            11016
+          ],
+          [
+            "DropdownMenu",
+            11016
+          ],
+          [
+            "MenuProvider",
+            11016
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /files/{id}?fallback&format&path",
+              1
+            ]
+          ]
+        }
+      },
+      "switch to list view": {
+        "wallMs": 2152,
+        "longTasks": 1,
+        "longTaskMs": 80,
+        "maxLongTask": 80,
+        "tbt": 30,
+        "interactions": 1,
+        "worstEvent": 104,
+        "p75Event": 104,
+        "commits": 5,
+        "rendered": 7987,
+        "mounted": 4030,
+        "top": [
+          [
+            "?",
+            2505
+          ],
+          [
+            "Presence",
+            357
+          ],
+          [
+            "Popper",
+            343
+          ],
+          [
+            "PopperProvider",
+            343
+          ],
+          [
+            "PopperAnchor",
+            343
+          ],
+          [
+            "IconButton2",
+            222
+          ],
+          [
+            "DropdownMenu",
+            222
+          ],
+          [
+            "MenuProvider",
+            222
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /files/{id}?fallback&format&path",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll folder (list)": {
+        "wallMs": 3589,
+        "longTasks": 2,
+        "longTaskMs": 120,
+        "maxLongTask": 60,
+        "tbt": 20,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 6,
+        "rendered": 18240,
+        "mounted": 0,
+        "top": [
+          [
+            "?",
+            5778
+          ],
+          [
+            "Presence",
+            846
+          ],
+          [
+            "Popper",
+            762
+          ],
+          [
+            "PopperProvider",
+            762
+          ],
+          [
+            "PopperAnchor",
+            762
+          ],
+          [
+            "IconButton2",
+            468
+          ],
+          [
+            "DropdownMenu",
+            468
+          ],
+          [
+            "MenuProvider",
+            468
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /files/{id}?fallback&format&path",
+              1
+            ]
+          ]
+        }
+      },
+      "type search 'audit'": {
+        "wallMs": 1326,
+        "longTasks": 1,
+        "longTaskMs": 73,
+        "maxLongTask": 73,
+        "tbt": 23,
+        "interactions": 5,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 11,
+        "rendered": 24890,
+        "mounted": 3402,
+        "top": [
+          [
+            "?",
+            7864
+          ],
+          [
+            "Presence",
+            1139
+          ],
+          [
+            "Popper",
+            1055
+          ],
+          [
+            "PopperProvider",
+            1055
+          ],
+          [
+            "PopperAnchor",
+            1055
+          ],
+          [
+            "IconButton2",
+            665
+          ],
+          [
+            "DropdownMenu",
+            660
+          ],
+          [
+            "MenuProvider",
+            660
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /files?limit&search",
+              1
+            ]
+          ]
+        }
+      },
+      "clear search": {
+        "wallMs": 818,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 5,
+        "rendered": 109293,
+        "mounted": 100849,
+        "top": [
+          [
+            "?",
+            33815
+          ],
+          [
+            "Presence",
+            4834
+          ],
+          [
+            "Popper",
+            4806
+          ],
+          [
+            "PopperProvider",
+            4806
+          ],
+          [
+            "PopperAnchor",
+            4806
+          ],
+          [
+            "IconButton2",
+            3191
+          ],
+          [
+            "DropdownMenu",
+            3190
+          ],
+          [
+            "MenuProvider",
+            3190
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "sidebar click": {
+        "wallMs": 3649,
+        "longTasks": 5,
+        "longTaskMs": 1929,
+        "maxLongTask": 1304,
+        "tbt": 1679,
+        "interactions": 3,
+        "worstEvent": 64,
+        "p75Event": 64,
+        "commits": 20,
+        "rendered": 27342,
+        "mounted": 3551,
+        "top": [
+          [
+            "?",
+            8650
+          ],
+          [
+            "Presence",
+            1302
+          ],
+          [
+            "Popper",
+            1126
+          ],
+          [
+            "PopperProvider",
+            1126
+          ],
+          [
+            "PopperAnchor",
+            1126
+          ],
+          [
+            "DropdownMenu",
+            672
+          ],
+          [
+            "MenuProvider",
+            672
+          ],
+          [
+            "IconButton2",
+            648
+          ]
+        ],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /files/{id}?fallback&format&path",
+              2
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "select file": {
+        "error": "TimeoutError: locator.click: Timeout 15000ms exceeded."
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 14,
+        "api": 14,
+        "assets": 0,
+        "duplicates": [
+          "7x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 6,
+        "groups": [
+          [
+            "GET /files/{id}?fallback&format&path",
+            7
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            7
+          ]
+        ]
+      },
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 14,
+      "rendered": 8036,
+      "mounted": 0,
+      "top": [
+        [
+          "?",
+          2758
+        ],
+        [
+          "Presence",
+          462
+        ],
+        [
+          "TooltipProvider",
+          336
+        ],
+        [
+          "Popper",
+          266
+        ],
+        [
+          "PopperProvider",
+          266
+        ],
+        [
+          "PopperAnchor",
+          266
+        ],
+        [
+          "Tooltip",
+          196
+        ],
+        [
+          "TooltipTrigger",
+          196
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 1208,
+      "fcp": 316,
+      "lcp": 988,
+      "cls": 0,
+      "nav": {
+        "dcl": 139,
+        "load": 140
+      },
+      "longTasks": 8,
+      "longTaskMs": 888,
+      "maxLongTask": 246,
+      "tbt": 488,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 44,
+      "rendered": 21836,
+      "mounted": 3342,
+      "top": [
+        [
+          "?",
+          6970
+        ],
+        [
+          "Presence",
+          1119
+        ],
+        [
+          "Popper",
+          873
+        ],
+        [
+          "PopperProvider",
+          873
+        ],
+        [
+          "PopperAnchor",
+          873
+        ],
+        [
+          "TooltipProvider",
+          608
+        ],
+        [
+          "IconButton2",
+          450
+        ],
+        [
+          "DropdownMenu",
+          448
+        ]
+      ],
+      "requests": {
+        "total": 26,
+        "api": 25,
+        "assets": 1,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "3x GET /api/v1/files/starred",
+          "2x GET /api/v1/notifications?unread=1",
+          "3x GET /api/v1/files/context",
+          "2x GET /api/v1/jmap/events/*/state/0",
+          "6x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 12,
+        "groups": [
+          [
+            "GET /files/{id}",
+            6
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            5
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "HEAD page ",
+            1
+          ],
+          [
+            "GET /jmap/session",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "POST /jmap FileNode/changes",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  },
+  "navigation": {
+    "first → Calendar": {
+      "shownMs": 560,
+      "settledMs": 15564,
+      "longTasks": 27,
+      "longTaskMs": 13823,
+      "maxLongTask": 2147,
+      "tbt": 12473,
+      "interactions": 1,
+      "worstEvent": 104,
+      "p75Event": 104,
+      "commits": 33,
+      "rendered": 13732,
+      "mounted": 1659,
+      "top": [
+        [
+          "?",
+          4771
+        ],
+        [
+          "Presence",
+          769
+        ],
+        [
+          "Popper",
+          535
+        ],
+        [
+          "PopperProvider",
+          535
+        ],
+        [
+          "PopperAnchor",
+          535
+        ],
+        [
+          "TooltipProvider",
+          532
+        ],
+        [
+          "Tooltip",
+          403
+        ],
+        [
+          "TooltipTrigger",
+          403
+        ]
+      ],
+      "requests": {
+        "total": 41,
+        "api": 41,
+        "assets": 0,
+        "duplicates": [
+          "2x GET /api/v1/jmap/session",
+          "4x GET /api/v1/calendars/scheduling/notifications",
+          "29x POST /api/v1/jmap",
+          "4x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 35,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/get",
+            14
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            5
+          ],
+          [
+            "GET /calendars/{id}/notifications",
+            4
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            4
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "POST /jmap Calendar/get",
+            2
+          ],
+          [
+            "POST /jmap TaskList/get+Task/query+Task/get",
+            2
+          ],
+          [
+            "POST /jmap Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/query+CalendarEvent/get",
+            2
+          ],
+          [
+            "GET /calendars/{id}/invitees",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get+ContactCard/query+ContactCard/query+ContactCard/get",
+            1
+          ],
+          [
+            "GET /calendars/{id}",
+            1
+          ],
+          [
+            "POST /jmap TeamMember/get",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Contacts": {
+      "shownMs": 1591,
+      "settledMs": 2125,
+      "longTasks": 3,
+      "longTaskMs": 1560,
+      "maxLongTask": 1302,
+      "tbt": 1410,
+      "interactions": 1,
+      "worstEvent": 1312,
+      "p75Event": 1312,
+      "commits": 15,
+      "rendered": 2755,
+      "mounted": 650,
+      "top": [
+        [
+          "?",
+          923
+        ],
+        [
+          "Presence",
+          165
+        ],
+        [
+          "Popper",
+          110
+        ],
+        [
+          "PopperProvider",
+          110
+        ],
+        [
+          "PopperAnchor",
+          110
+        ],
+        [
+          "TooltipProvider",
+          108
+        ],
+        [
+          "Tooltip",
+          85
+        ],
+        [
+          "TooltipTrigger",
+          85
+        ]
+      ],
+      "requests": {
+        "total": 2,
+        "api": 2,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "POST /jmap Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get",
+            1
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Notes": {
+      "shownMs": 153,
+      "settledMs": 154,
+      "longTasks": 1,
+      "longTaskMs": 53,
+      "maxLongTask": 53,
+      "tbt": 3,
+      "interactions": 1,
+      "worstEvent": 48,
+      "p75Event": 48,
+      "commits": 9,
+      "rendered": 1491,
+      "mounted": 656,
+      "top": [
+        [
+          "?",
+          468
+        ],
+        [
+          "Presence",
+          94
+        ],
+        [
+          "Popper",
+          60
+        ],
+        [
+          "PopperProvider",
+          60
+        ],
+        [
+          "PopperAnchor",
+          60
+        ],
+        [
+          "TooltipProvider",
+          59
+        ],
+        [
+          "Tooltip",
+          46
+        ],
+        [
+          "TooltipTrigger",
+          46
+        ]
+      ],
+      "requests": {
+        "total": 5,
+        "api": 5,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /notes/items?notebookId",
+            4
+          ],
+          [
+            "GET /notes/notebooks",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Tasks": {
+      "shownMs": 129,
+      "settledMs": 131,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 1,
+      "worstEvent": 32,
+      "p75Event": 32,
+      "commits": 9,
+      "rendered": 2401,
+      "mounted": 764,
+      "top": [
+        [
+          "?",
+          790
+        ],
+        [
+          "Presence",
+          151
+        ],
+        [
+          "TooltipProvider",
+          95
+        ],
+        [
+          "Popper",
+          87
+        ],
+        [
+          "PopperProvider",
+          87
+        ],
+        [
+          "PopperAnchor",
+          87
+        ],
+        [
+          "Tooltip",
+          68
+        ],
+        [
+          "TooltipTrigger",
+          68
+        ]
+      ],
+      "requests": {
+        "total": 1,
+        "api": 1,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Drive": {
+      "shownMs": 407,
+      "settledMs": 407,
+      "longTasks": 1,
+      "longTaskMs": 109,
+      "maxLongTask": 109,
+      "tbt": 59,
+      "interactions": 1,
+      "worstEvent": 24,
+      "p75Event": 24,
+      "commits": 13,
+      "rendered": 4063,
+      "mounted": 815,
+      "top": [
+        [
+          "?",
+          1377
+        ],
+        [
+          "Presence",
+          244
+        ],
+        [
+          "TooltipProvider",
+          164
+        ],
+        [
+          "Popper",
+          138
+        ],
+        [
+          "PopperProvider",
+          138
+        ],
+        [
+          "PopperAnchor",
+          138
+        ],
+        [
+          "Tooltip",
+          106
+        ],
+        [
+          "TooltipTrigger",
+          106
+        ]
+      ],
+      "requests": {
+        "total": 6,
+        "api": 6,
+        "assets": 0,
+        "duplicates": [
+          "2x GET /api/v1/files/context",
+          "3x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 3,
+        "groups": [
+          [
+            "GET /files/{id}",
+            3
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            3
+          ]
+        ]
+      }
+    },
+    "first → Docs": {
+      "shownMs": 121,
+      "settledMs": 122,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 1,
+      "worstEvent": 24,
+      "p75Event": 24,
+      "commits": 15,
+      "rendered": 4010,
+      "mounted": 828,
+      "top": [
+        [
+          "?",
+          1292
+        ],
+        [
+          "Presence",
+          271
+        ],
+        [
+          "TooltipProvider",
+          173
+        ],
+        [
+          "Popper",
+          141
+        ],
+        [
+          "PopperProvider",
+          141
+        ],
+        [
+          "PopperAnchor",
+          141
+        ],
+        [
+          "Tooltip",
+          110
+        ],
+        [
+          "TooltipTrigger",
+          110
+        ]
+      ],
+      "requests": {
+        "total": 6,
+        "api": 6,
+        "assets": 0,
+        "duplicates": [
+          "2x GET /api/v1/files/starred"
+        ],
+        "duplicateCount": 1,
+        "groups": [
+          [
+            "GET /files/{id}",
+            3
+          ],
+          [
+            "GET /search/results?categories[]&categories[]&extensions[]&extensions[]&extensions[]&extensions[]&extensions[]&limit&sources[]",
+            1
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            1
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Sheets": {
+      "shownMs": 144,
+      "settledMs": 145,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 1,
+      "worstEvent": 32,
+      "p75Event": 32,
+      "commits": 15,
+      "rendered": 4297,
+      "mounted": 807,
+      "top": [
+        [
+          "?",
+          1382
+        ],
+        [
+          "Presence",
+          295
+        ],
+        [
+          "TooltipProvider",
+          184
+        ],
+        [
+          "Popper",
+          147
+        ],
+        [
+          "PopperProvider",
+          147
+        ],
+        [
+          "PopperAnchor",
+          147
+        ],
+        [
+          "Tooltip",
+          114
+        ],
+        [
+          "TooltipTrigger",
+          114
+        ]
+      ],
+      "requests": {
+        "total": 3,
+        "api": 3,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /files/{id}",
+            2
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Meet": {
+      "shownMs": 153,
+      "settledMs": 153,
+      "longTasks": 1,
+      "longTaskMs": 66,
+      "maxLongTask": 66,
+      "tbt": 16,
+      "interactions": 1,
+      "worstEvent": 24,
+      "p75Event": 24,
+      "commits": 10,
+      "rendered": 1323,
+      "mounted": 594,
+      "top": [
+        [
+          "?",
+          431
+        ],
+        [
+          "Presence",
+          73
+        ],
+        [
+          "Popper",
+          49
+        ],
+        [
+          "PopperProvider",
+          49
+        ],
+        [
+          "PopperAnchor",
+          49
+        ],
+        [
+          "TooltipProvider",
+          33
+        ],
+        [
+          "Tooltip",
+          29
+        ],
+        [
+          "TooltipTrigger",
+          29
+        ]
+      ],
+      "requests": {
+        "total": 3,
+        "api": 3,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /chat/dm-people",
+            1
+          ],
+          [
+            "GET /calendars/{id}/invitees",
+            1
+          ]
+        ]
+      }
+    },
+    "first → Dashboard": {
+      "error": "TimeoutError: page.waitForURL: Timeout 20000ms exceeded."
+    },
+    "second → Calendar": {
+      "shownMs": 176,
+      "settledMs": 176,
+      "longTasks": 1,
+      "longTaskMs": 98,
+      "maxLongTask": 98,
+      "tbt": 48,
+      "interactions": 1,
+      "worstEvent": 112,
+      "p75Event": 112,
+      "commits": 9,
+      "rendered": 2598,
+      "mounted": 735,
+      "top": [
+        [
+          "?",
+          899
+        ],
+        [
+          "Presence",
+          143
+        ],
+        [
+          "Popper",
+          95
+        ],
+        [
+          "PopperProvider",
+          95
+        ],
+        [
+          "PopperAnchor",
+          95
+        ],
+        [
+          "TooltipProvider",
+          81
+        ],
+        [
+          "Tooltip",
+          67
+        ],
+        [
+          "TooltipTrigger",
+          67
+        ]
+      ],
+      "requests": {
+        "total": 4,
+        "api": 4,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /jmap/session",
+            1
+          ],
+          [
+            "GET /calendars/{id}/notifications",
+            1
+          ],
+          [
+            "GET /calendars/{id}/invitees",
+            1
+          ],
+          [
+            "POST /jmap Calendar/get",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Contacts": {
+      "shownMs": 151,
+      "settledMs": 151,
+      "longTasks": 1,
+      "longTaskMs": 95,
+      "maxLongTask": 95,
+      "tbt": 45,
+      "interactions": 1,
+      "worstEvent": 112,
+      "p75Event": 112,
+      "commits": 7,
+      "rendered": 1658,
+      "mounted": 636,
+      "top": [
+        [
+          "?",
+          557
+        ],
+        [
+          "Presence",
+          99
+        ],
+        [
+          "Popper",
+          61
+        ],
+        [
+          "PopperProvider",
+          61
+        ],
+        [
+          "PopperAnchor",
+          61
+        ],
+        [
+          "TooltipProvider",
+          55
+        ],
+        [
+          "Tooltip",
+          45
+        ],
+        [
+          "TooltipTrigger",
+          45
+        ]
+      ],
+      "requests": {
+        "total": 1,
+        "api": 1,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Notes": {
+      "shownMs": 101,
+      "settledMs": 102,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 1,
+      "worstEvent": 64,
+      "p75Event": 64,
+      "commits": 7,
+      "rendered": 1289,
+      "mounted": 679,
+      "top": [
+        [
+          "?",
+          407
+        ],
+        [
+          "Presence",
+          80
+        ],
+        [
+          "Popper",
+          48
+        ],
+        [
+          "PopperProvider",
+          48
+        ],
+        [
+          "PopperAnchor",
+          48
+        ],
+        [
+          "TooltipProvider",
+          47
+        ],
+        [
+          "Tooltip",
+          35
+        ],
+        [
+          "TooltipTrigger",
+          35
+        ]
+      ],
+      "requests": {
+        "total": 1,
+        "api": 1,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/query+CalendarEvent/get",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Tasks": {
+      "shownMs": 104,
+      "settledMs": 104,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 1,
+      "worstEvent": 64,
+      "p75Event": 64,
+      "commits": 7,
+      "rendered": 1835,
+      "mounted": 764,
+      "top": [
+        [
+          "?",
+          600
+        ],
+        [
+          "Presence",
+          114
+        ],
+        [
+          "TooltipProvider",
+          71
+        ],
+        [
+          "Popper",
+          66
+        ],
+        [
+          "PopperProvider",
+          66
+        ],
+        [
+          "PopperAnchor",
+          66
+        ],
+        [
+          "Tooltip",
+          50
+        ],
+        [
+          "TooltipTrigger",
+          50
+        ]
+      ],
+      "requests": {
+        "total": 2,
+        "api": 2,
+        "assets": 0,
+        "duplicates": [
+          "2x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 1,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/get",
+            2
+          ]
+        ]
+      }
+    },
+    "second → Drive": {
+      "shownMs": 146,
+      "settledMs": 147,
+      "longTasks": 1,
+      "longTaskMs": 57,
+      "maxLongTask": 57,
+      "tbt": 7,
+      "interactions": 1,
+      "worstEvent": 64,
+      "p75Event": 64,
+      "commits": 11,
+      "rendered": 4062,
+      "mounted": 815,
+      "top": [
+        [
+          "?",
+          1377
+        ],
+        [
+          "Presence",
+          244
+        ],
+        [
+          "TooltipProvider",
+          164
+        ],
+        [
+          "Popper",
+          138
+        ],
+        [
+          "PopperProvider",
+          138
+        ],
+        [
+          "PopperAnchor",
+          138
+        ],
+        [
+          "Tooltip",
+          106
+        ],
+        [
+          "TooltipTrigger",
+          106
+        ]
+      ],
+      "requests": {
+        "total": 6,
+        "api": 6,
+        "assets": 0,
+        "duplicates": [
+          "3x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 2,
+        "groups": [
+          [
+            "GET /files/{id}",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/get",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Docs": {
+      "shownMs": 128,
+      "settledMs": 128,
+      "longTasks": 1,
+      "longTaskMs": 56,
+      "maxLongTask": 56,
+      "tbt": 6,
+      "interactions": 1,
+      "worstEvent": 80,
+      "p75Event": 80,
+      "commits": 14,
+      "rendered": 4919,
+      "mounted": 824,
+      "top": [
+        [
+          "?",
+          1586
+        ],
+        [
+          "Presence",
+          337
+        ],
+        [
+          "TooltipProvider",
+          213
+        ],
+        [
+          "Popper",
+          171
+        ],
+        [
+          "PopperProvider",
+          171
+        ],
+        [
+          "PopperAnchor",
+          171
+        ],
+        [
+          "Tooltip",
+          134
+        ],
+        [
+          "TooltipTrigger",
+          134
+        ]
+      ],
+      "requests": {
+        "total": 8,
+        "api": 8,
+        "assets": 0,
+        "duplicates": [
+          "4x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 3,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/get",
+            3
+          ],
+          [
+            "GET /files/{id}",
+            2
+          ],
+          [
+            "GET /settings/state",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Sheets": {
+      "shownMs": 252,
+      "settledMs": 252,
+      "longTasks": 1,
+      "longTaskMs": 51,
+      "maxLongTask": 51,
+      "tbt": 1,
+      "interactions": 1,
+      "worstEvent": 64,
+      "p75Event": 64,
+      "commits": 14,
+      "rendered": 4734,
+      "mounted": 807,
+      "top": [
+        [
+          "?",
+          1529
+        ],
+        [
+          "Presence",
+          326
+        ],
+        [
+          "TooltipProvider",
+          201
+        ],
+        [
+          "Popper",
+          160
+        ],
+        [
+          "PopperProvider",
+          160
+        ],
+        [
+          "PopperAnchor",
+          160
+        ],
+        [
+          "Tooltip",
+          124
+        ],
+        [
+          "TooltipTrigger",
+          124
+        ]
+      ],
+      "requests": {
+        "total": 4,
+        "api": 4,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /files/{id}",
+            2
+          ],
+          [
+            "POST /jmap FileNode/query+FileNode/get",
+            1
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Meet": {
+      "shownMs": 124,
+      "settledMs": 125,
+      "longTasks": 1,
+      "longTaskMs": 53,
+      "maxLongTask": 53,
+      "tbt": 3,
+      "interactions": 1,
+      "worstEvent": 72,
+      "p75Event": 72,
+      "commits": 9,
+      "rendered": 1322,
+      "mounted": 594,
+      "top": [
+        [
+          "?",
+          431
+        ],
+        [
+          "Presence",
+          73
+        ],
+        [
+          "Popper",
+          49
+        ],
+        [
+          "PopperProvider",
+          49
+        ],
+        [
+          "PopperAnchor",
+          49
+        ],
+        [
+          "TooltipProvider",
+          33
+        ],
+        [
+          "Tooltip",
+          29
+        ],
+        [
+          "TooltipTrigger",
+          29
+        ]
+      ],
+      "requests": {
+        "total": 2,
+        "api": 2,
+        "assets": 0,
+        "duplicates": [],
+        "duplicateCount": 0,
+        "groups": [
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /chat/dm-people",
+            1
+          ]
+        ]
+      }
+    },
+    "second → Dashboard": {
+      "error": "TimeoutError: page.waitForURL: Timeout 20000ms exceeded."
+    }
+  }
+}

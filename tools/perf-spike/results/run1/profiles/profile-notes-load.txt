@@ -1,0 +1,60 @@
+# notes-load
+
+## self time by function
+6446 ms  QB @ lib/collab/docs-collab-pending-registry.ts
+1766 ms  (idle)
+1203 ms  ylt @ lib/collab/docs-collab-pending-registry.ts
+320 ms  (program)
+295 ms  S @ lib/models/note-body-markdown.ts
+152 ms  (garbage collector)
+126 ms  xl @ lib/models/note-list-model.ts
+123 ms  Ml @ lib/models/note-list-model.ts
+99 ms  (anon) @ npm:dexie
+81 ms  $ @ lib/models/strip-markdown.ts
+72 ms  RegExp: \s+ @ (native)
+65 ms  RegExp: \s{0,2}\[.*?\]: .*?$ @ (native)
+60 ms  RegExp: ^(\n)?\s{0,}#{1,6}\s*( (.+))? +#+$|^(\n)?\s{0,}#{1,6}\s*( (.+))?$ @ (native)
+53 ms  RegExp: [ \t]<=?(?=\s) @ (native)
+50 ms  RegExp: ^(\n)?\s{0,3}>\s? @ (native)
+48 ms  RegExp: ^([\s\t]*)([*\-+]|\d+\.)\s+ @ (native)
+38 ms  RegExp: ^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$) @ (native)
+37 ms  RegExp: (^|\W)([_]+)(\S)(.*?\S)??\2($|\W) @ (native)
+36 ms  yd @ lib/api/wgw/notes-vjournal.ts
+34 ms  RegExp: \[[ xX]\]\s* @ (native)
+28 ms  (anon) @ workspace-app/src/workspace-app.tsx
+27 ms  RegExp: ^\s*[-*+]\s+\[[ xX]\]\s* @ (native)
+27 ms  RegExp: ```(?:.*)\n([\s\S]*?)``` @ (native)
+24 ms  RegExp: (`{3,})(.*?)\1 @ (native)
+23 ms  PO @ npm:react-dom
+21 ms  RegExp: \[\^.+?\](: .*?$)? @ (native)
+21 ms  (anon) @ index-uMDEeU92.js
+20 ms  M_t @ lib/collab/docs-collab-pending-registry.ts
+19 ms  RegExp: ~{3}.*\n @ (native)
+18 ms  RegExp: \n={2,} @ (native)
+
+## self time by source file
+7680 ms  lib/collab/docs-collab-pending-registry.ts
+707 ms  (native)
+317 ms  lib/models/note-body-markdown.ts
+256 ms  lib/models/note-list-model.ts
+136 ms  npm:react-dom
+129 ms  npm:dexie
+90 ms  lib/models/strip-markdown.ts
+51 ms  lib/api/wgw/notes-vjournal.ts
+28 ms  workspace-app/src/workspace-app.tsx
+21 ms  index-uMDEeU92.js
+20 ms  lib/offline/notes/notes-offline-store.ts
+16 ms  npm:@js-temporal/polyfill
+15 ms  lib/api/wgw/http.ts
+14 ms  lib/offline/notes/notes-collab-rooms.ts
+12 ms  npm:tailwind-merge
+12 ms  npm:react
+12 ms  npm:@tanstack/router-core
+11 ms  notes-core/src/use-notes-pending-sync.ts
+11 ms  notifications-core/src/notifications-provider.tsx
+10 ms  storage-mode-change-CsboCkTt.js
+9 ms  lib/api/wgw/rtc.ts
+8 ms  lib/offline/core/mirror-cache.ts
+8 ms  lib/offline/core/offline-path.ts
+7 ms  text-editor-extensions-Ctdeqifx.js
+7 ms  lib/api/wgw/jwt-exp.ts

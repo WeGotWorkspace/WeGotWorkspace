@@ -1,0 +1,60 @@
+# docs-type
+
+## self time by function
+5512 ms  atBlank @ npm:prosemirror-markdown
+3141 ms  render @ npm:prosemirror-markdown
+2370 ms  (idle)
+1267 ms  (garbage collector)
+504 ms  (program)
+111 ms  esc @ npm:prosemirror-markdown
+109 ms  Ewe @ npm:react-dom
+91 ms  getBoundingClientRect @ (native)
+66 ms  forEach @ npm:prosemirror-model
+65 ms  flushClose @ npm:prosemirror-markdown
+64 ms  G4 @ npm:tiptap-markdown
+56 ms  nodesBetween @ npm:prosemirror-model
+52 ms  is @ npm:react-dom
+47 ms  render @ npm:tiptap-markdown
+47 ms  Ui @ docs-core/src/collab/docs-collab-workspace-utils.ts
+30 ms  RH @ npm:react-dom
+26 ms  fetch @ (native)
+24 ms  i @ npm:prosemirror-markdown
+23 ms  (anon) @ npm:@radix-ui/react-context
+23 ms  text @ npm:prosemirror-markdown
+23 ms  (anon) @ npm:@tiptap/core
+23 ms  Kwe @ npm:react-dom
+23 ms  querySelectorAll @ (native)
+22 ms  VC @ npm:@tiptap/y-tiptap
+21 ms  (anon) @ npm:dexie
+19 ms  ki @ npm:prosemirror-model
+19 ms  lee @ npm:@radix-ui/react-slot
+17 ms  get nodeSize @ npm:prosemirror-model
+17 ms  R @ npm:@tiptap/core
+16 ms  PO @ npm:react-dom
+
+## self time by source file
+8895 ms  npm:prosemirror-markdown
+444 ms  npm:react-dom
+308 ms  (native)
+220 ms  npm:prosemirror-model
+147 ms  npm:tiptap-markdown
+113 ms  npm:@tiptap/core
+86 ms  npm:yjs
+85 ms  npm:@tiptap/y-tiptap
+84 ms  npm:prosemirror-view
+50 ms  npm:dexie
+47 ms  docs-core/src/collab/docs-collab-workspace-utils.ts
+35 ms  npm:lib0
+28 ms  npm:@radix-ui/react-slot
+27 ms  npm:react
+26 ms  npm:@radix-ui/react-context
+24 ms  npm:lucide-react
+16 ms  npm:tiptap-track-changes
+15 ms  npm:tiptap-pagination-plus
+13 ms  docs-core/src/docs-outline-sidebar.tsx
+12 ms  npm:prosemirror-state
+12 ms  docs-core/src/docs-outline.ts
+11 ms  npm:linkifyjs
+8 ms  npm:@radix-ui/react-tooltip
+7 ms  text-editor-core/src/text-editor-page-break-fill.ts
+7 ms  lib/api/wgw/jwt-exp.ts

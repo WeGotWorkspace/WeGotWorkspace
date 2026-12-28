@@ -1,0 +1,49 @@
+   235 ms  >  GET /settings/state 
+   409 ms  >  HEAD /health 
+   409 ms  >  GET /notifications?unread=1 
+   425 ms  >  GET /projects 
+   425 ms  >  GET /jmap/session 
+   425 ms  >  GET /me 
+   429 ms  <  200 /settings/state (75 ms)
+   429 ms  <  200 /health (13 ms)
+   457 ms  >  GET /rooms/p_groups.team/configuration 
+   463 ms  <  200 /notifications (46 ms)
+   475 ms  >  POST /notifications/local-ack 
+   476 ms  <  200 /me (38 ms)
+   483 ms  >  GET /jmap/session 
+   483 ms  <  200 /jmap/session (43 ms)
+   491 ms  >  GET /jmap/events/*/state/0 
+   492 ms  <  200 /rooms/p_groups.team/configuration (30 ms)
+   525 ms  <  200 /jmap/session (36 ms)
+   526 ms  <  204 /notifications/local-ack (46 ms)
+   530 ms  >  POST /jmap TaskList/get+Task/query+Task/get
+   555 ms  >  GET /notifications?unread=1 
+   556 ms  <  200 /jmap/events/*/state/0 (48 ms)
+   557 ms  <  200 /projects (134 ms)
+   603 ms  >  GET /settings/state 
+   604 ms  <  200 /notifications (50 ms)
+   628 ms  <  200 /settings/state (25 ms)
+   654 ms  >  POST /rooms/p_groups.team/participants 
+   688 ms  <  200 /rooms/p_groups.team/participants (32 ms)
+  1085 ms  >  GET /rooms/p_groups.team/events?peerId=admin-d527b4&since=0 
+  1114 ms  <  200 /rooms/p_groups.team/events (26 ms)
+  2299 ms  <  200 /jmap (1771 ms)
+  2301 ms  >  POST /jmap Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get
+  3559 ms  >  GET /jmap/events/*/state/0 
+  3559 ms  >  GET /jmap/events/*/state/0  [sw]
+  3598 ms  <  200 /jmap/events/*/state/0 (38 ms)
+  3599 ms  <  200 /jmap/events/*/state/0 (40 ms)
+  4001 ms  >  GET /rooms/p_groups.team/events?peerId=admin-d527b4&since=0&sig=da39a3ee5e6b4b0d3255bfef956 
+  4001 ms  >  GET /rooms/p_groups.team/events?peerId=admin-d527b4&since=0&sig=da39a3ee5e6b4b0d3255bfef956  [sw]
+  4028 ms  <  204 /rooms/p_groups.team/events (26 ms)
+  4028 ms  <  204 /rooms/p_groups.team/events (28 ms)
+  6601 ms  >  GET /jmap/events/*/state/0 
+  6601 ms  >  GET /jmap/events/*/state/0  [sw]
+  6643 ms  <  200 /jmap/events/*/state/0 (40 ms)
+  6644 ms  <  200 /jmap/events/*/state/0 (41 ms)
+  9645 ms  >  GET /jmap/events/*/state/0 
+  9645 ms  >  GET /jmap/events/*/state/0  [sw]
+  9686 ms  <  200 /jmap/events/*/state/0 (39 ms)
+  9686 ms  <  200 /jmap/events/*/state/0 (40 ms)
+ 10781 ms  <  200 /jmap (8478 ms)
+ 11192 ms  == first row visible

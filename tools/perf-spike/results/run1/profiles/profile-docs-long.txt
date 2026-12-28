@@ -1,0 +1,60 @@
+# docs-long
+
+## self time by function
+1909 ms  (idle)
+1166 ms  atBlank @ npm:prosemirror-markdown
+647 ms  from @ npm:prosemirror-view
+479 ms  (program)
+351 ms  Y8 @ npm:tiptap-pagination-plus
+308 ms  (garbage collector)
+135 ms  i @ text-editor-core/src/use-text-editor-fit-scale.ts
+125 ms  Ba @ npm:tiptap-pagination-plus
+118 ms  (anon) @ npm:dexie
+35 ms  PO @ npm:react-dom
+32 ms  d @ npm:tiptap-pagination-plus
+30 ms  Mp @ npm:prosemirror-view
+17 ms  computeBox @ (native)
+17 ms  A4e @ app-sidebar/src/sidebar-status-bar.ts
+16 ms  normalizeWhiteSpace @ (native)
+16 ms  esc @ npm:prosemirror-markdown
+16 ms  (anon) @ docs-core/src/collab/docs-collab-review/docs-collab-review-markers.tsx
+15 ms  appendChild @ (native)
+14 ms  (anon) @ index-uMDEeU92.js
+13 ms  is @ npm:react-dom
+13 ms  (anon) @ npm:@tiptap/core
+12 ms  Qn @ npm:@tiptap/y-tiptap
+12 ms  pPe @ npm:@js-temporal/polyfill
+12 ms  removeChild @ (native)
+12 ms  (anon) @ npm:@radix-ui/react-menu
+11 ms  (anon) @ npm:lucide-react
+10 ms  fetch @ (native)
+10 ms  elementText @ (native)
+10 ms  g @ docs-core/src/docs-outline-sidebar.tsx
+10 ms  Pa @ npm:tiptap-pagination-plus
+
+## self time by source file
+1198 ms  npm:prosemirror-markdown
+708 ms  npm:prosemirror-view
+545 ms  npm:tiptap-pagination-plus
+207 ms  npm:react-dom
+148 ms  npm:dexie
+144 ms  (native)
+135 ms  text-editor-core/src/use-text-editor-fit-scale.ts
+59 ms  npm:yjs
+48 ms  npm:prosemirror-model
+46 ms  npm:@tiptap/core
+43 ms  npm:@tiptap/y-tiptap
+28 ms  npm:react
+27 ms  npm:lib0
+22 ms  npm:tiptap-markdown
+18 ms  npm:lucide-react
+17 ms  npm:@tanstack/router-core
+17 ms  app-sidebar/src/sidebar-status-bar.ts
+16 ms  docs-core/src/collab/docs-collab-review/docs-collab-review-markers.tsx
+14 ms  npm:@js-temporal/polyfill
+14 ms  index-uMDEeU92.js
+13 ms  lib/collab/docs-collab-utils.ts
+13 ms  npm:tailwind-merge
+12 ms  npm:@radix-ui/react-menu
+11 ms  docs-core/src/docs-outline-sidebar.tsx
+10 ms  lib/offline/drive/drive-tree-sync.ts

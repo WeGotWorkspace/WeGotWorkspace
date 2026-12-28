@@ -1,0 +1,18 @@
+{
+  "calendar": {
+    "score": 52,
+    "fcp": 1044,
+    "lcp": 1610,
+    "tbt": 27512,
+    "si": 10379,
+    "cls": 0,
+    "tti": 31851,
+    "requests": 152,
+    "transferKiB": 20163,
+    "unusedJsKiB": 48,
+    "mainThreadMs": 37012,
+    "bootupMs": 28894,
+    "domSize": 3341,
+    "finalUrl": "/calendar/month/2026-12-28"
+  }
+}

@@ -1,0 +1,60 @@
+# calendar-idle
+
+## self time by function
+5657 ms  <computed>.I9.<computed> @ npm:@js-temporal/polyfill
+4104 ms  (idle)
+2655 ms  Lu @ npm:@js-temporal/polyfill
+2475 ms  X$ @ npm:@js-temporal/polyfill
+2287 ms  (garbage collector)
+1874 ms  $ @ npm:jsbi
+1084 ms  Tne @ npm:@js-temporal/polyfill
+901 ms  (program)
+894 ms  (anon) @ npm:@js-temporal/polyfill
+862 ms  yn @ npm:@js-temporal/polyfill
+679 ms  __trim @ npm:jsbi
+507 ms  z @ npm:@js-temporal/polyfill
+426 ms  __absoluteDivLarge @ npm:jsbi
+417 ms  (anon) @ lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts
+310 ms  rW @ npm:@js-temporal/polyfill
+271 ms  fI @ npm:@js-temporal/polyfill
+267 ms  kc @ npm:@js-temporal/polyfill
+236 ms  __inplaceSub @ npm:jsbi
+222 ms  ri @ npm:@js-temporal/polyfill
+193 ms  BigInt @ npm:jsbi
+175 ms  put @ (native)
+172 ms  bh @ npm:@js-temporal/polyfill
+164 ms  multiply @ npm:jsbi
+158 ms  (anon) @ lib/offline/core/mirror-cache.ts
+155 ms  (anon) @ npm:dexie
+154 ms  cne @ npm:@js-temporal/polyfill
+149 ms  __compareToBigInt @ npm:jsbi
+140 ms  Qc @ npm:@js-temporal/polyfill
+120 ms  Xm @ npm:@js-temporal/polyfill
+98 ms  lne @ npm:@js-temporal/polyfill
+
+## self time by source file
+17947 ms  npm:@js-temporal/polyfill
+4141 ms  npm:jsbi
+563 ms  lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts
+383 ms  (native)
+249 ms  npm:dexie
+242 ms  lib/calendar-elements/TimeLine/TimeLine.ts
+208 ms  lib/offline/core/mirror-cache.ts
+127 ms  lib/calendar-elements/CalendarTimelineView/CalendarTimelineScale.ts
+95 ms  lib/calendar-elements/utils/event-display-time.ts
+89 ms  lib/calendar-elements/CalendarTimelineView/day-header-aria-label.ts
+82 ms  npm:react-dom
+74 ms  lib/calendar-elements/CalendarViewBase/renderedEvents.ts
+73 ms  lib/calendar-engine/utils/rrule-adapter.ts
+67 ms  lib/calendar-engine/core/expandEvents.ts
+60 ms  lib/calendar-engine/utils/recurrence.ts
+51 ms  npm:lit-html
+48 ms  lib/calendar-elements/CalendarTimelineView/map-timeline-events.ts
+36 ms  lib/calendar-engine/utils/epoch.ts
+31 ms  lib/calendar/calendar-render-overlay.ts
+30 ms  lib/calendar-elements/utils/Locale.ts
+30 ms  lib/calendar-elements/domain/events-api/eventMapBridge.ts
+22 ms  lib/calendar-elements/TimeLine/TimeLineCellLayers.ts
+21 ms  lib/contacts-birthdays/contact-birthdays.ts
+18 ms  lib/offline/contacts/contacts-offline-store.ts
+18 ms  lib/calendar-elements/utils/TimeFormatting.ts

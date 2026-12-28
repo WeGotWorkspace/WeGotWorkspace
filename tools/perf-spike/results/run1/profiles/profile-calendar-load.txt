@@ -1,0 +1,60 @@
+# calendar-load
+
+## self time by function
+7871 ms  (idle)
+766 ms  measureLaneCaps @ lib/calendar-elements/TimeLine/TimeLine.ts
+568 ms  (program)
+503 ms  (garbage collector)
+394 ms  <computed>.I9.<computed> @ npm:@js-temporal/polyfill
+390 ms  Lu @ npm:@js-temporal/polyfill
+302 ms  X$ @ npm:@js-temporal/polyfill
+199 ms  (anon) @ npm:dexie
+177 ms  (anon) @ lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts
+170 ms  $ @ npm:jsbi
+146 ms  Tne @ npm:@js-temporal/polyfill
+111 ms  (anon) @ npm:@js-temporal/polyfill
+97 ms  yn @ npm:@js-temporal/polyfill
+76 ms  __trim @ npm:jsbi
+59 ms  Sh @ lib/calendar-elements/CalendarTimelineView/day-header-aria-label.ts
+56 ms  du @ lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts
+52 ms  (anon) @ lib/offline/core/mirror-cache.ts
+49 ms  fetch @ (native)
+47 ms  z @ npm:@js-temporal/polyfill
+47 ms  __absoluteDivLarge @ npm:jsbi
+47 ms  qd @ lib/calendar-elements/EventCard/EventCard.ts
+37 ms  un.onsuccess @ npm:dexie
+37 ms  elementText @ (native)
+35 ms  kc @ npm:@js-temporal/polyfill
+30 ms  importNode @ (native)
+30 ms  rW @ npm:@js-temporal/polyfill
+28 ms  __digit @ npm:jsbi
+28 ms  Di @ npm:@js-temporal/polyfill
+27 ms  E @ segmented-control/src/segmented-control.tsx
+25 ms  j @ npm:lit-html
+
+## self time by source file
+2142 ms  npm:@js-temporal/polyfill
+824 ms  lib/calendar-elements/TimeLine/TimeLine.ts
+547 ms  npm:jsbi
+281 ms  npm:dexie
+254 ms  (native)
+248 ms  lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts
+164 ms  npm:react-dom
+117 ms  npm:lit-html
+70 ms  lib/calendar-elements/CalendarTimelineView/day-header-aria-label.ts
+53 ms  lib/offline/core/mirror-cache.ts
+51 ms  lib/calendar-elements/EventCard/EventCard.ts
+43 ms  npm:@lit/reactive-element
+35 ms  lib/calendar-elements/utils/Locale.ts
+27 ms  segmented-control/src/segmented-control.tsx
+21 ms  calendar-core/src/calendar-event-model.ts
+21 ms  lib/calendar-elements/CalendarTimelineView/CalendarTimelineScale.ts
+18 ms  lib/offline/calendars/calendars-offline-store.ts
+15 ms  lib/jmap-client/mapping/event.ts
+14 ms  npm:rrule
+13 ms  index-uMDEeU92.js
+12 ms  npm:react
+12 ms  npm:lucide-react
+11 ms  lib/api/wgw/jwt-exp.ts
+10 ms  npm:@tanstack/router-core
+9 ms  npm:tailwind-merge
