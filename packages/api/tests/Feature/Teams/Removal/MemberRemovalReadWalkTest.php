@@ -71,7 +71,7 @@ final class MemberRemovalReadWalkTest extends WgwDatabaseTestCase
     public function test_purging_the_project_leaves_nothing_reachable_and_the_slug_is_free(): void
     {
         $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertNoContent();
 
         foreach (['bob', 'dave', 'fred', 'erin'] as $user) {
             $reads = $this->projectReads($user);

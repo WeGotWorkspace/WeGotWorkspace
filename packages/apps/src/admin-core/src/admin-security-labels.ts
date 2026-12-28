@@ -1,0 +1,66 @@
+import type {
+  AdminProtocolSignInPolicy,
+  AdminTwoFactorPolicy,
+} from "@/lib/models/admin-security-policy";
+
+/** Copy for the admin Security pane (#3049). */
+export const securityLabels = {
+  twoFactorSection: "Two-factor sign-in",
+  twoFactorLabel: "Require two-factor sign-in",
+  twoFactorDesc: "Set up at next sign-in.",
+  twoFactor: {
+    off: "Nobody",
+    admins: "Admins",
+    everyone: "Everyone",
+  } satisfies Record<AdminTwoFactorPolicy, string>,
+  protocolSection: "Calendar, contacts and files apps",
+  protocolLabel: "How apps sign in",
+  protocolDesc: "The web app is not affected.",
+  protocol: {
+    account_password_allowed: "Account password or app password",
+    app_passwords_only: "App passwords only",
+    off: "Off",
+  } satisfies Record<AdminProtocolSignInPolicy, string>,
+  graceLabel: "Grace period",
+  graceDesc: "Before a stricter rule applies.",
+  graceOption: (days: number) =>
+    days === 0 ? "Immediately" : days === 1 ? "1 day" : `${days} days`,
+  pendingNone: "Everyone it covers has two-factor on.",
+  pending: (count: number, day: string | null) =>
+    `${count} ${count === 1 ? "person has" : "people have"} not set it up yet.` +
+    (day ? ` Skipping ends ${day}.` : ""),
+  skipped: (count: number) => (count === 1 ? "skipped once" : `skipped ${count} times`),
+  accountPasswordNone: "No app signed in with an account password in the last 30 days.",
+  accountPassword: (count: number) =>
+    `${count} ${count === 1 ? "person's apps" : "people's apps"} signed in with an account password in the last 30 days.`,
+  accountPasswordDeadline: (day: string) => `From ${day} only app passwords work.`,
+  changesSection: "Recent changes",
+  changesNone: "No changes yet.",
+  settingName: {
+    two_factor_policy: "Two-factor sign-in",
+    protocol_sign_in_policy: "How apps sign in",
+    security_policy_grace_days: "Grace period",
+  } as Record<string, string>,
+  confirmCancel: "Cancel",
+  confirmTwoFactorTitle: (value: AdminTwoFactorPolicy) =>
+    value === "admins" ? "Require two-factor for admins?" : "Require two-factor for everyone?",
+  confirmTwoFactorBody: (count: number, day: string | null) =>
+    count === 0
+      ? "Everyone it covers already has two-factor on."
+      : `${count === 1 ? "This person sets" : "These people set"} it up at their next sign-in` +
+        (day ? ` and can skip it until ${day}:` : ", with no skip:"),
+  confirmAppPasswordsTitle: "Allow only app passwords?",
+  confirmAppPasswordsBody: (count: number, day: string | null) =>
+    count === 0
+      ? "No app signed in with an account password in the last 30 days."
+      : `Apps of ${count === 1 ? "this person" : "these people"} still use an account password. They get a notice to create an app password` +
+        (day ? `, which they need from ${day}:` : ", which they need now:"),
+  confirmDavOffTitle: "Turn off sign-in for apps?",
+  confirmDavOffBody: (count: number) =>
+    count === 0
+      ? "No app signed in this way in the last 30 days."
+      : `Calendar, contacts and files apps of ${count === 1 ? "this person stop" : "these people stop"} syncing at once:`,
+  confirmApply: "Apply",
+  loadFailed: "Could not read the security policy.",
+  saveFailed: "Could not save the security policy.",
+} as const;

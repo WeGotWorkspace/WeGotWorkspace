@@ -7,7 +7,7 @@ type Hit = { at: number; tab: string; group: string; blocked: boolean };
 
 /**
  * Replaces ids, tokens and query values so requests to the same endpoint land
- * in one group: `/api/v1/tasks/items?taskListId=x` → `GET /tasks/items?taskListId`.
+ * in one group: `/api/v1/files/context?path=x` → `GET /files/context?path`.
  */
 export function endpointGroup(request: Request): string {
   const url = new URL(request.url());

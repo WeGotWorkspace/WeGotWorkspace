@@ -28,10 +28,13 @@
       },
       "start": {
         "type": ["string", "null"],
-        "description": "UTC start instant when DTSTART is a date-time."
+        "format": "date-time",
+        "description": "The event's DTSTART as a UTC moment, for the notification copy; the event itself keeps its local time and timeZone."
       },
       "end": {
-        "type": ["string", "null"]
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "The event's DTEND as a UTC moment."
       },
       "location": {
         "type": ["string", "null"]

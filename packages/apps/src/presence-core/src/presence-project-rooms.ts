@@ -1,4 +1,5 @@
 import type { PresenceEnvelope } from "@/presence-core/src/presence-types";
+import { projectWakeRoom } from "@/lib/live/wake/wake-rooms";
 
 /** Logical room token for a Project's presence room (`p_projects.{id}`, #2841). */
 export const PROJECT_ROOM_PREFIX = "projects.";
@@ -7,7 +8,7 @@ export const PROJECT_ROOM_PREFIX = "projects.";
 export const PROJECT_ROOM_LINGER_MS = 30_000;
 
 export function presenceProjectRoom(projectId: string): string {
-  return `${PROJECT_ROOM_PREFIX}${projectId}`;
+  return projectWakeRoom(projectId);
 }
 
 export function isProjectRoom(room: string): boolean {

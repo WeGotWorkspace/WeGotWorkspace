@@ -367,7 +367,7 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
             'path' => $path,
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ], $extra))->assertOk();
+        ], $extra))->assertCreated();
 
         return [
             'id' => (string) $response->json('data.id'),

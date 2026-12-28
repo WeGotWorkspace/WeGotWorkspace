@@ -36,6 +36,8 @@ final class JmapSetErrors
             'stateMismatch', 'precondition_failed' => 'stateMismatch',
             // draft-ietf-jmap-calendars Calendar/set destroy without onDestroyRemoveEvents.
             'calendarHasContents' => 'calendarHasEvent',
+            // draft-ietf-jmap-tasks-07 TaskList/set destroy without onDestroyRemoveTasks.
+            'taskListHasContents' => 'taskListHasTask',
             // RFC 9610 AddressBook/set destroy without onDestroyRemoveContents.
             'addressBookHasContents' => 'addressBookHasContents',
             'notebookHasContents' => 'notebookHasContents',

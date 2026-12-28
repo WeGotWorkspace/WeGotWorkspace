@@ -7,6 +7,7 @@ namespace App\Services\Auth;
 use App\Models\AppPassword;
 use App\Models\User;
 use App\Services\Auth\Mfa\UserMfaService;
+use App\Services\Auth\Policy\SecurityPolicy;
 use Closure;
 use Illuminate\Support\Carbon;
 
@@ -24,6 +25,11 @@ use Illuminate\Support\Carbon;
  * With two-factor on (#2273) the account password is refused before the
  * caller's check runs, so a password remembered in APCu from before cannot
  * sign in either. Only app passwords work then.
+ *
+ * The admin security policy (#3049) comes first: `off` refuses every Basic
+ * sign-in, app passwords included; `app_passwords_only` after its deadline,
+ * or a two-factor policy that covers the user after its deadline, refuses the
+ * account password the same way two-factor does, before the caller's check.
  */
 final class ProtocolCredentials
 {
@@ -55,13 +61,17 @@ final class ProtocolCredentials
         if ($username === '' || $password === '') {
             return false;
         }
+        $policy = app(SecurityPolicy::class);
+        if ($policy->protocolOff()) {
+            return false;
+        }
 
         $appPassword = $this->appPasswords->match($username, $password, $client);
         if ($appPassword !== null) {
             return $this->acceptAppPassword($appPassword, $username, $audience, $scope);
         }
 
-        if ($this->mfa->isEnabled($username)) {
+        if ($this->mfa->isEnabled($username) || $policy->refusesAccountPassword($username)) {
             return false;
         }
         if (! $accountPasswordMatches() || ! $this->enabled->isEnabled($username)) {
@@ -91,7 +101,7 @@ final class ProtocolCredentials
     ): bool {
         $username = strtolower(trim($username));
         $scope = null;
-        if ($username === '' || $password === '') {
+        if ($username === '' || $password === '' || app(SecurityPolicy::class)->protocolOff()) {
             return false;
         }
 

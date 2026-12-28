@@ -88,8 +88,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     ];
 
     private const RECORD_WRITE_OPS = [
-        'POST /notifications/{id}/ack',
-        'POST /notifications/{id}/local-ack',
+        'POST /notifications/{notificationId}/ack',
+        'POST /notifications/{notificationId}/local-ack',
         'POST /notifications/push/subscriptions',
         'DELETE /notifications/push/subscriptions',
         'DELETE /settings/mcp-grants/{clientId}',
@@ -531,7 +531,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         match ($case->operation) {
             'GET /notifications' => $this->runNotificationList($case),
-            'POST /notifications/{id}/ack', 'POST /notifications/{id}/local-ack' => $this->runNotificationAck($case),
+            'POST /notifications/{notificationId}/ack', 'POST /notifications/{notificationId}/local-ack' => $this->runNotificationAck($case),
             self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH => $this->runNotificationAckBatch($case),
             self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES => $this->runQuota($case),
             'POST /notifications/push/subscriptions' => $this->runPushStore($case),
@@ -971,7 +971,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
      */
     private function grantClientIds(string $username): array
     {
-        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('grants');
+        $grants = $this->requestAsUsername($username, 'GET', '/settings/mcp-grants')->assertOk()->json('list');
 
         return array_map('strval', array_column(is_array($grants) ? $grants : [], 'clientId'));
     }
@@ -988,7 +988,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('strval', array_column((array) $response->json('grants'), 'clientId'));
+        $ids = array_map('strval', array_column((array) $response->json('list'), 'clientId'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($clientId, $ids, $case->key());
 
@@ -1058,7 +1058,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         }
 
         $response->assertOk();
-        $ids = array_map('intval', array_column((array) $response->json('appPasswords'), 'id'));
+        $ids = array_map('intval', array_column((array) $response->json('list'), 'id'));
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($id, $ids, $case->key());
 
@@ -1095,7 +1095,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             return;
         }
 
-        $ids = array_column((array) $response->assertOk()->json('devices'), 'id');
+        $ids = array_column((array) $response->assertOk()->json('list'), 'id');
         if ($case->outcome === Outcome::Allowed) {
             $this->assertContains($id, $ids, $case->key());
 
@@ -1676,6 +1676,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private function assertIdenticalAnswer(TestResponse $existing, TestResponse $unknown, OwnershipCase $case): void
     {
         $this->assertSame($existing->getStatusCode(), $unknown->getStatusCode(), $case->key().': existing and unknown targets differ.');
-        $this->assertSame($existing->json(), $unknown->json(), $case->key().': existing and unknown targets differ.');
+        // A 204 has no body to compare (#3143), so compare the raw content.
+        $this->assertSame($existing->getContent(), $unknown->getContent(), $case->key().': existing and unknown targets differ.');
     }
 }

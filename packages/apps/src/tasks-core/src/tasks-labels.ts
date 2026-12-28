@@ -206,6 +206,19 @@ export type TasksUILabels = {
   /** One alarm row, numbered from 1. */
   detailAlarm: (number: number) => string;
   assigneeLabel: string;
+  /** Subtasks (#1415): the section in a task's detail and the parent link. */
+  subtasksProgress: (done: number, total: number) => string;
+  addSubtask: string;
+  addSubtaskWaiting: string;
+  openSubtask: (title: string) => string;
+  openParentTask: (title: string) => string;
+  deleteSubtask: (title: string) => string;
+  subtaskOf: string;
+  /** The "Subtask of" field's value when the task has no parent. */
+  noParentTask: string;
+  toastSubtaskParentSet: (parentTitle: string) => string;
+  toastSubtaskParentCleared: string;
+  toastSubtaskParentUndone: string;
   assigneeUnassigned: string;
   assigneePeople: (count: number) => string;
   assigneeSearch: string;
@@ -468,6 +481,17 @@ export const defaultTasksLabels: TasksUILabels = {
   detailNotesPlaceholder: "Add notes…",
   detailAlarm: (number) => `Alarm ${number}`,
   assigneeLabel: "Assignee",
+  subtasksProgress: (done, total) => `${done} of ${total} subtasks done`,
+  addSubtask: "Add a subtask",
+  addSubtaskWaiting: "You can add subtasks once this task is saved",
+  openSubtask: (title) => `Open ${title}`,
+  openParentTask: (title) => `Open parent: ${title}`,
+  deleteSubtask: (title) => `Delete ${title}`,
+  subtaskOf: "Subtask of",
+  noParentTask: "None",
+  toastSubtaskParentSet: (parentTitle) => `Now a subtask of ${parentTitle}`,
+  toastSubtaskParentCleared: "No longer a subtask",
+  toastSubtaskParentUndone: "Subtask change undone",
   assigneeUnassigned: "Unassigned",
   assigneePeople: (count) => `${count} people`,
   assigneeSearch: "Search people",

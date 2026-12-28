@@ -37,6 +37,7 @@ final class UrgentPushService
     public function __construct(
         private readonly VapidPushService $push,
         private readonly WebPushSender $sender,
+        private readonly NotificationViews $views,
     ) {}
 
     public static function isUrgent(string $domain, string $action): bool
@@ -83,6 +84,7 @@ final class UrgentPushService
     private function send(array $notificationIds, float $started): int
     {
         $notifications = array_values(Notification::query()->whereIn('id', $notificationIds)->orderBy('id')->get()->all());
+        $this->views->prime($notifications);
         $picked = $this->pick($notifications, $this->maxSubscriptions());
 
         $messages = [];

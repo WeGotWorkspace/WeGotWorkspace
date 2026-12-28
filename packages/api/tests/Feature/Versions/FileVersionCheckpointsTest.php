@@ -276,7 +276,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         $this->withBearer($this->token)->postJson('/api/v1/files/shares', [
             'path' => '/users/alice/shared', 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => ['bob' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($this->issueBearerTokenFor('bob'))->postJson('/api/v1/files/versions/checkpoints', [
             'nodeId' => $this->nodeId('users/alice/shared/x.md'),
@@ -296,7 +296,7 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
         }
 
         $this->upload($base['versionId'], $base['sha256'], $checkpoints)->assertStatus(429);
-        $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $this->nodeId(self::DOC), 'name' => 'still fine'])->assertOk();
+        $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $this->nodeId(self::DOC), 'name' => 'still fine'])->assertCreated();
     }
 
     public function test_an_offline_restore_names_its_source(): void

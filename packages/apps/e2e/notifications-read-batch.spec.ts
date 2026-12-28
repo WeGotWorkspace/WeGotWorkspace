@@ -10,12 +10,15 @@ import {
 
 /**
  * #2154: opening a Meet DM with several unread mentions marks them all read
- * with one request, the user's other tab hears about it through push (no
+ * with one read-marker post (#2986), the user's other tab hears about it through push (no
  * reload), and a reload does not bring the rows back.
  */
 
 const SEEDED = 5;
 const ACK_URL = /\/api\/v1\/notifications\/(ack|[^/]+\/ack)$/;
+const LOCAL_ACK_URL = /\/api\/v1\/notifications\/local-ack$/;
+// Sent as POST with a method override, like the other chat writes.
+const READ_MARKER_URL = /\/api\/v1\/chat\/channels\/[^/]+\/read-marker$/;
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -71,29 +74,47 @@ test("opening a DM with unread mentions marks them read in one request, in every
     await expect(bell(tabA)).toHaveAttribute("data-count", String(SEEDED));
     await expect(bell(tabB)).toHaveAttribute("data-count", String(SEEDED));
 
-    const acks: Array<{ url: string; ids: string[] }> = [];
+    const acks: string[] = [];
+    const markers: string[][] = [];
     tabA.on("request", (request) => {
-      if (request.method() !== "POST" || !ACK_URL.test(request.url())) return;
-      const body = request.postDataJSON() as { ids?: string[] } | null;
-      acks.push({ url: request.url(), ids: body?.ids ?? [] });
+      if (request.method() !== "POST") return;
+      if (ACK_URL.test(request.url()) || LOCAL_ACK_URL.test(request.url())) {
+        acks.push(request.url());
+      } else if (READ_MARKER_URL.test(request.url())) {
+        const body = request.postDataJSON() as { notificationIds?: string[] } | null;
+        markers.push(body?.notificationIds ?? []);
+      }
     });
+    const withIds = () => markers.filter((ids) => ids.length > 0);
 
     await tabA.goto("/meet/dms/admin");
     await expect(tabA.getByText(texts[SEEDED - 1]).first()).toBeVisible();
     await expect(bell(tabA)).not.toHaveAttribute("data-count");
 
-    expect(acks).toHaveLength(1);
-    expect(acks[0].url).toMatch(/\/api\/v1\/notifications\/ack$/);
-    expect([...acks[0].ids].sort()).toEqual([...seededIds].sort());
+    // The inbox rows ride the read-marker post; no ack request goes out.
+    await expect.poll(() => withIds().length).toBe(1);
+    expect([...withIds()[0]].sort()).toEqual([...seededIds].sort());
+    expect(acks).toEqual([]);
 
     // The other tab clears without a reload: the server moved the inbox state once.
     await expect(bell(tabB)).not.toHaveAttribute("data-count");
+
+    // A new message while the DM is open is read on arrival, through the same post.
+    const arrival = `read batch ${stamp} while open`;
+    await postDm(context, adminToken, channelId, arrival);
+    await expect(tabA.getByText(arrival).first()).toBeVisible();
+    await expect.poll(() => withIds().length, { timeout: 15_000 }).toBe(2);
+    expect(withIds()[1]).toHaveLength(1);
+    await expect(bell(tabA)).not.toHaveAttribute("data-count");
+    await expect(bell(tabB)).not.toHaveAttribute("data-count");
+    expect(acks).toEqual([]);
 
     await tabA.reload();
     await expect(bell(tabA)).toBeVisible();
     await expect(bell(tabA)).not.toHaveAttribute("data-count");
     expect(await unreadRows(context.request, memberToken)).toEqual([]);
-    expect(acks).toHaveLength(1);
+    expect(withIds()).toHaveLength(2);
+    expect(acks).toEqual([]);
   } finally {
     await context.close();
   }

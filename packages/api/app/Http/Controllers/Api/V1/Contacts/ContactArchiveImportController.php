@@ -27,13 +27,15 @@ final class ContactArchiveImportController
 
     public function step(ContactArchiveStepRequest $request, string $archiveId): JsonResponse
     {
-        return response()->json($this->importer->step(
+        $result = $this->importer->step(
             $this->username($request),
             $archiveId,
             $request->sourceId(),
             $request->addressBookId(),
             $request->cursor(),
-        ));
+        );
+
+        return response()->json(self::withMapsAsObjects($result));
     }
 
     public function destroy(Request $request, string $archiveId): JsonResponse
@@ -48,5 +50,28 @@ final class ContactArchiveImportController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
         return (string) $principal['username'];
+    }
+
+    /**
+     * The step counters and the report's tallies are maps keyed by name or
+     * reason. PHP encodes an empty one as [], so send it as {} (#3120).
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private static function withMapsAsObjects(array $result): array
+    {
+        if (($result['step'] ?? null) === []) {
+            $result['step'] = new \stdClass;
+        }
+        if (is_array($result['report'] ?? null)) {
+            foreach (['cardsFailed', 'unconvertedFields', 'importFailed'] as $tally) {
+                if (($result['report'][$tally] ?? null) === []) {
+                    $result['report'][$tally] = new \stdClass;
+                }
+            }
+        }
+
+        return $result;
     }
 }

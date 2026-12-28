@@ -59,7 +59,10 @@ final class ChatMentionedNotifyTest extends WgwDatabaseTestCase
 
         $bob = Notification::query()->where('principal', 'bob')->first();
         $this->assertNotNull($bob);
-        $this->assertSame('Alice mentioned you in #general', $bob->title);
+        $this->assertSame('You were mentioned in chat', $bob->title);
+        $inbox = $this->asUser('bob')->getJson('/api/v1/notifications')->assertOk()->json('list');
+        $this->assertSame('Alice mentioned you in #general', $inbox[0]['title']);
+        $this->assertSame('hey @bob please look', $inbox[0]['body']);
     }
 
     public function test_mention_display_name_comes_from_the_server_not_the_client(): void

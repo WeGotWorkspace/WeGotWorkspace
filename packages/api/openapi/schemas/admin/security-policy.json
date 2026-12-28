@@ -1,0 +1,145 @@
+{
+  "AdminSecurityPolicyPerson": {
+    "type": "object",
+    "required": ["username", "displayName", "skips", "lastSkippedAt"],
+    "properties": {
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "skips": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Times they skipped the required two-factor setup."
+      },
+      "lastSkippedAt": {
+        "type": ["string", "null"],
+        "format": "date-time"
+      }
+    }
+  },
+  "AdminSecurityPolicyImpact": {
+    "type": "object",
+    "required": ["twoFactorPending", "davAccountPassword", "davClients"],
+    "properties": {
+      "twoFactorPending": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+        },
+        "description": "Enabled local people the two-factor value covers who have it off."
+      },
+      "davAccountPassword": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+        },
+        "description": "People without two-factor whose apps signed in over DAV or Meet with the account password in the last 30 days."
+      },
+      "davClients": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+        },
+        "description": "Only for `protocolSignIn=off`: everyone whose apps signed in over DAV or Meet Basic in the last 30 days, with either password."
+      }
+    }
+  },
+  "AdminSecurityPolicySaveRequest": {
+    "type": "object",
+    "description": "Any subset; values left out stay as they are.",
+    "properties": {
+      "twoFactor": {
+        "type": "string",
+        "enum": ["off", "admins", "everyone"]
+      },
+      "protocolSignIn": {
+        "type": "string",
+        "enum": ["account_password_allowed", "app_passwords_only", "off"]
+      },
+      "graceDays": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 90
+      }
+    }
+  },
+  "AdminSecurityPolicyChange": {
+    "type": "object",
+    "required": ["actor", "setting", "oldValue", "newValue", "at"],
+    "properties": {
+      "actor": {
+        "type": "string",
+        "description": "The admin's username, or `cli`."
+      },
+      "setting": {
+        "type": "string",
+        "enum": [
+          "two_factor_policy",
+          "protocol_sign_in_policy",
+          "security_policy_grace_days"
+        ]
+      },
+      "oldValue": {
+        "type": ["string", "null"]
+      },
+      "newValue": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "AdminSecurityPolicy": {
+    "type": "object",
+    "required": [
+      "twoFactor",
+      "protocolSignIn",
+      "graceDays",
+      "twoFactorDeadline",
+      "protocolDeadline",
+      "affected",
+      "changes"
+    ],
+    "properties": {
+      "twoFactor": {
+        "type": "string",
+        "enum": ["off", "admins", "everyone"]
+      },
+      "protocolSignIn": {
+        "type": "string",
+        "enum": ["account_password_allowed", "app_passwords_only", "off"]
+      },
+      "graceDays": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 90
+      },
+      "twoFactorDeadline": {
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When skipping the setup step ends. Null when two-factor is not required."
+      },
+      "protocolDeadline": {
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When DAV and Meet Basic stop taking the account password. Only for `app_passwords_only`."
+      },
+      "affected": {
+        "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
+      },
+      "changes": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "$ref": "#/components/schemas/AdminSecurityPolicyChange"
+        },
+        "description": "Newest first."
+      }
+    }
+  }
+}

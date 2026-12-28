@@ -48,7 +48,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
                 'alice' => ['access' => 'edit'],
             ],
         ]);
-        $create->assertOk();
+        $create->assertCreated();
         $shareId = (string) $create->json('data.id');
         $updatedAt = (string) $create->json('data.updatedAt');
         $this->assertNotSame('', (string) $create->json('data.publicToken'));
@@ -71,6 +71,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)->deleteJson('/api/v1/files/shares/'.$shareId)
             ->assertOk()
+            ->assertJsonPath('deleted', true)
             ->assertJsonPath('data', 'Deleted');
     }
 
@@ -85,7 +86,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'shareWith' => [
                 'alice' => ['access' => 'view'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
 
         $shareId = (string) $create->json('data.id');
         $stale = $this->withBearer($token)->patchJson('/api/v1/files/shares/'.$shareId, [
@@ -108,7 +109,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $this->withBearer($carolToken)->patchJson('/api/v1/files/shares/'.$shareId, [
             'updatedAt' => '2026-01-01T00:00:00Z',
@@ -129,7 +130,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $response = $this->withBearer($aliceToken)->getJson('/api/v1/files/shared-with-me');
         $response->assertOk()
@@ -152,7 +153,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($granteeToken)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertNotFound();
@@ -170,6 +171,27 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             ->assertJsonMissingPath('data.0.viaGroup');
     }
 
+    public function test_listings_send_modified_at_as_the_iso_form_of_time(): void
+    {
+        $ownerToken = $this->userBearerToken();
+        $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/shared.md',
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['carol' => ['access' => 'view']],
+        ])->assertCreated();
+
+        $children = $this->withBearer($ownerToken)->getJson('/api/v1/files/children?path=/users/bob')->assertOk()->json('list');
+        $this->assertNotEmpty($children);
+        foreach ($children as $entry) {
+            $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', $entry['time']), $entry['modifiedAt'], $entry['name']);
+        }
+
+        $shared = $this->withBearer($this->carolBearerToken())->getJson('/api/v1/files/shared-with-me')->assertOk()->json('data.0.entry');
+        $this->assertSame('shared.md', $shared['name']);
+        $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', $shared['time']), $shared['modifiedAt']);
+    }
+
     public function test_share_with_email_key_creates_pending_email_grant(): void
     {
         $token = $this->userBearerToken();
@@ -183,7 +205,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
                 'carol@example.com' => ['access' => 'view'],
             ],
         ]);
-        $create->assertOk();
+        $create->assertCreated();
 
         $shareId = (string) $create->json('data.id');
 
@@ -223,13 +245,13 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $first = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
         ]);
-        $first->assertOk()
+        $first->assertCreated()
             ->assertJsonPath('data.email', 'guest@example.com')
             ->assertJsonPath('data.access', 'view');
 
@@ -240,7 +262,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'email' => 'guest@example.com',
             'access' => 'edit',
         ]);
-        $second->assertOk()
+        $second->assertCreated()
             ->assertJsonPath('data.id', $inviteId)
             ->assertJsonPath('data.email', 'guest@example.com')
             ->assertJsonPath('data.access', 'edit');
@@ -271,7 +293,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol@example.com' => ['access' => 'view']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $grant = DriveShareGrant::query()
             ->where('share_id', $shareId)
@@ -305,14 +327,14 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'edit',
             'shareWith' => ['alice' => ['access' => 'edit']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->withBearer($token)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/SharedFolder/nested.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
 
         $this->assertSame('Renamed', app(DriveService::class)->renameItem(
             $this->drivePrincipal('bob'),
@@ -350,12 +372,12 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $created = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
 
         $grant = DriveShareGrant::query()->where('id', (string) $created->json('data.id'))->first();
         $this->assertNotNull($grant);
@@ -373,12 +395,12 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $created = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $created->json('data.id'))->invite_token_cipher;
 
         $grant = DriveShareGrant::query()->where('id', (string) $created->json('data.id'))->first();
@@ -397,12 +419,12 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $created = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $expiredToken = (string) DriveShareGrant::query()->findOrFail((string) $created->json('data.id'))->invite_token_cipher;
 
         $grant = DriveShareGrant::query()->where('id', (string) $created->json('data.id'))->first();
@@ -413,7 +435,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $resent = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $freshToken = (string) DriveShareGrant::query()->findOrFail((string) $resent->json('data.id'))->invite_token_cipher;
         $this->assertNotSame('', $freshToken);
         $this->assertNotSame($expiredToken, $freshToken);
@@ -432,13 +454,13 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $shareId = (string) $created->json('data.id');
 
         $invite = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
 
         $this->withBearer($token)->patchJson('/api/v1/files/shares/'.$shareId, [
@@ -464,13 +486,13 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $shareId = (string) $created->json('data.id');
 
         $invite = $this->withBearer($token)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'guest@example.com',
             'access' => 'view',
-        ])->assertOk();
+        ])->assertCreated();
         $expiredToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
 
         $grant = DriveShareGrant::query()->where('id', (string) $invite->json('data.id'))->first();
@@ -505,7 +527,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         DB::connection('wgw')->table('drive_shares')->where('id', $shareId)->update([
             'public_token_cipher' => 'not-a-laravel-cipher',
@@ -524,7 +546,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
 
         $publicToken = 'legacy-public-token-0123456789abcd';
         $publicId = (string) Str::uuid();

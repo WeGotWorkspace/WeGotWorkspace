@@ -1,9 +1,9 @@
 /**
  * How many remote video tiles a stage shows at once (#2465, #2815), and the
- * speech turns that bring a speaker onto the page the user looks at. Nobody
- * with the camera on is ever audio only: the grid pages everyone, and a
- * filmstrip scrolls; tiles out of view report "not shown", so their senders
- * pause video (#2464).
+ * speech turns that bring a speaker onto the grid's first screen. Nobody
+ * with the camera on is ever audio only: the grid and the filmstrip scroll,
+ * a tile for everyone; tiles out of view report "not shown", so their
+ * senders pause video (#2464).
  *
  * Speaking is detected from the audio levels this receiver already measures
  * (`useMeetSpeechLevels`): no wire message, works with old clients.
@@ -13,7 +13,7 @@
 export const MEET_VISIBLE_TILES_TUNING = {
   /**
    * Remote video tiles per device class: the most a stage of that size shows
-   * on one page. The self tile and the featured share are extra. The grid
+   * on the grid's first screen. The self tile and the featured share are extra. The grid
    * also stops at what fits the stage and at the device's tile budget
    * (#2815): a cheap phone shows about 4, a strong one about 6.
    */
@@ -22,7 +22,7 @@ export const MEET_VISIBLE_TILES_TUNING = {
   phoneMaxWidthPx: 640,
   /** Stage width (CSS px) below which the stage counts as a tablet. */
   tabletMaxWidthPx: 1024,
-  /** Speech must last this long before it moves the speaker onto the page shown (spike: 500 ms). */
+  /** Speech must last this long before it moves the speaker onto the first screen (spike: 500 ms). */
   promoteAfterMs: 500,
   /** A pause in speech shorter than this does not end a turn. */
   speechGapMs: 400,
@@ -94,11 +94,11 @@ export function meetVisibleTileLimit(deviceClass: MeetDeviceClass): number {
 }
 
 /**
- * Remote tiles per page of the grid (#2815): what fits the stage, and no more
- * than this device can play smoothly (its tile budget). The tuning override
- * replaces both.
+ * Remote tiles on the grid's first screen, before any scroll (#2815): what
+ * fits the stage, and no more than this device can play smoothly (its tile
+ * budget). The tuning override replaces both.
  */
-export function meetTilesPerPage(deviceClass: MeetDeviceClass, budget: number): number {
+export function meetFirstScreenTiles(deviceClass: MeetDeviceClass, budget: number): number {
   return (
     meetVisibleTilesOverride() ??
     Math.max(1, Math.min(MEET_VISIBLE_TILES_TUNING.limits[deviceClass], budget))

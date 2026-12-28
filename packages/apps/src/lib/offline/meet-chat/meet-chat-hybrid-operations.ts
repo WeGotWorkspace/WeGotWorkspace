@@ -58,6 +58,7 @@ import {
   zeroCachedChannelUnread,
   type MeetChatReadMarkerTarget,
 } from "@/lib/offline/meet-chat/meet-chat-read-marker";
+import { createReadMarkerCoalescer } from "@/lib/offline/meet-chat/meet-chat-read-marker-coalescer";
 import {
   enqueueChatDelete,
   enqueueChatEdit,
@@ -216,6 +217,54 @@ export function createHybridMeetChatOperations(
 ): MeetChatOperations {
   const runner = getMeetChatSyncRunner(username);
   const lastReadByChannel = new Map<string, MeetChatReadMarkerTarget>();
+
+  /**
+   * One read-marker post for `channelId`. With `notificationIds` it also marks
+   * those inbox rows read on the server (#2986) and resolves true; it then
+   * posts even when the marker did not move. Offline the marker is queued and
+   * the rows are left to the inbox's own ack (false).
+   */
+  const sendReadMarker = async (channelId: string, notificationIds: string[]): Promise<boolean> => {
+    const latest = await latestCachedMessageForChannel(username, channelId);
+    const cached = await findCachedChannelForUiId(username, channelId);
+    const unreadCount = cached?.unreadCount ?? 0;
+    const target = meetChatReadMarkerTarget(latest);
+    if (
+      notificationIds.length === 0 &&
+      shouldSkipMeetChatReadMarker(unreadCount, target, lastReadByChannel.get(channelId))
+    ) {
+      return false;
+    }
+    await zeroCachedChannelUnread(username, channelId);
+    const rememberAndQueue = async () => {
+      lastReadByChannel.set(channelId, target);
+      await enqueueChatReadMarker(username, {
+        channelId,
+        lastReadTs: target.lastReadTs,
+        lastReadUid: target.lastReadUid,
+      });
+    };
+    if (!readBrowserOnline()) {
+      await rememberAndQueue();
+      return false;
+    }
+    try {
+      const restChannelId = await resolveRestChannelId(username, channelId);
+      await putChatReadMarker(restChannelId, {
+        ...target,
+        ...(notificationIds.length ? { notificationIds } : {}),
+      });
+      await zeroCachedChannelUnread(username, channelId);
+      lastReadByChannel.set(channelId, target);
+      await runner.flush();
+      return notificationIds.length > 0;
+    } catch (error) {
+      if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
+      await rememberAndQueue();
+      return false;
+    }
+  };
+  const readMarkers = createReadMarkerCoalescer(sendReadMarker);
 
   const sendMessageHybrid = async (
     channelId: string,
@@ -514,37 +563,18 @@ export function createHybridMeetChatOperations(
     searchSharePrincipals: (query) => searchCollectionSharePrincipals(query, username),
     markChannelRead: async (channelId) => {
       if (!channelId) return;
-      const latest = await latestCachedMessageForChannel(username, channelId);
       const cached = await findCachedChannelForUiId(username, channelId);
-      const unreadCount = cached?.unreadCount ?? 0;
-      const target = meetChatReadMarkerTarget(latest);
-      if (shouldSkipMeetChatReadMarker(unreadCount, target, lastReadByChannel.get(channelId))) {
-        return;
-      }
-      await zeroCachedChannelUnread(username, channelId);
-      const rememberAndQueue = async () => {
-        lastReadByChannel.set(channelId, target);
-        await enqueueChatReadMarker(username, {
-          channelId,
-          lastReadTs: target.lastReadTs,
-          lastReadUid: target.lastReadUid,
-        });
-      };
-      if (!readBrowserOnline()) {
-        await rememberAndQueue();
-        return;
-      }
-      try {
-        const restChannelId = await resolveRestChannelId(username, channelId);
-        await putChatReadMarker(restChannelId, target);
+      if ((cached?.unreadCount ?? 0) > 0) {
+        // The server still counts unread here: post even if the marker looks sent.
+        lastReadByChannel.delete(channelId);
         await zeroCachedChannelUnread(username, channelId);
-        lastReadByChannel.set(channelId, target);
-        await runner.flush();
-      } catch (error) {
-        if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
-        await rememberAndQueue();
       }
+      // The post waits a moment so the notification rows of the same message
+      // go with it (#2986); the local count is zero already.
+      void readMarkers.request(channelId);
     },
+    clearChannelNotifications: (channelId, notificationIds) =>
+      readMarkers.request(channelId, notificationIds),
   };
 }
 

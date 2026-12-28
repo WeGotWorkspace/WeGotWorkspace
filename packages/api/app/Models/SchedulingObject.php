@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Dav\Storage\DavPayload;
 use App\Models\Concerns\UsesWgwConnection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -36,4 +37,16 @@ final class SchedulingObject extends Model
         'etag',
         'size',
     ];
+
+    /**
+     * Storage seam (#3037): the data column passes through DavPayloadCodec.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'calendardata' => DavPayload::class,
+        ];
+    }
 }

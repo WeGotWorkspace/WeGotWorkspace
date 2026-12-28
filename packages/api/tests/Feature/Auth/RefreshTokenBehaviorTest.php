@@ -182,7 +182,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $issued['refresh_token'])
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk()
+            ->assertNoContent()
             ->assertCookieExpired(RefreshCookie::NAME);
 
         $this->assertSame(1, (int) ApiRefreshToken::query()->where('token_hash', $successorHash)->value('revoked'));
@@ -207,8 +207,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
 
         $this->withBearer($issued['access_token'])
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk()
-            ->assertJson(['ok' => true]);
+            ->assertNoContent();
 
         $this->assertGreaterThan(0, ApiRevokedToken::query()->count());
 
@@ -236,7 +235,7 @@ final class RefreshTokenBehaviorTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $issued['refresh_token'])
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk()
+            ->assertNoContent()
             ->assertCookieExpired(RefreshCookie::NAME)
             ->assertCookieExpired('sabre_ui_auth');
 

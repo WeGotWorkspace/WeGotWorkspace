@@ -262,7 +262,7 @@ final class UrgentPushTest extends WgwDatabaseTestCase
         $this->assertCount(1, $this->sender->sent);
 
         $row = Notification::query()->where('principal', 'bob')->firstOrFail();
-        $this->asUser('bob')->postJson('/api/v1/notifications/'.$row->id.'/local-ack')->assertOk();
+        $this->asUser('bob')->postJson('/api/v1/notifications/'.$row->id.'/local-ack')->assertNoContent();
 
         $this->sender->sent = [];
         Carbon::setTestNow(Carbon::now()->addSeconds(UrgentPushService::SWEEP_HOLD_SECONDS));

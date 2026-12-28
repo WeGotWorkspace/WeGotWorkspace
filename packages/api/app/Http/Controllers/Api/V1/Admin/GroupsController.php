@@ -10,12 +10,13 @@ use App\Http\Requests\Api\V1\AdminGroupUpdateRequest;
 use App\Services\Admin\AdminGroupManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class GroupsController
 {
     public function __construct(private AdminGroupManagementService $groups) {}
 
-    public function store(AdminGroupCreateRequest $request): JsonResponse
+    public function store(AdminGroupCreateRequest $request): Response
     {
         $slugRaw = $request->slugValue();
         if ($slugRaw === '') {
@@ -29,10 +30,10 @@ final class GroupsController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function update(AdminGroupUpdateRequest $request, string $group): JsonResponse
+    public function update(AdminGroupUpdateRequest $request, string $group): Response
     {
         $payload = $request->payload();
 
@@ -46,7 +47,7 @@ final class GroupsController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     public function destroy(Request $request, string $group): JsonResponse
@@ -57,6 +58,6 @@ final class GroupsController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true, 'deletedProjects' => $deletedProjects]);
+        return response()->json(['deletedProjects' => $deletedProjects]);
     }
 }

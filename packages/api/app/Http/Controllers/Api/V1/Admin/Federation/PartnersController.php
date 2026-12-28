@@ -8,12 +8,14 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\Federation\PartnerApproveRequest;
 use App\Http\Requests\Api\V1\Federation\PartnerCreateRequest;
 use App\Http\Resources\Api\V1\Federation\PartnerResource;
+use App\Http\Support\ListResponse;
 use App\Models\Partner;
 use App\Services\Federation\Host\FederatedIdentities;
 use App\Services\Federation\Host\FederationAdminLimits;
 use App\Services\Federation\Host\PartnerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Host admin: the home workspaces this one trusts (Epic #2569, chunk C). Org admin only.
@@ -27,7 +29,9 @@ final class PartnersController
 
     public function index(): JsonResponse
     {
-        return response()->json(['partners' => PartnerResource::collection($this->partners->list())->resolve()]);
+        $partners = PartnerResource::collection($this->partners->list())->resolve();
+
+        return ListResponse::json($partners, legacy: ['partners' => $partners]);
     }
 
     public function store(PartnerCreateRequest $request): JsonResponse
@@ -59,17 +63,19 @@ final class PartnersController
         return response()->json((new PartnerResource($this->partners->suspend((int) $partner)))->resolve());
     }
 
-    public function destroy(string $partner): JsonResponse
+    public function destroy(string $partner): Response
     {
         $this->partners->remove((int) $partner);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /** The people of one workspace: who came in, and who was invited and has not yet. */
     public function people(string $partner): JsonResponse
     {
-        return response()->json(['people' => $this->people->peopleOf($this->partners->find((int) $partner))]);
+        $people = $this->people->peopleOf($this->partners->find((int) $partner));
+
+        return ListResponse::json($people, legacy: ['people' => $people]);
     }
 
     private function actor(Request $request): string

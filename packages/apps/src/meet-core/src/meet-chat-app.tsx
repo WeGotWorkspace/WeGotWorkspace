@@ -387,9 +387,20 @@ function MeetChatLiveWorkspace({
     return meetNavigatePathFromSelection(selectedChannelId, row);
   }, [channels, selectedChannelId]);
 
+  // Inbox rows for the open channel go with its read-marker post (#2986).
+  const clearChannelNotifications = operationsWithMesh?.clearChannelNotifications;
+  const carryWithReadMarker = useMemo(() => {
+    if (!clearChannelNotifications || !selectedChannelId) return undefined;
+    return (ids: string[]) => clearChannelNotifications(selectedChannelId, ids);
+  }, [clearChannelNotifications, selectedChannelId]);
+
   useNotificationsMarkReadOnConsume({
-    navigate: selectedSuiteNavigate,
+    // A cold load selects the channel from the route before the operations exist (they wait
+    // for the bootstrap). Match only once they do, so the rows ride the read-marker post
+    // instead of a separate ack; operations without a carrier (mock, external) still ack.
+    navigate: operationsWithMesh ? selectedSuiteNavigate : null,
     caughtUp,
+    carry: carryWithReadMarker,
   });
 
   const resolveDmRoom = useCallback(

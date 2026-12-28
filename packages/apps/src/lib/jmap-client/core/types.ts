@@ -14,6 +14,8 @@ export const CALENDARS_CAPABILITY = "urn:ietf:params:jmap:calendars";
 export const CONTACTS_CAPABILITY = "urn:ietf:params:jmap:contacts";
 export const FILENODE_CAPABILITY = "urn:ietf:params:jmap:filenode";
 export const NOTES_CAPABILITY = "urn:wgw:jmap:notes";
+/** draft-ietf-jmap-tasks-07 (#3170): TaskList/* and Task/*. */
+export const TASKS_CAPABILITY = "urn:ietf:params:jmap:tasks";
 export const CHAT_CAPABILITY = "urn:wgw:jmap:chat";
 /** WGW vendor capability (#1909): TeamMember/get and TeamMember/getAvailability. */
 export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";

@@ -20,9 +20,17 @@ export class FollowerPresenceSession implements PresenceMeshSession {
 
   private targetPeerIds: Record<string, string[]> | null = null;
 
+  private full = false;
+
   private readonly listeners = new Set<(event: PresenceMeshEvent) => void>();
 
-  constructor(private readonly publishOut: (envelope: PresenceEnvelope, peerId?: string) => void) {}
+  constructor(
+    private readonly publishOut: (
+      envelope: PresenceEnvelope,
+      peerId?: string,
+      room?: string,
+    ) => void,
+  ) {}
 
   async join(): Promise<{ peerId: string; superseded?: true }> {
     return { peerId: this.selfPeerId ?? "follower-proxy" };
@@ -32,6 +40,7 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     this.peers = [];
     this.selfPeerId = null;
     this.linkedPeerIds = new Set();
+    this.full = false;
   }
 
   broadcast(envelope: PresenceEnvelope): void {
@@ -40,6 +49,11 @@ export class FollowerPresenceSession implements PresenceMeshSession {
 
   sendTo(peerId: string, envelope: PresenceEnvelope): void {
     this.publishOut(envelope, peerId);
+  }
+
+  /** The leader window holds the rooms; it sends the wake to the room's peers. */
+  sendToRoom(room: string, envelope: PresenceEnvelope): void {
+    this.publishOut(envelope, undefined, room);
   }
 
   getRoomPeers(): RtcPeerDescriptor[] {
@@ -56,6 +70,11 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     return this.peers.filter((peer) =>
       picked ? picked.includes(peer.id) : (peer.user ?? "").trim().toLowerCase() === key,
     );
+  }
+
+  /** As the leader's rooms last reported it. */
+  roomFull(): boolean {
+    return this.full;
   }
 
   /** As the leader's mesh last reported it. */
@@ -75,11 +94,14 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     this.selfPeerId = snapshot.selfPeerId;
     this.linkedPeerIds = new Set(snapshot.linkedPeerIds ?? []);
     this.targetPeerIds = snapshot.targetPeerIds ?? null;
+    this.full = snapshot.roomFull === true;
     this.emit({ type: "roster" });
   }
 
-  applyEnvelope(peerId: string, envelope: PresenceEnvelope): void {
-    this.emit({ type: "envelope", peerId, envelope });
+  applyEnvelope(peerId: string, envelope: PresenceEnvelope, room?: string): void {
+    this.emit(
+      room ? { type: "envelope", peerId, envelope, room } : { type: "envelope", peerId, envelope },
+    );
   }
 
   private emit(event: PresenceMeshEvent): void {

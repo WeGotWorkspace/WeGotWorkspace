@@ -17,8 +17,6 @@ use App\Services\Collab\DocCollabDocumentService;
 use App\Services\Collab\YjsBytes;
 use App\Services\Collab\YjsPayloadException;
 use App\Services\Notes\Conversion\NoteJournalConverter;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -32,11 +30,9 @@ final class NoteRepository
         private readonly NoteJournalConverter $converter,
         private readonly NoteMoveHelper $moveHelper,
         private readonly CalendarCollectionAccess $collectionAccess,
-        private readonly SearchIndexerService $searchIndexer,
         private readonly NoteYjsProjection $yjsProjection,
         private readonly NoteCreateUid $createUid,
         private readonly JmapNoteStateService $noteStates = new JmapNoteStateService,
-        private readonly BestEffortSearchIndexSync $searchIndexSync = new BestEffortSearchIndexSync,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -75,10 +71,7 @@ final class NoteRepository
         $notes = [];
         foreach ($objects as $object) {
             $note = $this->rememberedNote($username, $object, $apiId, isset($starredIds[(int) $object->id]));
-            if ($status === 'CANCELLED' && ($note['status'] ?? null) !== 'CANCELLED') {
-                continue;
-            }
-            if ($status === 'active' && ($note['status'] ?? null) === 'CANCELLED') {
+            if (! $this->matchesStatusFilter($note, $status)) {
                 continue;
             }
             $notes[] = $note;
@@ -133,6 +126,7 @@ final class NoteRepository
      */
     public function create(string $username, array $payload, bool $allowStoredTags = false): array
     {
+        $payload = NoteArchivedField::toStatus($payload, null);
         $notebookId = is_string($payload['notebookId'] ?? null) ? $payload['notebookId'] : '';
         $instance = $this->notebooks->findAccessibleNotebook($username, $notebookId);
         if ($instance === null) {
@@ -173,7 +167,7 @@ final class NoteRepository
         if ($object === null) {
             throw new ApiHttpException(500, 'Could not load created note.', 'server_error');
         }
-        $this->indexObject($username, $instance, $object);
+        $this->announceWritten($username, $instance, $object);
 
         return $this->rememberedNote($username, $object, $this->notebooks->apiIdForInstance($instance));
     }
@@ -190,6 +184,7 @@ final class NoteRepository
         ?string $ifUnmodifiedSince = null,
         bool $requirePrecondition = true,
     ): array {
+        $patch = NoteArchivedField::toStatus($patch, 'FINAL');
         $located = $this->findAccessibleNote($username, $noteId);
         if ($located === null) {
             throw new ApiHttpException(404, 'Note not found.', 'not_found');
@@ -282,7 +277,7 @@ final class NoteRepository
             return ['instance' => $instance, 'object' => $object];
         });
 
-        $this->indexObject($username, $updated['instance'], $updated['object']);
+        $this->announceWritten($username, $updated['instance'], $updated['object']);
         $starred = NoteStar::query()
             ->where('username', $username)
             ->where('calendar_object_id', (int) $updated['object']->id)
@@ -322,14 +317,6 @@ final class NoteRepository
         $this->backends->calBackend()->deleteCalendarObject(
             [(int) $located['instance']->calendarid, (int) $located['instance']->id],
             (string) $located['object']->uri,
-        );
-        $this->searchIndexSync->sync(
-            'notes',
-            fn () => $this->searchIndexer->deleteDavPath(
-                $this->davPath($username, $located['instance'], (string) $located['object']->uri),
-            ),
-            $this->davPath($username, $located['instance'], (string) $located['object']->uri),
-            $username,
         );
 
         return ['ok' => true];
@@ -517,6 +504,22 @@ final class NoteRepository
     }
 
     /**
+     * `CANCELLED` keeps only archived notes, `active` only the rest; no filter keeps all.
+     *
+     * @param  array<string, mixed>  $note
+     */
+    private function matchesStatusFilter(array $note, ?string $status): bool
+    {
+        $archived = ($note['status'] ?? null) === 'CANCELLED';
+
+        return match ($status) {
+            'CANCELLED' => $archived,
+            'active' => ! $archived,
+            default => true,
+        };
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function starredNotes(string $username, ?string $status): array
@@ -544,7 +547,7 @@ final class NoteRepository
                 continue;
             }
             $note = $this->rememberedNote($username, $object, $this->notebooks->apiIdForInstance($instance), true);
-            if ($status === 'CANCELLED' && ($note['status'] ?? null) !== 'CANCELLED') {
+            if (! $this->matchesStatusFilter($note, $status)) {
                 continue;
             }
             $notes[] = $note;
@@ -699,15 +702,9 @@ final class NoteRepository
         return (int) $since;
     }
 
-    public function indexObject(string $username, CalendarInstance $instance, CalendarObject $object): void
+    public function announceWritten(string $username, CalendarInstance $instance, CalendarObject $object): void
     {
         $path = $this->davPath($username, $instance, (string) $object->uri);
-        $this->searchIndexSync->sync(
-            'notes',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($path),
-            $path,
-            $username,
-        );
         $this->eventDispatch->fireMutation($username, 'notes', 'written', $path);
     }
 

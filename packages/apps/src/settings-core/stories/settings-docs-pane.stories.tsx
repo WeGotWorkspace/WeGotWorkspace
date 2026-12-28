@@ -35,7 +35,8 @@ export const Default: Story = {
       "A4",
     );
     await expect(canvas.getByRole("combobox", { name: "Default orientation" })).toBeEnabled();
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Preferences save themselves (dialog norm): no Save button.
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
   },
 };
 

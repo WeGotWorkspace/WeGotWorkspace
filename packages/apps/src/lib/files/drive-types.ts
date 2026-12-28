@@ -106,8 +106,8 @@ export type DriveUnifiedSearchResult = {
   category?: string | null;
   snippet?: string | null;
   size: number;
-  /** Unix seconds of the last modification (used for the Modified column). */
-  modifiedAt?: number;
+  /** Last modification, ISO 8601 UTC (used for the Modified column). */
+  modifiedAt?: string | null;
   /** Optional browse metadata (e.g. `hasShares` for shared indicators). */
   metadata?: Record<string, unknown>;
   /** FileNode id for a file result the server has indexed (#1976). */
@@ -179,9 +179,9 @@ export type DriveAPIOperations = {
    * Absent for guests: All Files then lists the files already loaded.
    */
   listAllFiles?: (
-    input: { offset: number; limit: number },
+    input: { cursor?: string | null; limit: number },
     opts?: { signal?: AbortSignal },
-  ) => Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }>;
+  ) => Promise<{ entries: WgwDriveDirectoryEntry[]; nextCursor: string | null }>;
   listEntriesByPaths: (
     paths: string[],
     opts?: { signal?: AbortSignal },

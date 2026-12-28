@@ -183,7 +183,8 @@ export function buildAvailabilityOverlayEvents(
 /**
  * Each shown teammate's time off work across the visible UTC weeks, as grid backdrops in their
  * colour (#2933 follow-up). A teammate without working hours gets none: their time is not
- * marked off. Busy blocks still draw on top, so the backdrop only reads where they have no events.
+ * marked off. Your own row is never shaded, even when ticked: the grid is already yours. Busy blocks
+ * still draw on top, so the backdrop only reads where they have no events.
  */
 export function buildAvailabilityOffHours(
   members: readonly JmapTeamMember[] | null,
@@ -198,7 +199,7 @@ export function buildAvailabilityOffHours(
   const shownSet = new Set(shown);
   const backdrops: CalendarBackdrop[] = [];
   for (const member of members) {
-    if (!shownSet.has(member.id) || !member.workingHours) continue;
+    if (member.isSelf || !shownSet.has(member.id) || !member.workingHours) continue;
     const color = availabilityColor(member.id, colors);
     offHoursWindows(member.workingHours, from, to).forEach((window, index) => {
       backdrops.push({ key: `${member.id}#off${index}`, ...window, color });

@@ -56,6 +56,19 @@ use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
 use App\Services\Jmap\Methods\QuotaQueryMethod;
+use App\Services\Jmap\Methods\TaskChangesMethod;
+use App\Services\Jmap\Methods\TaskGetMethod;
+use App\Services\Jmap\Methods\TaskListChangesMethod;
+use App\Services\Jmap\Methods\TaskListGetMethod;
+use App\Services\Jmap\Methods\TaskListSetMethod;
+use App\Services\Jmap\Methods\TaskNotificationChangesMethod;
+use App\Services\Jmap\Methods\TaskNotificationGetMethod;
+use App\Services\Jmap\Methods\TaskNotificationQueryChangesMethod;
+use App\Services\Jmap\Methods\TaskNotificationQueryMethod;
+use App\Services\Jmap\Methods\TaskNotificationSetMethod;
+use App\Services\Jmap\Methods\TaskQueryChangesMethod;
+use App\Services\Jmap\Methods\TaskQueryMethod;
+use App\Services\Jmap\Methods\TaskSetMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Support\Timing\RequestTimings;
@@ -96,6 +109,21 @@ final class JmapMethodDispatcher
         ContactCardSetMethod::class,
         ContactCardQueryMethod::class,
         ContactCardQueryChangesMethod::class,
+        // urn:ietf:params:jmap:tasks (draft-ietf-jmap-tasks-07, Epic #3170).
+        // TaskNotification answers empty: the notification inbox is the feed.
+        TaskListGetMethod::class,
+        TaskListChangesMethod::class,
+        TaskListSetMethod::class,
+        TaskGetMethod::class,
+        TaskChangesMethod::class,
+        TaskSetMethod::class,
+        TaskQueryMethod::class,
+        TaskQueryChangesMethod::class,
+        TaskNotificationGetMethod::class,
+        TaskNotificationChangesMethod::class,
+        TaskNotificationSetMethod::class,
+        TaskNotificationQueryMethod::class,
+        TaskNotificationQueryChangesMethod::class,
         // urn:ietf:params:jmap:filenode (draft-ietf-jmap-filenode-14)
         FileNodeGetMethod::class,
         FileNodeChangesMethod::class,
@@ -167,6 +195,25 @@ final class JmapMethodDispatcher
         foreach ($methods as $method) {
             $this->methods[$method::name()] = $method;
         }
+    }
+
+    /**
+     * Every registered method with the capability URN it needs in `using`,
+     * e.g. ["CalendarEvent/get" => "urn:ietf:params:jmap:calendars"]. Read by
+     * the session's method list, so clients (the CLI) learn the server's
+     * methods from the server instead of keeping their own list.
+     *
+     * @return array<string, string>
+     */
+    public function methodCapabilities(): array
+    {
+        $out = [];
+        foreach ($this->methods as $name => $method) {
+            $out[$name] = $method::capability();
+        }
+        ksort($out);
+
+        return $out;
     }
 
     /**

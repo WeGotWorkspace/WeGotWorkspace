@@ -75,6 +75,13 @@ final class CalendarEventGetMethod implements JmapMethodInterface
                     try {
                         $list[] = $projection->apply($this->events->show($username, $id, $locate, $states));
                     } catch (ApiHttpException $e) {
+                        // An occurrence id from an expanded CalendarEvent/query (#3087).
+                        $occurrence = $e->getStatusCode() === 404 ? $this->events->showOccurrence($username, $id) : null;
+                        if ($occurrence !== null) {
+                            $list[] = $projection->apply($occurrence);
+
+                            continue;
+                        }
                         if ($e->getStatusCode() === 404 || VObjectPayloadGuard::isPayloadBoundError($e)) {
                             $notFound[] = $id;
 

@@ -28,12 +28,12 @@ paths:
 | Scope | Command |
 |-------|---------|
 | API done gate | `pnpm test:api-done-gate` or `composer done-gate` in `packages/api` |
-| Apps done gate (local) | `pnpm test:apps-done-gate` — typecheck, contract, Storybook smoke, coverage. CI adds unit + jsdom via `APPS_DONE_GATE_FULL=1` |
+| Apps done gate (local) | `pnpm test:apps-done-gate` — typecheck, contract, Storybook Vitest, coverage. CI adds unit + jsdom via `APPS_DONE_GATE_FULL=1` |
 | Agent docs (links + English-only) | `pnpm run check:agent-docs` |
 | Apps UI ↔ OpenAPI contract | `pnpm --filter @wgw/apps run test:contract` |
 | API PHPUnit (package) | `composer test` in `packages/api` |
 | Apps Vitest (unit + jsdom) | `pnpm test` in `packages/apps` |
-| Storybook Vitest smoke (`vitest-ci`) | `pnpm test:storybook:ci` in `packages/apps` |
+| Storybook Vitest, as CI runs it | `pnpm test:storybook:ci` in `packages/apps` (every `play`, shared iframe); `pnpm test:storybook` isolates each file |
 | API e2e (Docker) | `pnpm test:api-e2e:docker` |
 | Apps Playwright smoke (Storybook) | `pnpm test:apps-e2e` — CI job `apps-e2e` |
 | Apps Playwright live | `pnpm --filter @wgw/apps test:e2e:live` — nightly `.github/workflows/nightly-live-e2e.yml`, not a pull-request check |

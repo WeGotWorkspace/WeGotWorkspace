@@ -76,10 +76,10 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
         $this->assertSame(['peer-dave'], array_column($join->json('peers'), 'id'));
         $this->join($this->federated, $this->projectChannel, 'peer-fed')->assertOk();
 
-        $this->sendChat('dave', $this->projectChannel, 'peer-dave', 'kick-off at ten')->assertOk();
+        $this->sendChat('dave', $this->projectChannel, 'peer-dave', 'kick-off at ten')->assertNoContent();
         $this->as($this->guest)->getJson('/api/v1/rooms/'.$this->projectChannel.'/events?peerId=peer-guest')
             ->assertOk()->assertJsonPath('messages.0.payload.text', 'kick-off at ten');
-        $this->sendChat($this->guest, $this->projectChannel, 'peer-guest', 'see you there')->assertOk();
+        $this->sendChat($this->guest, $this->projectChannel, 'peer-guest', 'see you there')->assertNoContent();
 
         $relay = $this->as($this->guest)->postJson('/api/v1/rooms/'.$this->projectChannel.'/relay', [
             'peerId' => 'peer-guest',
@@ -98,11 +98,11 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
 
         foreach ([$teamChannel, $otherProject] as $room) {
             $this->join('dave', $room, 'peer-dave')->assertOk();
-            $this->sendChat('dave', $room, 'peer-dave', 'payroll is on Friday')->assertOk();
+            $this->sendChat('dave', $room, 'peer-dave', 'payroll is on Friday')->assertNoContent();
 
             // An invited guest is refused outright, the knock included.
-            $this->join($this->guest, $room, 'peer-guest')->assertForbidden()->assertExactJson(self::REFUSED);
-            $this->join($this->guest, $room, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertExactJson(self::REFUSED);
+            $this->join($this->guest, $room, 'peer-guest')->assertForbidden()->assertProblem(...self::REFUSED);
+            $this->join($this->guest, $room, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertProblem(...self::REFUSED);
             $this->as($this->guest)->getJson('/api/v1/rooms/'.$room.'/events?peerId=peer-guest')
                 ->assertForbidden()->assertDontSee('payroll is on Friday');
 
@@ -122,8 +122,8 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
         $dm = (string) $this->asUser('dave')->postJson('/api/v1/chat/dms', ['principal' => 'bob'])->assertOk()->json('id');
         $this->join('dave', $dm, 'peer-dave')->assertOk();
 
-        $this->join($this->guest, $dm, 'peer-guest')->assertForbidden()->assertExactJson(self::REFUSED);
-        $this->join($this->guest, $dm, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->join($this->guest, $dm, 'peer-guest')->assertForbidden()->assertProblem(...self::REFUSED);
+        $this->join($this->guest, $dm, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     public function test_a_removed_collaborator_is_out_of_the_call_at_the_next_poll(): void
@@ -132,7 +132,7 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
         $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->projectId.'/collaborators/'.$this->guest)->assertSuccessful();
 
         $this->as($this->guest)->getJson('/api/v1/rooms/'.$this->projectChannel.'/events?peerId=peer-guest')->assertForbidden();
-        $this->join($this->guest, $this->projectChannel, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertExactJson(self::REFUSED);
+        $this->join($this->guest, $this->projectChannel, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertProblem(...self::REFUSED);
     }
 
     /** @return TestResponse<Response> */

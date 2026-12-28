@@ -72,12 +72,12 @@ trait TeamRemovalWorld
 
     protected function addToTeam(string $user): void
     {
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/'.$user)->assertOk();
+        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/'.$user)->assertNoContent();
     }
 
     protected function removeFromTeam(string $user): void
     {
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/'.$user)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/'.$user)->assertNoContent();
     }
 
     protected function resource(string $key): string

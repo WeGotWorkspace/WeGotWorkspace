@@ -36,7 +36,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
                 'name' => 'Support Team',
                 'displayName' => 'Support Team',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertDatabaseHas('calendarinstances', [
             'principaluri' => 'principals/groups/support-team',
@@ -49,7 +49,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
                 'displayName' => 'Support',
                 'members' => ['bob', 'carol'],
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $state = $this->withBearer($token)->getJson('/api/v1/admin/state');
         $state->assertOk();
@@ -106,7 +106,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
             ->patchJson('/api/v1/admin/groups/administrators', [
                 'members' => ['bob'],
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertSame(0, (int) ApiRefreshToken::query()
             ->where('token_hash', hash('sha256', $alice['refresh_token']))
@@ -127,7 +127,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
             ->patchJson('/api/v1/admin/users/alice', [
                 'isAdmin' => false,
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $aliceHash = hash('sha256', $alice['refresh_token']);
         $bobHash = hash('sha256', $bob['refresh_token']);
@@ -187,7 +187,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => false])
-            ->assertOk();
+            ->assertNoContent();
         $this->assertDatabaseHas('users', ['username' => 'bob', 'is_admin' => false], 'wgw');
     }
 
@@ -200,7 +200,7 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => true])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->postRefresh($bob['refresh_token'])
             ->assertUnauthorized();
@@ -220,14 +220,14 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
                 'displayName' => 'Dave',
                 'isAdmin' => true,
             ])
-            ->assertOk();
+            ->assertNoContent();
         $this->withBearer($token)
             ->postJson('/api/v1/admin/users', [
                 'username' => 'erin',
                 'password' => 'a-long-password',
                 'displayName' => 'Erin',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $users = collect($this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'));
         $this->assertTrue($users->firstWhere('username', 'dave')['isAdmin']);
@@ -244,11 +244,11 @@ final class AdminGroupsTest extends WgwDatabaseTestCase
                 'name' => 'Editors',
                 'displayName' => 'Editors',
             ])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->putJson('/api/v1/admin/groups/editors/members/bob')
-            ->assertOk();
+            ->assertNoContent();
 
         $bob = collect(
             $this->withBearer($token)->getJson('/api/v1/admin/state')->json('users'),

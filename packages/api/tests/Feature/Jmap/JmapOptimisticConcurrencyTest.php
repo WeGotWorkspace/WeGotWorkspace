@@ -124,8 +124,7 @@ final class JmapOptimisticConcurrencyTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->userBearerToken())
             ->deleteJson($url, [], $this->withIfMatch($etag))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
     }
 
     public function test_mutation_without_precondition_header_returns_412(): void

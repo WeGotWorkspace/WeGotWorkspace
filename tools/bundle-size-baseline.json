@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 642426,
-    "brotli": 529724,
-    "reason": "Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 650411,
+    "brotli": 538677,
+    "reason": "Tasks data layer over JMAP (#3170 chunk D, 2026-12-27): the JMAP tasks client, adapter and the Task/get properties list now ship with the Tasks API source that the entry reaches (+7.8 KiB gzip over the old baseline of 642426). Measured in the CI build of #3192 (run 52160723554). Earlier: Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:admin": {
     "gzip": 33437,
@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 500844,
-    "brotli": 429744,
-    "reason": "Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
+    "gzip": 511965,
+    "brotli": 438812,
+    "reason": "Tiptap 3.35.3 and markdown-it 14.3.4 (dependency catch-up, 2026-12-22): Meet chat carries the editor, so the patch bumps plus the growth since #2972 already on main put the route 0.8 KiB over its margin (+5.8 KiB gzip over the old baseline, about 1.4 KiB of it from this bump; measured locally on the production build). Earlier: The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
     "gzip": 404580,
@@ -50,13 +50,13 @@
     "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
   },
   "route:tasks": {
-    "gzip": 471031,
-    "brotli": 404003,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 476279,
+    "brotli": 408137,
+    "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.5 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2902909,
-    "brotli": 2368800,
-    "reason": "The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
+    "gzip": 2962275,
+    "brotli": 2421807,
+    "reason": "Tasks data layer over JMAP (#3170 chunk D, 2026-12-27): the new JMAP tasks client and adapter land in the entry (+7.8 KiB gzip) and the Tasks route (+29.6 KiB gzip in total over the old baseline, measured in the CI build of #3192, run 52160723554). Needs code-owner review. Earlier: Raised with product-lead (code owner) approval, 2026-12-19: earlier merges grew main ~28.6 KiB gzip over the previous baseline (2902909), leaving ~0.4 KiB of margin; the shared-device team availability fix (#2952) adds 495 B (in-memory fetched weeks in the calendar route)."
   }
 }

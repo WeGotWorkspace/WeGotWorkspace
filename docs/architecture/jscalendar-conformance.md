@@ -1,6 +1,6 @@
 # JSCalendar (RFC 8984) conformance and round-trip audit
 
-Audit of how WeGotWorkspace maps CalDAV iCalendar (RFC 5545) to the JSCalendar objects served over JMAP (`urn:ietf:params:jmap:calendars`) and REST, and back. Date: 2026-10-18. Target spec: [RFC 8984](https://www.rfc-editor.org/rfc/rfc8984) (we do not target the jscalendarbis draft).
+Audit of how WeGotWorkspace maps CalDAV iCalendar (RFC 5545) to the JSCalendar objects served over JMAP (`urn:ietf:params:jmap:calendars`, and `urn:ietf:params:jmap:tasks` since [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)) and REST, and back. Date: 2026-10-18. Target spec: [RFC 8984](https://www.rfc-editor.org/rfc/rfc8984) (we do not target the jscalendarbis draft).
 
 **Scope:** `packages/api/app/Services/Calendars/Conversion/*`, `packages/api/app/Services/Tasks/Conversion/*`, `packages/api/app/Services/VObject/*`, the CalendarEvent JMAP methods, and the update paths in `CalendarEventMutationSupport::persistEventMutation` and `TaskRepository::patch`.
 
@@ -21,7 +21,7 @@ These are **characterization tests**. They pass today and assert the current los
 2. **Root cause: the writer rebuilds, it doesn't patch.** Every update converts ICS → JMAP, merges the patch, and rebuilds the VEVENT/VTODO from the JMAP object. For single-component objects (the normal case from Apple, Thunderbird, DAVx5) it rebuilds the whole VCALENDAR. Anything the JMAP model can't hold is lost: parameters, repeated properties, VALARM sub-properties, override-specific data, and calendar-level properties.
 3. **`icsProps` is not a lossless escape hatch.** It is a `name → string` map. It loses parameters, keeps only the last of repeated properties, and re-escapes multi-value lists.
 4. **Some losses are not just lossy, they corrupt data:** a plain `URL` becomes a "WeGotWorkspace Meet" video conference, an inline binary `ATTACH` is decoded and rewritten as text, a `urn:uuid:` attendee becomes `mailto:urn:uuid:…`, a DTEND in another time zone moves, subtask links (`RELATED-TO`) collapse, and all-day task overrides get an invalid `RECURRENCE-ID`.
-5. **Spec conformance gaps also exist** in the JSON shape (alert trigger types, `categories` vs `keywords`, `roles` as a list, task `progress`). These matter for third-party JMAP clients, not for CalDAV round-trips.
+5. **Spec conformance gaps also exist** in the JSON shape (alert trigger types, `categories` vs `keywords`, `roles` as a list). Task `progress` was one until #3170 (RT-T7, closed). These matter for third-party JMAP clients, not for CalDAV round-trips.
 
 **A items (silent data loss, must fix):** RT-1 … RT-11 and RT-T1 … RT-T6. See [Classification](#classification).
 
@@ -100,21 +100,26 @@ Code locations (all under `packages/api/app/Services/`):
 | `due` | 5.2.1 | ✅ | ✅ | DUE | |
 | `start` | 5.2.2 | ✅ | ✅ | DTSTART | |
 | `estimatedDuration` | 5.2.3 | ❌ | ❌ | DURATION | icsProps |
-| `percentComplete` | 5.2.4 | ⚠️ | ⚠️ | PERCENT-COMPLETE | Exposed as `progress` (int) (RT-T7) |
-| `progress` | 5.2.5 | ⚠️ | ⚠️ | STATUS | Exposed as `workflowStatus` (RT-T7) |
+| `percentComplete` | 5.2.4 | ✅ | ✅ | PERCENT-COMPLETE | JMAP Tasks since #3170 (RT-T7 closed). REST sent it as `progress` (int). |
+| `progress` | 5.2.5 | ✅ | ⚠️ | STATUS | String over JMAP Tasks since #3170 (RT-T7 closed). `failed` is stored as `STATUS:CANCELLED` and reads back `cancelled` (deviation). REST sent it as `workflowStatus`. |
 | `progressUpdated` | 5.2.6 | ❌ | ❌ | | |
 | `completed` | — (WGW) | ✅ | ✅ | COMPLETED | Not in RFC 8984 (the spec derives it from `progress`) |
 | `isDraft`, `sortOrder` | — (WGW) | ✅ | ❌ | | Not in RFC 8984. Not persisted to ICS. |
 | `sequence` | 4.1.7 | ❌ | ❌ | SEQUENCE | Dropped (RT-T2) |
-| `relatedTo` | 4.1.3 | ❌ | ❌ | RELATED-TO | icsProps. Subtask links collapse (RT-T1). |
+| `relatedTo` | 4.1.3 | ✅ | ✅ | RELATED-TO | One `Relation` per UID, RELTYPE lower-cased into `relation` (none = `parent`). Subtasks in the web app and MCP ([#1415](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1415), [spec](../../.agents/specs/1415-task-subtasks/spec.md)). |
 | `locations`, `links` | 4.2.5/7 | ❌ | ❌ | LOCATION, GEO, URL | icsProps |
-| `recurrenceRules` | 4.3.3 | ⚠️ | ✅ | RRULE | Legacy wire types (`byDay` strings, `byMonth` ints) |
+| `recurrenceRules` | 4.3.3 | ✅ | ✅ | RRULE | RFC 8984 wire types since #3145. REST also sends the old form (`byDay` strings, `byMonth` ints) under the deprecated `recurrenceRulesLegacy` and accepts it on writes, for one release (#3146 removes it). |
 | `excludedRecurrenceRules`, RDATE | 4.3.4/5 | ❌ | ❌ | EXRULE, RDATE | icsProps. Not expanded. Copied into overrides (RT-T4). |
 | `recurrenceOverrides` | 4.3.5 | ⚠️ | ⚠️ | override VTODOs, EXDATE | Fixed field subset. All-day RECURRENCE-ID is invalid on write (RT-T3). |
 | `alerts` | 4.5.2 | ✅ | ⚠️ | VALARM | Conformant trigger shapes, including `acknowledged`. DESCRIPTION/UID lost (RT-T6). |
 | `participants` | 4.4.6 | ⚠️ | ⚠️ | ORGANIZER, ATTENDEE | Name, email and status only (RT-T5) |
 | `timeZones` | 4.7.2 | ❌ | ⚠️ | VTIMEZONE | Not exposed. Written by `TimeZoneSupport` from the IANA id. |
-| others (`color`, `keywords`, `locale`, `privacy` ✅, `priority` ✅, `categories` ⚠️, `created`/`updated` ✅) | | | | | Same as Event, except `color`, which lives in icsProps |
+| others (`color`, `keywords`, `locale`, `privacy` ✅, `priority` ✅, `categories` ⚠️, `created`/`updated` ✅) | | | | | Same as Event, except `color`, which lives in icsProps. JMAP Tasks sends CATEGORIES as `keywords`, shared on the list (deviation). |
+
+**JMAP Tasks deviations from draft-ietf-jmap-tasks-07** ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)):
+
+- `keywords` are the list's shared VTODO `CATEGORIES`, the tags every CalDAV client sees. -07 §4.2 stores `keywords` per user.
+- `failed` is stored as `STATUS:CANCELLED`, because VTODO has no failed status. A client that writes `failed` reads back `cancelled`.
 
 ### 1.4 Nested types
 
@@ -126,7 +131,7 @@ Code locations (all under `packages/api/app/Services/`):
 | **Link** | `href`, `rel`, `contentType` | Missing `cid`, `size`, `display`, `title`. Only the first link is written. |
 | **Relation** | — | Not implemented |
 | **Alert** | `trigger`, `action` (events). Tasks also have `acknowledged`. | Events: trigger `@type` is `RelativeAlert`/`AbsoluteAlert` with `relatedTo` (spec: `OffsetTrigger`/`AbsoluteTrigger` with `relativeTo`). Missing `acknowledged` (events), `relatedTo` (snooze). `UnknownTrigger` is unsupported. Unknown ACTION (e.g. `X-…`, `PROCEDURE`) is coerced to `display`. |
-| **RecurrenceRule** | `frequency`, `interval`, `count`, `until`, `byDay`, `byMonth`, `byMonthDay`, `byYearDay`, `byWeekNo`, `byHour`, `byMinute`, `bySecond`, `bySetPosition`, `firstDayOfWeek` | Missing `rscale`, `skip` (RFC 7529). `until` is not a LocalDateTime when UNTIL is a DATE (`YYYY-MM-DD`) or UTC (`…Z`). Tasks use legacy wire types. |
+| **RecurrenceRule** | `frequency`, `interval`, `count`, `until`, `byDay`, `byMonth`, `byMonthDay`, `byYearDay`, `byWeekNo`, `byHour`, `byMinute`, `bySecond`, `bySetPosition`, `firstDayOfWeek` | Missing `rscale`, `skip` (RFC 7529). `until` is not a LocalDateTime when UNTIL is a DATE (`YYYY-MM-DD`) or UTC (`…Z`). |
 | **NDay** | `day`, `nthOfPeriod` | — |
 | **TimeZone / TimeZoneRule** | `tzid`, `icsDefinition` (opaque VTIMEZONE) | Spec shape (`tzId`, `updated`, `url`, `validUntil`, `aliases`, `standard`, `daylight`) not implemented. Round-trip is lossless via `icsDefinition`. |
 | **Group** (§5.3) | — | Not implemented (not needed: JMAP serves Events/Tasks) |
@@ -171,7 +176,7 @@ Every finding replays the real update path. Read the stored ICS, deep-merge a pa
 | **RT-T4** | **Task overrides: own data lost, master data copied in.** An override's X-props, alarms and attendees are lost. The master's icsProps (RDATE, EXRULE, RELATED-TO) are copied into each override VTODO. | Recurring tasks with an edited occurrence | `test_rt_t4_*` |
 | **RT-T5** | **Task participant parameters dropped.** ROLE, RSVP, CUTYPE, SCHEDULE-AGENT and every other param except CN/PARTSTAT are lost. CN is filled with the email address when the client sent none. | Assigned tasks (Apple Reminders delegation, Thunderbird) | `test_rt_t5_*` |
 | **RT-T6** | **Task VALARM data lost.** DESCRIPTION and UID are dropped, so a DISPLAY alarm is written without the DESCRIPTION that RFC 5545 requires. | Any task reminder | `test_rt_t6_*` |
-| RT-T7 | Task wire shape uses pre-RFC 8984 names: `workflowStatus` for `progress`, and `progress` (int) for `percentComplete`. Not data loss. | Third-party JMAP clients | `test_rt_t7_*` |
+| RT-T7 (closed) | Task wire shape used pre-RFC 8984 names: `workflowStatus` for `progress`, and `progress` (int) for `percentComplete`. Not data loss. Closed by #3170: JMAP Tasks sends `progress` (string) and `percentComplete` (`JmapTaskMapper`). `test_rt_t7_*` still pins the REST converter, which keeps the old names until its routes go. | Third-party JMAP clients | `test_rt_t7_*` |
 
 ### What does survive
 
@@ -227,7 +232,7 @@ Notes do not have the rebuild problem. `NoteJournalConverter::mergeIntoIcs` read
 | `keywords` ↔ CATEGORIES (keep `categories` as an alias during migration) | Spec mapping |
 | `roles`, `delegatedTo`/`delegatedFrom` as maps; `sendTo`, `scheduleAgent`, `scheduleStatus`, `sentBy` on Participant | Needed to carry RT-4 data in JSON |
 | `relatedTo` (events and tasks) | Subtasks in the UI and MCP; carries RT-T1 data |
-| Task `progress` / `percentComplete` / `estimatedDuration` alignment (RT-T7) | Spec names. Breaking wire change; needs a versioned transition. |
+| Task `estimatedDuration` ↔ DURATION | Spec name. The `progress` / `percentComplete` part (RT-T7) shipped with JMAP Tasks (#3170). |
 | `descriptionContentType` (X-ALT-DESC HTML) | Outlook invites show raw text |
 | `locations` multi-entry + `Location.timeZone` | `timeZone` is already in OpenAPI but not mapped |
 | `attachments` → `links` with `rel: enclosure` | Spec shape |
@@ -414,6 +419,7 @@ Format: **Title** · What is going wrong · What should happen · Acceptance cri
 **B3 — Map CATEGORIES to `keywords`**
 - AC:
   - [ ] `keywords` (`String[Boolean]`) on read/write
+  - [x] Tasks: `keywords` over JMAP Tasks, shared on the list (#3170)
   - [ ] `categories` list accepted on write during transition
   - [ ] Documented
 
@@ -428,10 +434,10 @@ Format: **Title** · What is going wrong · What should happen · Acceptance cri
   - [ ] RELATED-TO ↔ `relatedTo` with `Relation.relation` from RELTYPE
   - [ ] Tasks UI/MCP can read parent/child
 
-**B6 — Align Task progress fields with RFC 8984**
+**B6 — Align Task progress fields with RFC 8984** (partly done)
 - AC:
-  - [ ] `progress` (string) and `percentComplete` (int) alongside the legacy names behind a documented deprecation
+  - [x] `progress` (string) and `percentComplete` (int): the JMAP Tasks wire (#3170). The web app moved to it, so there was no deprecation period; the legacy names stay only on the REST routes until they are removed.
   - [ ] `estimatedDuration` ↔ DURATION
-  - [ ] Task RecurrenceRule uses RFC 8984 wire types
+  - [x] Task RecurrenceRule uses RFC 8984 wire types (#3145)
 
 Other B items (`descriptionContentType`, multi-location, `attachments` → `links`, LAST-MODIFIED bump, `until` shape) can be filed when a consumer needs them.

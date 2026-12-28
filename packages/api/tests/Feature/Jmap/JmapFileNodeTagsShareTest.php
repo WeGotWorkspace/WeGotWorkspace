@@ -34,7 +34,7 @@ final class JmapFileNodeTagsShareTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => $access]],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Http\Requests\Api\V1\NotePatchRequest;
 use App\Http\Support\CollabStateResponse;
 use App\Http\Support\JmapResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
+use App\Services\Notes\NoteArchivedField;
 use App\Services\Notes\NoteCollaborativeWrite;
 use App\Services\Notes\NoteRepository;
 use Illuminate\Http\JsonResponse;
@@ -37,8 +38,25 @@ final class NotesController
             $principal['username'],
             is_string($notebookId) ? $notebookId : null,
             filter_var($starred, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
-            is_string($status) ? $status : null,
+            NoteArchivedField::listFilter(
+                $this->archivedFilter($request),
+                is_string($status) ? $status : null,
+            ),
         ));
+    }
+
+    /** `?archived=` as a boolean; absent is no filter, anything else is a 400. */
+    private function archivedFilter(Request $request): ?bool
+    {
+        if (! $request->has('archived')) {
+            return null;
+        }
+        $archived = filter_var($request->query('archived'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+        if (! is_bool($archived)) {
+            throw new ApiHttpException(400, 'archived must be true or false.', 'bad_request');
+        }
+
+        return $archived;
     }
 
     public function show(Request $request, string $noteId): Response
@@ -80,7 +98,7 @@ final class NotesController
         }
     }
 
-    public function putCollaboration(NoteCollaborativePutRequest $request, string $noteId): JsonResponse
+    public function putCollaboration(NoteCollaborativePutRequest $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $validated = $request->validated();
@@ -101,7 +119,7 @@ final class NotesController
             $this->header($request, CollabExternalWrite::HEADER),
         );
 
-        return response()->json(['ok' => true])->header('ETag', $etag);
+        return response()->noContent()->header('ETag', $etag);
     }
 
     public function patch(NotePatchRequest $request, string $noteId): JsonResponse
@@ -125,34 +143,38 @@ final class NotesController
         );
     }
 
-    public function destroy(Request $request, string $noteId): JsonResponse
+    public function destroy(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json(
-            $this->notes->delete(
-                $principal['username'],
-                $noteId,
-                $this->header($request, 'If-Match'),
-                $this->header($request, 'If-Unmodified-Since'),
-                // Match Note/set destroy: If-Match is optional. Field updates still require it.
-                requirePrecondition: false,
-            )
+        $this->notes->delete(
+            $principal['username'],
+            $noteId,
+            $this->header($request, 'If-Match'),
+            $this->header($request, 'If-Unmodified-Since'),
+            // Match Note/set destroy: If-Match is optional. Field updates still require it.
+            requirePrecondition: false,
         );
+
+        return response()->noContent();
     }
 
-    public function star(Request $request, string $noteId): JsonResponse
+    public function star(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->notes->star($principal['username'], $noteId));
+        $this->notes->star($principal['username'], $noteId);
+
+        return response()->noContent();
     }
 
-    public function unstar(Request $request, string $noteId): JsonResponse
+    public function unstar(Request $request, string $noteId): Response
     {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
-        return response()->json($this->notes->unstar($principal['username'], $noteId));
+        $this->notes->unstar($principal['username'], $noteId);
+
+        return response()->noContent();
     }
 
     public function changes(Request $request): JsonResponse

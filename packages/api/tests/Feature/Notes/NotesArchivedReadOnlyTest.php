@@ -118,12 +118,12 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->postJson('/api/v1/notes/items/'.$id.'/star')
-            ->assertOk();
+            ->assertNoContent();
         $this->readNote($id)->assertOk()->assertJsonPath('starred', true);
 
         $this->withBearer($this->issueBearerTokenFor('bob'))
             ->deleteJson('/api/v1/notes/items/'.$id)
-            ->assertOk();
+            ->assertNoContent();
         $this->readNote($id)->assertNotFound();
     }
 

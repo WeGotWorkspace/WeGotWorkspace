@@ -33,6 +33,25 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         mkdir(dirname($this->files()->path(self::SHARED_DOC)), 0775, true);
     }
 
+    public function test_the_list_pages_with_cursor_and_next_cursor(): void
+    {
+        $id = $this->historyOf(self::DOC, ["one\n", "two\n", "three\n"]);
+        $seen = [];
+        $cursor = null;
+        do {
+            $query = ['nodeId' => $id, 'limit' => '1'] + ($cursor === null ? [] : ['cursor' => $cursor]);
+            $page = $this->withBearer($this->token)->getJson('/api/v1/files/versions?'.http_build_query($query))->assertOk();
+            $this->assertSame($page->json('nextBefore'), $page->json('nextCursor'));
+            foreach ((array) $page->json('list') as $version) {
+                $seen[] = $version['versionId'];
+            }
+            $cursor = $page->json('nextCursor');
+        } while ($cursor !== null);
+
+        $this->assertSame(FileVersion::query()->where('document_id', $id)->count(), count(array_unique($seen)));
+        $this->withBearer($this->token)->getJson('/api/v1/files/versions?nodeId='.$id.'&cursor=not-a-cursor')->assertStatus(400);
+    }
+
     public function test_the_list_is_newest_first_with_the_head_as_current_and_pages_by_cursor(): void
     {
         $id = $this->historyOf(self::DOC, ["one\n", "two\n", "three\n", "four\n"]);
@@ -124,7 +143,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $this->assertNotNull($head);
 
         $named = $this->withBearer($this->token)->postJson('/api/v1/files/versions', ['nodeId' => $id, 'name' => 'Draft for Bob'])
-            ->assertOk()->assertJsonPath('data.versionId', $head->version_id)->assertJsonPath('data.name', 'Draft for Bob');
+            ->assertCreated()->assertJsonPath('data.versionId', $head->version_id)->assertJsonPath('data.name', 'Draft for Bob');
         $this->assertNotNull($named->json('data.sealedAt'));
         $this->assertNull($this->openHeadOf($id));
 
@@ -175,7 +194,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
             'path' => '/users/alice/shared',
             'kind' => 'public',
             'defaultAccess' => 'edit',
-        ])->assertOk();
+        ])->assertCreated();
         $this->flushHeaders();
         $guest = (string) $this->postJson('/api/v1/files/share-sessions', ['token' => (string) $share->json('data.publicToken')])
             ->assertOk()->json('access_token');
@@ -360,7 +379,7 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
             'defaultAccess' => 'view',
             'shareWith' => array_map(static fn (string $access): array => ['access' => $access], $grants),
         ]);
-        $this->assertSame(200, $response->status(), (string) $response->getContent());
+        $this->assertSame(201, $response->status(), (string) $response->getContent());
     }
 
     private function collabUrl(string $key): string

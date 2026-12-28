@@ -375,7 +375,7 @@
   },
   "ChatMessageListResponse": {
     "type": "object",
-    "required": ["list", "hasMore"],
+    "required": ["list", "nextCursor"],
     "additionalProperties": false,
     "properties": {
       "list": {
@@ -386,7 +386,12 @@
       },
       "hasMore": {
         "type": "boolean",
-        "description": "True when more messages exist beyond the requested cursor window."
+        "deprecated": true,
+        "description": "Old paging, kept one release (#3141); use `nextCursor`."
+      },
+      "nextCursor": {
+        "type": ["string", "null"],
+        "description": "Message id that continues the walk: send it as `cursor` for older messages, or as `since` when paging forward with `since`. Null at the end."
       }
     }
   },
@@ -396,6 +401,7 @@
     "additionalProperties": false,
     "properties": {
       "id": {
+        "x-wgw-cli-default": "ulid",
         "type": "string",
         "description": "Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative."
       },
@@ -476,6 +482,13 @@
       "lastReadUid": {
         "type": "string",
         "description": "ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid)."
+      },
+      "notificationIds": {
+        "type": "array",
+        "maxItems": 100,
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": "The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored."
       }
     }
   },

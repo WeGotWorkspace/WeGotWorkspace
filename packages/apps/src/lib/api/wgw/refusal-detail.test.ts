@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { serverRefusalReason } from "@/lib/api/refusal-reason";
 import { wgwFetch } from "@/lib/api/wgw/http";
-import { listTaskLists } from "@/lib/api/wgw/tasks";
+import { createTaskList } from "@/lib/api/wgw/tasks";
+import { resetTasksJmapClientForTests } from "@/lib/api/wgw/tasks-jmap";
 import { listNotebooks } from "@/lib/api/wgw/notes-vjournal";
 import { listChatChannels } from "@/lib/api/wgw/meet-chat";
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch: vi.fn(),
+  wgwApiBaseUrl: () => "/api/v1",
   wgwFetchPrincipal: vi.fn(),
   wgwReadJson: vi.fn(),
   wgwSettingsStateRead: { read: vi.fn() },
@@ -14,7 +16,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
 vi.mock("@/lib/offline/core/collection-check-now", () => ({
   cachedCollectionAudience: vi.fn(() => null),
   cachedItemAudience: vi.fn(() => null),
-  checkNowAfterWrite: vi.fn(),
+  wakeAfterCollectionWrite: vi.fn(),
 }));
 
 const message = "Only a team admin can add a collection to a team.";
@@ -37,12 +39,52 @@ describe("403 team_admin_only reaches serverRefusalReason", () => {
   });
 
   it.each([
-    ["tasks", () => listTaskLists()],
     ["notes", () => listNotebooks()],
     ["meet chat", () => listChatChannels()],
   ])("%s", async (_name, call) => {
     const error = await rejection(call);
     expect((error as { code?: string }).code).toBe("team_admin_only");
+    expect(serverRefusalReason(error)).toBe(message);
+  });
+});
+
+describe("a TaskList/set forbidden reaches serverRefusalReason (#3170)", () => {
+  beforeEach(() => {
+    resetTasksJmapClientForTests();
+    vi.mocked(wgwFetch).mockImplementation(async (path: string) => {
+      if (path.includes("jmap/session")) {
+        return new Response(
+          JSON.stringify({
+            capabilities: { "urn:ietf:params:jmap:core": {}, "urn:ietf:params:jmap:tasks": {} },
+            accounts: { ada: {} },
+            primaryAccounts: { "urn:ietf:params:jmap:tasks": "ada" },
+            apiUrl: "/jmap",
+            state: "s",
+          }),
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          sessionState: "s",
+          methodResponses: [
+            [
+              "TaskList/set",
+              {
+                accountId: "ada",
+                newState: "1",
+                notCreated: { new: { type: "forbidden", description: message } },
+              },
+              "c1",
+            ],
+          ],
+        }),
+      );
+    });
+  });
+
+  it("tasks", async () => {
+    const error = await rejection(() => createTaskList({ name: "Team list", groupSlug: "t" }));
+    expect((error as { status?: number }).status).toBe(403);
     expect(serverRefusalReason(error)).toBe(message);
   });
 });

@@ -9,13 +9,13 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\AdminUserCreateRequest;
 use App\Http\Requests\Api\V1\AdminUserUpdateRequest;
 use App\Services\Admin\AdminUserProvisionerService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 final class UsersController
 {
     public function __construct(private AdminUserProvisionerService $users) {}
 
-    public function store(AdminUserCreateRequest $request): JsonResponse
+    public function store(AdminUserCreateRequest $request): Response
     {
         $payload = $request->payload();
 
@@ -32,10 +32,10 @@ final class UsersController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function update(AdminUserUpdateRequest $request, string $username): JsonResponse
+    public function update(AdminUserUpdateRequest $request, string $username): Response
     {
         /** @var array{username: string} $principal */
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
@@ -46,10 +46,10 @@ final class UsersController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function destroy(string $username): JsonResponse
+    public function destroy(string $username): Response
     {
         try {
             $this->users->delete($username);
@@ -57,6 +57,6 @@ final class UsersController
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 }

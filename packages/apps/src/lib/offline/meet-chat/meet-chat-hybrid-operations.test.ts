@@ -19,6 +19,7 @@ import {
   type MeetChatSendOutboxPayload,
 } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 import { MEET_CHAT_CAUGHT_UP_READ_UID } from "@/lib/offline/meet-chat/meet-chat-read-marker";
+import { READ_MARKER_COALESCE_MS } from "@/lib/offline/meet-chat/meet-chat-read-marker-coalescer";
 import {
   createHybridMeetChatOperations,
   getMeetChatSyncRunner,
@@ -733,6 +734,12 @@ describe("createHybridMeetChatOperations", () => {
       } as WgwChatChannel;
     }
 
+    /** The post waits {@link READ_MARKER_COALESCE_MS} for more to carry (#2986). */
+    const putsSettle = (times: number) =>
+      vi.waitFor(() => expect(putChatReadMarker).toHaveBeenCalledTimes(times), {
+        timeout: READ_MARKER_COALESCE_MS * 4,
+      });
+
     it("PUTs the latest message marker online and zeros unread", async () => {
       const createdAt = Date.UTC(2026, 0, 15, 12, 0, 0);
       await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 3 }));
@@ -745,6 +752,9 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
+      // The local count is zero at once; the post follows.
+      expect((await listCachedChatChannels(username))[0]?.unreadCount).toBe(0);
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
         lastReadTs: "2026-01-15T12:00:00.000Z",
@@ -773,6 +783,7 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("dm:bob");
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith(dmChannel.id, {
         lastReadTs: "2026-03-01T08:00:00.000Z",
@@ -789,9 +800,16 @@ describe("createHybridMeetChatOperations", () => {
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
 
-      expect(putChatReadMarker).not.toHaveBeenCalled();
       expect((await listCachedChatChannels(username))[0]?.unreadCount).toBe(0);
-      const outbox = await listMeetChatOutbox(username);
+      const outbox = await vi.waitFor(
+        async () => {
+          const rows = await listMeetChatOutbox(username);
+          expect(rows).toHaveLength(1);
+          return rows;
+        },
+        { timeout: READ_MARKER_COALESCE_MS * 4 },
+      );
+      expect(putChatReadMarker).not.toHaveBeenCalled();
       expect(outbox).toHaveLength(1);
       expect(outbox[0]?.op).toBe("readMarker");
       const payload = JSON.parse(outbox[0]!.payload) as MeetChatReadMarkerOutboxPayload;
@@ -807,8 +825,61 @@ describe("createHybridMeetChatOperations", () => {
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
       await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
+      // A later window with the same last message and nothing unread sends nothing.
+      await operations.markChannelRead!("chat-general");
+      await new Promise((resolve) => setTimeout(resolve, READ_MARKER_COALESCE_MS * 2));
 
       expect(putChatReadMarker).toHaveBeenCalledOnce();
+    });
+
+    it("sends the marker and the open channel's inbox rows in one post (#2986)", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 1 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD4"), false);
+      vi.mocked(putChatReadMarker).mockResolvedValue(undefined);
+
+      const operations = createHybridMeetChatOperations(username, author);
+      // The JMAP round and the inbox read land within the same moment.
+      await operations.markChannelRead!("chat-general");
+      const carried = operations.clearChannelNotifications!("chat-general", ["n-1", "n-2"]);
+      await expect(carried).resolves.toBe(true);
+
+      expect(putChatReadMarker).toHaveBeenCalledOnce();
+      expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
+        lastReadTs: expect.any(String),
+        lastReadUid: "01ARZ3NDEKTSV4RRFFQ69G5FD4",
+        notificationIds: ["n-1", "n-2"],
+      });
+    });
+
+    it("posts inbox rows even when the marker did not move", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 0 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD5"), false);
+      vi.mocked(putChatReadMarker).mockResolvedValue(undefined);
+      const operations = createHybridMeetChatOperations(username, author);
+      await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
+
+      await expect(operations.clearChannelNotifications!("chat-general", ["n-3"])).resolves.toBe(
+        true,
+      );
+
+      expect(putChatReadMarker).toHaveBeenLastCalledWith("chat-general", {
+        lastReadTs: expect.any(String),
+        lastReadUid: "01ARZ3NDEKTSV4RRFFQ69G5FD5",
+        notificationIds: ["n-3"],
+      });
+    });
+
+    it("hands inbox rows back when the post fails, so the inbox acks them itself", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 1 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD6"), false);
+      vi.mocked(putChatReadMarker).mockRejectedValue(new Error("server down"));
+      const operations = createHybridMeetChatOperations(username, author);
+
+      await expect(operations.clearChannelNotifications!("chat-general", ["n-4"])).resolves.toBe(
+        false,
+      );
     });
 
     it("PUTs a caught-up sentinel when unread is set but no messages are cached", async () => {
@@ -817,6 +888,7 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
         lastReadTs: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),

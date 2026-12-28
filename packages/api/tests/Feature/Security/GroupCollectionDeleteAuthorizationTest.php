@@ -57,7 +57,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $personal = (string) $this->asUser('bob')->postJson('/api/v1/chat/channels', [
             'name' => 'Solo', 'kind' => 'channel',
         ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$personal)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$personal)->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/chat/channels')->assertOk();
         $defaultId = ChatCollectionUris::groupDefaultUri(self::GROUP);
@@ -78,7 +78,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 
         $this->assertAdminOnlyRest('bob', '/api/v1/chat/channels/'.$channelId);
         $this->asUser('bob')->getJson('/api/v1/chat/channels/'.$channelId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$channelId)->assertNotFound();
 
         $shared = (string) $this->asUser('alice')->postJson('/api/v1/chat/channels', [
@@ -87,7 +87,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $this->asUser('alice')->patchJson('/api/v1/chat/channels/'.$shared, [
             'shareWith' => ['carol' => ['mayWriteAll' => true]],
         ])->assertOk();
-        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$shared)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$shared)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$shared)->assertOk();
         $this->asUser('carol')->getJson('/api/v1/chat/channels/'.$shared)->assertNotFound();
     }
@@ -97,7 +97,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $personal = (string) $this->asUser('bob')->postJson('/api/v1/notes/notebooks', [
             'name' => 'Solo',
         ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/notes/notebooks/'.$personal)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/notes/notebooks/'.$personal)->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks')->assertOk();
         $general = '/api/v1/notes/notebooks/'.CalendarCollectionUris::NOTE_GENERAL;
@@ -120,7 +120,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 
         $this->assertAdminOnlyRest('bob', '/api/v1/notes/notebooks/'.$notebookId);
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$notebookId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$notebookId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$notebookId)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/notes/notebooks/'.$notebookId)->assertNotFound();
 
         $sharedId = (string) $this->asUser('bob')->postJson('/api/v1/notes/notebooks', [
@@ -131,7 +131,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         ])->assertOk();
         $shared = $this->namedRow('carol', '/api/v1/notes/notebooks', 'Leave Me');
         $this->assertTrue($shared['myRights']['mayDelete']);
-        $this->asUser('carol')->deleteJson('/api/v1/notes/notebooks/'.$shared['id'])->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/notes/notebooks/'.$shared['id'])->assertNoContent();
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
         $this->assertNull($this->namedRowOrNull('carol', '/api/v1/notes/notebooks', 'Leave Me'));
     }
@@ -141,7 +141,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $personal = (string) $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', [
             'name' => 'Solo',
         ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$personal)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$personal)->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/tasks/tasklists')->assertOk();
         $inbox = '/api/v1/tasks/tasklists/'.CalendarCollectionUris::TASK_INBOX;
@@ -164,7 +164,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 
         $this->assertAdminOnlyRest('bob', '/api/v1/tasks/tasklists/'.$listId);
         $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$listId)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertNotFound();
 
         $sharedId = (string) $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', [
@@ -175,7 +175,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         ])->assertOk();
         $shared = $this->namedRow('carol', '/api/v1/tasks/tasklists', 'Leave Me');
         $this->assertTrue($shared['myRights']['mayDelete']);
-        $this->asUser('carol')->deleteJson('/api/v1/tasks/tasklists/'.$shared['id'])->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/tasks/tasklists/'.$shared['id'])->assertNoContent();
         $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
         $this->assertNull($this->namedRowOrNull('carol', '/api/v1/tasks/tasklists', 'Leave Me'));
     }

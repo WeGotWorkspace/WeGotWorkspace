@@ -87,7 +87,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'comment']],
-        ])->assertOk();
+        ])->assertCreated();
         // The pool exists before the first reads, so only thread writes move the states below.
         $this->comment('bob', self::SECRET);
         $carol = $this->firstId('carol');
@@ -116,7 +116,7 @@ final class JmapPushDocThreadStateTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'comment']],
-        ])->assertOk()->json('data.id');
+        ])->assertCreated()->json('data.id');
         $this->assertIsString($shareId);
         $this->comment('bob', self::PLAN);
         $shared = $this->changedStates($this->readEventSource($this->token('carol'), 'DocThread'), 'carol')['DocThread'];

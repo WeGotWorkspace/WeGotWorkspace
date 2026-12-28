@@ -5,6 +5,7 @@ import type { NetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import type { IceOutbound } from "@/lib/rtc/session/ice-batch";
 import type { IceRecovery } from "@/lib/rtc/session/ice-recovery";
+import type { OfferGate } from "@/lib/rtc/session/offer-gate";
 import {
   addPeerRelaySlot,
   bindNetworkRecovery,
@@ -104,6 +105,7 @@ export class RtcPeerMesh {
     shared: () => this.meshRelay?.issuedCredentials() ?? null,
   });
   private recovery: IceRecovery | null = null;
+  private offerGate: OfferGate | null = null;
   private networkUnsubscribe: (() => void) | null = null;
 
   private readonly scheduleTimeout: typeof setTimeout;
@@ -143,6 +145,7 @@ export class RtcPeerMesh {
       onRemoteSignalError: (remoteId, error) => this.handleRemoteSignalError(remoteId, error),
       removePeer: (remoteId) => this.removePeer(remoteId),
       wirePeerConnection: (remoteId, entry) => this.wirePcEvents(remoteId, entry),
+      mayReplaceFailed: (remoteId) => this.offerGate?.ready(remoteId) ?? true,
       meetEvents: this.options,
     });
     this.inbox = new MeshSignalInbox({
@@ -176,6 +179,7 @@ export class RtcPeerMesh {
       cadence: () => this.pollCadenceSnapshot(),
       onPollRoundTrip: () => this.linkSignal?.onPollCycle(),
       onPollRecovered: () => this.recovery?.onSignalingBack(this.peers.ids()),
+      health: () => this.offerGate,
       shouldRecover: (error) => Boolean(options.recoverOnUnknownPeer && isUnknownPeerError(error)),
       recover: () => this.recoverUnknownPeer(),
       onPollError: options.onPollError,
@@ -354,7 +358,7 @@ export class RtcPeerMesh {
 
   private removePeer(remoteId: string, reason: "bye" | "roster" | "local" = "local"): void {
     this.iceOut?.drop(remoteId);
-    this.recovery?.forget(remoteId);
+    this.recovery?.forget(remoteId, reason !== "local");
     const name = this.peers.close(remoteId);
     if (name === null) return;
     this.log("peer-removed", { remoteId, reason });
@@ -381,13 +385,7 @@ export class RtcPeerMesh {
         if (state === "disconnected") this.recovery?.onDisconnected(id);
         if (state === "connected" || state === "completed") this.recovery?.onConnected(id);
       },
-      onFailure: (id, failed) => {
-        this.recovery?.onFailed(id);
-        if (this.meshRelay?.hasRequested(id)) return;
-        void this.dialer.restartWithRelay(id, failed).then((retried) => {
-          if (!retried) this.handleConnectionFailed(id, failed);
-        });
-      },
+      onFailure: (id) => this.recovery?.onFailed(id),
       onLinkChange: () => this.notifyLinkChange(),
     });
   }
@@ -416,7 +414,7 @@ export class RtcPeerMesh {
 
   private handleConnectionFailed(remoteId: string, entry: MeshPeerEntry): void {
     if (this.options.channel === "principal") {
-      this.removePeer(remoteId, "roster");
+      this.removePeer(remoteId, "local");
       this.log("peer-skipped", { remoteId, reason: "connect-failed" });
       this.scheduleTimeout(() => this.retryPeerConnection(remoteId), PRINCIPAL_FAILED_RETRY_MS);
     }
@@ -692,6 +690,7 @@ export class RtcPeerMesh {
       relayWaitMs: (id) => this.linkSignal?.relayWaitMs(id),
       removePeer: (id) => this.removePeer(id),
       connectTo: (id, name) => this.dialer.connectTo(id, name),
+      dialClock: this.rosterClock.withListener(this.options),
       kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,
@@ -705,6 +704,7 @@ export class RtcPeerMesh {
     this.iceOut = built.iceOut;
     this.meshRelay = built.relay;
     this.recovery = built.recovery;
+    this.offerGate = built.gate;
   }
 
   private installNetworkRecovery(): void {

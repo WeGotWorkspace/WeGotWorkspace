@@ -265,7 +265,7 @@ final class JmapFolderDownloadTicketTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $first['refresh'])
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk();
+            ->assertNoContent();
 
         $this->flushHeaders();
         $this->get($pathOne)->assertNotFound();

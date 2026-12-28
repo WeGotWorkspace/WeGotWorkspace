@@ -1,9 +1,11 @@
-# Weekly version updates. Composer, GitHub Actions, and Docker stay one group
-# covering major, minor, and patch. The npm groups are minor and patch only.
-# npm updates that break CI (mostly majors, plus a few minor holds) are
-# ignored and tracked in #968. Any other npm major opens its own pull request.
+# Monthly version updates, so one batch per ecosystem lands before the next one
+# opens. Composer, GitHub Actions, and Docker stay one group covering major,
+# minor, and patch. The npm groups are minor and patch only, except Storybook,
+# whose packages move together across majors in one pull request. npm updates
+# that break CI (mostly majors, plus a few minor holds) are ignored and tracked
+# in #968. Any other npm major opens its own pull request.
 # `applies-to: version-updates` keeps security updates ungrouped so they are
-# not held for the weekly batch.
+# not held for the monthly batch.
 #
 # Follow-up (turbo-hybrid): root `npm` only sees pnpm-lock.yaml. If packages/api
 # or tools/api-e2e later gets its own package.json and lockfile, add another npm
@@ -14,7 +16,7 @@ updates:
   - package-ecosystem: composer
     directory: /packages/api
     schedule:
-      interval: weekly
+      interval: monthly
     # Wait 3 days after a release before proposing it, like minimumReleaseAge
     # for npm in pnpm-workspace.yaml. Cooldown never delays security updates.
     cooldown:
@@ -40,7 +42,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 10
     # Match minimumReleaseAge in pnpm-workspace.yaml (3 days), so version
     # updates never propose a release pnpm would refuse to resolve. Cooldown
@@ -48,13 +50,26 @@ updates:
     # add it to minimumReleaseAgeExclude in that PR.
     cooldown:
       default-days: 3
-    # Keep vitest and @vitest/* on the same major. The vitest group must come
-    # first, otherwise the npm group (pattern "*") catches those packages.
+    # Keep vitest and @vitest/* on the same major. The storybook and
+    # vitest groups must come first, otherwise the npm group (pattern "*")
+    # catches those packages.
     # tools/check-vitest-versions.mjs enforces the same constraint in CI.
     # Held majors are tracked in #968. Remove an ignore only in the PR that
     # upgrades that package. Lift the Vitest ignores together so vitest and
     # every @vitest/* package move in one pull request.
     groups:
+      # Storybook packages share one version line, so every Storybook update,
+      # majors included, comes as one pull request instead of one per package.
+      storybook:
+        applies-to: version-updates
+        patterns:
+          - "storybook"
+          - "@storybook/*"
+          - "eslint-plugin-storybook"
+        update-types:
+          - major
+          - minor
+          - patch
       vitest:
         applies-to: version-updates
         patterns:
@@ -105,11 +120,18 @@ updates:
       - dependency-name: react-day-picker
         versions:
           - ">=10.0.0"
-      # 2.3 leaves the listbox open across the next query, so getByRole
-      # misses the dialog button while the rest of the dialog is hidden.
-      - dependency-name: "@radix-ui/react-select"
+      # 31.2.0 breaks three print-frame unit tests, so jsdom stays on 31.0.x.
+      # Lift this in the PR that fixes those tests.
+      - dependency-name: jsdom
         versions:
-          - ">=2.3.0"
+          - ">=31.1.0"
+      # tiptap-markdown (the editor) still needs markdown-it 14, so markdown-it
+      # 15 in the read-only view ships a second copy (+40 KiB gzip in the Docs,
+      # Tasks, Meet and Sheets routes). Lift this when tiptap-markdown moves to
+      # 15, or in the PR that moves both.
+      - dependency-name: markdown-it
+        versions:
+          - ">=15.0.0"
       # CI runs Node 24. Node 25 and 26 types accept APIs that runtime does
       # not have.
       - dependency-name: "@types/node"
@@ -144,7 +166,7 @@ updates:
       - /
       - /.github/review-loop/*
     schedule:
-      interval: weekly
+      interval: monthly
     # 3 days, like the other ecosystems. Security updates are not delayed.
     cooldown:
       default-days: 3
@@ -163,7 +185,7 @@ updates:
   - package-ecosystem: docker
     directory: /docker/install
     schedule:
-      interval: weekly
+      interval: monthly
     # 3 days, like the other ecosystems. Security updates are not delayed.
     cooldown:
       default-days: 3

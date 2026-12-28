@@ -17,7 +17,7 @@ final class UnifiedSearchDownloadController
     public function __invoke(Request $request): Response
     {
         $validated = $request->validate([
-            'source_type' => ['required', 'string', 'in:caldav,carddav'],
+            'source_type' => ['required', 'string', 'in:carddav'],
             'source_key' => ['required', 'string', 'max:512'],
         ]);
         /** @var array{username: string, role: string} $principal */
@@ -45,7 +45,7 @@ final class UnifiedSearchDownloadController
         }
 
         $validated = $request->validate([
-            'source_type' => ['required', 'string', 'in:caldav,carddav'],
+            'source_type' => ['required', 'string', 'in:carddav'],
             'source_key' => ['required', 'string', 'max:512'],
         ]);
 

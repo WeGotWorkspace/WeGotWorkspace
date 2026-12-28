@@ -22,6 +22,10 @@ We aim to acknowledge within **7 days** and to say whether we accept the report 
 
 A finding that is already public may use the [DAST finding](https://github.com/WeGotWorkspace/wegotworkspace/issues/new?template=dast-finding.yml) template. A finding that is not yet public uses one of the private paths above. Do not open a public issue for it.
 
+## Account security settings
+
+Admins can require two-factor sign-in for admins or everyone, and allow calendar, contacts and files apps to sign in with app passwords only (or not at all). See [Two-factor sign-in → For admins](docs/two-factor-authentication.md#require-two-factor-and-app-passwords).
+
 ## What we run in CI
 
 CodeQL (JS/TS), Psalm taint (PHP, `packages/api/app`), Semgrep, Gitleaks, and Trivy run from [`.github/workflows/security.yml`](.github/workflows/security.yml):

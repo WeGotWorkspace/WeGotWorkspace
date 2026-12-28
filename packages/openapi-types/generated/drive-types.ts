@@ -8,6 +8,7 @@ export type DrivePaths = {
 };
 
 export type DriveChangeDirRequest = components["schemas"]["DriveChangeDirRequest"];
+export type DriveContextDataResponse = components["schemas"]["DriveContextDataResponse"];
 export type DriveCreateRequest = components["schemas"]["DriveCreateRequest"];
 export type DriveCwdData = components["schemas"]["DriveCwdData"];
 export type DriveCwdResponse = components["schemas"]["DriveCwdResponse"];
@@ -21,14 +22,17 @@ export type DriveEntryType = components["schemas"]["DriveEntryType"];
 export type DriveFileNodeLocation = components["schemas"]["DriveFileNodeLocation"];
 export type DriveFileNodeLocationDataResponse = components["schemas"]["DriveFileNodeLocationDataResponse"];
 export type DriveGetDirRequest = components["schemas"]["DriveGetDirRequest"];
+export type DriveListing = components["schemas"]["DriveListing"];
 export type DriveListingResponse = components["schemas"]["DriveListingResponse"];
 export type DriveMutationResponse = components["schemas"]["DriveMutationResponse"];
 export type DriveMutationResult = components["schemas"]["DriveMutationResult"];
 export type DriveRenameRequest = components["schemas"]["DriveRenameRequest"];
 export type DriveRights = components["schemas"]["DriveRights"];
+export type DriveRoom = components["schemas"]["DriveRoom"];
 export type DriveRootPath = components["schemas"]["DriveRootPath"];
 export type DriveRootPathList = components["schemas"]["DriveRootPathList"];
 export type DriveSearchRequest = components["schemas"]["DriveSearchRequest"];
+export type DriveSearchResponse = components["schemas"]["DriveSearchResponse"];
 export type DriveShare = components["schemas"]["DriveShare"];
 export type DriveShareAcceptDataResponse = components["schemas"]["DriveShareAcceptDataResponse"];
 export type DriveShareAcceptRequest = components["schemas"]["DriveShareAcceptRequest"];
@@ -75,13 +79,14 @@ export type DriveShareSessionShareSummary = components["schemas"]["DriveShareSes
 export type DriveShareShareWithMap = components["schemas"]["DriveShareShareWithMap"];
 export type DriveShareUpdateRequest = components["schemas"]["DriveShareUpdateRequest"];
 export type DriveStarPathList = components["schemas"]["DriveStarPathList"];
+export type DriveStarredDataResponse = components["schemas"]["DriveStarredDataResponse"];
 export type DriveStarsData = components["schemas"]["DriveStarsData"];
 export type DriveStarsResponse = components["schemas"]["DriveStarsResponse"];
 export type DriveStarUpdateRequest = components["schemas"]["DriveStarUpdateRequest"];
 export type DriveStarUpdateResponse = components["schemas"]["DriveStarUpdateResponse"];
 export type DriveStarUpdateResult = components["schemas"]["DriveStarUpdateResult"];
+export type DriveUpdatedResponse = components["schemas"]["DriveUpdatedResponse"];
 export type DriveUserData = components["schemas"]["DriveUserData"];
 export type DriveUserResponse = components["schemas"]["DriveUserResponse"];
-export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

@@ -7,9 +7,9 @@ namespace App\Exceptions;
 /**
  * An exception that becomes an API error response.
  *
- * `bootstrap/app.php` has one render hook for this contract. The body always
- * carries `error` (string) and, when there is one, `code` (stable machine
- * code). Clients classify on the HTTP status and `code`, never on text.
+ * `bootstrap/app.php` has one render hook for this contract. The body is RFC 9457
+ * problem details (`ApiProblem::body`, #3142) with `code`, the stable machine
+ * code. Clients classify on the HTTP status and `code`, never on text.
  * Contract: `.agents/skills/api/rest-design.md`.
  */
 interface RendersApiError
@@ -17,7 +17,7 @@ interface RendersApiError
     public function apiErrorStatus(): int;
 
     /**
-     * @return array{error: string, code?: string, message?: string}
+     * @return array<string, mixed>
      */
     public function apiErrorBody(): array;
 

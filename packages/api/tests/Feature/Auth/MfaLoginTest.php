@@ -369,8 +369,7 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('/api/v1/auth/password-resets/'.$token, ['password' => 'newpassword12'])
-            ->assertOk()
-            ->assertJsonMissingPath('access_token');
+            ->assertNoContent();
 
         $this->signInWithPassword('bob', 'newpassword12')->assertOk()->assertJsonPath('status', 'mfa_required');
         $this->dav('bob', 'newpassword12')->assertStatus(401);
@@ -729,5 +728,15 @@ final class MfaLoginTest extends WgwDatabaseTestCase
                 return $this->memory;
             }
         });
+    }
+
+    public function test_a_recovery_code_under_the_camel_case_name_signs_in(): void
+    {
+        // The web app sends only recoveryCode (#3139).
+        $recovery = $this->turnOnMfa('bob')['recovery_codes'][0];
+
+        $this->verifyChallenge($this->challengeFor('bob'), ['recoveryCode' => $recovery])
+            ->assertOk()
+            ->assertJsonPath('status', 'mfa_replace_required');
     }
 }

@@ -234,7 +234,7 @@ final class CalDavCollections
      *
      * @param  iterable<CalendarInstance>  $instances
      * @param  \Closure(CalendarInstance): string  $apiId
-     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>}
+     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>, hasMoreChanges: bool}
      */
     public function changes(iterable $instances, ?string $since, \Closure $apiId): array
     {
@@ -255,11 +255,13 @@ final class CalDavCollections
                 'created' => array_column($current, 0),
                 'updated' => [],
                 'destroyed' => [],
+                'hasMoreChanges' => false,
             ];
         }
 
+        // One answer always covers every collection, so no more changes wait (#3141).
         if ($since === $currentState) {
-            return ['oldState' => $since, 'newState' => $currentState, 'created' => [], 'updated' => [], 'destroyed' => []];
+            return ['oldState' => $since, 'newState' => $currentState, 'created' => [], 'updated' => [], 'destroyed' => [], 'hasMoreChanges' => false];
         }
 
         $previous = $this->parseState($since);
@@ -290,7 +292,7 @@ final class CalDavCollections
             }
         }
 
-        return ['oldState' => $since, 'newState' => $currentState, 'created' => $created, 'updated' => $updated, 'destroyed' => $destroyed];
+        return ['oldState' => $since, 'newState' => $currentState, 'created' => $created, 'updated' => $updated, 'destroyed' => $destroyed, 'hasMoreChanges' => false];
     }
 
     /**

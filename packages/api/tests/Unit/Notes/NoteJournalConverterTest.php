@@ -6,7 +6,7 @@ namespace Tests\Unit\Notes;
 
 use App\Models\CalendarObject;
 use App\Services\Notes\Conversion\NoteJournalConverter;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 final class NoteJournalConverterTest extends TestCase
 {

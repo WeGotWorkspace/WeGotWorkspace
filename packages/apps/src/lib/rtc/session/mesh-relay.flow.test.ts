@@ -68,7 +68,7 @@ function meshWith(
   });
   const send = vi.fn(async (input: { type: string }) => {
     if (input.type === "offer") order.push("offer");
-    return { ok: true };
+    return {};
   });
   const signaling = {
     join: vi.fn(async (input: { peerId?: string }) => ({
@@ -78,7 +78,7 @@ function meshWith(
     })),
     poll: vi.fn(async () => ({ peers: [{ id: "peer-a", name: "Ada" }], messages: [] })),
     send,
-    leave: vi.fn(async () => ({ ok: true })),
+    leave: vi.fn(async () => undefined),
     relay,
   };
   const configs: RTCConfiguration[] = [];

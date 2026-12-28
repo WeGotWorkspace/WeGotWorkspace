@@ -72,9 +72,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/updates/log')
-            ->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('lines', []);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->getJson('/api/v1/admin/updates/state')
@@ -92,7 +90,6 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
                 'values' => ['timezone' => 'Europe/Amsterdam'],
             ])
             ->assertOk()
-            ->assertJsonPath('ok', true)
             ->assertJsonFragment(['saved' => ['timezone']]);
 
         $this->withBearer($token)
@@ -103,8 +100,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
                     'rtc_turn_secret' => 'rtc-secret',
                 ],
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->getJson('/api/v1/admin/state')
@@ -115,8 +111,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->putJson('/api/v1/admin/groups/administrators/members/bob')
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $state->assertOk();
         $this->withBearer($token)
@@ -142,32 +137,28 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
                 'email' => 'carol@example.test',
                 'groups' => [],
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->patchJson('/api/v1/admin/users/carol', [
                 'displayName' => 'Carol Updated',
                 'email' => 'carol.updated@example.test',
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->postJson('/api/v1/admin/groups', [
                 'name' => 'Support Team',
                 'displayName' => 'Support Team',
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->patchJson('/api/v1/admin/groups/support-team', [
                 'displayName' => 'Support',
                 'members' => ['bob', 'carol'],
             ])
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         $state = $this->withBearer($token)
             ->getJson('/api/v1/admin/state');
@@ -179,7 +170,7 @@ final class AdminEndpointsTest extends WgwDatabaseTestCase
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/users/carol')
-            ->assertOk();
+            ->assertNoContent();
 
         $this->withBearer($token)
             ->deleteJson('/api/v1/admin/groups/support-team')

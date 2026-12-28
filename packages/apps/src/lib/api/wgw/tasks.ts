@@ -1,7 +1,7 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
-import { ApiError } from "@/lib/api/api-error";
 import type {
   Task,
   TaskCreate,
@@ -12,20 +12,30 @@ import type {
   TaskListMembersResponse,
   TaskListPatch,
   TaskPatch,
-  TaskTaskListListResponse,
 } from "@wgw/openapi-types/tasks-types";
-import type { components } from "@wgw/openapi-types/openapi-types";
+import type { JmapSetError } from "@/lib/jmap-client";
+import {
+  taskFromJmap,
+  taskListCreateToJmap,
+  taskListFromJmap,
+  taskListPatchToJmap,
+} from "@/lib/jmap-client/tasks/JmapTasksAdapter";
+import {
+  sendTaskWrite,
+  setErrorToTasksError,
+  TasksRequestError,
+  withTasks,
+} from "@/lib/api/wgw/tasks-jmap";
 import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import type { TaskProjectGroupOption } from "@/lib/models/tasks-types";
 import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
-/** `code` is the API error code from the JSON body (`{ error, code }`), when there is one. */
-export class TasksRequestError extends ApiError {}
+export { TasksRequestError } from "@/lib/api/wgw/tasks-jmap";
 
 export function isTasksCannotCalculateChanges(error: unknown): boolean {
   return error instanceof TasksRequestError && error.code === "cannotCalculateChanges";
@@ -60,9 +70,9 @@ async function requestTasksJson(
     let code: string | undefined;
     let detail: string | undefined;
     try {
-      const errorBody = (await res.json()) as { code?: unknown; error?: unknown };
+      const errorBody = (await res.json()) as { code?: unknown };
       if (typeof errorBody.code === "string") code = errorBody.code;
-      if (typeof errorBody.error === "string") detail = errorBody.error;
+      detail = apiErrorText(errorBody) ?? undefined;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
@@ -77,131 +87,68 @@ async function requestTasksJson(
   return wgwReadJson(res);
 }
 
-function parseTaskLists(json: unknown): TaskList[] {
-  if (!json || typeof json !== "object") return [];
-  const payload = json as TaskTaskListListResponse | Record<string, unknown>;
-  const list = "list" in payload && Array.isArray(payload.list) ? payload.list : [];
-  return list as TaskList[];
-}
-
-function parseTasks(json: unknown): Task[] {
-  if (!json || typeof json !== "object") return [];
-  const payload = json as { list?: Task[] };
-  return Array.isArray(payload.list) ? payload.list : [];
-}
-
-export async function listTaskLists(opts?: { signal?: AbortSignal }): Promise<TaskList[]> {
-  const json = await requestTasksJson("/tasks/tasklists", "GET", undefined, opts);
-  return parseTaskLists(json);
-}
-
-export type TaskListChangesDelta = components["schemas"]["JmapTaskListChangesResponse"];
-
-function parseIds(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+/** Every list the account can see. */
+export async function listTaskLists(_opts?: { signal?: AbortSignal }): Promise<TaskList[]> {
+  const response = await withTasks((tasks) => tasks.getTaskLists(null));
+  return response.list.map(taskListFromJmap);
 }
 
 /**
- * Task lists created, updated or destroyed since `since`. A list counts as
- * updated when any task in it changed. No `since` returns every list as created.
- * Throws `cannotCalculateChanges` (400) when the state is unknown or expired.
+ * The account state now (TaskList and Task share it): what a pull resumes
+ * from. Read before a snapshot, a change in between shows up again next pull.
  */
-export async function listTaskListChanges(
-  since?: string | null,
-  opts?: { signal?: AbortSignal },
-): Promise<TaskListChangesDelta> {
-  const query = since ? `?since=${encodeURIComponent(since)}` : "";
-  const json = (await requestTasksJson(
-    `/tasks/tasklists/changes${query}`,
-    "GET",
-    undefined,
-    opts,
-  )) as Partial<TaskListChangesDelta> | undefined;
+export async function readTasksState(): Promise<string> {
+  return withTasks((tasks) => tasks.state());
+}
+
+/** What changed since a state: lists and tasks to upsert, ids to drop. */
+export type TasksChanges = {
+  newState: string;
+  lists: { records: TaskList[]; destroyed: string[] };
+  tasks: { records: Task[]; destroyed: string[] };
+};
+
+/**
+ * One inbound round (#3170): `TaskList/changes` + `Task/changes` with
+ * referenced gets of what changed, in one request. Only changed tasks travel.
+ * Throws `cannotCalculateChanges` when the state is unknown or expired.
+ */
+export async function pullTasksChanges(since: string): Promise<TasksChanges> {
+  const round = await withTasks((tasks) => tasks.changes(since));
   return {
-    oldState: typeof json?.oldState === "string" ? json.oldState : "0",
-    newState: typeof json?.newState === "string" ? json.newState : "0",
-    created: parseIds(json?.created),
-    updated: parseIds(json?.updated),
-    destroyed: parseIds(json?.destroyed),
+    newState: round.newState,
+    lists: {
+      records: round.lists.records.map(taskListFromJmap),
+      destroyed: round.lists.destroyed,
+    },
+    tasks: { records: round.tasks.records.map(taskFromJmap), destroyed: round.tasks.destroyed },
   };
 }
 
-/** Stored tasks asked for per request: what the server serves at most per page. */
-export const TASKS_LIST_PAGE_SIZE = 500;
-/** Pages followed before giving up (a server that never ends the list). */
-const TASKS_LIST_MAX_PAGES = 200;
-
-type TasksPage = { list?: Task[]; nextCursor?: string | null };
-
-/**
- * One page of a task list (#2361): at most `TASKS_LIST_PAGE_SIZE` stored tasks
- * after `cursor`, in the server's order, and where the next page starts
- * (`null` on the last one).
- */
-export async function listTasksPage(opts: {
-  taskListId: string;
-  cursor?: string | null;
-  signal?: AbortSignal;
-}): Promise<{ tasks: Task[]; nextCursor: string | null }> {
-  const params = new URLSearchParams({
-    taskListId: opts.taskListId,
-    limit: String(TASKS_LIST_PAGE_SIZE),
-  });
-  if (opts.cursor) params.set("cursor", opts.cursor);
-  const json = (await requestTasksJson(
-    `/tasks/items?${params.toString()}`,
-    "GET",
-    undefined,
-    opts,
-  )) as TasksPage | undefined;
+/** Every list and task, and the state they reflect (one request for up to 500 tasks). */
+export async function fetchTasksSnapshot(): Promise<{
+  taskLists: TaskList[];
+  tasks: Task[];
+  state: string;
+}> {
+  const snapshot = await withTasks((tasks) => tasks.snapshot());
   return {
-    tasks: parseTasks(json),
-    nextCursor: typeof json?.nextCursor === "string" && json.nextCursor ? json.nextCursor : null,
+    taskLists: snapshot.lists.map(taskListFromJmap),
+    tasks: snapshot.tasks.map(taskFromJmap),
+    state: snapshot.state,
   };
 }
 
-/**
- * Every task of a list, read page by page so no single request or answer is
- * unbounded. A server that does not page answers with the whole list and no
- * cursor, which ends the loop after one request.
- */
-export async function listTasks(opts: {
-  taskListId: string;
-  signal?: AbortSignal;
-}): Promise<Task[]> {
-  const tasks: Task[] = [];
-  const seen = new Set<string>();
-  let cursor: string | null = null;
-  for (let page = 0; page < TASKS_LIST_MAX_PAGES; page += 1) {
-    const result: { tasks: Task[]; nextCursor: string | null } = await listTasksPage({
-      taskListId: opts.taskListId,
-      cursor,
-      signal: opts.signal,
-    });
-    tasks.push(...result.tasks);
-    cursor = result.nextCursor;
-    if (cursor === null) return tasks;
-    // A cursor that comes back would loop for ever; a partial list must not
-    // reach a reconcile, which drops every cached task it does not see.
-    if (seen.has(cursor)) break;
-    seen.add(cursor);
-  }
-  throw new TasksRequestError("GET /tasks/items did not reach the end of the list", 502);
+export async function getTask(taskId: string, _opts?: { signal?: AbortSignal }): Promise<Task> {
+  const response = await withTasks((tasks) => tasks.getTasks([taskId]));
+  const task = response.list.find((candidate) => candidate.id === taskId);
+  if (!task) throw new TasksRequestError(`Task ${taskId} not found`, 404, "not_found");
+  return taskFromJmap(task);
 }
 
-export async function getTask(taskId: string, opts?: { signal?: AbortSignal }): Promise<Task> {
-  const json = await requestTasksJson(
-    `/tasks/items/${encodeURIComponent(taskId)}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return json as Task;
-}
-
-export async function createTask(body: TaskCreate, opts?: TasksRequestOpts): Promise<Task> {
-  const task = (await requestTasksJson("/tasks/items", "POST", body, opts)) as Task;
-  checkNowAfterWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
+export async function createTask(body: TaskCreate, _opts?: TasksRequestOpts): Promise<Task> {
+  const task = (await sendTaskWrite({ kind: "create", body }))!;
+  wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
@@ -211,36 +158,27 @@ export async function patchTask(
   opts?: TasksRequestOpts,
 ): Promise<Task> {
   const before = cachedItemAudience("tasks", taskId);
-  const task = (await requestTasksJson(
-    `/tasks/items/${encodeURIComponent(taskId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  const task = (await sendTaskWrite({ kind: "update", taskId, patch, ifMatch: opts?.ifMatch }))!;
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
-export async function putTask(
+/** Moves a task to another list: a patch of `taskListIds`, nothing else is sent. */
+export async function moveTask(
   taskId: string,
-  body: TaskCreate,
+  taskListId: string,
   opts?: TasksRequestOpts,
 ): Promise<Task> {
   const before = cachedItemAudience("tasks", taskId);
-  const task = (await requestTasksJson(
-    `/tasks/items/${encodeURIComponent(taskId)}`,
-    "PUT",
-    body,
-    opts,
-  )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  const task = (await sendTaskWrite({ kind: "move", taskId, taskListId, ifMatch: opts?.ifMatch }))!;
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
 export async function deleteTask(taskId: string, opts?: TasksRequestOpts): Promise<void> {
   const before = cachedItemAudience("tasks", taskId);
-  await requestTasksJson(`/tasks/items/${encodeURIComponent(taskId)}`, "DELETE", undefined, opts);
-  checkNowAfterWrite([before]);
+  await sendTaskWrite({ kind: "delete", taskId, ifMatch: opts?.ifMatch });
+  wakeAfterCollectionWrite([before]);
 }
 
 /**
@@ -268,16 +206,13 @@ export async function importTasksLive(
   const result = parseTaskImportResponse(body);
   if (result && (res.ok || res.status === 400)) {
     if (result.list.length > 0) {
-      checkNowAfterWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
+      wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
     }
     return result;
   }
-  const error =
-    body && typeof body === "object" ? (body as { error?: unknown; code?: unknown }) : {};
+  const error = body && typeof body === "object" ? (body as { code?: unknown }) : {};
   throw new TasksRequestError(
-    typeof error.error === "string" && error.error.trim() !== ""
-      ? error.error
-      : `POST /tasks/items/import failed (${res.status})`,
+    apiErrorText(body) ?? `POST /tasks/items/import failed (${res.status})`,
     res.status,
     typeof error.code === "string" ? error.code : undefined,
   );
@@ -295,27 +230,49 @@ function parseTaskImportResponse(body: unknown): TaskImportResponse | null {
   };
 }
 
+function listSetResult(
+  where: string,
+  set: {
+    notCreated?: Record<string, JmapSetError> | null;
+    notUpdated?: Record<string, JmapSetError> | null;
+    notDestroyed?: Record<string, JmapSetError> | null;
+  },
+  key: string,
+): void {
+  const refused = set.notCreated?.[key] ?? set.notUpdated?.[key] ?? set.notDestroyed?.[key];
+  if (refused) throw setErrorToTasksError(where, refused);
+}
+
 export async function createTaskList(
   body: TaskListCreate,
-  opts?: TasksRequestOpts,
+  _opts?: TasksRequestOpts,
 ): Promise<TaskList> {
-  const json = await requestTasksJson("/tasks/tasklists", "POST", body, opts);
-  return json as TaskList;
+  const result = await withTasks((tasks) =>
+    tasks.setTaskLists({ create: { new: taskListCreateToJmap(body) } }),
+  );
+  listSetResult("TaskList/set create", result.set, "new");
+  const created = result.set.created?.new?.id;
+  const jmap = created ? result.lists.get(created) : undefined;
+  if (!jmap) throw new TasksRequestError("TaskList/set did not return the list", 502);
+  const list = taskListFromJmap(jmap);
+  wakeAfterCollectionWrite([], list);
+  return list;
 }
 
 export async function patchTaskList(
   taskListId: string,
   patch: TaskListPatch,
-  opts?: TasksRequestOpts,
+  _opts?: TasksRequestOpts,
 ): Promise<TaskList> {
   const before = cachedCollectionAudience("tasks", [taskListId]);
-  const list = (await requestTasksJson(
-    `/tasks/tasklists/${encodeURIComponent(taskListId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as TaskList;
-  checkNowAfterWrite([before], list.shareWith);
+  const result = await withTasks((tasks) =>
+    tasks.setTaskLists({ update: { [taskListId]: taskListPatchToJmap(patch) } }),
+  );
+  listSetResult("TaskList/set update", result.set, taskListId);
+  const jmap = result.lists.get(taskListId);
+  if (!jmap) throw new TasksRequestError("TaskList/get did not return the list", 502);
+  const list = taskListFromJmap(jmap);
+  wakeAfterCollectionWrite([before], list);
   return list;
 }
 
@@ -323,16 +280,15 @@ export async function deleteTaskList(
   taskListId: string,
   opts?: TasksRequestOpts & { onDestroyRemoveContents?: boolean },
 ): Promise<void> {
-  const body =
-    opts?.onDestroyRemoveContents === true ? { onDestroyRemoveContents: true } : undefined;
   const before = cachedCollectionAudience("tasks", [taskListId]);
-  await requestTasksJson(
-    `/tasks/tasklists/${encodeURIComponent(taskListId)}`,
-    "DELETE",
-    body,
-    opts,
+  const result = await withTasks((tasks) =>
+    tasks.setTaskLists({
+      destroy: [taskListId],
+      onDestroyRemoveTasks: opts?.onDestroyRemoveContents === true,
+    }),
   );
-  checkNowAfterWrite([before]);
+  listSetResult("TaskList/set destroy", result.set, taskListId);
+  wakeAfterCollectionWrite([before]);
 }
 
 export function mapTaskProjectGroups(
@@ -371,17 +327,19 @@ export async function fetchTasksAccountPart(): Promise<{
 }
 
 export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
+  return (await fetchTasksLiveBootstrapWithState()).bootstrap;
+}
+
+/** The bootstrap and the state its snapshot reflects, from the same request. */
+export async function fetchTasksLiveBootstrapWithState(): Promise<{
+  bootstrap: TasksAppBootstrap;
+  state: string;
+}> {
   const { session, groups } = await fetchTasksAccountPart();
-
-  const taskLists = await listTaskLists();
-  const taskListsResults = await Promise.all(
-    taskLists.map((list) => listTasks({ taskListId: list.id })),
-  );
-  const tasks = taskListsResults.flat();
-
+  const snapshot = await fetchTasksSnapshot();
   return {
-    data: { taskLists, tasks, groups },
-    session,
+    bootstrap: { data: { taskLists: snapshot.taskLists, tasks: snapshot.tasks, groups }, session },
+    state: snapshot.state,
   };
 }
 

@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Native\NativeTokens;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /** The token endpoint of a native client. It reads the JSON or form body only, never a cookie or the query. */
 final class TokensController
@@ -32,11 +33,11 @@ final class TokensController
         return response()->json($body)->header('Cache-Control', 'no-store');
     }
 
-    public function revoke(Request $request): JsonResponse
+    public function revoke(Request $request): Response
     {
         $this->tokens->revoke($this->field($request, 'refresh_token'));
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     private function field(Request $request, string $name): string

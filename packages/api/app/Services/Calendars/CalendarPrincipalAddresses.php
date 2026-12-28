@@ -88,6 +88,74 @@ final class CalendarPrincipalAddresses
     }
 
     /**
+     * {@see principalForMailto} for many addresses with a fixed number of
+     * queries: one on the email column, one on the principal uris of the rest.
+     * Same precedence: email, local-domain username, groups/, bare username.
+     *
+     * @param  list<string>  $mailtos
+     * @return array<string, ?string> principal uri by address as given
+     */
+    public function principalUrisForMailtos(array $mailtos): array
+    {
+        $raws = [];
+        foreach (array_unique($mailtos) as $mailto) {
+            $raws[$mailto] = $this->stripMailto($mailto);
+        }
+        $wanted = array_values(array_unique(array_filter($raws, static fn (?string $raw): bool => $raw !== null)));
+        $byEmail = [];
+        foreach (array_chunk($wanted, 100) as $chunk) {
+            $rows = $this->userPrincipalQuery()
+                ->whereRaw('lower(email) in ('.implode(',', array_fill(0, count($chunk), '?')).')', $chunk)
+                ->orderBy('id')
+                ->get(['uri', 'email']);
+            foreach ($rows as $row) {
+                $byEmail[strtolower((string) $row->email)] ??= (string) $row->uri;
+            }
+        }
+
+        // Candidate uris of what no email matched, in precedence order.
+        $candidates = [];
+        foreach ($wanted as $raw) {
+            if (isset($byEmail[$raw])) {
+                continue;
+            }
+            $uris = [];
+            $email = $this->normalizedEmail($raw);
+            $username = $email !== null ? $this->localUsernameIfLocalDomain($email) : null;
+            if ($username !== null) {
+                $uris[] = 'principals/'.$username;
+            }
+            if (str_starts_with($raw, 'groups/')) {
+                $uris[] = AdminConstants::GROUP_PREFIX.substr($raw, strlen('groups/'));
+            } elseif ($this->isUsername($raw)) {
+                $uris[] = 'principals/'.$raw;
+            }
+            $candidates[$raw] = $uris;
+        }
+        $existing = [];
+        $all = array_values(array_unique(array_merge(...array_values($candidates) ?: [[]])));
+        foreach (array_chunk($all, 100) as $chunk) {
+            foreach (Principal::query()->whereIn('uri', $chunk)->pluck('uri') as $uri) {
+                $existing[strtolower((string) $uri)] = (string) $uri;
+            }
+        }
+
+        $out = [];
+        foreach ($raws as $mailto => $raw) {
+            $resolved = null;
+            if ($raw !== null) {
+                $resolved = $byEmail[$raw] ?? null;
+                foreach ($candidates[$raw] ?? [] as $uri) {
+                    $resolved ??= $existing[strtolower($uri)] ?? null;
+                }
+            }
+            $out[$mailto] = $resolved;
+        }
+
+        return $out;
+    }
+
+    /**
      * Local user mailboxes among the given addresses, resolved in one query
      * plus a username lookup for local-only domains.
      *

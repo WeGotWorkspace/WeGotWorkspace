@@ -42,7 +42,7 @@ final class MfaAdminTest extends WgwDatabaseTestCase
         $this->challengeFor('bob');
         $session = app(AuthTokenService::class)->issueForUsername('bob');
 
-        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertOk()->assertJsonPath('ok', true);
+        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
 
         $this->assertSame(0, UserMfa::query()->count());
         $this->assertSame(0, MfaRecoveryCode::query()->count());
@@ -57,7 +57,7 @@ final class MfaAdminTest extends WgwDatabaseTestCase
     {
         $this->turnOnMfa('bob');
 
-        $this->asAdmin()->patchJson('/api/v1/admin/users/bob', ['password' => 'newpassword12'])->assertOk();
+        $this->asAdmin()->patchJson('/api/v1/admin/users/bob', ['password' => 'newpassword12'])->assertNoContent();
 
         $this->assertSame(1, UserMfa::query()->where('username', 'bob')->whereNotNull('enabled_at')->count());
         $this->signInWithPassword('bob', 'newpassword12')->assertJsonPath('status', 'mfa_required');
@@ -68,7 +68,7 @@ final class MfaAdminTest extends WgwDatabaseTestCase
         $this->turnOnMfa('bob');
         DB::connection('wgw')->table('user_mfa')->where('username', 'bob')->update(['totp_secret' => 'sealed-under-an-old-key']);
 
-        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertOk();
+        $this->asAdmin()->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
 
         $this->signInWithPassword('bob')->assertJsonPath('status', 'ok');
     }

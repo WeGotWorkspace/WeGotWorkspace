@@ -1,0 +1,138 @@
+{
+  "CapabilitiesResponse": {
+    "type": "object",
+    "required": ["apiVersion", "mailClient", "auth", "domains"],
+    "properties": {
+      "apiVersion": {
+        "type": "string"
+      },
+      "mailClient": {
+        "type": "boolean",
+        "description": "False while the Mail client is unshipped. mail_enabled does not mean a mailbox client is on the wire."
+      },
+      "auth": {
+        "type": "object",
+        "required": [
+          "type",
+          "tokenEndpoint",
+          "refreshEndpoint",
+          "revokeEndpoint",
+          "jwksEndpoint",
+          "passwordRecovery"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "tokenEndpoint": {
+            "type": "string"
+          },
+          "refreshEndpoint": {
+            "type": "string"
+          },
+          "revokeEndpoint": {
+            "type": "string"
+          },
+          "jwksEndpoint": {
+            "type": "string"
+          },
+          "passwordRecovery": {
+            "type": "boolean",
+            "description": "True when platform mail delivery canSubmit, so guest password recovery is offered."
+          }
+        }
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["name", "requiredRole"],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "requiredRole": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "ProblemDetails": {
+    "type": "object",
+    "description": "Every API error: RFC 9457 problem details on application/problem+json (#3142, .agents/skills/api/rest-design.md). Clients classify on the HTTP status and `code`; `detail` is for a person. The JMAP request-level errors use it too (RFC 8620 §3.6.1), without `code`.",
+    "required": ["type", "status"],
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "A URI that names the problem type; about:blank when the status says it all."
+      },
+      "title": {
+        "type": "string",
+        "description": "The status text, the same for every occurrence."
+      },
+      "status": {
+        "type": "integer",
+        "description": "The HTTP status code."
+      },
+      "detail": {
+        "type": "string",
+        "description": "A sentence about this occurrence, for a person."
+      },
+      "instance": {
+        "type": "string"
+      },
+      "code": {
+        "type": "string",
+        "description": "Stable machine code (not_found, rate_limited). Clients classify on the HTTP status and this field."
+      },
+      "error": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old error body, kept one release (#3142): the same sentence as `detail`; on the realtime routes the machine code. Read `detail` and `code`."
+      },
+      "message": {
+        "type": "string",
+        "deprecated": true,
+        "description": "Old realtime error body, kept one release (#3142): the sentence now in `detail`."
+      }
+    }
+  },
+  "HealthResponse": {
+    "type": "object",
+    "required": ["status", "apiVersion", "timestamp"],
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": ["ok"]
+      },
+      "apiVersion": {
+        "type": "string"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "WorkspaceStateResponse": {
+    "type": "object",
+    "required": ["username", "isAdmin", "availability"],
+    "properties": {
+      "username": {
+        "type": "string"
+      },
+      "isAdmin": {
+        "type": "boolean"
+      },
+      "availability": {
+        "type": "object",
+        "description": "Which apps are on for this workspace.",
+        "additionalProperties": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

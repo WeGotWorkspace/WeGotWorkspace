@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Calendars;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Support\WgwSettings;
-use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\CalendarHome;
 use Sabre\CalDAV\Schedule\Inbox;
 use Tests\Support\CalendarsTestFixtures;
@@ -32,7 +31,7 @@ final class CalendarsSchedulingInboxUriTest extends WgwDatabaseTestCase
 
     public function test_calendar_home_has_one_inbox_child_that_is_the_schedule_inbox(): void
     {
-        $home = new CalendarHome(new CalPDO(DB::connection('wgw')->getPdo()), [
+        $home = new CalendarHome(app(WgwCalendarBackendFactory::class)->calBackend(), [
             'uri' => 'principals/bob',
         ]);
 

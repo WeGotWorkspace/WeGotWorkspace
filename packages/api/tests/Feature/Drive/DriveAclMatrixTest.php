@@ -376,6 +376,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
         $this->withBearer($this->token('owner'))
             ->deleteJson('/api/v1/files/shares/'.$this->shareId)
             ->assertOk()
+            ->assertJsonPath('deleted', true)
             ->assertJsonPath('data', 'Deleted');
 
         $this->assertRevoked('editor');
@@ -452,7 +453,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'email' => 'dave@example.com',
             // Invited people never get `full` (Epic #2840); `edit` still writes but never re-shares.
             'access' => 'edit',
-        ])->assertOk();
+        ])->assertCreated();
         $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
         $this->assertNotSame('', $inviteToken);
 
@@ -520,7 +521,7 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => self::EDITOR_ACCESS,
             'shareWith' => ['groups/team' => ['access' => self::EDITOR_ACCESS]],
-        ])->assertOk()
+        ])->assertCreated()
             ->assertJsonPath('data.shareWith.groups/team.access', self::EDITOR_ACCESS);
 
         $memberDownload = $this->download($path, 'editor');

@@ -22,6 +22,14 @@ vi.mock("@/lib/rtc/session/create-rtc-session", async (importOriginal) => {
   };
 });
 
+/** How often the lazily loaded stats beacon module was loaded in this file. */
+const beaconLoads = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock("@/meet-core/src/meet-stats-beacon", () => {
+  beaconLoads.count += 1;
+  return { startMeetStatsBeacon: vi.fn(() => () => {}) };
+});
+
 const RTC_SETTINGS: RtcSettings = {
   stunUrls: "",
   turnAvailable: false,
@@ -385,5 +393,41 @@ describe("MeetRtcSession media state on the call data channel (#2542)", () => {
 
     meshStub.current = null;
     await session.leave();
+  });
+});
+
+describe("MeetRtcSession stats beacon", () => {
+  const joinAndLeave = async () => {
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      apiBase: "/api/v1/meet",
+      fetchImpl: guestSignalingFetch(),
+      getLocalStream: () => null,
+    });
+    await session.join({ room: "abcd-efgh-ijkl", peerId: "GUESTPEER1", name: "Guest" });
+    await session.leave();
+  };
+
+  // A test that ended before the lazy load finished failed the run: the module
+  // then loaded after the environment was torn down.
+  it("does not load the beacon when no link turned it on", async () => {
+    await joinAndLeave();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(beaconLoads.count).toBe(0);
+  });
+
+  it("loads the beacon when a link turned it on", async () => {
+    const stored = new Map<string, string>([["wgw.dev.meetStatsBeacon", "memory"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+    try {
+      await joinAndLeave();
+      await vi.waitFor(() => expect(beaconLoads.count).toBe(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -54,11 +54,11 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
     patchTask: vi.fn(),
     getTask: vi.fn(),
     patchTaskList: vi.fn(),
-    putTask: vi.fn(),
+    moveTask: vi.fn(),
   };
 });
 
-import { createTask, patchTask, patchTaskList, putTask } from "@/lib/api/wgw/tasks";
+import { createTask, patchTask, patchTaskList, moveTask } from "@/lib/api/wgw/tasks";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 
 describe("createHybridTasksOperations", () => {
@@ -106,6 +106,22 @@ describe("createHybridTasksOperations", () => {
     });
 
     expect(vi.mocked(createTask).mock.calls[0]![0].uid).toBe("urn:uuid:chosen");
+  });
+
+  it("caches an offline subtask create with its parent link (#1415)", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const relatedTo = {
+      "p-1": { "@type": "Relation" as const, relation: { parent: true as const } },
+    };
+
+    const queued = await createHybridTasksOperations(username).createTask({
+      taskListIds: { [task.taskListId]: true },
+      title: "Child",
+      relatedTo,
+    });
+
+    expect(queued.relatedTo).toEqual(relatedTo);
+    expect(vi.mocked(createTask)).not.toHaveBeenCalled();
   });
 
   it("queues patch offline and updates IndexedDB when navigator.onLine is false", async () => {
@@ -169,12 +185,12 @@ describe("createHybridTasksOperations", () => {
 
     vi.mocked(readBrowserOnline).mockReturnValue(true);
     let resolvePut: (value: Task) => void = () => undefined;
-    vi.mocked(putTask).mockImplementation(
+    vi.mocked(moveTask).mockImplementation(
       () => new Promise<Task>((resolve) => (resolvePut = resolve)),
     );
     vi.mocked(patchTask).mockImplementation(async () => ({ ...task, etag: "etag-3" }) as Task);
     const flush = getTasksSyncRunner(username).flush();
-    await vi.waitFor(() => expect(putTask).toHaveBeenCalled());
+    await vi.waitFor(() => expect(moveTask).toHaveBeenCalled());
 
     await operations.patchTask(task.id, { title: "Renamed" });
     resolvePut({ ...task, etag: "etag-2" } as Task);

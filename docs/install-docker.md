@@ -21,7 +21,7 @@ One command — no git clone, no `chmod`, no separate start step:
 curl -fsSL https://github.com/WeGotWorkspace/wegotworkspace/releases/latest/download/install | sh
 ```
 
-This creates `./wegotworkspace/` in the current directory (override with `WGW_INSTALL_DIR`), downloads the release `docker-compose.yml` and `.env`, pulls the image, starts the stack, and prints the installer URL when healthy.
+This creates `./wegotworkspace/` in the current directory (override with `WGW_INSTALL_DIR`), downloads the release `docker-compose.yml`, `.env` and `setup.sh`, pulls the image, starts the stack, and prints the installer URL when healthy.
 
 Optional flags (pipe-friendly):
 
@@ -37,7 +37,7 @@ Then open:
 http://localhost:8080/install/
 ```
 
-Default host port is **8080** (`WGW_HTTP_PORT`). It listens on `127.0.0.1` only, so the installer and plain http are not reachable from the network: put the [TLS proxy](#tls-https) in front, or set `WGW_HTTP_BIND=0.0.0.0` in `.env` to publish the port on every interface on purpose. Docker's published ports go around host firewalls such as ufw.
+Default host port is **8080** (`WGW_HTTP_PORT`). It listens on `127.0.0.1` only, so the installer and plain http are not reachable from the network: put the [TLS proxy](#tls-https) in front, or set `WGW_HTTP_BIND=0.0.0.0` in `.env` to publish the port on every interface on purpose. After changing it, run `bash setup.sh restart`. The script's health check follows `WGW_HTTP_BIND`: a specific address is checked on that address, `0.0.0.0` on loopback. Docker's published ports go around host firewalls such as ufw.
 
 ### MySQL first-run defaults
 
@@ -52,7 +52,7 @@ When using the default MySQL stack (`COMPOSE_PROFILES=mysql`), use these in the 
 
 ## Lifecycle commands
 
-After the first install, use the same script from `wegotworkspace/` (or re-download `setup.sh` from GitHub Releases):
+After the first install, use `setup.sh` in `wegotworkspace/`. Install saves it there and every upgrade refreshes it to the new release's copy (installs from before v0.1.138 lack it: download `setup.sh` from GitHub Releases once):
 
 ```bash
 cd wegotworkspace
@@ -60,7 +60,7 @@ bash setup.sh status         # install dir, image tag, health, profile
 bash setup.sh check          # compare installed tag to latest release
 bash setup.sh start          # after stop
 bash setup.sh stop
-bash setup.sh restart
+bash setup.sh restart        # recreates containers, so .env changes apply
 bash setup.sh logs
 bash setup.sh backup
 bash setup.sh upgrade        # latest from manifest.json (confirms interactively)

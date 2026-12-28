@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Dav\Storage\DavPayloadCodec;
 use App\Services\Contacts\CardUid;
 use Illuminate\Support\Facades\DB;
 use Sabre\CardDAV\Backend\PDO as CardPDO;
@@ -37,6 +38,36 @@ final class WgwCardBackend extends CardPDO
     }
 
     /**
+     * Storage seam (#3037): `carddata` passes through DavPayloadCodec on
+     * every read and write; etag and size come from the plain vCard.
+     *
+     * @param  mixed  $addressBookId
+     * @param  string  $cardUri
+     * @return array<string, mixed>|false
+     */
+    public function getCard($addressBookId, $cardUri)
+    {
+        // Sabre documents an array, but returns false for an unknown URI.
+        /** @var array<string, mixed>|false $card */
+        $card = parent::getCard($addressBookId, $cardUri);
+
+        return $card === false ? false : $this->loaded($card);
+    }
+
+    /**
+     * @param  mixed  $addressBookId
+     * @param  array<int, string>  $uris
+     * @return list<array<string, mixed>>
+     */
+    public function getMultipleCards($addressBookId, array $uris)
+    {
+        return array_values(array_map(
+            fn (array $card): array => $this->loaded($card),
+            parent::getMultipleCards($addressBookId, $uris),
+        ));
+    }
+
+    /**
      * @param  mixed  $addressBookId
      * @param  string  $cardUri
      * @param  string|resource  $cardData
@@ -54,7 +85,7 @@ final class WgwCardBackend extends CardPDO
             $stmt = $this->connection->prepare('INSERT INTO '.$this->cardsTableName
                 .' (carddata, uri, lastmodified, addressbookid, size, etag, uid)'
                 .' VALUES (:carddata, :uri, :lastmodified, :addressbookid, :size, :etag, :uid)');
-            $stmt->bindValue('carddata', $cardData, \PDO::PARAM_LOB);
+            $stmt->bindValue('carddata', $this->codec()->store($cardData), \PDO::PARAM_LOB);
             $stmt->bindValue('uri', (string) $cardUri, \PDO::PARAM_STR);
             $stmt->bindValue('lastmodified', time(), \PDO::PARAM_INT);
             $stmt->bindValue('addressbookid', $bookId, \PDO::PARAM_INT);
@@ -87,7 +118,7 @@ final class WgwCardBackend extends CardPDO
             $stmt = $this->connection->prepare('UPDATE '.$this->cardsTableName
                 .' SET carddata = :carddata, lastmodified = :lastmodified, size = :size, etag = :etag, uid = :uid'
                 .' WHERE uri = :uri AND addressbookid = :addressbookid');
-            $stmt->bindValue('carddata', $cardData, \PDO::PARAM_LOB);
+            $stmt->bindValue('carddata', $this->codec()->store($cardData), \PDO::PARAM_LOB);
             $stmt->bindValue('lastmodified', time(), \PDO::PARAM_INT);
             $stmt->bindValue('size', strlen($cardData), \PDO::PARAM_INT);
             $stmt->bindValue('etag', $etag, \PDO::PARAM_STR);
@@ -229,5 +260,23 @@ final class WgwCardBackend extends CardPDO
         }
 
         return (string) $cardData;
+    }
+
+    /**
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private function loaded(array $card): array
+    {
+        if (array_key_exists('carddata', $card) && $card['carddata'] !== null) {
+            $card['carddata'] = $this->codec()->load(self::cardDataString($card['carddata']));
+        }
+
+        return $card;
+    }
+
+    private function codec(): DavPayloadCodec
+    {
+        return app(DavPayloadCodec::class);
     }
 }

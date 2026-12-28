@@ -224,7 +224,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $first['refresh'])
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke')
-            ->assertOk();
+            ->assertNoContent();
 
         $this->flushHeaders();
         $this->get($pathOne)->assertNotFound();
@@ -242,7 +242,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
 
         // Only the access token: the session id travels in its sid claim.
         $this->flushHeaders();
-        $this->withBearer($first['access'])->postJson('/api/v1/auth/revoke')->assertOk();
+        $this->withBearer($first['access'])->postJson('/api/v1/auth/revoke')->assertNoContent();
 
         $this->flushHeaders();
         $this->get($pathOne)->assertNotFound();
@@ -308,7 +308,7 @@ final class JmapDownloadTicketTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
-        ])->assertOk();
+        ])->assertCreated();
         $shareId = (string) $share->json('data.id');
 
         $carol = $this->carolBearerToken();

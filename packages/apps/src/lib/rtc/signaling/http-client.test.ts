@@ -1,3 +1,4 @@
+import { isUnknownPeerError } from "@/lib/rtc/session/mesh-signal-errors";
 import { describe, expect, it, vi } from "vitest";
 import { collabErrorStatus } from "@/lib/collab/docs-collab-utils";
 import {
@@ -69,6 +70,58 @@ describe("HttpSignalingClient", () => {
     expect(error).toBeInstanceOf(HttpSignalingError);
     expect((error as HttpSignalingError).message).toBe("forbidden");
     expect(collabErrorStatus(error)).toBe(403);
+  });
+
+  it("keeps the sentence as the message and the code on the error (#3142)", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: "Too many requests.", code: "rate_limited" }), {
+          status: 429,
+        }),
+    );
+    const client = new HttpSignalingClient({
+      channel: "collab",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+      getAuth: () => ({ bearerToken: "token-1" }),
+    });
+
+    const error = await client
+      .poll({ room: "room-a", peerId: "p1", since: 0 })
+      .catch((e: unknown) => e);
+
+    expect((error as HttpSignalingError).message).toBe("Too many requests.");
+    expect((error as HttpSignalingError).code).toBe("rate_limited");
+  });
+
+  it("carries the code of a problem details refusal for the classifiers (#3142)", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Conflict",
+            status: 409,
+            detail: "That peer is not in the room.",
+            code: "unknown_peer",
+            error: "unknown_peer",
+          }),
+          { status: 409, headers: { "Content-Type": "application/problem+json" } },
+        ),
+    );
+    const client = new HttpSignalingClient({
+      channel: "collab",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+      getAuth: () => ({ bearerToken: "token-1" }),
+    });
+
+    const error = await client
+      .poll({ room: "room-a", peerId: "p1", since: 0 })
+      .catch((e: unknown) => e);
+
+    expect((error as HttpSignalingError).code).toBe("unknown_peer");
+    expect(isUnknownPeerError(error)).toBe(true);
   });
 
   it("sends the roster signature and maps 204 to an unchanged poll response", async () => {
@@ -176,7 +229,7 @@ describe("HttpSignalingClient", () => {
 
   it("includes session key on meet guest sends", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
-      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async () => new Response(JSON.stringify({ peers: [], messages: [] }), { status: 200 }),
     );
     const client = new HttpSignalingClient({
       channel: "meet",
@@ -257,15 +310,33 @@ describe("HttpSignalingClient", () => {
   });
 
   it("sends leave with keepalive so a pagehide leave can finish", async () => {
+    const fetchImpl = vi.fn<HttpSignalingFetch>(async () => new Response(null, { status: 204 }));
+    const client = new HttpSignalingClient({
+      channel: "collab",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+    });
+    await expect(
+      client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" }),
+    ).resolves.toBeUndefined();
+    expect(fetchImpl.mock.calls[0]?.[1]?.keepalive).toBe(true);
+  });
+
+  it("still reads the error of a refused leave", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
-      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async () =>
+        new Response(JSON.stringify({ title: "Forbidden", code: "forbidden" }), { status: 403 }),
     );
     const client = new HttpSignalingClient({
       channel: "collab",
       apiBase: "/api/v1/rooms",
       fetchImpl,
     });
-    await client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" });
-    expect(fetchImpl.mock.calls[0]?.[1]?.keepalive).toBe(true);
+    await expect(
+      client.leave({ room: "docs/x.md", peerId: "aaaaaaaaaaaaaaaa" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "forbidden",
+    });
   });
 });
