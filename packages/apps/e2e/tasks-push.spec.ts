@@ -25,7 +25,7 @@ import {
  * Bound: 8 s, well inside the 10 s inbound poll. While push is connected the
  * fallback poll runs every 60 s, and the whole spec runs well within 60 s of
  * push connecting, so a pass proves the push path. The teammate writes over
- * REST, so no other tab of the owner sees the change first.
+ * JMAP, so no other tab of the owner sees the change first.
  */
 
 const PUSH_BOUND_MS = 8_000;

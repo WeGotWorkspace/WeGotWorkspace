@@ -21,7 +21,7 @@
 //    another tab or the teammate edits one of its tasks offline, the rescue
 //    of a task the teammate adds or edits offline in a list that is made
 //    read-only, deleted or no longer shared before it lands (#1825), and inbound
-//    (#1565): changes made elsewhere (through the REST API, as a phone or a
+//    (#1565): changes made elsewhere (through the JMAP API, as a phone or a
 //    CalDAV client would) against the changes token, the full-list fallback,
 //    queued writes that a re-list must keep, the conflict check, list deletes.
 //
