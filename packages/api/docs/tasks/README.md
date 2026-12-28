@@ -18,6 +18,6 @@ JMAP Tasks ([draft-ietf-jmap-tasks-07](https://www.ietf.org/archive/id/draft-iet
 - [jmap-collection-crud.md](../contacts/jmap-collection-crud.md) — collection CRUD (REST era; task lists now use `TaskList/set`)
 - [jmap-envelope.md](../calendars/jmap-envelope.md) — the JMAP method table, Tasks rows included
 
-## REST paths that stay
+## REST paths
 
-Import (`POST /tasks/items/import`), live text (`/tasks/items/{taskId}/text`) and the members picker (`GET /tasks/tasklists/{taskListId}/members`). Use **`/tasks/items`**, not `/tasks/tasks`.
+The web app uses JMAP. The list, item and capabilities routes (`/tasks/capabilities`, `/tasks/tasklists*`, `/tasks/items*`) are still registered until chunk F of #3170 removes them. These stay after chunk F: import (`POST /tasks/items/import`), live text (`/tasks/items/{taskId}/text`) and the members picker (`GET /tasks/tasklists/{taskListId}/members`). Use **`/tasks/items`**, not `/tasks/tasks`.

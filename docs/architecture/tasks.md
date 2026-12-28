@@ -53,13 +53,13 @@ Persistence reuses the existing Sabre CalDAV PDO backend (`calendars`, `calendar
 
 **Decision:** The web app reads and writes tasks over `POST /jmap` with JMAP Tasks, [draft-ietf-jmap-tasks-07](https://www.ietf.org/archive/id/draft-ietf-jmap-tasks-07.txt) (`urn:ietf:params:jmap:tasks`, Epic [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)). CalDAV VTODO in the Sabre tables stays the document of record.
 
-- **Methods:** `TaskList/get|changes|set` and `Task/get|changes|query|set`. `Task/queryChanges` answers `cannotCalculateChanges`; `TaskNotification/*` answer empty. Detail: [jmap-tasks-summary.md](../../packages/api/docs/tasks/jmap-tasks-summary.md).
+- **Methods:** `TaskList/get|changes|set` and `Task/get|changes|query|set`. `Task/queryChanges` answers `cannotCalculateChanges`; `TaskNotification/*` reads answer empty and writes are refused. Detail: [jmap-tasks-summary.md](../../packages/api/docs/tasks/jmap-tasks-summary.md).
 - **One write path.** `JmapTaskMapper` maps the stored VTODO to the -07 Task. `Task/set` runs each entry through the same `TaskRepository` write as REST did (per-task lock, etag check, organizer pin, assignee guard, Yjs text cleanup on delete). So the rules in Decisions 17 and 18 hold for it.
 - **Concurrency per task.** `Task/get` adds a read-only `wgw:etag`. `Task/set` takes `wgw:ifMatch: {taskId: etag}`; a stale etag refuses only that id with the SetError `wgw:etagMismatch`.
 - **The app keeps its model.** `JmapTasksAdapter` maps both ways at the client boundary. Dexie rows and queued outbox payloads keep the app's Task and TaskList shape: no schema bump, and REST-era queued payloads are translated when sent.
 - **Stays on REST:** ICS import, live task text (Yjs) and the members picker. MCP task tools call the repositories directly, not over HTTP.
 
-**History:** Before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)), because there was no active JMAP Tasks draft. -07 (November 2026) is one. The REST list, item and capabilities routes are removed in chunk F of #3170.
+**History:** Before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, [#134](https://github.com/WeGotWorkspace/wegotworkspace/issues/134)), because there was no active JMAP Tasks draft. -07 (November 2026) is one. The REST list, item and capabilities routes are still registered and will be removed in chunk F of #3170.
 
 **Why:** Tasks was the only app on its own protocol, and the CLI needs one standard surface. JMAP also cuts requests: one changes round replaces a list `/changes` plus a re-list of every changed list. Measured with 1001 tasks in 5 lists, Tasks requests and bytes, REST → JMAP ([method](../../.agents/specs/3170-tasks-jmap/measurements.md)):
 
@@ -202,7 +202,7 @@ See [#296](https://github.com/WeGotWorkspace/wegotworkspace/issues/296), [#297](
 
 - Dexie domain block **40–49** in `offline-version-allocation.ts`
 - Files in `lib/offline/tasks/`: `tasks-schema.ts`, `tasks-offline-store.ts`, `tasks-outbox-flush.ts`, `tasks-hybrid-operations.ts`, and `tasks-domain-contract.ts` for the shared store contract
-- Snapshot: one request for up to 500 tasks (`TaskList/get` + `Task/query` + a back-referenced `Task/get`), plus one request per further 500. Every `Task/get` sends a `properties` list with only the fields the app keeps.
+- Snapshot: one request for up to 500 tasks (`TaskList/get` + `Task/query` + a back-referenced `Task/get`), then later `Task/query` + `Task/get` pages are packed into as few requests as `maxCallsInRequest` allows (`floor(maxCalls/2)` pages each). Every `Task/get` sends a `properties` list with only the fields the app keeps.
 - Incremental sync: one request per round (`TaskList/changes` + `Task/changes` + back-referenced gets), so only changed tasks come down. `cannotCalculateChanges` or no stored state falls back to the snapshot.
 - Outbox flush: the first queued write of each task goes in one batched `Task/set`, up to the first queued list write. Each row settles on its own result.
 - Conflicts: the queued etag goes as `wgw:ifMatch`; `wgw:etagMismatch` opens the conflict dialog ([#161](https://github.com/WeGotWorkspace/wegotworkspace/issues/161)).
@@ -440,7 +440,7 @@ Full matrix (REST field names): [`packages/api/docs/tasks/ics-jmap-task-conversi
 
 - **Principal:** `principals/users/{username}` today; group principals when sharing lands.
 - **ACL:** `calendarinstances.access` (1=owner, 2=read, 3=read-write); CalDAV sharing plugin.
-- **App API:** `POST /api/v1/jmap` with `urn:ietf:params:jmap:tasks` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)). REST stays for import (`/tasks/items/import`), live text (`/tasks/items/{id}/text`) and the members picker (`/tasks/tasklists/{id}/members`).
+- **App API:** `POST /api/v1/jmap` with `urn:ietf:params:jmap:tasks` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)). The web app uses JMAP. The REST list, item and capabilities routes remain until chunk F of #3170; after it, REST stays for import (`/tasks/items/import`), live text (`/tasks/items/{id}/text`) and the members picker (`/tasks/tasklists/{id}/members`).
 
 **Installer note:** Fresh installs seed VEVENT calendars (`default`, `home`, `work`) plus one VTODO-only task list, `inbox`, named "Personal" (an existing task list keeps its name, and no `tasks-home` or `tasks-work` is created). Upgrade path:
 

@@ -84,7 +84,7 @@ The full JMAP protocol envelope — previously an explicit non-goal of the REST 
 | Gap | Issue |
 |-----|-------|
 | Address book / calendar / task list CRUD + sharing | [#157](https://github.com/WeGotWorkspace/wegotworkspace/issues/157) — **CRUD done** for all three collection types; **sharing stub** (`shareWith` null, PATCH rejects) |
-| JMAP `changes` / `query` sync | [#158](https://github.com/WeGotWorkspace/wegotworkspace/issues/158) — **collection `/changes` done** (contacts, calendars, task lists); **contacts card `/changes` + `/set` + `/query` done**; **calendar event `/changes` + `/set` + `/query` done** ([#429](https://github.com/WeGotWorkspace/wegotworkspace/issues/429)); tasks `/items/query` done; task item sync moved to JMAP Tasks (`Task/changes`, `Task/set`, `Task/query`, [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)) and the REST task routes go |
+| JMAP `changes` / `query` sync | [#158](https://github.com/WeGotWorkspace/wegotworkspace/issues/158) — **collection `/changes` done** (contacts, calendars, task lists); **contacts card `/changes` + `/set` + `/query` done**; **calendar event `/changes` + `/set` + `/query` done** ([#429](https://github.com/WeGotWorkspace/wegotworkspace/issues/429)); tasks `/items/query` done; task item sync moved to JMAP Tasks (`Task/changes`, `Task/set`, `Task/query`, [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170)) and the REST task routes go in chunk F (still registered until then) |
 
 ## External interop fixtures
 

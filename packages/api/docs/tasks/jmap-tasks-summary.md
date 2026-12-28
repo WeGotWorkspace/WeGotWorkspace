@@ -9,7 +9,7 @@
 - **Spec:** [draft-ietf-jmap-tasks-07](https://www.ietf.org/archive/id/draft-ietf-jmap-tasks-07.txt), capability `urn:ietf:params:jmap:tasks`, over `POST /jmap`. Task objects are RFC 8984 JSCalendar, as on Calendar (not jscalendarbis).
 - **Storage:** CalDAV VTODO (RFC 5545) in the Sabre tables stays the document of record. External clients use CalDAV directly.
 - **Clients:** the web app reads and writes tasks and task lists over JMAP only. MCP task tools call the repositories directly, not over HTTP.
-- **History:** before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, `/tasks/capabilities`, shaped after -06). Those routes are removed in chunk F of #3170.
+- **History:** before #3170 the app used JMAP-shaped REST (`/tasks/tasklists`, `/tasks/items`, `/tasks/capabilities`, shaped after -06). Those routes are still registered and will be removed in chunk F of #3170.
 
 ## Methods
 
@@ -21,7 +21,7 @@
 | `Task/query` | Filters `inTaskList`, `uid`, `progress`, `title`, `text`, `after`, `before`. Sorts `id`, `uid`, `due`, `start`, `sortOrder`, `priority`, `progress`, `percentComplete`, `created`, `updated`. `expandRecurrences: true` is refused. |
 | `Task/queryChanges` | Always `cannotCalculateChanges`. |
 | `Task/set` | Each entry runs through the same `TaskRepository` write as REST did: per-task lock, etag check, organizer pin, assignee guard, Yjs text cleanup on delete. A changed `taskListIds` moves the task. |
-| `TaskNotification/*` | Answer empty. The notification inbox stays the feed. |
+| `TaskNotification/*` | `get`/`changes`/`query`/`queryChanges` answer empty; `set` create is `forbidden`, update/destroy are `notFound`. The notification inbox stays the feed. |
 
 Not built: `Task/copy`, `Task/parse` and recurrence expansion.
 
@@ -39,6 +39,8 @@ Not built: `Task/copy`, `Task/parse` and recurrence expansion.
 - **`failed` is stored as `cancelled`.** VTODO `STATUS` has no failed value, so a client that writes `failed` reads back `cancelled`.
 
 ## Still on REST
+
+The list, item and capabilities routes remain until chunk F of #3170. These three stay after it:
 
 - `POST /tasks/items/import` (ICS import)
 - `GET`/`PUT /tasks/items/{taskId}/text` (live task text, Yjs)
