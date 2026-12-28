@@ -229,6 +229,7 @@ export const liveTierSpecs = [
   "storage-shared-profile",
   "sync-notice-bar",
   "tasks-assignees",
+  "tasks-batched-flush",
   "tasks-board-order",
   "tasks-comments-push",
   "tasks-create-lost-response",
@@ -315,4 +316,5 @@ export const pwaTierSpecPattern =
  * Storybook or live tier. `chat-message-request-budget` (#2986) counts what
  * one chat message costs its readers.
  */
-export const trafficTierSpecPattern = /(traffic-budget|chat-message-request-budget)\.spec\.ts/;
+export const trafficTierSpecPattern =
+  /(traffic-budget|chat-message-request-budget|tasks-request-count)\.spec\.ts/;

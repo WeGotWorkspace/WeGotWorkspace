@@ -33,6 +33,8 @@ type ChangesRoundOptions = {
   using: string[];
   /** Types in the order their results are wanted, e.g. channels before messages. */
   types: readonly string[];
+  /** A `properties` list for a type's gets (RFC 8620 §5.1); a type without one gets every property. */
+  properties?: Readonly<Record<string, readonly string[]>>;
 };
 
 function fail(name: string, callId: string, args: Record<string, unknown>): never {
@@ -60,6 +62,10 @@ export async function pullChangesRound(
   options: ChangesRoundOptions,
 ): Promise<Map<string, RoundTypeResult<unknown>>> {
   const { client, accountId, using, types } = options;
+  const getArgs = (type: string): Record<string, unknown> => {
+    const properties = options.properties?.[type];
+    return properties ? { accountId, properties: [...properties] } : { accountId };
+  };
   const maxChanges = maxObjectsInGet(client.session);
   const results = new Map<string, Accumulated>();
   let pending = types.filter((type) => client.getState(accountId, type) !== undefined);
@@ -89,12 +95,12 @@ export async function pullChangesRound(
         ],
         [
           `${type}/get`,
-          { accountId, "#ids": { resultOf: changes, name: changesName, path: "/created" } },
+          { ...getArgs(type), "#ids": { resultOf: changes, name: changesName, path: "/created" } },
           created,
         ],
         [
           `${type}/get`,
-          { accountId, "#ids": { resultOf: changes, name: changesName, path: "/updated" } },
+          { ...getArgs(type), "#ids": { resultOf: changes, name: changesName, path: "/updated" } },
           updated,
         ],
       );
@@ -120,7 +126,7 @@ export async function pullChangesRound(
       ] as const) {
         for (const record of await readGet(
           client,
-          accountId,
+          getArgs(type),
           using,
           type,
           byId.get(callId),
@@ -151,7 +157,7 @@ export async function pullChangesRound(
 /** The records of one referenced get; a get too large for the server goes again in chunks. */
 async function readGet(
   client: JmapClient,
-  accountId: JmapId,
+  getArgs: Record<string, unknown>,
   using: string[],
   type: string,
   invocation: JmapInvocation | undefined,
@@ -164,7 +170,7 @@ async function readGet(
   if (invocation[0] !== "error") return (invocation[1] as unknown as GetResponse<unknown>).list;
   if (invocation[1].type !== "requestTooLarge") fail(name, callId, invocation[1]);
   const chunked = await getInChunks([...wanted], maxObjectsInGet(client.session), (pageIds) =>
-    client.call<GetResponse<unknown>>(name, { accountId, ids: pageIds }, using),
+    client.call<GetResponse<unknown>>(name, { ...getArgs, ids: pageIds }, using),
   );
   return chunked.list;
 }

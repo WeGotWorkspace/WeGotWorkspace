@@ -9,6 +9,7 @@ import { listOutboxMutationsForDomain } from "@/lib/offline/core/outbox-store";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import { taskEtag } from "@/lib/offline/tasks/tasks-patch-merge";
 import {
+  getTaskFromCache,
   listCachedTasksForList,
   listPendingTaskIds,
   readTasksBootstrapFromCache,
@@ -128,6 +129,37 @@ export async function ingestRemoteTaskDestroyed(
   return "removed";
 }
 
+/**
+ * The tasks one `Task/changes` round reported (#3170): upsert the changed ones
+ * this device keeps (`accepts`, or already cached), drop the destroyed ones.
+ * Pending local writes win as in a re-list, and every clash goes out in one
+ * report.
+ */
+export async function ingestRemoteTaskChanges(
+  username: string,
+  changed: Task[],
+  destroyed: string[],
+  pending: TasksPendingWrites,
+  accepts: TaskFilter = acceptAllTasks,
+): Promise<void> {
+  const conflicts: string[] = [];
+  for (const task of changed) {
+    if (accepts(task) || (await getTaskFromCache(username, task.id))) {
+      await ingestTask(username, task, pending, conflicts);
+    }
+  }
+  for (const taskId of destroyed) {
+    const write = pending.tasks.get(taskId);
+    if (write) {
+      // Deleted on both sides is not a clash.
+      if (!write.deleting) conflicts.push(taskId);
+      continue;
+    }
+    await removeTaskFromCache(username, taskId);
+  }
+  report(conflicts);
+}
+
 /** Upsert a remote task list unless a local list write is still queued. */
 export async function ingestRemoteTaskList(
   username: string,
@@ -164,33 +196,6 @@ export async function ingestRemoteTaskListDestroyed(
   report(conflicts);
   await removeTaskListFromCache(username, taskListId);
   return "removed";
-}
-
-/**
- * Reconcile one task list after a full re-list of its tasks: upsert what the
- * server has, drop cached tasks of this list it no longer has. A pending task
- * missing from the list is left alone: it may be a queued move into this list.
- */
-export async function reconcileTaskListResync(
-  username: string,
-  taskListId: string,
-  remoteTasks: Task[],
-  pending?: TasksPendingWrites,
-  accepts: TaskFilter = acceptAllTasks,
-): Promise<void> {
-  const writes = pending ?? (await readTasksPendingWrites(username));
-  if (writes.deletingLists.has(taskListId)) return;
-  const conflicts: string[] = [];
-  const remoteIds = new Set<string>();
-  for (const task of remoteTasks) {
-    if (task.id) remoteIds.add(task.id);
-    if (accepts(task)) await ingestTask(username, task, writes, conflicts);
-  }
-  const cachedTasks = await listCachedTasksForList(username, taskListId);
-  for (const id of listRemovedIds(cachedTasks, remoteIds, (task) => writes.tasks.has(task.id))) {
-    await removeTaskFromCache(username, id);
-  }
-  report(conflicts);
 }
 
 /**
