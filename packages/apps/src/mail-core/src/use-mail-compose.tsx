@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
-import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import { defaultMailAccountId, defaultSignatureFor } from "@/lib/mail-prefs";
-import type { MailAccount, MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
+import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import {
-  buildReplyDraft,
   draftFromSendInput,
   draftHasContent,
-  emptyMailDraft,
   nextMailLocalId,
-  paragraphsToHtml,
-  withSignatureBlock,
   type MailComposeDraft,
-  type MailComposeMode,
 } from "@/mail-core/src/mail-compose-model";
 import {
   useMailComposeSession,
   useMailComposeStoreInstance,
 } from "@/mail-core/src/mail-compose-store";
-import { addressLabel, lastMessage } from "@/mail-core/src/mail-thread-utils";
+import { addressLabel } from "@/mail-core/src/mail-thread-utils";
+import { useMailComposeOpeners } from "@/mail-core/src/use-mail-compose-openers";
 import { useMailDraftAutosave } from "@/mail-core/src/use-mail-draft-autosave";
 import type { MailListState } from "@/mail-core/src/use-mail-list";
 import { useMailSend } from "@/mail-core/src/use-mail-send";
@@ -81,7 +75,7 @@ function useKeptAccounts(accounts: readonly MailAccount[]): readonly MailAccount
 
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
-  const { L, prefs, data, session, setThreads, myEmails, show, operations } = shell;
+  const { L, data, session, setThreads, show, operations } = shell;
   // The draft is kept in a store, not in state: typing re-renders the compose window only.
   const composeStore = useMailComposeStoreInstance();
   const composeRef = composeStore;
@@ -105,21 +99,6 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     [fromAccounts, session.user.displayName],
   );
 
-  const quoteLabels = {
-    quoteHeader: L.quoteHeader,
-    forwardedHeader: L.forwardedHeader,
-    fromLine: L.quoteFrom,
-    dateLine: L.quoteDate,
-    subjectLine: L.quoteSubject,
-    toLine: L.quoteTo,
-  };
-
-  /** New email starts from the default mailbox (Settings → Mail), else the personal one. */
-  const defaultAccountId = useCallback(
-    () => defaultMailAccountId(prefs, data.accounts),
-    [prefs, data.accounts],
-  );
-
   const { clearSaveTimer, persistDraft, changeDraft, lastSaveErrorRef } = useMailDraftAutosave({
     shell,
     composeRef,
@@ -127,76 +106,11 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     accountAddress,
   });
 
-  /** The mailbox's first signature goes under what you write; above the quoted text in replies. */
-  const withSignature = useCallback(
-    (draft: MailComposeDraft, enabled: boolean): MailComposeDraft => {
-      const signature = enabled ? defaultSignatureFor(prefs, draft.accountId) : null;
-      return {
-        ...withSignatureBlock(draft, signature?.text ?? ""),
-        signatureId: signature?.id ?? null,
-      };
-    },
-    [prefs],
-  );
-
-  const openNew = useCallback(
-    (accountId?: string) => {
-      // No account is kept (the Team/Project filter keeps no mailbox): nothing to write from.
-      const from = accountId ?? defaultAccountId();
-      if (!from) return;
-      clearSaveTimer();
-      startCompose(withSignature(emptyMailDraft(from), true), null);
-    },
-    [clearSaveTimer, defaultAccountId, startCompose, withSignature],
-  );
-
-  const openAnswer = useCallback(
-    (mode: Exclude<MailComposeMode, "new">, thread: MailThread, message?: MailMessage) => {
-      const target =
-        message ??
-        [...thread.messages].reverse().find((item) => !item.draft) ??
-        lastMessage(thread);
-      clearSaveTimer();
-      startCompose(
-        withSignature(
-          buildReplyDraft({
-            thread,
-            message: target,
-            mode,
-            myEmails,
-            labels: quoteLabels,
-            formatDate: formatListDateTime,
-          }),
-          prefs.signReplies,
-        ),
-        null,
-      );
-    },
-    // `quoteLabels` is rebuilt from `L` each render; `L` is the real dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clearSaveTimer, myEmails, L, prefs.signReplies, startCompose, withSignature],
-  );
-
-  /** Opens a stored draft for editing. */
-  const editDraft = useCallback(
-    (thread: MailThread) => {
-      const message = lastMessage(thread);
-      clearSaveTimer();
-      startCompose(
-        {
-          ...emptyMailDraft(thread.accountId),
-          to: message.to,
-          cc: message.cc,
-          subject: thread.subject,
-          html: message.html ?? paragraphsToHtml(message.body),
-          text: message.body.join("\n\n"),
-          attachments: message.attachments,
-        },
-        thread.id,
-      );
-    },
-    [clearSaveTimer, startCompose],
-  );
+  const { openNew, openAnswer, editDraft } = useMailComposeOpeners({
+    shell,
+    clearSaveTimer,
+    startCompose,
+  });
 
   /** Closing keeps what was typed as a draft; a failed save keeps the window open with why. */
   const closeCompose = useCallback(async () => {

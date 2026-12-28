@@ -2,7 +2,7 @@ import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
 import { DriveTileMeta } from "@/drive-core/src/drive-browser-indicators";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { formatBytesCompact } from "@/lib/files/file-name-utils";
-import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
+import { fileKindFromName } from "@/lib/files/file-kind-from-name";
 import "@/drive-core/src/drive-browser.css";
 
 /** What the Drive tile needs to draw a file: its name, kind and size, nothing else. */
@@ -11,7 +11,7 @@ function asDriveFile(id: string, name: string, sizeBytes: number): DriveFile {
     id,
     nodeId: id,
     title: name,
-    kind: chatFileKindFromName(name),
+    kind: fileKindFromName(name),
     size: formatBytesCompact(sizeBytes),
     parent: "",
     category: "",
