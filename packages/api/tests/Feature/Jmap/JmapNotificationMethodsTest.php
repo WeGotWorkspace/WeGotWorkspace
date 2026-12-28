@@ -106,6 +106,25 @@ final class JmapNotificationMethodsTest extends WgwDatabaseTestCase
         $this->assertSame($response->json('methodResponses.0.1.queryState'), $response->json('methodResponses.1.1.state'));
     }
 
+    public function test_query_pages_with_position_and_limit_and_counts_every_match(): void
+    {
+        $ids = [];
+        foreach (['a', 'b', 'c', 'd', 'e'] as $minute => $tag) {
+            Carbon::setTestNow(Carbon::parse('2026-12-28T10:0'.$minute.':00Z'));
+            $ids[] = $this->seedNotification('alice', $tag);
+        }
+        Carbon::setTestNow();
+        $newestFirst = array_reverse($ids);
+
+        $page = $this->jcall('Notification/query', ['position' => 2, 'limit' => 2, 'calculateTotal' => true]);
+        $this->assertSame(array_slice($newestFirst, 2, 2), $page['ids']);
+        $this->assertSame(2, $page['position']);
+        $this->assertSame(5, $page['total']);
+
+        $last = $this->jcall('Notification/query', ['position' => 4, 'limit' => 2]);
+        $this->assertSame([$newestFirst[4]], $last['ids']);
+    }
+
     public function test_another_users_notifications_are_not_visible(): void
     {
         $bobs = $this->seedNotification('bob', 'his');
