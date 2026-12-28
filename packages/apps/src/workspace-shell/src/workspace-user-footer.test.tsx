@@ -1,5 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  reportReachability,
+  resetConnectivityHubForTests,
+} from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceUserFooter } from "@/workspace-shell/src/workspace-app-layout";
 
@@ -56,5 +60,35 @@ describe("WorkspaceUserFooter connectivity pip", () => {
 
     act(() => rerender(footer(true)));
     expect(status.textContent).toBe("Back online");
+  });
+
+  it("says the server is unreachable while the device is online but the server is not (#3194)", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 503 })),
+    );
+    try {
+      render(
+        <TooltipProvider delayDuration={0}>
+          <WorkspaceUserFooter name="Ada Lovelace" initials="AL" detailLine="ada" />
+        </TooltipProvider>,
+      );
+      act(() => reportReachability(false));
+
+      await waitFor(() => {
+        const subtitle = screen
+          .getAllByText("Server unreachable")
+          .find((element) => element.classList.contains("italic"));
+        expect(subtitle).toBeTruthy();
+      });
+      expect(
+        screen.getByRole("img", { name: "Ada Lovelace avatar, server unreachable" }),
+      ).toBeTruthy();
+    } finally {
+      resetConnectivityHubForTests();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });

@@ -294,6 +294,7 @@ export async function importEventsLive(
     headers: { "Content-Type": "text/calendar" },
     body: icsText,
     signal: opts.signal,
+    noResponseTimeout: true,
   });
   if (!res.ok) {
     let message = `POST /calendars/events/import failed (${res.status})`;
