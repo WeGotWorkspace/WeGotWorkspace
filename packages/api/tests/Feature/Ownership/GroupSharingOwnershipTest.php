@@ -726,15 +726,15 @@ final class GroupSharingOwnershipTest extends WgwDatabaseTestCase implements Own
 
     // ---- Requests ---------------------------------------------------------
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
     /** Task lists and tasks as a fixture principal, over JMAP (#3170). */
     private function tasksUser(string $username): TasksJmapClient
     {
         return new TasksJmapClient($username, fn (array $body): TestResponse => $this->requestAsUsername($username, 'POST', '/jmap', $body));
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
     private function asCarol(string $method, string $uri, array $data = []): TestResponse
     {
         return $this->requestAsUsername(OwnershipPrincipals::CAROL, $method, $uri, $data);

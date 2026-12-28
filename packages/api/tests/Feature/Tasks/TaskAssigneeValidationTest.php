@@ -67,7 +67,6 @@ final class TaskAssigneeValidationTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask();
         $this->patchTask($taskId, ['participants' => ['u:alice' => ['@type' => 'Participant', 'roles' => ['attendee']]]])
-
             ->assertJsonPath('participants.org.email', 'bob@example.test');
 
         $etag = (string) $this->tasksAs('alice')->task($taskId)->assertSucceeded()->json('etag');
@@ -464,7 +463,6 @@ final class TaskAssigneeValidationTest extends WgwDatabaseTestCase
             "ORGANIZER;CN=Bob:mailto:bob@example.test\r\n"
         ), $this->listId);
         $this->patchTask($stored, ['participants' => ['org' => $owner]])
-
             ->assertJsonPath('participants.org.email', 'bob@example.test');
         $ics = $this->storedIcs($stored);
         $this->assertMatchesRegularExpression('/^ORGANIZER[^\r\n]*:mailto:bob@example\.test/m', $ics);
@@ -662,7 +660,6 @@ final class TaskAssigneeValidationTest extends WgwDatabaseTestCase
         ]])->assertSucceeded();
 
         $this->patchTask($taskId, ['participants' => ['u:alice' => null]])
-
             ->assertJsonMissingPath('participants.u:alice')
             ->assertJsonPath('participants.u:bob.username', 'bob');
     }
