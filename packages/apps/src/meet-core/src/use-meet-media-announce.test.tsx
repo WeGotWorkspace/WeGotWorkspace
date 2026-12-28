@@ -5,7 +5,7 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { MeetAPIOperations } from "@/lib/models/meet-types";
 import { parseMeetControlMessage } from "@/meet-core/src/meet-control-messages";
-import { meetCameraGate } from "@/meet-core/src/use-meet-call-session";
+import { meetCameraGate } from "@/meet-core/src/use-meet-stopped-camera";
 import { useMeetMediaAnnounce } from "@/meet-core/src/use-meet-media-announce";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 

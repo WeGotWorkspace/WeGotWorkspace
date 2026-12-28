@@ -67,8 +67,6 @@ type UseMeetLocalMediaArgs = {
   announceMediaPresence: (mic: boolean, camera: boolean, screen?: boolean) => Promise<void>;
   /** The camera must stay off: instance ceiling `audio`, or it stopped mid-call (#2959). */
   cameraBlockedRef?: { readonly current: boolean };
-  /** Turning the camera off ends a stopped camera (#2959); also from the mini-player. */
-  setCameraStopped?: (value: boolean) => void;
   micOnRef: MutableRefObject<boolean>;
   videoOnRef: MutableRefObject<boolean>;
   screenOnRef: MutableRefObject<boolean>;
@@ -86,7 +84,6 @@ export function useMeetLocalMedia({
   setError,
   announceMediaPresence,
   cameraBlockedRef,
-  setCameraStopped,
   micOnRef,
   videoOnRef,
   screenOnRef: _screenOnRef,
@@ -234,7 +231,6 @@ export function useMeetLocalMedia({
 
   const toggleVideo = useCallback(() => {
     const next = !videoOnRef.current;
-    if (!next) setCameraStopped?.(false);
     if (next && !cameraAllowed()) return;
     // Write first: `ensureLocalMedia` reads `videoOnRef` to decide on opening the camera.
     setVideoOn(next);
@@ -262,7 +258,6 @@ export function useMeetLocalMedia({
     ensureLocalMedia,
     localStreamRef,
     micOnRef,
-    setCameraStopped,
     setError,
     setVideoOn,
     videoOnRef,

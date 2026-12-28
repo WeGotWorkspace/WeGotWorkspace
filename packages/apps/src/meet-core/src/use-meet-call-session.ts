@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useMeetRelayAdminRef } from "@/meet-core/src/use-meet-relay-admin";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
-import { presentMeetRelayOutcome } from "@/meet-core/src/meet-relay-present";
+import {
+  applyMeetRelayPresentation,
+  presentMeetRelayOutcome,
+} from "@/meet-core/src/meet-relay-present";
 import { parseUrlList } from "@/lib/rtc/config";
 import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import { rtcLog } from "@/lib/rtc/log";
@@ -22,6 +25,7 @@ import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
 import { keepMeetPeersIfSame, meetStreamSignature } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
+import { useMeetStoppedCamera } from "@/meet-core/src/use-meet-stopped-camera";
 
 export type UseMeetCallSessionArgs = {
   room: MeetRoomState;
@@ -42,19 +46,6 @@ function localMediaState(room: MeetRoomState) {
         screen: room.screenOnRef.current,
       }
     : null;
-}
-
-/**
- * The camera must stay off: the instance ceiling blocks it, or it stopped
- * mid-call and waits for Restart camera (#2959). Nothing else, such as a
- * device change, may open it meanwhile.
- */
-export function meetCameraGate(blocked: { current: boolean }, stopped: { current: boolean }) {
-  return {
-    get current() {
-      return blocked.current || stopped.current;
-    },
-  };
 }
 
 function recordDisclosedMedia(
@@ -78,6 +69,7 @@ export function useMeetCallSession({
   const adminRef = useMeetRelayAdminRef(isGuestSession);
   const presence = usePresenceStoreContext();
   const cameraBlockedRef = useRef(false);
+  const stoppedCamera = useMeetStoppedCamera(room, cameraBlockedRef);
   const [cameraSendingDisabled, setCameraSendingDisabled] = useState(false);
   const [relayTiles, setRelayTiles] = useState<Readonly<Record<string, string>>>({});
   const operationsRef = useRef(operations);
@@ -87,7 +79,6 @@ export function useMeetCallSession({
   const pokeGateRef = useRef(createMeetPokeGate());
   const muteMicRef = useRef<null | (() => boolean)>(null);
   const getLocalStreamRef = useRef<() => MediaStream | null>(() => null);
-  const announceRef = useRef<null | ((mic: boolean, camera: boolean) => Promise<void>)>(null);
 
   const debugRtc = useCallback(
     (event: string, payload: Record<string, unknown> = {}) => {
@@ -207,16 +198,10 @@ export function useMeetCallSession({
         outcome: outcome.outcome,
         admin: adminRef.current,
       });
-      if (presented.toast) toast.show(presented.toast, { severity: "warning" });
-      const { tile } = presented;
-      if (tile) setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
+      applyMeetRelayPresentation(presented, toast, setRelayTiles);
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
-    onCameraStopped: () => {
-      room.setCameraStopped(true);
-      // Meet may have unmounted (mini-player): tell the room from here, not from an effect.
-      void announceRef.current?.(room.micOnRef.current, false);
-    },
+    onCameraStopped: stoppedCamera.onStopped,
     onVideoLimits: (limits) => {
       const blocked = limits.maxVideoProfile === "audio";
       cameraBlockedRef.current = blocked;
@@ -274,11 +259,7 @@ export function useMeetCallSession({
     operations,
     sessionKey: () => meetRtc.getSessionKey(),
   });
-  announceRef.current = announceMediaPresence;
-  const cameraGate = useMemo(
-    () => meetCameraGate(cameraBlockedRef, room.cameraStoppedRef),
-    [room.cameraStoppedRef],
-  );
+  stoppedCamera.announceRef.current = announceMediaPresence;
 
   const {
     localVideoRef,
@@ -318,8 +299,7 @@ export function useMeetCallSession({
     setScreenOn: room.setScreenOn,
     setError: room.setError,
     announceMediaPresence,
-    cameraBlockedRef: cameraGate,
-    setCameraStopped: room.setCameraStopped,
+    cameraBlockedRef: stoppedCamera.gate,
     micOnRef: room.micOnRef,
     videoOnRef: room.videoOnRef,
     screenOnRef: room.screenOnRef,
