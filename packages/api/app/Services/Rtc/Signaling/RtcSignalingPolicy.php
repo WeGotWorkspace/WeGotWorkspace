@@ -52,7 +52,7 @@ final readonly class RtcSignalingPolicy
     ) {}
 
     /**
-     * Meet mailboxes are acked, not drained: a client that advertises `since-ack`
+     * Meet mailboxes are acked, not drained: a client that advertises `since_ack` (or `since-ack`)
      * polls with a cursor, so a lost response redelivers the offer, the chat line,
      * or the `admit` instead of dropping it. Clients without the capability keep
      * delete-on-read.
@@ -91,7 +91,7 @@ final readonly class RtcSignalingPolicy
             messageRetentionSeconds: 600,
             maxMessagesPerRoom: 1000,
             pollMode: RtcSignalingPollMode::SinceCursor,
-            allowedSendTypes: ['offer', 'answer', 'ice', 'yjs', 'yjs-sv'],
+            allowedSendTypes: ['offer', 'answer', 'ice', 'yjs', 'yjs_sv'],
             peerIdPattern: '/^[a-f0-9]{16}$/',
             sendFromField: 'peerId',
             unknownPeerWhenMissing: true,

@@ -6,7 +6,7 @@ import { DocsCollabHttpSync, type DocsCollabHttpSyncPorts } from "./docs-collab-
 import { encodeYjsHttpPayload } from "./docs-collab-http-wire";
 
 function harness(access: DocsCollabAccess, doc: Y.Doc) {
-  const sent: Array<{ to: string; type: "yjs" | "yjs-sv" }> = [];
+  const sent: Array<{ to: string; type: "yjs" | "yjs_sv" }> = [];
   const ports: DocsCollabHttpSyncPorts = {
     now: () => 0,
     peers: () => [],
@@ -26,6 +26,18 @@ function harness(access: DocsCollabAccess, doc: Y.Doc) {
 }
 
 describe("DocsCollabHttpSync state-vector answers", () => {
+  it("answers a state-vector request under the old and the new name (#3144)", () => {
+    const doc = new Y.Doc();
+    doc.getXmlFragment("default").insert(0, [new Y.XmlText("body")]);
+    const asking = Y.encodeStateVector(new Y.Doc());
+    for (const type of ["yjs-sv", "yjs_sv"]) {
+      const writer = harness("write", doc);
+      writer.sync.ingest([{ from: "peer-b", type, payload: encodeYjsHttpPayload(asking, 1) }]);
+      expect(writer.sent.length, type).toBeGreaterThan(0);
+      expect(writer.sent.every((row) => row.to === "peer-b" && row.type === "yjs")).toBe(true);
+    }
+  });
+
   it("publishes a diff only when this client may write", () => {
     const doc = new Y.Doc();
     doc.getXmlFragment("default").insert(0, [new Y.XmlText("body")]);
@@ -132,7 +144,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     expect(sent).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(sent).toContainEqual({ to: "peer-b", type: "yjs-sv" });
+    expect(sent).toContainEqual({ to: "peer-b", type: "yjs_sv" });
     expect(pollModes).toContain("fast");
 
     sync.stop();
@@ -239,7 +251,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
 
     sync.start();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(sent.filter((row) => row.type === "yjs-sv")).toEqual([]);
+    expect(sent.filter((row) => row.type === "yjs_sv")).toEqual([]);
     expect(requestRelay).not.toHaveBeenCalled();
 
     sync.stop();

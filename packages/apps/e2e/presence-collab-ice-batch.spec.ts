@@ -20,7 +20,7 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * ICE batching on the presence and collab meshes (#2981). Presence: four Team
  * members open Docs. Collab: a member and three invited guests open the
  * member's document (between Team members the document room rides the
- * presence link and sends no ICE of its own; guests have no presence link). Clients advertise `ice-batch` on both channels and
+ * presence link and sends no ICE of its own; guests have no presence link). Clients advertise `ice_batch` on both channels and
  * send one `{candidates}` post per window to peers that advertise it; a peer
  * without it (an older client) still gets one candidate per post.
  *
@@ -30,7 +30,7 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * Every link must come back.
  *
  * "old/new mix": member 4 is an older client. By default it is emulated: its
- * join drops `ice-batch` from the caps it advertises, so the roster shows it
+ * join drops `ice_batch` from the caps it advertises, so the roster shows it
  * without the cap. With `WGW_ICE_BATCH_OLD_APP_URL` member 4 opens a real
  * older build served on that URL (same API). Every link opens, and every ICE
  * post the new clients send to member 4 holds one candidate.
@@ -144,7 +144,8 @@ function advertiseWithoutIceBatch(): void {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (init?.method === "POST" && /\/rooms\/[^/?]+\/participants$/.test(url.split("?")[0]!)) {
       const body = JSON.parse(String(init.body)) as { caps?: string[] };
-      if (body.caps) body.caps = body.caps.filter((cap) => cap !== "ice-batch");
+      if (body.caps)
+        body.caps = body.caps.filter((cap) => cap !== "ice_batch" && cap !== "ice-batch");
       return original(input, { ...init, body: JSON.stringify(body) });
     }
     return original(input, init);
