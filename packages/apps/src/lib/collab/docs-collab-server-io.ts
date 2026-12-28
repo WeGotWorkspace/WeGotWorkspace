@@ -291,9 +291,7 @@ export async function saveDocument(
     });
   }
   const documentBytes = textEncoder.encode(markdown);
-  const state = Y.encodeStateAsUpdate(ydoc);
-  // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
-  const yjsBytes = collabShapeOf(ydoc)?.compressSidecar ? await gzipSidecar(state) : state;
+  const yjsBytes = await storedStateOf(ydoc);
   // A document that adopted a title shared type sends it. Docs never creates that type.
   const title = noteTitleForSave(ydoc);
   const body = encodeFramedPayload(
@@ -327,15 +325,7 @@ export async function saveDocument(
     res = await put({});
     text = await res.text();
   }
-  if (!res.ok) {
-    const code = parseApiErrorJson(text.trim())?.code;
-    throw new CollabHttpError(
-      wgwErrorMessageFromBody(text, res.status, res.statusText),
-      res.status,
-      null,
-      typeof code === "string" ? code : undefined,
-    );
-  }
+  if (!res.ok) throw collabSaveError(res, text);
   noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });
 
   return res.headers.get("ETag");
