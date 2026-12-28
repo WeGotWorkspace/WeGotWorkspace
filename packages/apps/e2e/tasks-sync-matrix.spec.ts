@@ -21,13 +21,14 @@
 //    another tab or the teammate edits one of its tasks offline, the rescue
 //    of a task the teammate adds or edits offline in a list that is made
 //    read-only, deleted or no longer shared before it lands (#1825), and inbound
-//    (#1565): changes made elsewhere (through the REST API, as a phone or a
+//    (#1565): changes made elsewhere (through the JMAP API, as a phone or a
 //    CalDAV client would) against the changes token, the full-list fallback,
 //    queued writes that a re-list must keep, the conflict check, list deletes.
 //
 // A write is held in the queue while the tab stays online by failing its
 // request at the network (`holdRequests`), which is what a flaky connection
 // does. Run one case with --grep "title · same · aOff".
+import { writeTaskListDelete } from "./helpers/tasks-jmap";
 import {
   expect,
   test,
@@ -38,7 +39,6 @@ import {
   type Route,
 } from "@playwright/test";
 import {
-  api,
   calendarSpot,
   cleanUpCase,
   conflictDialog,
@@ -1303,9 +1303,7 @@ async function cleanUpTeammateLists(caseId: string) {
   for (const list of (await serverState(caseId, TEAMMATE).catch(() => null))?.lists ?? []) {
     // The owner's lists show up too; only the teammate's own are writable and unshared.
     if (!names.has(list.name) || !list.writable || list.shares.length > 0) continue;
-    await api(TEAMMATE, "DELETE", `/tasks/tasklists/${encodeURIComponent(list.id)}`, {
-      onDestroyRemoveContents: true,
-    });
+    await writeTaskListDelete(list.id, TEAMMATE);
   }
 }
 

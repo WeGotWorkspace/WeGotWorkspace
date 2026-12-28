@@ -1,14 +1,15 @@
 // Tasks board (live app): a drop writes the card's status and its place in the
 // column (sortOrder, X-APPLE-SORT-ORDER) through the save chain. Both survive a
 // reload and reach a second tab by inbound sync.
+import { tasksOnList, writeNewTask } from "./helpers/tasks-jmap";
 import { expect, test, type Page } from "./helpers/live-test";
-import { api, createList, deleteList, OWNER } from "./helpers/tasks-matrix";
+import { createList, deleteList } from "./helpers/tasks-matrix";
 
 const SYNC_TIMEOUT_MS = 25_000;
 
 async function createTask(listId: string, title: string): Promise<string> {
-  const res = await api(OWNER, "POST", "/tasks/items", { taskListIds: { [listId]: true }, title });
-  if (res.status !== 200 && res.status !== 201) {
+  const res = await writeNewTask({ taskListIds: { [listId]: true }, title });
+  if (res.status !== 201) {
     throw new Error(`Create task failed: ${res.status} ${JSON.stringify(res.json)}`);
   }
   return (res.json as { id: string }).id;
@@ -60,12 +61,7 @@ test.describe("Tasks board order (live app)", () => {
       .poll(
         async () => {
           type Item = { title: string; workflowStatus?: string; sortOrder?: number };
-          const res = await api(
-            OWNER,
-            "GET",
-            `/tasks/items?taskListId=${encodeURIComponent(listId!)}`,
-          );
-          const items = ((res.json as { list?: Item[] })?.list ?? []) as Item[];
+          const items = (await tasksOnList(listId!)) as unknown as Item[];
           const find = (title: string) => items.find((item) => item.title === title);
           const cOrder = find(c!)?.sortOrder ?? 0;
           const aOrder = find(a!)?.sortOrder;

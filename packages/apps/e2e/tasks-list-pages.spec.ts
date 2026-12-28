@@ -3,7 +3,7 @@
 // account in one answer, and still ends with every task cached and shown. The list is seeded with one
 // import, so the test spends little of the API budget on setup.
 import { expect, resetApiBudgetAfterSetup, test } from "./helpers/live-test";
-import { api, OWNER } from "./helpers/live-matrix";
+import { OWNER } from "./helpers/live-matrix";
 import { createList, deleteList, waitForTasks } from "./helpers/tasks-matrix";
 import type { Tab } from "./helpers/live-matrix";
 
@@ -26,8 +26,6 @@ test.describe("Tasks list pages", () => {
     test.setTimeout(180_000);
     const listId = await createList(LIST);
     try {
-      const token = (await api(OWNER, "GET", "/tasks/tasklists")).status; // warm the login
-      expect(token).toBe(200);
       const res = await fetch(
         `${process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080"}/api/v1/tasks/items/import?taskListId=${encodeURIComponent(listId)}`,
         {

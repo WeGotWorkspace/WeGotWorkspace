@@ -142,7 +142,7 @@ describe("flushTasksOutbox", () => {
   it("parks a write refused as read-only and shows the server copy again (#1825)", async () => {
     const refusals = watchRefusals();
     await queueRename("queued-rename", "Mine");
-    patchTask.mockRejectedValue(new TasksRequestError("PATCH /tasks/items failed (403)", 403));
+    patchTask.mockRejectedValue(new TasksRequestError("Task/set failed (403)", 403));
     getTask.mockResolvedValue(task);
 
     const result = await flushTasksOutbox(username);
@@ -165,8 +165,8 @@ describe("flushTasksOutbox", () => {
       op: "delete",
       payload: JSON.stringify({ taskId: task.id }),
     });
-    patchTask.mockRejectedValue(new TasksRequestError("PATCH /tasks/items failed (404)", 404));
-    getTask.mockRejectedValue(new TasksRequestError("GET /tasks/items failed (404)", 404));
+    patchTask.mockRejectedValue(new TasksRequestError("Task/set failed (404)", 404));
+    getTask.mockRejectedValue(new TasksRequestError("Task/get failed (404)", 404));
 
     await flushTasksOutbox(username);
 
@@ -187,8 +187,8 @@ describe("flushTasksOutbox", () => {
       op: "delete",
       payload: JSON.stringify({ taskId: task.id }),
     });
-    deleteTask.mockRejectedValue(new TasksRequestError("DELETE /tasks/items failed (404)", 404));
-    getTask.mockRejectedValue(new TasksRequestError("GET /tasks/items failed (404)", 404));
+    deleteTask.mockRejectedValue(new TasksRequestError("Task/set failed (404)", 404));
+    getTask.mockRejectedValue(new TasksRequestError("Task/get failed (404)", 404));
 
     await flushTasksOutbox(username);
 
@@ -201,7 +201,7 @@ describe("flushTasksOutbox", () => {
   it("keeps a refused write queued while the server copy cannot be read", async () => {
     const refusals = watchRefusals();
     await queueRename("queued-rename", "Mine");
-    patchTask.mockRejectedValue(new TasksRequestError("PATCH /tasks/items failed (403)", 403));
+    patchTask.mockRejectedValue(new TasksRequestError("Task/set failed (403)", 403));
     getTask.mockRejectedValue(new TypeError("Failed to fetch"));
 
     await flushTasksOutbox(username);
@@ -232,9 +232,9 @@ describe("flushTasksOutbox", () => {
       op: "update",
       payload: JSON.stringify({ taskId: tempId, patch: { title: "Newer" } }),
     });
-    createTask.mockRejectedValue(new TasksRequestError("POST /tasks/items failed (500)", 500));
-    patchTask.mockRejectedValue(new TasksRequestError("PATCH /tasks/items failed (404)", 404));
-    getTask.mockRejectedValue(new TasksRequestError("GET /tasks/items failed (404)", 404));
+    createTask.mockRejectedValue(new TasksRequestError("Task/set failed (500)", 500));
+    patchTask.mockRejectedValue(new TasksRequestError("Task/set failed (404)", 404));
+    getTask.mockRejectedValue(new TasksRequestError("Task/get failed (404)", 404));
 
     await flushTasksOutbox(username);
 
@@ -269,9 +269,7 @@ describe("flushTasksOutbox", () => {
         op: "update",
         payload: JSON.stringify({ taskId: tempId, patch: { title: "Newer" } }),
       });
-      createTask.mockRejectedValue(
-        new TasksRequestError(`POST /tasks/items failed (${status})`, status),
-      );
+      createTask.mockRejectedValue(new TasksRequestError(`Task/set failed (${status})`, status));
 
       await flushTasksOutbox(username);
 
@@ -295,8 +293,8 @@ describe("flushTasksOutbox", () => {
       op: "update",
       payload: JSON.stringify({ taskId: serverId, patch: { title: "Local 2" } }),
     });
-    patchTask.mockRejectedValue(new TasksRequestError("PATCH /tasks/items failed (404)", 404));
-    getTask.mockRejectedValue(new TasksRequestError("GET /tasks/items failed (404)", 404));
+    patchTask.mockRejectedValue(new TasksRequestError("Task/set failed (404)", 404));
+    getTask.mockRejectedValue(new TasksRequestError("Task/get failed (404)", 404));
 
     await flushTasksOutbox(username);
 
@@ -593,7 +591,7 @@ describe("flushTasksOutbox", () => {
       }),
     });
     await enqueueCoalescedTaskUpdate(username, tempId, { title: "Renamed" }, undefined);
-    createTask.mockRejectedValue(new TasksRequestError("POST /tasks/items failed (500)", 500));
+    createTask.mockRejectedValue(new TasksRequestError("Task/set failed (500)", 500));
 
     await flushTasksOutbox(username);
 
