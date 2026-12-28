@@ -1,4 +1,5 @@
-import type { RtcPeerCap } from "@/lib/rtc/types";
+import { hasCap } from "@/lib/rtc/signal-names";
+import type { RtcPeerCapOnWire } from "@/lib/rtc/types";
 
 /** How long trickle candidates wait before one ice message leaves. */
 export const ICE_BATCH_MS = 150;
@@ -11,7 +12,7 @@ function isIceCandidate(value: unknown): value is RTCIceCandidateInit {
 
 /**
  * One candidate object, `{candidates: [...]}`, or a bare array. Old senders
- * still trickle one object; `ice-batch` peers send the object with an array.
+ * still trickle one object; `ice_batch` peers send the object with an array.
  */
 export function icePayloadCandidates(payload: unknown): RTCIceCandidateInit[] {
   if (Array.isArray(payload)) return payload.filter(isIceCandidate);
@@ -22,8 +23,8 @@ export function icePayloadCandidates(payload: unknown): RTCIceCandidateInit[] {
   return isIceCandidate(payload) ? [payload] : [];
 }
 
-export function peerAcceptsIceBatch(caps: readonly RtcPeerCap[] | undefined): boolean {
-  return caps?.includes("ice-batch") === true;
+export function peerAcceptsIceBatch(caps: readonly RtcPeerCapOnWire[] | undefined): boolean {
+  return hasCap(caps, "ice_batch");
 }
 
 type Batch = {
@@ -32,7 +33,7 @@ type Batch = {
 };
 
 /**
- * Collects local candidates per remote peer. Peers that advertised `ice-batch`
+ * Collects local candidates per remote peer. Peers that advertised `ice_batch`
  * get one `{candidates}` message per window; everyone else is trickled as today.
  */
 export class IceOutbound {

@@ -501,6 +501,7 @@ export async function uploadJmapBlob(
     headers: { "Content-Type": mediaType || "application/octet-stream" },
     body: contents,
     signal,
+    noResponseTimeout: true,
   });
   if (!res.ok) {
     throw new DriveTransportError(`POST /jmap/upload failed (${res.status})`, res.status);

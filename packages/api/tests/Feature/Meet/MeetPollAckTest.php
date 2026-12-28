@@ -70,6 +70,28 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->messages($drained));
     }
 
+    /** #3144: one browser on the old build, one on the new, both on the acked mailbox. */
+    public function test_old_and_new_cap_names_in_one_call_both_poll_with_a_cursor(): void
+    {
+        $host = $this->authenticatedHost(caps: ['since-ack', 'ice-batch', 'relay-jit', 'meet-dc']);
+        $guest = $this->guestJoin('guest-peer', 'Visitor', caps: ['since_ack', 'ice_batch', 'relay_jit', 'meet_dc']);
+
+        $this->sendAs($host, 'host-peer', 'guest-peer', 'offer');
+        $this->withoutBearer();
+
+        $lost = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
+        $this->assertSame(['offer'], array_column($lost, 'type'));
+        $retry = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
+        $this->assertSame(['offer'], array_column($retry, 'type'));
+        $this->assertSame([], $this->messages($this->poll('guest-peer', $guest['sessionKey'], since: $retry[0]['id'])));
+
+        $peers = $this->poll('guest-peer', $guest['sessionKey'])->json('peers');
+        $this->assertSame(
+            ['since_ack', 'since-ack', 'ice_batch', 'ice-batch', 'relay_jit', 'relay-jit', 'meet_dc', 'meet-dc'],
+            $peers[0]['caps'],
+        );
+    }
+
     public function test_lobby_guest_receives_its_admit_exactly_once(): void
     {
         $host = $this->authenticatedHost(caps: self::SINCE_ACK);

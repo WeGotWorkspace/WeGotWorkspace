@@ -14,7 +14,15 @@
  * ports and are never stored, logged, or sent.
  */
 
-export type NetClass = "open" | "symmetric" | "udp-blocked" | "unknown";
+export type NetClass = "open" | "symmetric" | "udp_blocked" | "unknown";
+
+/** As a roster shows it: the server keeps `udp-blocked` until the removal release (#3146). */
+export type NetClassOnWire = NetClass | "udp-blocked";
+
+/** The class from either spelling. */
+export function canonicalNetClass(net: NetClassOnWire | undefined): NetClass | undefined {
+  return net === "udp-blocked" ? "udp_blocked" : net;
+}
 
 export const NET_PROBE_TIMEOUT_MS = 1_500;
 
@@ -87,7 +95,7 @@ export function classifyCandidates(
     // A public IPv6 host candidate is directly reachable, so UDP is not
     // actually blocked even though no STUN answer came back.
     if (publicIpv6Seen) return "open";
-    return "udp-blocked";
+    return "udp_blocked";
   }
 
   const hosts = new Set(reflexive.map((entry) => entry.host));
@@ -131,7 +139,7 @@ export async function probeNetClass(options: NetProbeOptions): Promise<NetClass>
 
       const timer = setTimeout(() => {
         // A timeout with nothing gathered is still evidence: no server
-        // reflexive candidate at all is what udp-blocked looks like.
+        // reflexive candidate at all is what udp_blocked looks like.
         finish(classifyCandidates(reflexive, publicIpv6Seen, hosts.length));
       }, timeoutMs);
 

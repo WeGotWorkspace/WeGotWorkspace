@@ -723,12 +723,12 @@ export class MeetRtcSession {
           myName: () => this.mesh?.getMyName() ?? "",
           frames: () => this.tree?.state().frames ?? null,
           plan: () => this.tree?.state().planInput ?? null,
-          // Also an ended track: the beacon tells what the camera did (#2959).
-          camera: () =>
-            this.options
-              .getLocalStream()
-              ?.getVideoTracks()
-              .find((track) => track.id !== this.encoding.screenTrackId) ?? null,
+          localTracks: () => {
+            const own = this.options.getLocalStream()?.getTracks() ?? [];
+            const share = this.screenTrack();
+            return share && !own.some((t) => t.id === share.id) ? [...own, share] : own;
+          },
+          screenTrackId: () => this.encoding.screenTrackId ?? null,
         },
         target,
       );

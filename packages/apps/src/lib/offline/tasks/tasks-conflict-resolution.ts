@@ -1,6 +1,6 @@
 import { getTask } from "@/lib/api/wgw/tasks";
 import type { Task } from "@/lib/models/tasks-types";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { withOutboxLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import {
@@ -92,7 +92,7 @@ export async function resolveTaskConflictUseServer(
     const fresh = await getTask(taskId);
     await upsertTaskInCache(username, fresh, false);
   } catch (error) {
-    if (isFetchNetworkError(error)) throw error;
+    if (isServerUnreachableError(error)) throw error;
     await removeTaskFromCache(username, taskId);
   }
 }

@@ -1,4 +1,4 @@
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 
 export const TRANSIENT_DOC_STATUS_DISMISS_MS = 4000;
 
@@ -53,6 +53,6 @@ export function isToastDocStatus(status: string): boolean {
  * Any other error is shown as it is.
  */
 export function docStatusAfterJoinFailure(previous: string, error: unknown): string {
-  if (isFetchNetworkError(error)) return previous === DOC_STATUS_CONNECTING ? "" : previous;
+  if (isServerUnreachableError(error)) return previous === DOC_STATUS_CONNECTING ? "" : previous;
   return error instanceof Error ? error.message : String(error);
 }

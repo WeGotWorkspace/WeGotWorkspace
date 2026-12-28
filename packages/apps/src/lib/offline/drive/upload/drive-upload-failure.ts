@@ -10,7 +10,7 @@ import {
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { JmapMethodError, JmapRequestError, JmapSetItemError } from "@/lib/jmap-client";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { isQuotaExceededError } from "@/lib/offline/drive/upload/drive-upload-device-storage";
 import type {
   DriveUploadErrorCode,
@@ -98,7 +98,7 @@ export function classifyDriveUploadFailure(error: unknown): DriveUploadFailure {
   }
   if (error instanceof DriveUploadPermanentError) return fail("permanent", error.message);
   if (error instanceof DOMException && error.name === "AbortError") return { kind: "network" };
-  if (isFetchNetworkError(error)) return { kind: "network" };
+  if (isServerUnreachableError(error)) return { kind: "network" };
   if (isTransient(error)) return { kind: "transient", message: messageOf(error) };
   return fail("permanent", messageOf(error));
 }

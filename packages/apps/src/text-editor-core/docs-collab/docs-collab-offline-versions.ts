@@ -9,7 +9,10 @@ import {
   recordOfflineRestoreCheckpoint,
   type CaptureResult,
 } from "@/lib/versions/offline-checkpoint-capture";
-import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isServerUnreachableError,
+} from "@/lib/offline/core/browser-online";
 import { versionsDb } from "@/lib/versions/offline-checkpoint-store";
 import { readCachedVersionContent } from "@/lib/versions/offline-version-cache";
 import { fetchVersionContent } from "@/lib/versions/restore-content";
@@ -138,7 +141,7 @@ export async function readRestoreText(
     try {
       return await fetchVersionContent(urls.documentUrl, versionId, authToken);
     } catch (error) {
-      if (!isFetchNetworkError(error)) throw error;
+      if (!isServerUnreachableError(error)) throw error;
     }
   }
   const db = versionsDb();

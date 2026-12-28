@@ -2,7 +2,7 @@ import { isApiError } from "@/lib/api/api-error";
 import { WgwGuestSessionMissingError } from "@/lib/api/wgw/guest-session-missing-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { isOfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
 
 /**
@@ -18,6 +18,6 @@ export function isExpectedFailure(error: unknown): boolean {
   if (error instanceof WgwGuestSessionMissingError) return true;
   if (error instanceof JmapRequestError) return true;
   if (isOfflineNotCachedError(error)) return true;
-  if (isFetchNetworkError(error)) return true;
+  if (isServerUnreachableError(error)) return true;
   return error instanceof DOMException && error.name === "AbortError";
 }
