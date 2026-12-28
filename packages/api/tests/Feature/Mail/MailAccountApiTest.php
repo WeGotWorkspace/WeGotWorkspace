@@ -221,6 +221,18 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
         $this->asUser('bob')->deleteJson('/api/v1/mail/account')->assertNoContent();
     }
 
+    public function test_a_team_admin_reads_tests_and_removes_the_team_mailbox(): void
+    {
+        $this->putAccount('bob', 'teams/t1/mail/account', $this->body())->assertOk();
+
+        $this->asUser('bob')->getJson('/api/v1/teams/t1/mail/account')->assertOk()
+            ->assertJsonPath('account.kind', 'team')->assertJsonPath('account.teamSlug', 't1');
+        $this->asUser('bob')->postJson('/api/v1/teams/t1/mail/account/test')->assertOk()
+            ->assertJsonPath('account.status', 'ok');
+        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/mail/account')->assertNoContent();
+        $this->assertSame(0, MailAccount::query()->count());
+    }
+
     public function test_one_personal_account_per_user_and_one_per_team(): void
     {
         $this->putAccount('bob', 'mail/account', $this->body())->assertOk();
