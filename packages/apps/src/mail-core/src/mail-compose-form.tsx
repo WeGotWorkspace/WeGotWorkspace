@@ -134,6 +134,8 @@ export function MailComposeForm({
     () => ({
       groups: MAIL_FORMAT_BAR_GROUPS,
       showPrint: false,
+      // The Docs pill over the scrolling message, the fields above it stay put.
+      floating: true,
       // In the bar, after Link behind a separator: attaching is part of writing the message.
       after: (
         <FormatBarIconButton
@@ -150,7 +152,7 @@ export function MailComposeForm({
   const editorElement = useMemo(
     () => (
       <TextEditor
-        className="mail-compose__body editor-floating-bar"
+        className="mail-compose__body"
         format="html"
         // Read when the editor starts; it holds the text from then on.
         content={current().html}

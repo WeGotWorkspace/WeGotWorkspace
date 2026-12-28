@@ -29,6 +29,13 @@ export type TextEditorFormatBarConfig = {
    */
   placement?: "top" | "selection";
   /**
+   * The bar on top floats as a bare pill over the sheet, which scrolls under it and fades out
+   * behind its buttons (`.editor-floating-bar` in text-editor.css). `wide`: from md only, a band
+   * below (Docs); `true`: always (Mail's compose). The host's sheet scrolls and leaves room at
+   * its top for the pill.
+   */
+  floating?: boolean | "wide";
+  /**
    * The document's fonts (Docs): a dialog the bar opens from an entry at the bottom of its
    * Text menu. The bar owns whether it is open.
    */
@@ -56,6 +63,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
   size: TextEditorFormatBarSize;
   className?: string;
   placement: "top" | "selection";
+  floating: boolean | "wide";
   fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
   trailing?: ReactNode;
   after?: ReactNode;
@@ -68,6 +76,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
     size: config.size ?? "md",
     className: config.className,
     placement: config.placement ?? "top",
+    floating: config.floating ?? false,
     fontsDialog: config.fontsDialog,
     trailing: config.trailing,
     after: config.after,
