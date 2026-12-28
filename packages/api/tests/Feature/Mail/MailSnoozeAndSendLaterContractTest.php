@@ -339,6 +339,25 @@ final class MailSnoozeAndSendLaterContractTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_a_send_refused_for_its_from_stops_on_the_first_refusal(): void
+    {
+        $accountId = $this->connected();
+        [, $messageId] = $this->draft($accountId, '[wgw-e2e] later forbidden from', gmdate('Y-m-d\TH:i:s\Z', time() + 600));
+        try {
+            MailScheduledSend::query()->update(['send_at' => time() - 1, 'next_attempt_at' => time() - 1]);
+            MailMessage::query()->update(['from_json' => json_encode([['name' => 'Eve', 'email' => 'eve@example.test']])]);
+
+            app(MailDueWork::class)->run();
+
+            $this->assertCount(0, $this->smtp->sent);
+            $this->assertSame(MailScheduledSend::FAILED, MailScheduledSend::query()->value('state'));
+            $this->assertSame('forbiddenFrom', MailScheduledSend::query()->value('last_error'));
+            $this->assertCount(1, $this->uidsWith('Drafts', $messageId));
+        } finally {
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
     /** Bob's mailbox, connected and with its folders listed. */
     private function connected(): string
     {

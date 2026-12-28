@@ -211,6 +211,7 @@ final class MailAccountPayload
                 'username' => $account->smtp_login,
             ],
             'passwordSet' => $account->imap_password_enc !== '',
+            'smtpPasswordSet' => (string) $account->smtp_password_enc !== '',
             'status' => $account->status === MailAccount::STATUS_OK ? 'ok' : 'needs_attention',
             'lastError' => $account->last_error_code,
             'lastFetchedAt' => $account->last_fetched_at !== null && $account->last_fetched_at > 0

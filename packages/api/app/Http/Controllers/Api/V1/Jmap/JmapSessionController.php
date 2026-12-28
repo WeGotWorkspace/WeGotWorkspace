@@ -76,7 +76,7 @@ final class JmapSessionController
             'uploadUrl' => $base.'/upload/{accountId}',
             'eventSourceUrl' => $base.'/events/{types}/{closeafter}/{ping}',
             // A mail account added or removed is a Session change too.
-            'state' => $capabilities->sessionState().($mail['accounts'] !== [] ? ';m'.substr(sha1(implode(',', array_keys($mail['accounts']))), 0, 8) : ''),
+            'state' => $this->mail->sessionState($capabilities, $username),
         ]);
     }
 }

@@ -18147,6 +18147,7 @@
                     "imap",
                     "smtp",
                     "passwordSet",
+                    "smtpPasswordSet",
                     "status",
                     "lastError",
                     "lastFetchedAt",
@@ -18189,6 +18190,10 @@
                     },
                     "passwordSet": {
                         "type": "boolean"
+                    },
+                    "smtpPasswordSet": {
+                        "type": "boolean",
+                        "description": "A separate password for the outgoing server is stored; without one, the incoming password signs in."
                     },
                     "status": {
                         "type": "string",

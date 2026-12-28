@@ -53,6 +53,19 @@ describe("mail JMAP mapping", () => {
     expect(message.preview).toBe("Hi there");
   });
 
+  it("keeps the Bcc of a draft and marks a message whose body has not loaded", () => {
+    const draft = email("e2", "b1", {
+      keywords: { $draft: true },
+      bcc: [{ name: null, email: "boss@example.test" }],
+    });
+    const pending = mapMessage(ACCOUNT, draft, undefined);
+    expect(pending.bcc).toEqual([{ email: "boss@example.test" }]);
+    expect(pending.bodyPending).toBe(true);
+    expect(
+      mapMessage(ACCOUNT, draft, { body: ["Hi"], attachments: [] }).bodyPending,
+    ).toBeUndefined();
+  });
+
   it("names system mailboxes by role and keeps folders under their parent", () => {
     const mapped = mapMailboxes(ACCOUNT, mailboxes);
     expect(mapped.map((m) => [m.id, m.role, m.parentId])).toEqual([

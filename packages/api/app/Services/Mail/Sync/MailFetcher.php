@@ -7,6 +7,7 @@ namespace App\Services\Mail\Sync;
 use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Services\Imap\ImapClient;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The scheduled fetch (#401 chunk G, `wgw:mail:fetch` every minute): each
@@ -71,11 +72,16 @@ final class MailFetcher
                 if (microtime(true) - $started > $budget) {
                     break;
                 }
-                if ($this->fetch($account)) {
-                    $synced[] = $account;
-                    $fetched++;
+                try {
+                    if ($this->fetch($account)) {
+                        $synced[] = $account;
+                        $fetched++;
 
-                    continue;
+                        continue;
+                    }
+                } catch (\Throwable $e) {
+                    // One account's failure (a message the index cannot take) must not stop the others.
+                    Log::warning('Mail fetch crashed.', ['account' => $account->id, 'exception' => $e::class]);
                 }
                 $this->schedule($account, self::RETRY_SECONDS);
             }

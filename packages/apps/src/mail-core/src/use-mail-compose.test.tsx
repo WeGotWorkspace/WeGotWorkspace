@@ -163,3 +163,49 @@ describe("useMailCompose: a draft that cannot be saved", () => {
     expect(show).toHaveBeenCalledWith(defaultMailLabels.toastDraftSaved);
   });
 });
+
+describe("useMailCompose: reopening a stored draft", () => {
+  it("keeps its Bcc, so the next save does not drop the recipients", () => {
+    const shell = {
+      L: defaultMailLabels,
+      prefs: { ...MAIL_PREFS_DEFAULT, signReplies: false },
+      data: { accounts: [], mailboxes: [], threads: [] },
+      mailboxes: [],
+      session: { user: { displayName: "Me", email: "me@example.test" } },
+      threads: [],
+      setThreads: vi.fn(),
+      myEmails: [],
+      show: vi.fn(),
+      showMutationError: vi.fn(),
+      view: "mb:me:drafts",
+      operations: {},
+      clock: () => new Date("2026-12-24T08:00:00Z"),
+    };
+    const { result } = renderHook(() =>
+      useMailCompose({ shell: shell as never, list: { queueMutation: vi.fn() } as never }),
+    );
+    const thread = {
+      id: "t1",
+      accountId: "me",
+      subject: "Plan",
+      messages: [
+        {
+          id: "m1",
+          from: { name: "Me", email: "me@example.test" },
+          to: [{ name: "Ann", email: "ann@example.test" }],
+          cc: [],
+          bcc: [{ name: "Boss", email: "boss@example.test" }],
+          date: "2026-12-24T07:00:00Z",
+          body: ["Draft text"],
+          attachments: [],
+          unread: false,
+          draft: true,
+        },
+      ],
+    };
+    act(() => result.current.editDraft(thread as never));
+    expect(result.current.composeStore.current?.draft.bcc).toEqual([
+      { name: "Boss", email: "boss@example.test" },
+    ]);
+  });
+});

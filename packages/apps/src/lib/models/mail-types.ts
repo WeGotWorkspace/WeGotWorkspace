@@ -63,6 +63,8 @@ export type MailMessage = {
   from: MailAddress;
   to: MailAddress[];
   cc: MailAddress[];
+  /** Only a stored draft has them: the recipients nobody else sees. */
+  bcc?: MailAddress[];
   /** ISO timestamp. */
   date: string;
   /** One entry per paragraph; blank entries are not stored. */
@@ -82,6 +84,8 @@ export type MailMessage = {
   unread: boolean;
   /** A message the user is still writing. */
   draft?: boolean;
+  /** The body, files and HTML are not loaded yet: `body` is only the preview. */
+  bodyPending?: boolean;
 };
 
 export type MailThread = {

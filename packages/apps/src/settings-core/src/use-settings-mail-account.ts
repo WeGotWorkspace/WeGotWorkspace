@@ -60,6 +60,7 @@ function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOp
         imap: { ...update.imap, port: update.imap.port ?? 993, username: update.imap.username },
         smtp: { ...update.smtp, port: update.smtp.port ?? 465, username: update.smtp.username },
         passwordSet: true,
+        smtpPasswordSet: false,
         status: "ok",
         lastError: null,
         lastFetchedAt: null,

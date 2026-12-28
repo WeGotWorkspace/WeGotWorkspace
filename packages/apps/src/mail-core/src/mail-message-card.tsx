@@ -110,6 +110,7 @@ export function MailMessageCard({
               label={L.editDraft}
               icon={<Pencil />}
               onClick={onEditDraft}
+              disabled={message.bodyPending}
             />
           ) : null}
         </span>

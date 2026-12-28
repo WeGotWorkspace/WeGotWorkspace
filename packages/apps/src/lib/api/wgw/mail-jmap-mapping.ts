@@ -217,6 +217,7 @@ export function mapMessage(
     from: address(email.from?.[0]),
     to: addresses(email.to),
     cc: addresses(email.cc),
+    ...(email.keywords.$draft && email.bcc ? { bcc: addresses(email.bcc) } : {}),
     date: email.sentAt || email.receivedAt,
     // An HTML-only message has no text paragraphs: the server's preview stays its text, so
     // the list row keeps its line once the body is loaded.
@@ -228,6 +229,7 @@ export function mapMessage(
     ...(body?.inlineImages ? { inlineImages: body.inlineImages } : {}),
     unread: !email.keywords.$seen,
     ...(email.keywords.$draft ? { draft: true } : {}),
+    ...(body ? {} : { bodyPending: true }),
   };
 }
 

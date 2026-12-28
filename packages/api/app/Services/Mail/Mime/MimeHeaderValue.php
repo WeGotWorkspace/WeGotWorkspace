@@ -28,7 +28,8 @@ final class MimeHeaderValue
             $value,
         );
 
-        return $decoded ?? $value;
+        // Raw 8-bit bytes around the encoded words are not valid UTF-8 either.
+        return self::toUtf8($decoded ?? $value, 'utf-8');
     }
 
     /** Bytes in `$charset` (null: UTF-8 or Latin-1 guess) to valid UTF-8. */

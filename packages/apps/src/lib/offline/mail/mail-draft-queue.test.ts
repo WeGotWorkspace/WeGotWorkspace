@@ -19,7 +19,11 @@ import {
   takeOverQueuedMailDraft,
 } from "@/lib/offline/mail/mail-draft-queue";
 import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
-import { flushMailOutbox, pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import {
+  flushMailOutbox,
+  pendingMailWrites,
+  takeMailOutboxNotices,
+} from "@/lib/offline/mail/mail-outbox";
 import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
 
 let runs = 0;
@@ -108,5 +112,40 @@ describe("mail draft queue", () => {
     if (replaces) server.remove(replaces);
     expect(await pendingMailWrites(username)).toHaveLength(0);
     expect(drafts(server)).toHaveLength(0);
+  });
+
+  it("a draft the server refuses for good gives back what was typed offline", async () => {
+    const server = new FakeMailServer();
+    const typed = content(server, "Typed offline");
+    await keepMailDraft(username, null, typed, null);
+    server.failCreates = "invalidProperties";
+    await flushMailOutbox(username, server.call);
+    expect(await pendingMailWrites(username)).toHaveLength(0);
+    expect(await takeMailOutboxNotices(username)).toEqual([
+      expect.objectContaining({
+        kind: "notSent",
+        savedAsDraft: false,
+        input: typed.input,
+        reason: "invalidProperties",
+      }),
+    ]);
+  });
+
+  it("a stale copy whose probe is refused for good does not hold the draft back", async () => {
+    const server = new FakeMailServer();
+    const queued = await keepMailDraft(username, null, content(server, "First"), null, true);
+    await keepMailDraft(username, queued, content(server, "Second"), null);
+    let creates = 0;
+    const call: MailJmapCall = async (calls) => {
+      if (calls.some(([name, args]) => name === "Email/set" && "create" in args)) {
+        // The probe for the stale Message-ID is refused; the draft itself is stored.
+        server.failCreates = creates++ === 0 ? "invalidProperties" : null;
+      }
+      return server.call(calls);
+    };
+    await flushMailOutbox(username, call);
+    expect(await pendingMailWrites(username)).toHaveLength(0);
+    expect(drafts(server).map((email) => email.subject)).toEqual(["Second"]);
+    expect(await takeMailOutboxNotices(username)).toEqual([]);
   });
 });

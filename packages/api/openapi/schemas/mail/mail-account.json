@@ -12,7 +12,7 @@
   },
   "MailAccount": {
     "type": "object",
-    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "status", "lastError", "lastFetchedAt", "driveFolder"],
+    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "smtpPasswordSet", "status", "lastError", "lastFetchedAt", "driveFolder"],
     "additionalProperties": false,
     "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
     "properties": {
@@ -24,6 +24,7 @@
       "imap": { "$ref": "#/components/schemas/MailAccountServer" },
       "smtp": { "$ref": "#/components/schemas/MailAccountServer" },
       "passwordSet": { "type": "boolean" },
+      "smtpPasswordSet": { "type": "boolean", "description": "A separate password for the outgoing server is stored; without one, the incoming password signs in." },
       "status": { "type": "string", "enum": ["ok", "needs_attention"], "description": "`needs_attention` after a login failed; fetching stops until a save or test succeeds." },
       "lastError": { "type": ["string", "null"] },
       "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" },

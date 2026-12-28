@@ -469,7 +469,12 @@ async function dropStale(call: MailJmapCall, payload: MailDraftPayload): Promise
       "x",
     );
     const id = set.created?.x?.id;
-    if (!id) throw new MailError(set.notCreated?.x?.type ?? "serverFail");
+    if (!id) {
+      const type = set.notCreated?.x?.type;
+      // Refused for good: nothing stored under that Message-ID can be removed, so leave it and go on.
+      if (type && PERMANENT_SEND_ERRORS.has(type)) continue;
+      throw new MailError(type ?? "serverFail");
+    }
     await dropReplaced(call, { accountId: payload.accountId, replaces: id });
   }
 }
@@ -501,8 +506,17 @@ async function storeQueuedDraft(
     if (!failed || !PERMANENT_SEND_ERRORS.has(failed.type)) {
       throw new MailError(failed?.type ?? "serverFail");
     }
-    // Refused for good: the draft stored before (if any) stays.
-    await addNotice(username, { kind: "notApplied", accountId, count: 1, reason: failed.type });
+    // Refused for good: the draft stored before (if any) stays. This row held the only copy of
+    // what was typed offline, so it goes back to the composer.
+    await addNotice(username, {
+      kind: "notSent",
+      accountId,
+      subject: payload.subject,
+      savedAsDraft: false,
+      input: payload.input,
+      reason: failed.type,
+      rowId,
+    });
     return;
   }
   if (payload.replaces && payload.replaces !== emailId) {
@@ -590,8 +604,9 @@ async function sendPayload(
     if (!failed || !PERMANENT_SEND_ERRORS.has(failed.type)) {
       throw new MailError(failed?.type ?? "serverFail");
     }
-    // Nothing new was stored; a draft saved before is still there.
-    await addNotice(username, notSent(payload, row.id, failed.type, payload.replaces !== null));
+    // Nothing new was stored. A draft saved before is still there, but it predates what was typed
+    // offline: the composer opens again with that.
+    await addNotice(username, notSent(payload, row.id, failed.type, false));
     return;
   }
   if (typeof payload.create.sendAt === "string") {

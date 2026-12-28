@@ -9,6 +9,7 @@ use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
 use App\Services\Mail\Sync\MailFetcher;
+use App\Services\Mail\Sync\MailSyncer;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\AdminTestFixtures;
@@ -73,6 +74,39 @@ final class MailFetchTest extends WgwDatabaseTestCase
             $client->logout();
         }
         $this->assertNotNull($appended);
+    }
+
+    public function test_a_message_with_stray_8_bit_header_bytes_is_indexed(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $client = $this->bobClient();
+        $client->append('INBOX', "From: Caf\xe9 <carol@example.test>\r\nTo: bob@example.test\r\nSubject: [wgw-e2e] raw \xe9\xff =?UTF-8?Q?ok?= \xe9\r\nMessage-ID: <wgw-e2e-8bit@example.test>\r\nReferences: <a\xe9@example.test> <wgw-e2e-8bit-ref@example.test>\r\n\r\nBody.\r\n");
+        try {
+            MailAccount::query()->update(['next_fetch_at' => time() - 1]);
+
+            $this->assertSame(1, app(MailFetcher::class)->fetchDue());
+
+            $found = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['text' => 'wgw-e2e']]);
+            $this->assertCount(1, $found['ids']);
+        } finally {
+            $client->select('INBOX');
+            $uids = $client->searchUids('SUBJECT wgw-e2e');
+            if ($uids !== []) {
+                $client->store(implode(',', $uids), ImapClient::FLAGS_ADD, ['\\Deleted']);
+                $client->expunge(implode(',', $uids));
+            }
+            $client->logout();
+        }
+    }
+
+    public function test_an_account_that_crashes_is_rescheduled_and_does_not_stop_the_run(): void
+    {
+        $this->connectMailAccount('bob', 'bob');
+        $this->mock(MailSyncer::class)->shouldReceive('syncFolders')->andThrow(new \RuntimeException('index insert failed'));
+        MailAccount::query()->update(['next_fetch_at' => time() - 1, 'last_fetched_at' => null]);
+
+        $this->assertSame(0, app(MailFetcher::class)->fetchDue());
+        $this->assertGreaterThan(time(), (int) MailAccount::query()->value('next_fetch_at'));
     }
 
     public function test_an_account_that_needs_attention_is_skipped(): void

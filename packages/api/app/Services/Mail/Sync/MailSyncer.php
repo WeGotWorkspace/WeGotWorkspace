@@ -11,6 +11,7 @@ use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapException;
 use App\Services\Imap\ImapFolder;
 use App\Services\Imap\ImapMailboxStatus;
+use App\Services\Imap\ImapMessageMeta;
 use App\Services\Imap\ImapNamespace;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Index\MailKeywords;
@@ -34,6 +35,12 @@ class MailSyncer
 
     /** Without CONDSTORE, flags are compared for this many newest messages. */
     private const FLAG_WINDOW = 2000;
+
+    /** A SEARCH answer is one line and a FETCH answer is capped, so a big folder is read in UID ranges of this width. */
+    private const UID_RANGE = 20000;
+
+    /** Folders with at most this many messages are searched in one go. */
+    private const SEARCH_WHOLE = 20000;
 
     /** STATUS calls in one folder sync; the rest get their counts when they are synced. */
     private const MAX_STATUS_PER_SYNC = 200;
@@ -157,7 +164,7 @@ class MailSyncer
             $mailbox->highest_modseq = null;
         }
         $mailbox->uidvalidity = $status->uidValidity;
-        $serverUids = $status->exists > 0 ? $client->searchUids('ALL') : [];
+        $serverUids = $status->exists > 0 ? $this->searchAll($client, $status->exists, $status->uidNext, 'ALL') : [];
         $known = MailMessage::query()->where('mailbox_id', $mailbox->id)->pluck('uid', 'id')->all();
         $serverSet = array_flip($serverUids);
         $gone = [];
@@ -203,8 +210,16 @@ class MailSyncer
         }
         $client->select($mailbox->imap_name, true);
         $below = $mailbox->lowest_indexed_uid - 1;
-        $older = $below >= 1 ? $client->searchUids('UID 1:'.$below) : [];
-        $older = array_values(array_filter($older, static fn (int $uid): bool => $uid <= $below));
+        // Ranges from the top down, until a page and one more are found or UID 1 is reached.
+        $older = [];
+        for ($to = $below; $to >= 1 && count($older) <= self::OLDER_BATCH; $to -= self::UID_RANGE) {
+            $from = max(1, $to - self::UID_RANGE + 1);
+            $found = array_values(array_filter(
+                $client->searchUids('UID '.$from.':'.$to),
+                static fn (int $uid): bool => $uid >= $from && $uid <= $to,
+            ));
+            $older = [...$found, ...$older];
+        }
         $batch = array_slice($older, -self::OLDER_BATCH);
         $added = $batch !== [] ? $this->indexer->index($account, $client, $mailbox, $batch) : 0;
         $mailbox->lowest_indexed_uid = $batch[0] ?? 1;
@@ -305,13 +320,24 @@ class MailSyncer
             if ($status->highestModSeq <= $mailbox->highest_modseq) {
                 return;
             }
-            $changed = $client->fetchMeta('1:*', [], $mailbox->highest_modseq)->messages;
+            foreach ($this->uidRanges($status->uidNext) as $range) {
+                // Rows are changed per range, so a long catch-up keeps what it has done.
+                $this->applyFlags($account, $mailbox, $client->fetchMeta($range, [], $mailbox->highest_modseq)->messages);
+            }
+
+            return;
         } else {
             $uids = array_keys($knownSet);
             sort($uids);
             $window = array_slice($uids, -self::FLAG_WINDOW);
             $changed = $client->fetchMeta(($window[0] ?? 1).':*')->messages;
         }
+        $this->applyFlags($account, $mailbox, $changed);
+    }
+
+    /** @param  array<int, ImapMessageMeta>  $changed  uid => meta */
+    private function applyFlags(MailAccount $account, MailMailbox $mailbox, array $changed): void
+    {
         if ($changed === []) {
             return;
         }
@@ -328,9 +354,44 @@ class MailSyncer
         }
     }
 
+    /**
+     * UIDs matching $criteria, in ascending order. A big folder is searched in UID ranges,
+     * so no answer passes the line cap of the connection.
+     *
+     * @return list<int>
+     */
+    private function searchAll(ImapClient $client, int $exists, ?int $uidNext, string $criteria): array
+    {
+        if ($exists <= self::SEARCH_WHOLE || $uidNext === null) {
+            return $client->searchUids($criteria);
+        }
+        $uids = [];
+        foreach ($this->uidRanges($uidNext) as $range) {
+            foreach ($client->searchUids('UID '.$range.' '.$criteria) as $uid) {
+                $uids[] = $uid;
+            }
+        }
+
+        return $uids;
+    }
+
+    /** @return list<string> UID sets covering 1 up to the next UID of a folder, or `1:*` when it is not known */
+    private function uidRanges(?int $uidNext): array
+    {
+        if ($uidNext === null) {
+            return ['1:*'];
+        }
+        $ranges = [];
+        for ($from = 1; $from < $uidNext; $from += self::UID_RANGE) {
+            $ranges[] = $from.':'.min($uidNext - 1, $from + self::UID_RANGE - 1);
+        }
+
+        return $ranges === [] ? ['1:*'] : $ranges;
+    }
+
     private function updateCounts(MailAccount $account, ImapClient $client, MailMailbox $mailbox, ImapMailboxStatus $status): void
     {
-        $unread = $status->exists > 0 ? count($client->searchUids('UNSEEN UNDELETED')) : 0;
+        $unread = $status->exists > 0 ? count($this->searchAll($client, $status->exists, $status->uidNext, 'UNSEEN UNDELETED')) : 0;
         if ($mailbox->total_emails !== $status->exists || $mailbox->unread_emails !== $unread) {
             $mailbox->total_emails = $status->exists;
             $mailbox->unread_emails = $unread;

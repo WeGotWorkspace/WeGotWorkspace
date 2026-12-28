@@ -81,6 +81,23 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
             ])->assertOk();
             $this->assertSame([], $before);
             $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
+            $this->assertSame(MailAccount::SENT_COPY_UNKNOWN, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'), 'One miss is not enough: a provider may file its copy late.');
+        } finally {
+            $this->removeFromSent($messageId);
+            $this->mailJmap('bob', [['Email/set', ['accountId' => $accountId, 'destroy' => [$id]], 'c']]);
+        }
+    }
+
+    public function test_the_account_appends_only_after_several_sends_without_a_provider_copy(): void
+    {
+        $accountId = $this->connected();
+        // Two earlier sends found no provider copy; this is the third.
+        Cache::put('mail-sent-copy-misses:'.MailAccount::query()->where('jmap_id', $accountId)->value('id'), 2, 3600);
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] third miss');
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]]], 'u'],
+            ])->assertOk();
             $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
         } finally {
             $this->removeFromSent($messageId);
@@ -99,7 +116,7 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
             ])->assertOk();
             $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
             $this->assertSame(0, $this->countIn('Drafts', $messageId));
-            $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
+            $this->assertSame(MailAccount::SENT_COPY_UNKNOWN, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'), 'One miss is not enough: a provider may file its copy late.');
         } finally {
             $this->removeFromSent($messageId);
         }

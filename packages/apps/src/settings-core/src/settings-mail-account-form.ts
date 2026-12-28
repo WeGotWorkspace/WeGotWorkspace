@@ -116,8 +116,11 @@ export function mailAccountToForm(
       host: stored.host,
       security: stored.security,
       port: stored.port === usualMailPort(kind, stored.security) ? "" : String(stored.port),
+      // Blank is "Use incoming login": only when no separate outgoing password is stored.
       username:
-        kind === "smtp" && stored.username === account.imap.username ? "" : (stored.username ?? ""),
+        kind === "smtp" && stored.username === account.imap.username && !account.smtpPasswordSet
+          ? ""
+          : (stored.username ?? ""),
       password: "",
     };
   };

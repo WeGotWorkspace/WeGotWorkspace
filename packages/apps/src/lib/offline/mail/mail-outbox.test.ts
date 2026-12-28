@@ -222,10 +222,12 @@ describe("mail outbox", () => {
     expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 2, failed: 0 });
     expect(server.emails.has(draft.id)).toBe(true);
     const notices = await takeMailOutboxNotices(username);
+    // The draft saved before predates what was typed offline: both come back in the composer.
     expect(notices.map((notice) => notice.kind === "notSent" && notice.savedAsDraft)).toEqual([
-      true,
+      false,
       false,
     ]);
+    expect(notices[0]).toMatchObject({ input: payload.input });
     expect(notices[1]).toMatchObject({ rowId: bareRow, input: bare.input });
   });
 

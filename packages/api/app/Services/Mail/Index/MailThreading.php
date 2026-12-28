@@ -7,6 +7,7 @@ namespace App\Services\Mail\Index;
 use App\Models\MailAccount;
 use App\Models\MailMessage;
 use App\Models\MailThread;
+use App\Services\Mail\Mime\MimeHeaderValue;
 
 /**
  * Thread assignment from References and In-Reply-To (#401 spec, Threads):
@@ -25,7 +26,8 @@ class MailThreading
         if ($value === null || $value === '') {
             return [];
         }
-        preg_match_all('/<([^<>\s]{1,250})>/', $value, $m);
+        $value = MimeHeaderValue::toUtf8($value, 'utf-8');
+        preg_match_all('/<([^<>\s]{1,250})>/u', $value, $m);
         $ids = $m[1];
         if ($ids === [] && preg_match('/^\S{1,250}@\S+$/', trim($value)) === 1) {
             $ids = [trim($value)];

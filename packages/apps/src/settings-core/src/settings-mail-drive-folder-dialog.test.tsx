@@ -16,6 +16,7 @@ function account(over: Partial<MailAccountRecord> = {}): MailAccountRecord {
     imap: { host: "imap.example.net", port: 993, security: "ssl", username: "bob@example.net" },
     smtp: { host: "smtp.example.net", port: 465, security: "ssl", username: null },
     passwordSet: true,
+    smtpPasswordSet: false,
     status: "ok",
     lastError: null,
     lastFetchedAt: null,

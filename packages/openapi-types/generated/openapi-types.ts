@@ -10318,6 +10318,8 @@ export interface components {
             imap: components["schemas"]["MailAccountServer"];
             smtp: components["schemas"]["MailAccountServer"];
             passwordSet: boolean;
+            /** @description A separate password for the outgoing server is stored; without one, the incoming password signs in. */
+            smtpPasswordSet: boolean;
             /**
              * @description `needs_attention` after a login failed; fetching stops until a save or test succeeds.
              * @enum {string}

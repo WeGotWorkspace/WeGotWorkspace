@@ -57,6 +57,19 @@ final class MailJmapReadContractTest extends WgwDatabaseTestCase
         $this->assertSame('personal', $session['accounts'][$accountId]['accountCapabilities']['https://wegotworkspace.org/jmap/mail-account']['kind']);
     }
 
+    public function test_the_api_session_state_equals_the_session_state_for_a_user_with_a_mailbox(): void
+    {
+        $this->connectMailAccount('bob', 'alice');
+
+        $state = $this->asMailUser('bob')->getJson('/api/v1/jmap/session')->assertOk()->json('state');
+        $response = $this->asMailUser('bob')->postJson('/api/v1/jmap', [
+            'using' => ['urn:ietf:params:jmap:core'],
+            'methodCalls' => [],
+        ])->assertOk();
+
+        $this->assertSame($state, $response->json('sessionState'));
+    }
+
     public function test_another_users_mail_account_is_account_not_found(): void
     {
         $accountId = $this->connectMailAccount('bob', 'alice');

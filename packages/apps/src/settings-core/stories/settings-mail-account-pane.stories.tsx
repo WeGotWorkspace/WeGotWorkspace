@@ -23,6 +23,7 @@ function connectedAccount(owner: MailAccountOwner): MailAccountRecord {
     imap: { host: "imap.example.test", port: 993, security: "ssl", username: USER.email },
     smtp: { host: "smtp.example.test", port: 465, security: "ssl", username: USER.email },
     passwordSet: true,
+    smtpPasswordSet: false,
     status: "ok",
     lastError: null,
     lastFetchedAt: null,

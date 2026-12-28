@@ -13,6 +13,7 @@ use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\Guest\GuestUploadGate;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
+use App\Services\Mail\Jmap\MailSessionAccounts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,6 +37,7 @@ final class JmapApiController
         private readonly GuestJmapGateway $guest,
         private readonly GuestUploadGate $guestGate,
         private readonly ExternalUserGate $external,
+        private readonly MailSessionAccounts $mail,
     ) {}
 
     public function handle(Request $request): JsonResponse
@@ -46,17 +48,17 @@ final class JmapApiController
         // An external user's Session has no Mail, Contacts or Availability (Epic #2840).
         $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
 
-        return $this->run($request, $this->dispatcher, $capabilities, $username);
+        return $this->run($request, $this->dispatcher, $capabilities, $username, $this->mail->sessionState($capabilities, $username));
     }
 
     public function handleGuest(Request $request): JsonResponse
     {
         $account = $this->guestGate->open($request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE));
 
-        return $this->run($request, $this->guest->dispatcher, $this->guest->capabilities, $account->accountId);
+        return $this->run($request, $this->guest->dispatcher, $this->guest->capabilities, $account->accountId, $this->guest->capabilities->sessionState());
     }
 
-    private function run(Request $request, JmapMethodDispatcher $dispatcher, JmapCapabilitySet $capabilities, string $accountId): JsonResponse
+    private function run(Request $request, JmapMethodDispatcher $dispatcher, JmapCapabilitySet $capabilities, string $accountId, string $sessionState): JsonResponse
     {
         $content = $request->getContent();
         if (strlen($content) > JmapCapabilities::coreCapability()['maxSizeRequest']) {
@@ -103,7 +105,7 @@ final class JmapApiController
 
         return response()->json([
             'methodResponses' => $responses,
-            'sessionState' => $capabilities->sessionState(),
+            'sessionState' => $sessionState,
         ]);
     }
 

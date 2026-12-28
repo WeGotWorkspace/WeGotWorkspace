@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MailAccountRecord } from "@/lib/api/wgw/mail-account";
 import {
+  mailAccountToForm,
   mailAccountUpdateFromForm,
   type MailAccountFormValues,
 } from "@/settings-core/src/settings-mail-account-form";
@@ -31,5 +32,35 @@ describe("mailAccountUpdateFromForm, the outgoing login", () => {
   it("sends a typed outgoing password", () => {
     const update = mailAccountUpdateFromForm(form({ username: "relay", password: "s3" }), saved);
     expect(update?.smtp).toMatchObject({ username: "relay", password: "s3" });
+  });
+});
+
+describe("mailAccountToForm, the outgoing login", () => {
+  const stored = (smtpPasswordSet: boolean) =>
+    ({
+      accountId: "a1",
+      name: "Alex",
+      email: "alex@example.nl",
+      smtpPasswordSet,
+      imap: { host: "mail.example.nl", security: "ssl", port: 993, username: "alex" },
+      smtp: { host: "smtp.example.nl", security: "ssl", port: 465, username: "alex" },
+    }) as unknown as MailAccountRecord;
+
+  it("shows the same login as blank only when no separate outgoing password is stored", () => {
+    expect(mailAccountToForm(stored(false)).smtp.username).toBe("");
+    expect(mailAccountToForm(stored(true)).smtp.username).toBe("alex");
+  });
+
+  it("an edit of an account with a separate outgoing password does not clear it", () => {
+    const account = stored(true);
+    const update = mailAccountUpdateFromForm(
+      {
+        ...mailAccountToForm(account),
+        imap: { ...mailAccountToForm(account).imap, username: "alex" },
+      },
+      account,
+    );
+    expect(update?.smtp.username).toBe("alex");
+    expect(update?.smtp).not.toHaveProperty("password");
   });
 });

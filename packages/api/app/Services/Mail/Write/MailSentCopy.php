@@ -10,6 +10,7 @@ use App\Models\MailMessage;
 use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapException;
 use App\Services\Mail\Sync\MailFreshness;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Whether the provider filed its own copy of a sent message in Sent (#401). Some do (Gmail and
@@ -17,14 +18,20 @@ use App\Services\Mail\Sync\MailFreshness;
  * only when the provider's copy of *this* message is found there (by Message-ID), so a wrong
  * guess can never leave Sent without the message.
  *
- * The account remembers what the first look found. "We append" skips the look from then on
- * (at worst Sent holds the message twice). "The provider files it" still looks every time, and
+ * The account remembers what the looks found. "We append" skips the look from then on
+ * (at worst Sent holds the message twice); it is set only after several sends in a row whose
+ * look found nothing, as a provider may file its copy later than one look lasts. "The provider files it" still looks every time, and
  * a look that finds nothing puts the account back to unknown, so the next send looks afresh.
  */
 class MailSentCopy
 {
     /** Looks after the send, one second apart. */
     private const LOOKS = 3;
+
+    /** Sends in a row whose look found no provider copy before the account is taken as "we append". */
+    private const MISSES_TO_APPEND = 3;
+
+    private const MISSES_TTL_SECONDS = 2_592_000;
 
     public function __construct(private readonly MailFreshness $freshness) {}
 
@@ -64,10 +71,16 @@ class MailSentCopy
         }
         $account->refresh();
         $was = $account->sent_copy;
+        $misses = 'mail-sent-copy-misses:'.$account->id;
         if ($found) {
+            Cache::forget($misses);
             $account->sent_copy = MailAccount::SENT_COPY_SERVER;
+        } elseif ($was === MailAccount::SENT_COPY_SERVER) {
+            $account->sent_copy = MailAccount::SENT_COPY_UNKNOWN;
         } else {
-            $account->sent_copy = $was === MailAccount::SENT_COPY_SERVER ? MailAccount::SENT_COPY_UNKNOWN : MailAccount::SENT_COPY_APPEND;
+            // A provider may file its copy later than the look lasts: "append" only after several misses.
+            Cache::add($misses, 0, self::MISSES_TTL_SECONDS);
+            $account->sent_copy = (int) Cache::increment($misses) >= self::MISSES_TO_APPEND ? MailAccount::SENT_COPY_APPEND : MailAccount::SENT_COPY_UNKNOWN;
         }
         if ($account->sent_copy !== $was) {
             $account->save();

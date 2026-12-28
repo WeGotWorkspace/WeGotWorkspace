@@ -60,7 +60,7 @@ final class MailDueWork
     public const MAX_BACKOFF_SECONDS = 3600;
 
     /** Refusals that sending again will not fix. */
-    private const PERMANENT = ['invalidRecipients', 'noRecipients', 'tooManyRecipients', 'invalidEmail', 'invalidProperties', 'tooLarge'];
+    private const PERMANENT = ['invalidRecipients', 'noRecipients', 'tooManyRecipients', 'invalidEmail', 'invalidProperties', 'tooLarge', 'forbiddenFrom'];
 
     public function __construct(
         private readonly MailSnoozes $snoozes,

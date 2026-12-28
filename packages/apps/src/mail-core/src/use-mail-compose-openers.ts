@@ -104,6 +104,7 @@ export function useMailComposeOpeners({
           ...emptyMailDraft(thread.accountId),
           to: message.to,
           cc: message.cc,
+          bcc: message.bcc ?? [],
           subject: thread.subject,
           html: message.html ?? paragraphsToHtml(message.body),
           text: message.body.join("\n\n"),
