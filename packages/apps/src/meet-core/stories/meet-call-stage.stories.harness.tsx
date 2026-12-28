@@ -254,6 +254,8 @@ export type MeetCallStageStoryArgs = {
   peerMix?: StoryPeerKind[];
   /** The story's own camera on, as a phone (portrait) or laptop (landscape) test picture. */
   selfCamera?: "phone" | "desktop";
+  /** The first remote person shares their screen and switched to another app (#2938). */
+  peerSharePaused?: boolean;
 };
 
 export function MeetCallStageStoryHarness({
@@ -265,6 +267,7 @@ export function MeetCallStageStoryHarness({
   screenShare = false,
   peerMix,
   selfCamera,
+  peerSharePaused = false,
 }: MeetCallStageStoryArgs) {
   const mixStreams = useStoryMixStreams(peerMix);
   const selfStream = useStorySelfCamera(selfCamera);
@@ -287,9 +290,19 @@ export function MeetCallStageStoryHarness({
     setChatOpen(defaultChatOpen ?? defaultMeetWorkspacePanelOpen());
   }, [defaultChatOpen]);
   const peerPool = peerCount > STORY_MEET_PEERS.length ? STORY_MEET_ROOM_PEERS : STORY_MEET_PEERS;
-  const peers = peerMix
+  const pool = peerMix
     ? storyMixPeers(peerMix, mixStreams)
     : peerPool.slice(0, Math.max(0, Math.min(peerCount, peerPool.length)));
+  const peers = peerSharePaused
+    ? pool.map((peer, index) =>
+        index === 0
+          ? {
+              ...peer,
+              disclosedMedia: { camera: false, mic: true, screen: true, screenPaused: true },
+            }
+          : peer,
+      )
+    : pool;
   const room = buildStoryRoomSlice(
     localVideoRef,
     activeCamera,

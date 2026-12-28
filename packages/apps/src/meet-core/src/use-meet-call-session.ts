@@ -39,6 +39,8 @@ function localMediaState(room: MeetRoomState) {
         mic: room.micOnRef.current,
         camera: room.videoOnRef.current,
         screen: room.screenOnRef.current,
+        // A newcomer learns that the share is paused (#2938).
+        ...(room.screenOnRef.current && room.screenPausedRef.current ? { screenPaused: true } : {}),
       }
     : null;
 }

@@ -173,6 +173,24 @@ export const ScreenShare: Story = {
   },
 };
 
+/** A remote person's share is paused: they switched to another app on their phone (#2938). */
+export const PeerSharePaused: Story = {
+  name: "Peer share paused",
+  args: {
+    layout: "fullscreen",
+    callActive: true,
+    peerCount: 2,
+    defaultChatOpen: false,
+    peerSharePaused: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getAllByText(meetLabels.sharePausedForViewers("Alex Morgan")).length,
+    ).toBeGreaterThan(0);
+  },
+};
+
 /**
  * Idle pin/mute controls are revealed on hover or focus-within; synthetic
  * pointer events do not hover, so focus the control first (the keyboard path).

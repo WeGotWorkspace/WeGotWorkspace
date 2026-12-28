@@ -258,6 +258,11 @@ export class MeetRtcSession {
     return this.options.shouldAcceptOffer?.(from) ?? true;
   }
 
+  /** Our media state to every peer whose call data channel is open (#2938). */
+  broadcastMediaState(): void {
+    for (const remoteId of this.mesh?.getPeerIds() ?? []) this.sendMediaStateTo(remoteId);
+  }
+
   /** Our media state to one peer, on its call data channel. No HTTP post per peer. */
   private sendMediaStateTo(remoteId: string): void {
     const state = this.options.mediaState?.();

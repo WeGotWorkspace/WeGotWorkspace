@@ -181,6 +181,10 @@ export function useMeetRtc(options: UseMeetRtcOptions) {
     [getSessionRef],
   );
 
+  const broadcastMediaState = useCallback(() => {
+    getSessionRef().current?.broadcastMediaState();
+  }, [getSessionRef]);
+
   const isCameraSendingDisabled = useCallback(
     () => getSessionRef().current?.isCameraSendingDisabled() ?? false,
     [getSessionRef],
@@ -205,8 +209,10 @@ export function useMeetRtc(options: UseMeetRtcOptions) {
       sendRoomChat,
       setEncodingPrefs,
       isCameraSendingDisabled,
+      broadcastMediaState,
     }),
     [
+      broadcastMediaState,
       broadcastPollPoke,
       getMyId,
       getPeerConnection,

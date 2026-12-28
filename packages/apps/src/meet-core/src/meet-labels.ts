@@ -64,6 +64,9 @@ export const meetLabels = {
   waitingForOthers: "Waiting for others to join...",
   presenting: "Presenting",
   sharingScreen: "You're sharing your screen",
+  sharePausedForViewers: (name: string) =>
+    `Screen sharing paused. ${name} switched to another app.`,
+  sharePausedForSharer: "Screen sharing paused while you're in another app",
   participantsTooltip: (count: number) => `${count} of 4 participants`,
   toggleChatShow: "Show chat",
   toggleChatHide: "Hide chat",

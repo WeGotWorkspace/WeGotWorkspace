@@ -3,12 +3,22 @@ export type MeetCallSpotlightPeer = {
   name: string;
   stream?: MediaStream | null;
   remoteMedia?: { camera: boolean; mic: boolean } | null;
-  disclosedMedia?: { camera: boolean; mic: boolean; screen?: boolean } | null;
+  disclosedMedia?: {
+    camera: boolean;
+    mic: boolean;
+    screen?: boolean;
+    screenPaused?: boolean;
+  } | null;
 };
 
 /** Peer announced an active screen share (their video track carries the screen). */
 export function meetCallPeerScreenSharing(peer: MeetCallSpotlightPeer): boolean {
   return peer.disclosedMedia?.screen === true;
+}
+
+/** The peer's share is paused: their page is in the background (#2938). */
+export function meetCallPeerSharePaused(peer: MeetCallSpotlightPeer): boolean {
+  return meetCallPeerScreenSharing(peer) && peer.disclosedMedia?.screenPaused === true;
 }
 
 export function meetCallPeerMicOn(peer: MeetCallSpotlightPeer): boolean {

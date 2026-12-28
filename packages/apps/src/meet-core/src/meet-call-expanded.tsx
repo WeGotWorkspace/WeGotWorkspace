@@ -7,6 +7,7 @@ import { defaultMeetCallChatOpen } from "@/meet-core/src/meet-call-chat-panel";
 import {
   meetCallPeerMicOn,
   meetCallPeerScreenSharing,
+  meetCallPeerSharePaused,
   type MeetCallSpotlightPeer,
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
@@ -56,7 +57,19 @@ function selfPeer(
   };
 }
 
-function tileCaption(peer: MeetCallSpotlightPeer, isSelf: boolean): string | undefined {
+/**
+ * A paused share (#2938) says why on the presenter's own tile. Their small
+ * filmstrip copy keeps "Presenting": the sentence does not fit there, and the
+ * featured tile above says it.
+ */
+function tileCaption(
+  peer: MeetCallSpotlightPeer,
+  isSelf: boolean,
+  filmstripCopy: boolean,
+): string | undefined {
+  if (!isSelf && !filmstripCopy && meetCallPeerSharePaused(peer)) {
+    return meetLabels.sharePausedForViewers(peer.name);
+  }
   if (!isSelf && meetCallPeerScreenSharing(peer)) return meetLabels.presenting;
   return undefined;
 }
@@ -204,7 +217,7 @@ export function MeetCallExpanded({
         speaking={(speechSamplesRef.current[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
         onTogglePin={(next) => setPinnedId(next ? peer.id : null)}
-        caption={room.controller.relayTiles[peer.id] ?? tileCaption(peer, isSelf)}
+        caption={room.controller.relayTiles[peer.id] ?? tileCaption(peer, isSelf, filmstripCopy)}
         remoteMedia={peer.remoteMedia}
         disclosedMedia={
           isSelf
