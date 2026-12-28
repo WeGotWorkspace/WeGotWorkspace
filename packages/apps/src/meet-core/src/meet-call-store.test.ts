@@ -261,4 +261,14 @@ describe("MeetCallStore", () => {
     store.setMiniPlayerPosition({ x: 40, y: 80 });
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it("ends a stopped camera when the camera is turned off, from any surface (#2959)", () => {
+    const store = createMeetCallStore();
+    store.setCameraStopped(true);
+    store.setVideoOn(true);
+    expect(store.getSnapshot().cameraStopped).toBe(true);
+    store.setVideoOn(false);
+    expect(store.getSnapshot().cameraStopped).toBe(false);
+    expect(store.cameraStoppedRef.current).toBe(false);
+  });
 });

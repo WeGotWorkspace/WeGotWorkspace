@@ -13,8 +13,6 @@ export const MEET_CAMERA_WATCH = {
   everyMs: 2000,
   /** No new coded frame for this long counts as a stalled camera. */
   stillMs: 8000,
-  /** Camera reopens this watch asks for, per call. */
-  reopens: 2,
 } as const;
 
 export type MeetCameraWatchHost = {
@@ -37,10 +35,9 @@ export type MeetCameraWatchHost = {
 /** Starts the watch; returns its stop. */
 export function watchMeetCamera(
   host: MeetCameraWatchHost,
-  tuning: { everyMs: number; stillMs: number; reopens: number } = MEET_CAMERA_WATCH,
+  tuning: { everyMs: number; stillMs: number } = MEET_CAMERA_WATCH,
 ): () => void {
   let last: { id: string; frames: ReadonlyMap<string, number>; since: number } | null = null;
-  let reopens = 0;
   let reading = false;
   let stopped = false;
   // A hidden tab's timers and camera may pause: the window starts over when the
@@ -90,8 +87,7 @@ export function watchMeetCamera(
       return;
     }
     last = { ...last, frames };
-    if (now - last.since < tuning.stillMs || reopens >= tuning.reopens) return;
-    reopens += 1;
+    if (now - last.since < tuning.stillMs) return;
     last = null;
     host.stalled(track);
   };
