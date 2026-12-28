@@ -7,10 +7,13 @@ namespace Tests\Feature\Settings;
 use App\Models\Principal;
 use Illuminate\Support\Facades\File;
 use Tests\Support\LegacyAdministratorsTeam;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class SettingsEndpointsTest extends WgwDatabaseTestCase
 {
+    use SettingsOverJmap;
+
     private string $dataDir = '';
 
     protected function setUp(): void
@@ -33,33 +36,43 @@ final class SettingsEndpointsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_settings_state_requires_auth(): void
+    public function test_user_settings_require_auth(): void
     {
-        $this->getJson('/api/v1/settings/state')->assertUnauthorized();
+        $this->postJson('/api/v1/jmap', [
+            'using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:settings'],
+            'methodCalls' => [['UserSettings/get', ['accountId' => 'alice'], 'g']],
+        ])->assertUnauthorized();
     }
 
-    public function test_settings_state_and_profile(): void
+    public function test_user_settings_get_and_set(): void
     {
         $token = $this->issueBearerToken();
 
-        $state = $this->withBearer($token)->getJson('/api/v1/settings/state');
-        $state->assertOk();
-        $state->assertJsonPath('user.username', 'alice');
-        $state->assertJsonMissingPath('mail');
-        $state->assertJsonMissingPath('mailServer');
-        $state->assertJsonPath('mcpEnabled', false);
+        $settings = $this->userSettings($token, 'alice');
+        $this->assertSame('alice', $settings['username']);
+        $this->assertArrayNotHasKey('mail', $settings);
+        $this->assertArrayNotHasKey('mailServer', $settings);
+        $this->assertFalse($settings['mcpEnabled']);
 
-        $profile = $this->withBearer($token)->putJson('/api/v1/settings/profile', [
+        $this->assertSettingsUpdated($this->updateUserSettings($token, 'alice', [
             'displayName' => 'Alice Updated',
             'email' => 'alice.updated@example.test',
             'currentPassword' => 'secret',
-        ]);
-        $profile->assertOk();
-        $profile->assertJsonPath('user.displayName', 'Alice Updated');
-        $profile->assertJsonPath('user.email', 'alice.updated@example.test');
+        ]));
+        $settings = $this->userSettings($token, 'alice');
+        $this->assertSame('Alice Updated', $settings['displayName']);
+        $this->assertSame('alice.updated@example.test', $settings['email']);
     }
 
-    public function test_settings_state_includes_group_membership(): void
+    public function test_the_session_advertises_the_settings_capability_with_its_push_type(): void
+    {
+        $session = $this->withBearer($this->issueBearerToken())->getJson('/api/v1/jmap/session')->assertOk();
+
+        $this->assertArrayHasKey('urn:wgw:jmap:settings', (array) $session->json('capabilities'));
+        $this->assertSame('UserSettings', $session->json('accounts.alice.accountCapabilities')['urn:wgw:jmap:settings']['pushType'] ?? null);
+    }
+
+    public function test_user_settings_include_group_membership(): void
     {
         $this->seedWgwGroup(LegacyAdministratorsTeam::URI, 'Administrators');
         $support = $this->seedWgwGroup('principals/groups/support', 'Support');
@@ -67,14 +80,11 @@ final class SettingsEndpointsTest extends WgwDatabaseTestCase
         $this->assertNotNull($alice);
         $this->addPrincipalToGroup($support, $alice);
 
-        $token = $this->issueBearerToken();
-        $state = $this->withBearer($token)->getJson('/api/v1/settings/state');
-        $state->assertOk();
-        $ids = array_column($state->json('groups'), 'id');
+        $ids = array_column($this->userSettings($this->issueBearerToken(), 'alice')['groups'], 'id');
         $this->assertContains('principals/groups/support', $ids);
     }
 
-    public function test_settings_state_reports_the_admin_role_and_not_team_membership(): void
+    public function test_user_settings_report_the_admin_role_and_not_team_membership(): void
     {
         // Membership of the old "Administrators" Team does not make an admin (#1925).
         $admins = $this->seedWgwGroup(LegacyAdministratorsTeam::URI, 'Administrators');
@@ -82,16 +92,10 @@ final class SettingsEndpointsTest extends WgwDatabaseTestCase
         $this->assertNotNull($alice);
         $this->addPrincipalToGroup($admins, $alice);
 
-        $this->withBearer($this->issueBearerToken())
-            ->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('isAdmin', false);
+        $this->assertFalse($this->userSettings($this->issueBearerToken(), 'alice')['isAdmin']);
 
         $this->grantAdminRole('alice');
-        $this->withBearer($this->issueBearerToken())
-            ->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('isAdmin', true);
+        $this->assertTrue($this->userSettings($this->issueBearerToken(), 'alice')['isAdmin']);
     }
 
     private function seedAlice(): void

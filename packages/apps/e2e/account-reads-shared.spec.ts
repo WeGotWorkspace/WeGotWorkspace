@@ -1,16 +1,18 @@
-// One /settings/state and one /me read per browser (live app, #2321). A fresh
-// browser opens five apps at once; the account settings and "who am I" are
-// the same answer for all of them, so the server should hear each one once
-// (a few at most: a token refresh or a retry may add one), not once per app
-// bootstrap.
+// One UserSettings read per browser (live app, #2321, #3221). A fresh browser
+// opens five apps at once; the account settings and "who am I" are one JMAP
+// object (`UserSettings`, the former /settings/state and /me), the same answer
+// for all of them, so the server should hear it once (a few at most: a token
+// refresh or a retry may add one), not once per app bootstrap. The web app no
+// longer reads GET /me at all.
 import { expect, test, type Request } from "./helpers/live-test";
+import { isJmapCall } from "./helpers/jmap-calls";
 import { openUser, OWNER } from "./helpers/live-matrix";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const LIMIT = 3;
 
 test.describe("Shared account reads (live app)", () => {
-  test("five apps opened in a fresh browser read /settings/state and /me once, not per app", async ({
+  test("five apps opened in a fresh browser read UserSettings once, not per app", async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -21,9 +23,8 @@ test.describe("Shared account reads (live app)", () => {
         const url = new URL(request.url());
         if (!url.pathname.startsWith("/api/v1/")) return;
         counts.total += 1;
-        if (request.method() !== "GET") return;
-        if (url.pathname === "/api/v1/settings/state") counts.settings += 1;
-        if (url.pathname === "/api/v1/me") counts.me += 1;
+        if (isJmapCall(request, "UserSettings/get")) counts.settings += 1;
+        if (request.method() === "GET" && url.pathname === "/api/v1/me") counts.me += 1;
       };
       context.on("request", onRequest);
 
@@ -36,14 +37,14 @@ test.describe("Shared account reads (live app)", () => {
 
       console.log(`account reads: ${JSON.stringify(counts)}`);
       expect(counts.settings).toBeLessThanOrEqual(LIMIT);
-      expect(counts.me).toBeLessThanOrEqual(LIMIT);
+      expect(counts.me).toBe(0);
       context.off("request", onRequest);
     } finally {
       await context.close();
     }
   });
 
-  test("a profile save in one tab shows in another tab with no new /settings/state read", async ({
+  test("a profile save in one tab shows in another tab with no new UserSettings read", async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -61,16 +62,14 @@ test.describe("Shared account reads (live app)", () => {
 
       let reads = 0;
       second.on("request", (request) => {
-        const url = new URL(request.url());
-        if (request.method() === "GET" && url.pathname === "/api/v1/settings/state") reads += 1;
+        if (isJmapCall(request, "UserSettings/get") && !isJmapCall(request, "UserSettings/set")) {
+          reads += 1;
+        }
       });
 
       const unique = `E2E Name ${Date.now()}`;
       const saved = first.waitForResponse(
-        (res) =>
-          res.request().method() !== "GET" && // the client tunnels PUT as POST
-          new URL(res.url()).pathname === "/api/v1/settings/profile" &&
-          res.ok(),
+        (res) => isJmapCall(res.request(), "UserSettings/set") && res.ok(),
         { timeout: 30_000 },
       );
       await nameField.fill(unique);
@@ -87,10 +86,7 @@ test.describe("Shared account reads (live app)", () => {
     } finally {
       if (original !== "") {
         const restored = first.waitForResponse(
-          (res) =>
-            res.request().method() !== "GET" && // the client tunnels PUT as POST
-            new URL(res.url()).pathname === "/api/v1/settings/profile" &&
-            res.ok(),
+          (res) => isJmapCall(res.request(), "UserSettings/set") && res.ok(),
           { timeout: 30_000 },
         );
         await nameField.fill(original).catch(() => undefined);

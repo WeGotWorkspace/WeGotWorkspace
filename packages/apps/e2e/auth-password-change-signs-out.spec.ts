@@ -2,6 +2,7 @@
 // Both land on the sign-in form (no error page) and the new password works.
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import { isJmapCall } from "./helpers/jmap-calls";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -44,10 +45,22 @@ async function restorePassword(): Promise<void> {
     if (!token.ok) continue;
     if (from === to) return;
     const { access_token } = (await token.json()) as { access_token: string };
-    await fetch(`${API}/api/v1/settings/profile`, {
-      method: "PUT",
+    await fetch(`${API}/api/v1/jmap`, {
+      method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${access_token}` },
-      body: JSON.stringify({ password: to, currentPassword: from }),
+      body: JSON.stringify({
+        using: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:settings"],
+        methodCalls: [
+          [
+            "UserSettings/set",
+            {
+              accountId: TEAMMATE,
+              update: { singleton: { password: to, currentPassword: from } },
+            },
+            "0",
+          ],
+        ],
+      }),
     });
     return;
   }
@@ -69,12 +82,7 @@ test.describe("Password change ends every session", () => {
       const dialog = pageA.getByRole("dialog", { name: "Change password" });
       await dialog.getByLabel("Current password").fill(ORIGINAL);
       await dialog.getByLabel("New password").fill(CHANGED);
-      const saved = pageA.waitForResponse(
-        (res) =>
-          res.url().includes("/settings/profile") &&
-          // The app tunnels PUT through POST (`X-HTTP-Method-Override`).
-          (res.request().headers()["x-http-method-override"] ?? res.request().method()) === "PUT",
-      );
+      const saved = pageA.waitForResponse((res) => isJmapCall(res.request(), "UserSettings/set"));
       await dialog.getByRole("button", { name: "Change password" }).click();
       expect((await saved).ok()).toBe(true);
 
