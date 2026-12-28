@@ -1448,7 +1448,7 @@ export interface paths {
         /**
          * List chat channels
          * @deprecated
-         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; page the channels with ChatChannel/query. Answers carry `Deprecation` and a `successor-version` link.
          */
         get: operations["listChatChannels"];
         put?: never;

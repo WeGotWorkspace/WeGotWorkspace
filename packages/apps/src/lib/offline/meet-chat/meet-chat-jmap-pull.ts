@@ -3,7 +3,11 @@ import {
   type WgwChatChannel,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
-import { meetChatJmap, type MeetChatJmap } from "@/lib/api/wgw/meet-chat-jmap";
+import {
+  chatChannelPageOptions,
+  meetChatJmap,
+  type MeetChatJmap,
+} from "@/lib/api/wgw/meet-chat-jmap";
 import {
   CHAT_USING,
   CORE_CAPABILITY,
@@ -14,6 +18,7 @@ import {
 } from "@/lib/jmap-client";
 import { pullChangesRound } from "@/lib/jmap-client/adapter/changes-round";
 import { maxObjectsInGet } from "@/lib/jmap-client/core/get-chunks";
+import { walkQueryPages } from "@/lib/jmap-client/core/query-pages";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { syncScope } from "@/lib/offline/core/lean-sync";
 import {
@@ -48,7 +53,7 @@ import {
  *   `ChatMessage/changes` + `/get` from the stored cursor, in one request
  *   ({@link pullChangesRound}). Opening Meet, a push wake and the backup poll all
  *   run this. With no cursor, or after `cannotCalculateChanges`, a snapshot lists
- *   the channels and stores the current states; every channel's history is then
+ *   the channels one `ChatChannel/query` page at a time and stores the current states; every channel's history is then
  *   listed again, because the changes before that state were never read.
  * - {@link pullChatHistories}: per channel `ChatMessage/query` (`inChannel`, the
  *   newest window through a negative `position`) and `ChatMessage/get` by result
@@ -251,41 +256,40 @@ export async function pullMeetChatChanges(
 }
 
 /**
- * Every channel and the current states, in one request. The message state is read
- * with the channels, before any history, so a message posted while the histories
- * load comes with the next pull.
+ * Every channel and the current states. The channels come one `ChatChannel/query`
+ * page at a time (paging rule #3134), each stored as it arrives, so the sidebar shows
+ * the first page while the rest load. The first page's request also reads the message
+ * state, before any history, so a message posted while the histories load comes with
+ * the next pull. A channel no page listed is gone.
  */
 async function snapshot(username: string, jmap: MeetChatJmap): Promise<MeetChatPullResult> {
   const { client, accountId } = jmap;
-  const channelsCall = client.nextCallId();
   const messagesCall = client.nextCallId();
-  const response = await client.request(
-    [
-      ["ChatChannel/get", { accountId, ids: null }, channelsCall],
-      ["ChatMessage/get", { accountId, ids: [] }, messagesCall],
-    ],
-    CHAT_USING,
+  const remoteIds = new Set<string>();
+  const walk = await walkQueryPages<WgwChatChannel>(
+    client,
+    chatChannelPageOptions(jmap),
+    async (page) => {
+      // A walk that starts again lists from scratch: only its ids count.
+      if (page.position === 0) remoteIds.clear();
+      for (const row of page.list) {
+        remoteIds.add(row.id);
+        await ingestRemoteChatChannel(username, row);
+        // Changes before this state were never read: the history is listed again.
+        await clearChatChannelBackfilled(username, row.id);
+      }
+    },
+    [["ChatMessage/get", { accountId, ids: [] }, messagesCall]],
   );
-  const channels = answerOf<{ list: WgwChatChannel[]; state: string }>(
-    response,
-    channelsCall,
-    "ChatChannel/get",
-  );
-  const messages = answerOf<{ state: string }>(response, messagesCall, "ChatMessage/get");
+  const messages = answerOf<{ state: string }>(walk.first, messagesCall, "ChatMessage/get");
 
-  const remoteIds = new Set(channels.list.map((row) => row.id));
-  for (const row of channels.list) {
-    await ingestRemoteChatChannel(username, row);
-    // Changes before this state were never read: the history is listed again.
-    await clearChatChannelBackfilled(username, row.id);
-  }
   const destroyedChannels: string[] = [];
   for (const cached of await listCachedChatChannels(username)) {
     if (remoteIds.has(cached.id)) continue;
     await ingestRemoteChatChannelDestroyed(username, cached.id);
     destroyedChannels.push(cached.id);
   }
-  const cursor: AccountCursor = { ChatChannel: channels.state, ChatMessage: messages.state };
+  const cursor: AccountCursor = { ChatChannel: walk.state, ChatMessage: messages.state };
   await writeAccountCursor(username, cursor);
   for (const type of TYPES) client.setState(accountId, type, cursor[type]);
   return { changed: true, usedFullResync: true, destroyedChannels };

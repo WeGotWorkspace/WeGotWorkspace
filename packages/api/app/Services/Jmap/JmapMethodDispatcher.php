@@ -25,6 +25,8 @@ use App\Services\Jmap\Methods\CalendarGetMethod;
 use App\Services\Jmap\Methods\CalendarSetMethod;
 use App\Services\Jmap\Methods\ChatChannelChangesMethod;
 use App\Services\Jmap\Methods\ChatChannelGetMethod;
+use App\Services\Jmap\Methods\ChatChannelQueryChangesMethod;
+use App\Services\Jmap\Methods\ChatChannelQueryMethod;
 use App\Services\Jmap\Methods\ChatChannelSetMethod;
 use App\Services\Jmap\Methods\ChatMessageChangesMethod;
 use App\Services\Jmap\Methods\ChatMessageGetMethod;
@@ -180,6 +182,8 @@ final class JmapMethodDispatcher
         ChatChannelGetMethod::class,
         ChatChannelChangesMethod::class,
         ChatChannelSetMethod::class,
+        ChatChannelQueryMethod::class,
+        ChatChannelQueryChangesMethod::class,
         ChatMessageGetMethod::class,
         ChatMessageChangesMethod::class,
         ChatMessageSetMethod::class,

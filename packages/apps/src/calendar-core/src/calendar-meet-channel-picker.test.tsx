@@ -35,12 +35,17 @@ const MIXED_CHANNELS: CalendarMeetChannelOption[] = [
   { id: "chat-dev", name: "Dev Team", kind: "channel" },
 ];
 
+/** One page holding every row: the total is the row count. */
+function page(channels: CalendarMeetChannelOption[]) {
+  return { channels, total: channels.length };
+}
+
 function stubMeet(overrides: Partial<CalendarMeetOperations> = {}): CalendarMeetOperations {
   return {
     roomStatus: vi.fn().mockResolvedValue({ reserved: true, active: false }),
     reserveRoom: vi.fn().mockResolvedValue({ reserved: true, active: false }),
     patchRoomExpiresAt: vi.fn().mockResolvedValue({ reserved: true, active: false }),
-    listChannels: vi.fn().mockResolvedValue(CHANNELS),
+    listChannels: vi.fn().mockResolvedValue(page(CHANNELS)),
     ...overrides,
   };
 }
@@ -130,6 +135,8 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
       expect(within(menu).getByRole("menuitem", { name: "General" })).toBeTruthy(),
     );
     expect(meetOperations.listChannels).toHaveBeenCalledTimes(1);
+    expect(meetOperations.listChannels).toHaveBeenCalledWith({ position: 0 });
+    expect(within(menu).queryByRole("menuitem", { name: L.eventMeetChannelsMore })).toBeNull();
 
     const items = within(menu)
       .getAllByRole("menuitem")
@@ -142,7 +149,7 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
 
   it("omits meeting-kind collections and sorts remaining channels A–Z", async () => {
     renderCard({
-      meetOperations: stubMeet({ listChannels: vi.fn().mockResolvedValue(MIXED_CHANNELS) }),
+      meetOperations: stubMeet({ listChannels: vi.fn().mockResolvedValue(page(MIXED_CHANNELS)) }),
     });
     const menu = openMeetMenu();
     await waitFor(() =>
@@ -177,7 +184,7 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
   });
 
   it("keeps New meeting link and the empty-channel state when the user has no channels", async () => {
-    renderCard({ meetOperations: stubMeet({ listChannels: vi.fn().mockResolvedValue([]) }) });
+    renderCard({ meetOperations: stubMeet({ listChannels: vi.fn().mockResolvedValue(page([])) }) });
     const menu = openMeetMenu();
     expect(within(menu).getByRole("menuitem", { name: L.eventMeetNewLink })).toBeTruthy();
     await waitFor(() =>
@@ -247,7 +254,7 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
       meetOperations: stubMeet({
         listChannels: vi
           .fn()
-          .mockResolvedValue([{ id: "chat-test-meet", name: "Test Meet", kind: "meeting" }]),
+          .mockResolvedValue(page([{ id: "chat-test-meet", name: "Test Meet", kind: "meeting" }])),
       }),
     });
     const menu = openMeetMenu();
@@ -291,7 +298,7 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
     const listChannels = vi
       .fn()
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(CHANNELS);
+      .mockResolvedValueOnce(page(CHANNELS));
     renderCard({ meetOperations: stubMeet({ listChannels }) });
     const menu = openMeetMenu();
 
@@ -306,5 +313,41 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
       expect(within(menu).getByRole("menuitem", { name: "General" })).toBeTruthy(),
     );
     expect(listChannels).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for one page at a time and loads the next from the More item", async () => {
+    const first = MIXED_CHANNELS.filter((row) => row.kind === "channel").slice(0, 3);
+    const second = MIXED_CHANNELS.filter((row) => row.kind === "channel").slice(3);
+    const total = first.length + second.length;
+    const listChannels = vi
+      .fn()
+      .mockResolvedValueOnce({ channels: first, total })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ channels: second, total });
+    renderCard({ meetOperations: stubMeet({ listChannels }) });
+    const menu = openMeetMenu();
+
+    const more = await within(menu).findByRole("menuitem", { name: L.eventMeetChannelsMore });
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1 + first.length + 1);
+    expect(listChannels).toHaveBeenLastCalledWith({ position: 0 });
+
+    // A failed page keeps the rows and offers the next page again.
+    fireEvent.click(more);
+    const retry = await within(menu).findByRole("menuitem", { name: L.eventMeetChannelsError });
+    expect(listChannels).toHaveBeenLastCalledWith({ position: first.length });
+    fireEvent.click(retry);
+
+    await waitFor(() =>
+      expect(within(menu).getByRole("menuitem", { name: "Standup" })).toBeTruthy(),
+    );
+    expect(listChannels).toHaveBeenCalledTimes(3);
+    expect(listChannels).toHaveBeenLastCalledWith({ position: first.length });
+    expect(within(menu).queryByRole("menuitem", { name: L.eventMeetChannelsMore })).toBeNull();
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .slice(1)
+      .map((item) => item.textContent?.trim());
+    expect(names).toHaveLength(total);
+    expect(names[0]).toBe("Administrators");
   });
 });

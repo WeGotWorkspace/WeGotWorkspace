@@ -189,7 +189,10 @@ export const WithChannelPicker: Story = {
   args: {
     meetOperations: {
       ...stubMeetOperations,
-      listChannels: async () => MOCK_MEET_CHANNELS,
+      listChannels: async () => ({
+        channels: MOCK_MEET_CHANNELS,
+        total: MOCK_MEET_CHANNELS.length,
+      }),
     },
     workspaceOrigin: "https://workspace.example.com",
   },

@@ -93,8 +93,14 @@ counted apart (see below).
   is confirmed or dropped without a request of its own. A queued local write
   the round had to skip holds the cursor, so the change comes again.
 - **Snapshot:** no cursor (first visit, a device from before #3218) or
-  `cannotCalculateChanges` → `ChatChannel/get` (all) + `ChatMessage/get []`
-  (the state) in one request. The cursor is stored **before** any history is
+  `cannotCalculateChanges` → the channel list one page at a time (paging rule
+  #3134): `ChatChannel/query { position, limit: 100 }` + `ChatChannel/get` by
+  back-reference per request, the first request also carrying
+  `ChatMessage/get []` (the state). Each page is stored as it arrives, so the
+  sidebar fills from the first page; up to 100 channels it is one request, as
+  before. A `queryState` that moves between pages (a channel added, removed or
+  renamed) lists again from the first page. A cached channel no page listed is
+  gone. The cursor is the first page's state, stored **before** any history is
   read, so a message posted during the history read comes with the next round.
   Every channel's backfill mark is cleared, so its history is read again.
 - **History:** `pullChatHistories` reads the channels without a backfill mark
@@ -113,8 +119,13 @@ counted apart (see below).
   `useMeetChatHistoryCatchUp` pulls it again with a backoff (2 s doubling to
   60 s), at once when a chat push rings and when the person opens a channel.
   It stops once every cached channel has its marker; there is no timed poll.
-- **External accounts** (no device database) read everything in one request:
-  `ChatChannel/get` + `ChatMessage/query` + `ChatMessage/get` by reference.
+- **External accounts** (no device database) read the first channel page with
+  `ChatMessage/query` + `ChatMessage/get` by reference in one request, further
+  channel pages one request each.
+- **Pickers:** the event-form channel picker asks `ChatChannel/query
+{ filter: { kind: "channel" } }` for one page and the total, and the next page
+  from a "More channels" item. The invite link resolves `?room=` with
+  `ChatChannel/query { filter: { room }, limit: 1 }`, not the channel list.
 
 What stays REST, on purpose:
 
