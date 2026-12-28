@@ -8,6 +8,8 @@ use App\Models\CollabPeer;
 use App\Models\MeetMessage;
 use App\Models\MeetPeer;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
+use App\Services\Rtc\Signaling\RtcNetClass;
+use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
 use Illuminate\Support\Facades\Schema;
@@ -237,7 +239,7 @@ final class HttpSignalingStoreTest extends TestCase
                 'name' => 'Alice',
                 'user' => 'alice',
                 'access' => 'write',
-                'caps' => ['bin', 'yjs-http'],
+                'caps' => ['bin', 'yjs_http', 'yjs-http'],
                 'net' => 'symmetric',
             ]],
             $store->peerList('room-a', 'bbbbbbbbbbbbbbbb'),
@@ -312,6 +314,78 @@ final class HttpSignalingStoreTest extends TestCase
         $this->expectException(RtcSignalingException::class);
         $this->expectExceptionMessage('bad_type');
         $store->send('room-a', 'peer-from', 'peer-to', 'relay-hint', ['reason' => 'failed']);
+    }
+
+    /** #3144: a new client says since_ack, an old one since-ack; both get the acked mailbox. */
+    public function test_mixed_room_acks_for_the_old_and_the_new_cap_name(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $now = time();
+        $store->upsertPeer('room-a', 'peer-old', 'Old', 'u:alice', $now, null, ['caps' => RtcPeerCaps::encode(['since-ack', 'ice-batch'])]);
+        $store->upsertPeer('room-a', 'peer-new', 'New', 'u:bob', $now, null, ['caps' => RtcPeerCaps::encode(['since_ack', 'ice_batch'])]);
+
+        $store->send('room-a', 'peer-old', 'peer-new', 'offer', ['sdp' => 'to-new']);
+        $store->send('room-a', 'peer-new', 'peer-old', 'offer', ['sdp' => 'to-old']);
+
+        foreach (['peer-new', 'peer-old'] as $peer) {
+            $first = $store->poll('room-a', $peer, 0)['messages'];
+            $this->assertCount(1, $store->poll('room-a', $peer, 0)['messages'], "{$peer} is redelivered until it acks");
+            $this->assertSame([], $store->poll('room-a', $peer, $first[0]['id'])['messages']);
+        }
+    }
+
+    /** During the window each renamed cap is on the roster under both names, whichever the peer sent. */
+    public function test_roster_names_a_renamed_cap_both_ways_for_old_and_new_readers(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::collab());
+        $now = time();
+        $store->upsertPeer('room-a', 'aaaaaaaaaaaaaaaa', 'Old', 'u:alice', $now, null, ['caps' => RtcPeerCaps::encode(['bin', 'yjs-http', 'relay-jit'])]);
+        $store->upsertPeer('room-a', 'bbbbbbbbbbbbbbbb', 'New', 'u:bob', $now, null, ['caps' => RtcPeerCaps::encode(['bin', 'yjs_http', 'relay_jit'])]);
+
+        $both = ['bin', 'yjs_http', 'yjs-http', 'relay_jit', 'relay-jit'];
+        $this->assertSame($both, $store->peerList('room-a', 'bbbbbbbbbbbbbbbb')[0]['caps']);
+        $this->assertSame($both, $store->peerList('room-a', 'aaaaaaaaaaaaaaaa')[0]['caps']);
+    }
+
+    /** One stored name, and the roster keeps the old one until the removal release (#3146). */
+    public function test_net_class_takes_either_name_and_the_roster_keeps_the_old_one(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $now = time();
+        $store->upsertPeer('room-a', 'peer-old', 'Old', 'u:alice', $now, null, ['net' => RtcNetClass::normalize('udp-blocked')]);
+        $store->upsertPeer('room-a', 'peer-new', 'New', 'u:bob', $now, null, ['net' => RtcNetClass::normalize('udp_blocked')]);
+
+        $this->assertSame('udp_blocked', RtcNetClass::normalize('udp-blocked'));
+        $this->assertSame(['udp-blocked', 'udp-blocked'], array_column($store->peerList('room-a', 'self-peer'), 'net'));
+    }
+
+    public function test_state_vector_send_takes_either_name_and_arrives_under_the_old_one(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::collab());
+        $now = time();
+        $store->upsertPeer('room-a', 'aaaaaaaaaaaaaaaa', 'Old', 'u:alice', $now);
+        $store->upsertPeer('room-a', 'bbbbbbbbbbbbbbbb', 'New', 'u:bob', $now);
+
+        $store->send('room-a', 'aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'yjs-sv', ['u' => 'AQ', 'n' => 1]);
+        $store->send('room-a', 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa', 'yjs_sv', ['u' => 'AQ', 'n' => 1]);
+
+        $this->assertSame('yjs-sv', $store->poll('room-a', 'bbbbbbbbbbbbbbbb')['messages'][0]['type']);
+        $this->assertSame('yjs-sv', $store->poll('room-a', 'aaaaaaaaaaaaaaaa')['messages'][0]['type']);
+    }
+
+    public function test_relay_hint_arrives_under_the_old_name_and_stays_server_only(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $now = time();
+        $store->upsertPeer('room-a', 'peer-from', 'Alice', 'u:alice', $now);
+        $store->upsertPeer('room-a', 'peer-to', 'Bob', 'u:bob', $now);
+
+        $store->insertServerMessage('room-a', 'peer-from', 'peer-to', 'relay_hint', ['reason' => 'failed']);
+        $this->assertSame('relay-hint', $store->poll('room-a', 'peer-to')['messages'][0]['type']);
+
+        $this->expectException(RtcSignalingException::class);
+        $this->expectExceptionMessage('bad_type');
+        $store->send('room-a', 'peer-from', 'peer-to', 'relay_hint', ['reason' => 'failed']);
     }
 
     public function test_sampled_prune_runs_every_request_only_when_configured_to(): void

@@ -3,7 +3,7 @@ import { ICE_BATCH_MS, icePayloadCandidates, IceOutbound } from "@/lib/rtc/sessi
 import { buildMeshConnectivity } from "@/lib/rtc/session/mesh-connectivity";
 import { createRtcSignalingClient } from "@/lib/rtc/signaling/create-client";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
-import type { RtcPeerCap, RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
+import type { RtcPeerCap, RtcPeerCapOnWire, RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 
 const one = { candidate: "candidate:1 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
 const two = { candidate: "candidate:2 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
@@ -50,7 +50,7 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
   }
 
   /** Caps of a client released before #2981: no `ice-batch` on these channels. */
-  const OLD_CAPS: Record<"principal" | "collab", RtcPeerCap[]> = {
+  const OLD_CAPS: Record<"principal" | "collab", RtcPeerCapOnWire[]> = {
     principal: ["bin"],
     collab: ["bin", "yjs-http", "relay-jit"],
   };
@@ -61,7 +61,7 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
    * `receiverCaps` (`undefined`: not on the roster yet). Returns the messages
    * on the wire and what the receiver applies.
    */
-  function exchange(receiverCaps: RtcPeerCap[] | undefined) {
+  function exchange(receiverCaps: RtcPeerCapOnWire[] | undefined) {
     vi.useFakeTimers();
     const wire: unknown[] = [];
     const roster: RtcPeerDescriptor[] =
@@ -98,12 +98,18 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
   }
 
   for (const channel of ["principal", "collab"] as const) {
-    it(`${channel}: a new client advertises ice-batch`, async () => {
-      expect(await joinCaps(channel)).toContain("ice-batch");
+    it(`${channel}: a new client advertises ice_batch`, async () => {
+      expect(await joinCaps(channel)).toContain("ice_batch");
     });
 
     it(`${channel}: new to new sends one batch`, async () => {
       const { wire, applied } = exchange(await joinCaps(channel));
+      expect(wire).toEqual([{ candidates: [one, two] }]);
+      expect(applied).toEqual([one, two]);
+    });
+
+    it(`${channel}: a roster that still says ice-batch gets one batch (#3144)`, () => {
+      const { wire, applied } = exchange(["bin", "ice-batch"]);
       expect(wire).toEqual([{ candidates: [one, two] }]);
       expect(applied).toEqual([one, two]);
     });

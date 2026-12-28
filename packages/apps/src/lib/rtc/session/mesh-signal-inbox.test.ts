@@ -55,6 +55,21 @@ describe("MeshSignalInbox", () => {
     expect(inbox.cursor()).toBe(0);
   });
 
+  it("takes the relay hint under the old and the new name (#3144)", async () => {
+    const handleRelayHint = vi.fn();
+    const { inbox } = createInbox({ handleRelayHint });
+
+    await inbox.applySignals(
+      poll([
+        { id: 1, from: "host-1", type: "relay-hint", payload: { reason: "failed" } },
+        { id: 2, from: "host-1", type: "relay_hint", payload: { reason: "failed" } },
+      ]),
+    );
+
+    expect(handleRelayHint).toHaveBeenCalledTimes(2);
+    expect(handleRelayHint).toHaveBeenCalledWith("host-1");
+  });
+
   it("dispatches signals in offer, answer, ice, bye order and skips chat", async () => {
     const order: string[] = [];
     const { inbox } = createInbox({
