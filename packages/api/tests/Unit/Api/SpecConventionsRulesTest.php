@@ -285,6 +285,49 @@ final class SpecConventionsRulesTest extends TestCase
         $this->assertSame(['Event.end', 'Notice.due'], (new SpecConventions($doc))->violations()['date-time']);
     }
 
+    public function test_a_time_reference_points_at_a_time(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Clock' => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$'],
+                'Label' => ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]],
+                'Slot' => ['type' => 'object', 'properties' => [
+                    'start' => ['$ref' => '#/components/schemas/Clock'],
+                    'end' => ['$ref' => '#/components/schemas/Label'],
+                    'due' => ['allOf' => [['$ref' => '#/components/schemas/JmapUTCDateTime']]],
+                ]],
+                'Window' => ['type' => 'object', 'properties' => [
+                    'start' => ['anyOf' => [['type' => 'string', 'format' => 'date-time'], ['type' => 'null']]],
+                    'end' => ['anyOf' => [['$ref' => '#/components/schemas/Label'], ['type' => 'null']]],
+                ]],
+                'JmapUTCDateTime' => ['type' => 'string', 'format' => 'date-time'],
+            ]],
+        ];
+
+        $this->assertSame(['Slot.end', 'Window.end'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
+    public function test_a_completed_time_is_a_date_time(): void
+    {
+        $doc = [
+            'paths' => [],
+            'components' => ['schemas' => [
+                'Task' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => ['string', 'null']],
+                ]],
+                'Done' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => ['string', 'null'], 'format' => 'date-time'],
+                ]],
+                'Progress' => ['type' => 'object', 'properties' => [
+                    'completed' => ['type' => 'integer'],
+                ]],
+            ]],
+        ];
+
+        $this->assertSame(['Task.completed'], (new SpecConventions($doc))->violations()['date-time']);
+    }
+
     public function test_a_path_parameter_is_named_after_its_thing(): void
     {
         $op = fn (string $id): array => ['get' => ['operationId' => $id, 'responses' => ['204' => ['description' => 'Done']]]];
