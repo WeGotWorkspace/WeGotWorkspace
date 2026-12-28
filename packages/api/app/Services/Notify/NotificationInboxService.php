@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 final class NotificationInboxService
 {
     public function __construct(
-        private readonly NotificationInboxMarkers $markers,
+        private readonly NotificationChangeLog $changeLog,
         private readonly ExternalNotifications $external,
         private readonly NotificationViews $views,
     ) {}
@@ -76,26 +76,44 @@ final class NotificationInboxService
      * acks their local delivery. Ids that are not this user's rows, or that
      * do not exist, are skipped, so the reply says nothing about them.
      *
-     * One UPDATE for all rows, then one inbox-marker bump (the `Notification`
-     * push state) instead of one per row: a mass update skips the model
-     * event that {@see ack} relies on.
+     * One UPDATE for all rows under one inbox sequence ({@see NotificationChangeLog}),
+     * instead of one per row.
      *
      * @param  list<string>  $ids
+     * @return list<string> the ids that went from unread to read
      */
-    public function ackMany(string $username, array $ids): void
+    public function ackMany(string $username, array $ids): array
     {
         $owned = $this->ownedIds($username, $ids);
         if ($owned === []) {
-            return;
+            return [];
         }
-        $read = Notification::query()
-            ->whereIn('id', $owned)
-            ->whereNull('read_at')
-            ->update(['read_at' => Carbon::now()]);
+        $read = $this->changeLog->update(
+            $username,
+            $owned,
+            ['read_at' => Carbon::now()],
+            static fn ($query) => $query->whereNull('read_at'),
+        );
         $this->markLocalDeliveriesAcked($owned);
-        if ($read > 0) {
-            $this->markers->bump($username);
-        }
+
+        return $read;
+    }
+
+    /**
+     * Marks this user's rows among $ids unread again. Returns the ids that
+     * went from read to unread.
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function markUnread(string $username, array $ids): array
+    {
+        return $this->changeLog->update(
+            $username,
+            $ids,
+            ['read_at' => null],
+            static fn ($query) => $query->whereNotNull('read_at'),
+        );
     }
 
     /**

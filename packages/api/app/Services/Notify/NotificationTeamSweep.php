@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 use App\Models\Notification;
-use App\Models\NotificationDelivery;
 
 /**
  * When someone leaves a Team, what the bell kept about that Team's content leaves with them: a
@@ -14,7 +13,7 @@ use App\Models\NotificationDelivery;
  */
 final class NotificationTeamSweep
 {
-    public function __construct(private readonly NotificationInboxMarkers $markers) {}
+    public function __construct(private readonly NotificationChangeLog $changeLog) {}
 
     /** Deletes the rows of $username that carry the Team's slug. Returns how many went. */
     public function afterLeavingTeam(string $username, string $groupSlug): int
@@ -28,14 +27,7 @@ final class NotificationTeamSweep
             ->where('group_slug', $groupSlug)
             ->pluck('id')
             ->all();
-        if ($ids === []) {
-            return 0;
-        }
-        NotificationDelivery::query()->whereIn('notification_id', $ids)->delete();
-        $deleted = Notification::query()->whereIn('id', $ids)->delete();
-        // A mass delete skips the model event that moves the marker; an open bell refetches on it.
-        $this->markers->bump($username);
 
-        return $deleted;
+        return count($this->changeLog->destroy($username, array_map(strval(...), $ids)));
     }
 }

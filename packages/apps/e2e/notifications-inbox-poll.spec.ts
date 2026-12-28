@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Request } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
+import { isInboxRead } from "./helpers/notifications-jmap";
 import {
   dmChannel,
   postDm,
@@ -35,13 +36,9 @@ test("with push up no tab polls the inbox; with push down both do", async ({ bro
       [tabA, 0],
       [tabB, 0],
     ]);
-    const isInboxGet = (request: Request) =>
-      request.method() === "GET" &&
-      /\/api\/v1\/notifications$/.test(new URL(request.url()).pathname) &&
-      new URL(request.url()).searchParams.has("unread");
     for (const page of [tabA, tabB]) {
       page.on("request", (request) => {
-        if (isInboxGet(request)) gets.set(page, (gets.get(page) ?? 0) + 1);
+        if (isInboxRead(request)) gets.set(page, (gets.get(page) ?? 0) + 1);
       });
     }
     let streamTab: Page | null = null;
@@ -67,8 +64,8 @@ test("with push up no tab polls the inbox; with push down both do", async ({ bro
     gets.set(tabA, 0);
     gets.set(tabB, 0);
     await leader.waitForTimeout(QUIET_WINDOW_MS);
-    expect(gets.get(tabA), "inbox GETs of tab A").toBe(0);
-    expect(gets.get(tabB), "inbox GETs of tab B").toBe(0);
+    expect(gets.get(tabA), "inbox reads of tab A").toBe(0);
+    expect(gets.get(tabB), "inbox reads of tab B").toBe(0);
 
     // Push down: new stream requests fail, so every tab polls on the short interval.
     await context.route(/\/jmap\/events\//, (route) => route.abort());
