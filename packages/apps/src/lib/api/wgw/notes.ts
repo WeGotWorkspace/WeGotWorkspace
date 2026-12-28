@@ -196,7 +196,7 @@ export function wgwNoteUpsertFromNote(
  * action means to change. `tags` is an explicit categories replace; omit it
  * for archive, star, and notebook move so a cached set cannot overwrite the
  * server. `title` is the same for SUMMARY. Create uses `wgwNoteUpsertFromNote`.
- * `starred` is consumed by `POST|DELETE /notes/items/{id}/star`.
+ * `starred` is the caller's own star, sent in the same `Note/set` update.
  */
 export function wgwNoteMetadataFromNote(
   note: Note,
@@ -272,14 +272,11 @@ export async function createNoteItem(
       body: body.body ?? "",
       categories: body.tags ?? [],
       ...(body.archived ? { archived: true } : {}),
+      ...(body.starred ? { starred: true } : {}),
       uid: body.id,
     },
     opts,
   );
-  if (body.starred) {
-    await starNote(created.id, opts);
-    created.starred = true;
-  }
   return noteFromVjournal(created, notebooks);
 }
 
@@ -366,13 +363,14 @@ export async function updateNoteItem(
   const firstPatch = noteMetadataPatch(body, notebook?.id);
   if (Object.keys(firstPatch).length === 0 && body.starred !== undefined) {
     // A star is the caller's own and never writes the note, so a view-only
-    // share can star too. An empty PATCH would only bump the version.
-    await (body.starred ? starNote(id, opts) : unstarNote(id, opts));
-    const current = await getNote(id, opts);
-    return noteFromVjournal({ ...current, starred: body.starred }, notebooks);
+    // share can star too, and it needs no etag. The answer is the note as read.
+    const current = await (body.starred ? starNote(id, opts) : unstarNote(id, opts));
+    return noteFromVjournal(current, notebooks);
   }
+  // The star rides along with the field update: one Note/set.
+  const star = body.starred !== undefined ? { starred: body.starred } : {};
   const apply = async (ifMatch: string | undefined, patch: NoteMetadataPatch) =>
-    patchNote(id, patch, { ...opts, ifMatch });
+    patchNote(id, { ...patch, ...star }, { ...opts, ifMatch });
   const ifMatch = await ifMatchForNote(id, body.etag, opts);
   let patched;
   try {
@@ -386,9 +384,7 @@ export async function updateNoteItem(
     const fresh = await getNote(id, opts);
     patched = await apply(fresh.etag, noteMetadataPatchAfterConflict(firstPatch, fresh, body.tags));
   }
-  if (body.starred === true) await starNote(id, opts);
-  if (body.starred === false) await unstarNote(id, opts);
-  return noteFromVjournal({ ...patched, starred: body.starred ?? patched.starred }, notebooks);
+  return noteFromVjournal(patched, notebooks);
 }
 
 export async function deleteNoteItem(

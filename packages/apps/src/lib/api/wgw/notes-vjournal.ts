@@ -1,10 +1,16 @@
-import { apiErrorText } from "@/lib/api/wgw/error-text";
-import { ApiError } from "@/lib/api/api-error";
 import type { NotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
 import type { Note } from "@/lib/models/note";
 import { markdownToPlainText } from "@/lib/models/note-body-markdown";
-import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "@/lib/api/wgw/http";
+import { wgwFetchPrincipal, wgwSettingsStateRead } from "@/lib/api/wgw/http";
+import {
+  NotesVjournalRequestError,
+  setErrorToNotesError,
+  withNotes,
+} from "@/lib/api/wgw/notes-jmap";
 import { mapTaskProjectGroups } from "@/lib/api/wgw/tasks";
+import { fetchAllByQuery } from "@/lib/jmap-client/core/fetch-all";
+import type { GetResponse, JmapSetError, SetResponse } from "@/lib/jmap-client/core/types";
+import { NOTES_USING, type JmapNote, type JmapNotebook } from "@/lib/jmap-client";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 import {
   cachedCollectionAudience,
@@ -12,7 +18,7 @@ import {
   wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
-export class NotesVjournalRequestError extends ApiError {}
+export { NotesVjournalRequestError };
 
 export function isNotesCannotCalculateChanges(error: unknown): boolean {
   return error instanceof NotesVjournalRequestError && error.code === "cannotCalculateChanges";
@@ -70,55 +76,9 @@ export type NotesVjournalNote = {
 
 type NotesRequestOpts = {
   signal?: AbortSignal;
+  /** The etag the write was based on: the Note/set `wgw:ifMatch` of this note. */
   ifMatch?: string;
 };
-
-async function requestNotesJson(
-  path: string,
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
-  body?: unknown,
-  opts?: NotesRequestOpts,
-): Promise<unknown> {
-  const headers = new Headers();
-  if (body !== undefined) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (opts?.ifMatch) {
-    headers.set("If-Match", opts.ifMatch);
-  }
-
-  const init: RequestInit = { method, signal: opts?.signal, headers };
-  if (body !== undefined) {
-    init.body = JSON.stringify(body);
-  }
-
-  const res = await wgwFetch(path, init);
-  if (!res.ok) {
-    let code: string | undefined;
-    let detail: string | undefined;
-    try {
-      const body = (await res.json()) as { code?: unknown };
-      if (typeof body.code === "string") code = body.code;
-      detail = apiErrorText(body) ?? undefined;
-    } catch {
-      // Status alone is enough when the body is not JSON.
-    }
-    throw new NotesVjournalRequestError(
-      `${method} ${path} failed (${res.status})`,
-      res.status,
-      code,
-      detail,
-    );
-  }
-  if (res.status === 204) return undefined;
-  return wgwReadJson(res);
-}
-
-function parseList<T>(json: unknown): T[] {
-  if (!json || typeof json !== "object") return [];
-  const list = (json as { list?: T[] }).list;
-  return Array.isArray(list) ? list : [];
-}
 
 export type NotesChangesDelta = {
   oldState: string;
@@ -129,184 +89,282 @@ export type NotesChangesDelta = {
   hasMoreChanges?: boolean;
 };
 
-export async function listNotebooks(opts?: {
-  signal?: AbortSignal;
-}): Promise<NotesVjournalNotebook[]> {
-  const json = await requestNotesJson("/notes/notebooks", "GET", undefined, opts);
-  return parseList<NotesVjournalNotebook>(json);
-}
-
-export async function getNotebook(
-  notebookId: string,
-  opts?: { signal?: AbortSignal },
-): Promise<NotesVjournalNotebook> {
-  const json = await requestNotesJson(
-    `/notes/notebooks/${encodeURIComponent(notebookId)}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return json as NotesVjournalNotebook;
-}
-
-function parseChanges(json: unknown): NotesChangesDelta {
-  const row = json as Partial<NotesChangesDelta>;
+/** A Note as Note/get returns it, in the shape the app reads. */
+export function vjournalNoteFromJmap(note: JmapNote): NotesVjournalNote {
   return {
-    oldState: typeof row.oldState === "string" ? row.oldState : "0",
-    newState: typeof row.newState === "string" ? row.newState : "0",
-    created: Array.isArray(row.created)
-      ? row.created.filter((id): id is string => typeof id === "string")
-      : [],
-    updated: Array.isArray(row.updated)
-      ? row.updated.filter((id): id is string => typeof id === "string")
-      : [],
-    destroyed: Array.isArray(row.destroyed)
-      ? row.destroyed.filter((id): id is string => typeof id === "string")
-      : [],
+    id: note.id,
+    notebookId: note.notebookId,
+    title: note.title ?? null,
+    body: note.body ?? "",
+    categories: note.categories ?? [],
+    status: note.status ?? null,
+    archived: note.archived,
+    etag: note.etag ?? "",
+    starred: note.starred,
+    updatedAt: note.updatedAt,
+    contentUpdatedAt: note.contentUpdatedAt,
+  };
+}
+
+function notebookFromJmap(notebook: JmapNotebook): NotesVjournalNotebook {
+  return notebook as unknown as NotesVjournalNotebook;
+}
+
+function notFound(what: "Note" | "Notebook", id: string): NotesVjournalRequestError {
+  return new NotesVjournalRequestError(`${what} ${id} not found`, 404, "not_found");
+}
+
+/** The one write's outcome in a /set answer: throws its refusal. */
+function writtenOrThrow<T>(
+  where: string,
+  refused: Record<string, JmapSetError> | null | undefined,
+  key: string,
+  record: T | undefined,
+): T {
+  const error = refused?.[key];
+  if (error) throw setErrorToNotesError(where, error);
+  if (record === undefined) {
+    throw new NotesVjournalRequestError(`${where}: the written record did not come back`, 502);
+  }
+  return record;
+}
+
+function changesDelta(row: {
+  oldState?: string | null;
+  newState: string;
+  created?: string[];
+  updated?: string[];
+  destroyed?: string[];
+  hasMoreChanges?: boolean;
+}): NotesChangesDelta {
+  return {
+    oldState: row.oldState ?? "0",
+    newState: row.newState,
+    created: [...(row.created ?? [])],
+    updated: [...(row.updated ?? [])],
+    destroyed: [...(row.destroyed ?? [])],
     ...(row.hasMoreChanges === true ? { hasMoreChanges: true } : {}),
   };
 }
 
+export async function listNotebooks(opts?: {
+  signal?: AbortSignal;
+}): Promise<NotesVjournalNotebook[]> {
+  void opts;
+  return withNotes(async ({ notes, accountId }) =>
+    (await notes.getNotebooks(accountId)).list.map(notebookFromJmap),
+  );
+}
+
+/** Every notebook, and the Notebook state they were read at (one `Notebook/get`). */
+export async function listNotebooksWithState(): Promise<{
+  notebooks: NotesVjournalNotebook[];
+  state: string;
+}> {
+  return withNotes(async ({ notes, accountId }) => {
+    const all = await notes.getNotebooks(accountId);
+    return { notebooks: all.list.map(notebookFromJmap), state: all.state };
+  });
+}
+
+/** The listed notebooks the caller can still see (one `Notebook/get`). */
+export async function getNotebooks(notebookIds: string[]): Promise<NotesVjournalNotebook[]> {
+  return withNotes(async ({ notes, accountId }) =>
+    (await notes.getNotebooks(accountId, notebookIds)).list.map(notebookFromJmap),
+  );
+}
+
+/**
+ * `Notebook/changes` since `since`. Without a state: every notebook counts as
+ * created, with the state to resume from.
+ */
 export async function listNotebookChanges(
   since?: string | null,
   opts?: { signal?: AbortSignal },
 ): Promise<NotesChangesDelta> {
-  const params = new URLSearchParams();
-  if (since) params.set("since", since);
-  const query = params.toString();
-  const json = await requestNotesJson(
-    `/notes/notebooks/changes${query ? `?${query}` : ""}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return parseChanges(json);
+  void opts;
+  return withNotes(async ({ notes, accountId }) => {
+    if (!since) {
+      const all = await notes.getNotebooks(accountId);
+      return changesDelta({ newState: all.state, created: all.list.map((item) => item.id) });
+    }
+    return changesDelta(await notes.notebookChanges(accountId, since));
+  });
 }
 
-export async function listNoteChanges(
-  notebookId: string,
-  since?: string | null,
-  opts?: { signal?: AbortSignal },
-): Promise<NotesChangesDelta> {
-  const params = new URLSearchParams();
-  params.set("notebookId", notebookId);
-  if (since) params.set("since", since);
-  const json = await requestNotesJson(
-    `/notes/items/changes?${params.toString()}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return parseChanges(json);
+/** The account's Note state now (an empty `Note/get`): where a pull resumes from. */
+export async function noteState(): Promise<string> {
+  return withNotes(async ({ notes, accountId }) => (await notes.getNotes(accountId, [])).state);
 }
 
-export async function listNotes(opts: {
+/** `Note/changes` since `since`, with the changed notes, in one request. */
+export async function pullNoteChanges(
+  since: string,
+): Promise<{ delta: NotesChangesDelta; notes: NotesVjournalNote[] }> {
+  return withNotes(async ({ notes, accountId }) => {
+    const pulled = await notes.pullNoteChanges(accountId, since);
+    return { delta: changesDelta(pulled.changes), notes: pulled.notes.map(vjournalNoteFromJmap) };
+  });
+}
+
+/** Every note the caller can read, or those of one notebook (`Note/query` + `Note/get`). */
+export async function listNotes(opts?: {
   notebookId?: string;
-  starred?: boolean;
-  archived?: boolean;
   signal?: AbortSignal;
 }): Promise<NotesVjournalNote[]> {
-  const params = new URLSearchParams();
-  if (opts.notebookId) params.set("notebookId", opts.notebookId);
-  if (opts.starred === true) params.set("starred", "true");
-  if (opts.archived !== undefined) params.set("archived", String(opts.archived));
-  const query = params.toString();
-  const json = await requestNotesJson(
-    `/notes/items${query ? `?${query}` : ""}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return parseList<NotesVjournalNote>(json);
+  return withNotes(async ({ notes, accountId }) => {
+    const all = await fetchAllByQuery<JmapNote>(notes.client, {
+      accountId,
+      type: "Note",
+      using: NOTES_USING,
+      ...(opts?.notebookId ? { filter: { inNotebook: opts.notebookId } } : {}),
+    });
+    return all.list.map(vjournalNoteFromJmap);
+  });
 }
 
 export async function getNote(
   noteId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<NotesVjournalNote> {
-  const json = await requestNotesJson(
-    `/notes/items/${encodeURIComponent(noteId)}`,
-    "GET",
-    undefined,
-    opts,
-  );
-  return json as NotesVjournalNote;
+  const found = await withNotes(async ({ notes, accountId }) => {
+    const response = await notes.client.request(
+      [["Note/get", { accountId, ids: [noteId] }, "g"]],
+      NOTES_USING,
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    const [name, args] = response.methodResponses[0] ?? [];
+    if (name !== "Note/get") throw new NotesVjournalRequestError("Note/get failed", 502);
+    return (args as unknown as GetResponse<JmapNote>).list[0];
+  });
+  if (!found) throw notFound("Note", noteId);
+  return vjournalNoteFromJmap(found);
 }
 
+export type NoteCreateBody = {
+  notebookId: string;
+  title?: string | null;
+  body?: string;
+  categories?: string[];
+  archived?: boolean;
+  /** The caller's own star, set with the create. */
+  starred?: boolean;
+  uid?: string;
+};
+
 export async function createNote(
-  body: {
-    notebookId: string;
-    title?: string | null;
-    body?: string;
-    categories?: string[];
-    archived?: boolean;
-    uid?: string;
-  },
+  body: NoteCreateBody,
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNote> {
-  const json = (await requestNotesJson("/notes/items", "POST", body, opts)) as NotesVjournalNote;
+  const created = await withNotes(async ({ notes, accountId }) => {
+    const { set } = await notes.writeNotes(
+      accountId,
+      { create: { c0: { ...body } } },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    return writtenOrThrow(
+      "Note/set create",
+      set.notCreated,
+      "c0",
+      set.created?.c0 as JmapNote | undefined,
+    );
+  });
+  const json = vjournalNoteFromJmap(created);
   wakeAfterCollectionWrite([cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
+export type NotePatch = {
+  notebookId?: string;
+  title?: string | null;
+  body?: string;
+  categories?: string[];
+  categoriesAdd?: string[];
+  categoriesRemove?: string[];
+  archived?: boolean;
+  /** The caller's own star; on its own it needs no `ifMatch`. */
+  starred?: boolean;
+};
+
+async function updateNote(
+  noteId: string,
+  patch: NotePatch,
+  opts?: NotesRequestOpts,
+): Promise<NotesVjournalNote> {
+  const written = await withNotes(async ({ notes, accountId }) => {
+    const { set, records } = await notes.writeNotes(
+      accountId,
+      {
+        update: { [noteId]: { ...patch } },
+        ...(opts?.ifMatch ? { ifMatch: { [noteId]: opts.ifMatch } } : {}),
+      },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    return writtenOrThrow("Note/set update", set.notUpdated, noteId, records.get(noteId));
+  });
+  return vjournalNoteFromJmap(written);
+}
+
 export async function patchNote(
   noteId: string,
-  patch: {
-    notebookId?: string;
-    title?: string | null;
-    body?: string;
-    categories?: string[];
-    categoriesAdd?: string[];
-    categoriesRemove?: string[];
-    archived?: boolean;
-  },
+  patch: NotePatch,
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNote> {
   const before = cachedItemAudience("notes", noteId);
-  const json = (await requestNotesJson(
-    `/notes/items/${encodeURIComponent(noteId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as NotesVjournalNote;
+  const json = await updateNote(noteId, patch, opts);
   wakeAfterCollectionWrite([before, cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
 export async function deleteNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
   const before = cachedItemAudience("notes", noteId);
-  await requestNotesJson(`/notes/items/${encodeURIComponent(noteId)}`, "DELETE", undefined, opts);
+  await withNotes(async ({ notes, accountId }) => {
+    const { set } = await notes.writeNotes(
+      accountId,
+      {
+        destroy: [noteId],
+        ...(opts?.ifMatch ? { ifMatch: { [noteId]: opts.ifMatch } } : {}),
+      },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    writtenOrThrow("Note/set destroy", set.notDestroyed, noteId, null);
+  });
   wakeAfterCollectionWrite([before]);
 }
 
-export async function starNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
-  await requestNotesJson(
-    `/notes/items/${encodeURIComponent(noteId)}/star`,
-    "POST",
-    undefined,
-    opts,
-  );
+/** The caller's own star: never writes the note, so it needs no etag. */
+export async function starNote(
+  noteId: string,
+  opts?: NotesRequestOpts,
+): Promise<NotesVjournalNote> {
+  return updateNote(noteId, { starred: true }, { signal: opts?.signal });
 }
 
-export async function unstarNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
-  await requestNotesJson(
-    `/notes/items/${encodeURIComponent(noteId)}/star`,
-    "DELETE",
-    undefined,
-    opts,
-  );
+export async function unstarNote(
+  noteId: string,
+  opts?: NotesRequestOpts,
+): Promise<NotesVjournalNote> {
+  return updateNote(noteId, { starred: false }, { signal: opts?.signal });
 }
 
 export async function createNotebook(
   body: { name: string; color?: string | null; groupSlug?: string | null },
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNotebook> {
-  const json = (await requestNotesJson(
-    "/notes/notebooks",
-    "POST",
-    body,
-    opts,
-  )) as NotesVjournalNotebook;
+  const created = await withNotes(async ({ notes, accountId }) => {
+    const { set } = await notes.writeNotebooks(
+      accountId,
+      { create: { n0: { ...body } } },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    return writtenOrThrow(
+      "Notebook/set create",
+      set.notCreated,
+      "n0",
+      (set as SetResponse<JmapNotebook>).created?.n0 as JmapNotebook | undefined,
+    );
+  });
+  const json = notebookFromJmap(created);
   wakeAfterCollectionWrite([], json);
   return json;
 }
@@ -322,12 +380,20 @@ export async function patchNotebook(
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNotebook> {
   const before = cachedCollectionAudience("notes", [notebookId]);
-  const json = (await requestNotesJson(
-    `/notes/notebooks/${encodeURIComponent(notebookId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as NotesVjournalNotebook;
+  const written = await withNotes(async ({ notes, accountId }) => {
+    const { set, records } = await notes.writeNotebooks(
+      accountId,
+      { update: { [notebookId]: { ...patch } } },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    return writtenOrThrow(
+      "Notebook/set update",
+      set.notUpdated,
+      notebookId,
+      records.get(notebookId),
+    );
+  });
+  const json = notebookFromJmap(written);
   wakeAfterCollectionWrite([before], json);
   return json;
 }
@@ -336,17 +402,19 @@ export async function deleteNotebook(
   notebookId: string,
   opts?: NotesRequestOpts & { onDestroyRemoveContents?: boolean; moveNotesTo?: string },
 ): Promise<void> {
-  const params = new URLSearchParams();
-  if (opts?.onDestroyRemoveContents === true) params.set("onDestroyRemoveContents", "1");
-  if (opts?.moveNotesTo) params.set("moveNotesTo", opts.moveNotesTo);
-  const query = params.size > 0 ? `?${params.toString()}` : "";
   const before = cachedCollectionAudience("notes", [notebookId]);
-  await requestNotesJson(
-    `/notes/notebooks/${encodeURIComponent(notebookId)}${query}`,
-    "DELETE",
-    undefined,
-    opts,
-  );
+  await withNotes(async ({ notes, accountId }) => {
+    const { set } = await notes.writeNotebooks(
+      accountId,
+      {
+        destroy: [notebookId],
+        ...(opts?.onDestroyRemoveContents === true ? { onDestroyRemoveContents: true } : {}),
+        ...(opts?.moveNotesTo ? { moveNotesTo: opts.moveNotesTo } : {}),
+      },
+      opts?.signal ? { signal: opts.signal } : undefined,
+    );
+    writtenOrThrow("Notebook/set destroy", set.notDestroyed, notebookId, null);
+  });
   wakeAfterCollectionWrite([before]);
 }
 
@@ -421,13 +489,7 @@ export async function fetchNotesVjournalBootstrap(): Promise<NotesAppBootstrap> 
     }
   }
   const notebooks = await listNotebooks();
-  const notes: Note[] = [];
-  for (const notebook of notebooks) {
-    const items = await listNotes({ notebookId: notebook.id });
-    for (const item of items) {
-      notes.push(noteFromVjournal(item, notebooks));
-    }
-  }
+  const notes: Note[] = (await listNotes()).map((item) => noteFromVjournal(item, notebooks));
   const tags = [...new Set(notes.flatMap((note) => note.tags))];
   const ownedNames = notebooks
     .filter((notebook) => !notebook.isSharee)
@@ -442,15 +504,4 @@ export async function fetchNotesVjournalBootstrap(): Promise<NotesAppBootstrap> 
     },
     session,
   };
-}
-
-export async function persistNoteMarkdown(
-  noteId: string,
-  markdown: string,
-  etag: string,
-  opts?: { signal?: AbortSignal; title?: string },
-): Promise<NotesVjournalNote> {
-  const patch: { body: string; title?: string } = { body: markdown };
-  if (opts?.title !== undefined) patch.title = opts.title;
-  return patchNote(noteId, patch, { signal: opts?.signal, ifMatch: etag });
 }
