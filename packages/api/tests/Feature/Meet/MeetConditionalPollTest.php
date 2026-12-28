@@ -110,7 +110,7 @@ final class MeetConditionalPollTest extends WgwDatabaseTestCase
             'from' => $guest['peerId'],
             'text' => 'Hello host',
             'sessionKey' => $guest['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         // Same sig, but a message is pending: full payload with the chat line.
         $withMessage = $this->getJson($this->pollUrl($host['peerId'], $host['sessionKey'], $sig));

@@ -40,8 +40,7 @@ final class MeetChatTest extends WgwDatabaseTestCase
             'text' => 'Hello host',
             'sessionKey' => $guest['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $poll = $this->getJson($this->meetRoomPath('/events?peerId=host-peer1&sessionKey='.$host['sessionKey']));
         $poll->assertOk();
@@ -84,8 +83,7 @@ final class MeetChatTest extends WgwDatabaseTestCase
                 'from' => 'bob-peer',
                 'text' => 'Hi everyone',
             ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $poll = $this->withoutBearer()
             ->getJson($this->meetRoomPath('/events?peerId=host-peer&sessionKey='.$host['sessionKey']));
@@ -95,10 +93,10 @@ final class MeetChatTest extends WgwDatabaseTestCase
         $poll->assertJsonPath('messages.0.payload.text', 'Hi everyone');
     }
 
-    public function test_chat_delivered_count_matches_other_peers(): void
+    public function test_chat_reaches_every_other_peer_and_not_the_sender(): void
     {
-        $this->guestJoin('peer-one', 'One');
-        $this->guestJoin('peer-two', 'Two');
+        $one = $this->guestJoin('peer-one', 'One');
+        $two = $this->guestJoin('peer-two', 'Two');
         $third = $this->guestJoin('peer-three', 'Three');
 
         $this->postJson($this->meetRoomPath('/messages'), [
@@ -106,8 +104,14 @@ final class MeetChatTest extends WgwDatabaseTestCase
             'text' => 'broadcast',
             'sessionKey' => $third['sessionKey'],
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 2]);
+            ->assertNoContent();
+
+        foreach (['peer-one' => $one, 'peer-two' => $two, 'peer-three' => $third] as $peer => $join) {
+            $texts = array_column(array_column((array) $this->getJson(
+                $this->meetRoomPath('/events?peerId='.$peer.'&sessionKey='.$join['sessionKey'])
+            )->assertOk()->json('messages'), 'payload'), 'text');
+            $this->assertSame($peer === 'peer-three' ? [] : ['broadcast'], $texts, $peer);
+        }
     }
 
     public function test_chat_on_collab_room_returns_method_not_allowed(): void

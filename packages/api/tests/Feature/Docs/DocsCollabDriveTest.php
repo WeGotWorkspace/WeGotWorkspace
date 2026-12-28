@@ -50,8 +50,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 '/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN),
                 "# Plan\n\nShip docs tests.",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN))
@@ -72,8 +71,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 "# Plan\n\nWith Yjs.\n",
                 "\x01\x02\x03\xff",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $storage = app(WgwStorage::class)->files();
         $this->assertSame(
@@ -115,8 +113,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 '/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN),
                 "# Admin plan\n",
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $this->withBearer($token)
             ->get('/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN))
@@ -154,8 +151,7 @@ final class DocsCollabDriveTest extends WgwDatabaseTestCase
                 '/api/v1/files/collaboration?path='.urlencode(self::GROUP_PLAN),
                 $markdown,
             )
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertOk();
 
         $documentId = DB::connection('wgw')->table('search_documents')
             ->where('source_key', 'groups/team/plan.md')

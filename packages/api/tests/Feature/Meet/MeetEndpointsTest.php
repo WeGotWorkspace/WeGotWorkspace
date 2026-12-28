@@ -62,8 +62,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
         $leave = $this->deleteJson('/api/v1/rooms/'.self::ROOM_ID.'/participants/peer-alpha', [
             'sessionKey' => $sessionKey,
         ]);
-        $leave->assertOk();
-        $leave->assertJson(['ok' => true]);
+        $leave->assertNoContent();
     }
 
     public function test_room_active_after_guest_join_requires_reservation(): void
@@ -89,7 +88,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
 
         $this->deleteJson('/api/v1/rooms/'.self::ROOM_ID.'/participants/peer-one', [
             'sessionKey' => $sessionKey,
-        ])->assertOk();
+        ])->assertNoContent();
 
         $second = $this->postJson('/api/v1/rooms/'.self::ROOM_ID.'/participants', [
             'peerId' => 'peer-two',
@@ -139,8 +138,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
             'text' => 'Hello host',
             'sessionKey' => $guestSessionKey,
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $poll = $this->getJson('/api/v1/rooms/'.self::ROOM_ID.'/events?peerId=host-peer1&sessionKey='.$hostSessionKey);
         $poll->assertOk();

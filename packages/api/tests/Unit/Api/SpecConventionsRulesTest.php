@@ -99,6 +99,18 @@ final class SpecConventionsRulesTest extends TestCase
         ], $violations['status-code']);
     }
 
+    public function test_a_success_body_drops_ok_next_to_its_data(): void
+    {
+        $okAndSaved = $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean'], 'saved' => ['type' => 'array']]]);
+        $violations = $this->check([
+            '/admin/settings' => ['put' => ['operationId' => 'replaceAdminSettings', 'responses' => ['200' => $okAndSaved]]],
+            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['202' => $okAndSaved]]],
+            '/admin/settings/state' => ['get' => ['operationId' => 'getSettingsState', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['saved' => ['type' => 'array']]])]]],
+        ]);
+
+        $this->assertSame(['PUT /admin/settings 200 ok field'], $violations['status-code']);
+    }
+
     public function test_a_single_resource_comes_back_without_a_data_wrapper(): void
     {
         $share = ['type' => 'object', 'properties' => ['id' => ['type' => 'string']]];

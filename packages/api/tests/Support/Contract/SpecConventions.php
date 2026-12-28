@@ -31,7 +31,7 @@ final class SpecConventions
         'data-wrapper' => 'Return one resource as itself, not wrapped in {"data": …}; a list goes under "list". Metadata goes in headers (ETag, Deprecation, Link). While clients move, keep the old "data" next to the fields, marked "deprecated".',
         'camel-case' => 'Name a field or query parameter of our own in camelCase (dbDriver, modifiedFrom). OAuth and OpenID Connect fields keep their RFC names if SpecConventions::STANDARD_SNAKE_CASE lists them. While clients move, keep the old name next to the new one, marked "deprecated".',
         'paging' => 'Page a list with the "cursor" query parameter and a "nextCursor" field (null at the end); what the cursor holds is up to the server. A /changes feed answers "newState" and "hasMoreChanges". Old paging names (offset, before, hasMore, nextBefore) may stay one release, marked "deprecated".',
-        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body; a background job started → 202; anything else → 200. A create* POST that answers without 201 on purpose (it issues a token, returns what already exists, returns the parent, or has nothing to return) goes in SpecConventions::CREATE_WITHOUT_201 with its reason.',
+        'status-code' => 'Answer by meaning (#3143): a create → 201 with the new resource; nothing to return → 204, never an {"ok": true} *OkResponse body, and no "ok" next to real data (SpecConventions::OK_AS_RESULT lists an "ok" that is a result and can be false); a background job started → 202; anything else → 200. A create* POST that answers without 201 on purpose (it issues a token, returns what already exists, returns the parent, or has nothing to return) goes in SpecConventions::CREATE_WITHOUT_201 with its reason.',
     ];
 
     /** Query parameters and answer fields of paging styles other than cursor/nextCursor (#3141). */
@@ -83,9 +83,16 @@ final class SpecConventions
 
     /**
      * create* POSTs that answer without 201 on purpose, with the reason (#3143).
-     * The /rooms/... RTC signaling POSTs stay in the baseline: the RTC client reads
-     * RtcSendEventResponse = OkResponse & RtcPollResponse, so they keep OkResponse and 200.
      */
+    /**
+     * Answers whose "ok" is a result that can be false, not a repeat of the status code.
+     */
+    private const OK_AS_RESULT = [
+        'POST /admin/search/jobs', // the reindex job's outcome
+        'POST /admin/update-jobs', // the update run's outcome
+        'POST /installer/action', // a wizard step's outcome, shown next to its error
+    ];
+
     private const CREATE_WITHOUT_201 = [
         'createAuthToken', 'createNativeToken', 'createAuthGuestSession', 'createFilesShareSession', // issue tokens: an OAuth token answer is 200 (RFC 6749 §5.1)
         'createFilesRoom', // resolves the existing collab room of a document
@@ -168,6 +175,8 @@ final class SpecConventions
                         $found['status-code'][] = "{$key} {$status} {$ok[1]}";
                     } elseif (array_keys($this->topLevelProperties($media['schema'] ?? null)) === ['ok']) {
                         $found['status-code'][] = "{$key} {$status} ok-only body";
+                    } elseif (((string) $status)[0] === '2' && isset($this->topLevelProperties($media['schema'] ?? null)['ok']) && ! in_array($key, self::OK_AS_RESULT, true)) {
+                        $found['status-code'][] = "{$key} {$status} ok field";
                     }
                 }
             }

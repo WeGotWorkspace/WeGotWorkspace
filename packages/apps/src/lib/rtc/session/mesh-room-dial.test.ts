@@ -24,17 +24,16 @@ function meshWithReentry() {
     })),
     poll: vi.fn(async () => ({ peers: [{ id: "peer-z", name: "Ada" }], messages: [] })),
     send: vi.fn(async (input: { type: string; to: string }) => {
-      if (input.type !== "offer") return { ok: true };
+      if (input.type !== "offer") return {};
       offers.push(input.to);
-      if (reentered) return { ok: true };
+      if (reentered) return {};
       reentered = true;
       return {
-        ok: true,
         peers: [{ id: "peer-z", name: "Ada" }],
         messages: [{ id: 7, from: "peer-z", type: "ice", payload: { candidate: "candidate:1" } }],
       };
     }),
-    leave: vi.fn(async () => ({ ok: true })),
+    leave: vi.fn(async () => undefined),
     relay: vi.fn(async () => ({ turn: { urls: [], username: "", credential: "", ttl: 0 } })),
   };
   const mesh = new RtcPeerMesh({

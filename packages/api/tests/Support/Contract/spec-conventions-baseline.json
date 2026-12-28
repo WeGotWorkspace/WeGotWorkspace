@@ -22,12 +22,5 @@
     "data-wrapper": [],
     "camel-case": [],
     "paging": [],
-    "status-code": [
-        "DELETE /rooms/{roomId}/participants/{participantId} 200 OkResponse",
-        "POST /rooms/{roomId}/events create without 201",
-        "POST /rooms/{roomId}/messages 200 OkResponse",
-        "POST /rooms/{roomId}/messages create without 201",
-        "POST /rooms/{roomId}/participants create without 201",
-        "POST /rooms/{roomId}/relay create without 201"
-    ]
+    "status-code": []
 }
