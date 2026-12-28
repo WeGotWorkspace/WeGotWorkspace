@@ -508,6 +508,36 @@ describe("MeetPeerTile frozen video (#3027)", () => {
 
   const fill = (container: HTMLElement) => container.querySelector(".meet-peer-tile__fill");
 
+  it("does not keep a stall from before the camera went off and on again", () => {
+    withPlayingVideo((frames) => {
+      const props = {
+        name: "Eva",
+        userId: "eva",
+        remoteId: "eva",
+        stream: videoStream(),
+      };
+      const tile = (disclosedMedia: { camera: boolean; mic: boolean }) => (
+        <TooltipProvider>
+          <MeetPeerTile {...props} disclosedMedia={disclosedMedia} />
+        </TooltipProvider>
+      );
+      const { container, rerender } = render(tile({ camera: true, mic: true }));
+      act(() => frames.present());
+      act(() => {
+        vi.advanceTimersByTime(3200);
+      });
+      expect(fill(container)?.querySelector(".user-avatar")).not.toBeNull();
+      rerender(tile({ camera: false, mic: true }));
+      rerender(tile({ camera: true, mic: true }));
+      act(() => {
+        frames.present();
+        vi.advanceTimersByTime(33);
+        frames.present();
+      });
+      expect(fill(container)).toBeNull();
+    });
+  });
+
   it("shows the camera-off avatar when frames stop, and the video when they come back", () => {
     withPlayingVideo((frames) => {
       const { container } = renderTile({

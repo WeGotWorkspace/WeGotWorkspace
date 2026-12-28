@@ -197,6 +197,9 @@ export function MeetStreamVideo({
   useEffect(() => {
     const el = ref.current;
     if (!el || !stream || !wantsStall) return;
+    // Kept from here: by cleanup the ref already holds the next render's
+    // callback, which is undefined when the tile stopped watching.
+    const notify = onFramesStalledRef.current;
     let stalled = false;
     const stop = watchMeetFramesStall(el, (next) => {
       stalled = next;
@@ -204,7 +207,7 @@ export function MeetStreamVideo({
     });
     return () => {
       stop();
-      if (stalled) onFramesStalledRef.current?.(false);
+      if (stalled) notify?.(false);
     };
   }, [stream, wantsStall]);
 
