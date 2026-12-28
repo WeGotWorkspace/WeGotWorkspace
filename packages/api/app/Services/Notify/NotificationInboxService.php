@@ -7,6 +7,7 @@ namespace App\Services\Notify;
 use App\Exceptions\ApiHttpException;
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -92,7 +93,9 @@ final class NotificationInboxService
             $username,
             $owned,
             ['read_at' => Carbon::now()],
-            static fn ($query) => $query->whereNull('read_at'),
+            static function (Builder $query): void {
+                $query->whereNull('read_at');
+            },
         );
         $this->markLocalDeliveriesAcked($owned);
 
@@ -112,7 +115,9 @@ final class NotificationInboxService
             $username,
             $ids,
             ['read_at' => null],
-            static fn ($query) => $query->whereNotNull('read_at'),
+            static function (Builder $query): void {
+                $query->whereNotNull('read_at');
+            },
         );
     }
 

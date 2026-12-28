@@ -28,6 +28,6 @@ final class NotificationTeamSweep
             ->pluck('id')
             ->all();
 
-        return count($this->changeLog->destroy($username, array_map(strval(...), $ids)));
+        return count($this->changeLog->destroy($username, array_values(array_map(strval(...), $ids))));
     }
 }
