@@ -621,8 +621,8 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
 /**
  * An external account keeps no device copy (#2840 chunk F), so its channels and their
  * messages come from the server on every load and nothing is written locally. A Project
- * collaborator (#2841) reads and posts in the Project channel; a channel whose history
- * fails to load opens empty rather than failing the whole page.
+ * collaborator (#2841) reads and posts in the Project channel. A failed
+ * `chatReadAll` fails the whole bootstrap.
  */
 async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
   // One request for the channels and every message they hold (#3218).
