@@ -25,7 +25,7 @@ import { CalendarWorkspaceHeader } from "@/calendar-core/src/calendar-workspace-
 import { CalendarWorkspaceSidebar } from "@/calendar-core/src/calendar-workspace-sidebar";
 import { CalendarSearchResultsList } from "@/calendar-core/src/calendar-search-results";
 import {
-  calendarListRows,
+  useCalendarListRows,
   useCalendarListSelection,
 } from "@/calendar-core/src/use-calendar-list-selection";
 import { useCalendarListDetail } from "@/calendar-core/src/use-calendar-list-detail";
@@ -705,14 +705,10 @@ export function CalendarWorkspace({
     [dateRange, listEvents, listLayout, surfaceDisplay.timezone, visibleCalendarIds],
   );
   const activeEventKey = liveEventPreview ? eventPreviewOccurrenceKey(liveEventPreview) : undefined;
-  const [paintedSearchKeys, setPaintedSearchKeys] = useState<ReadonlySet<string> | null>(null);
-  const listRows = useMemo(
-    () => calendarListRows(periodDays, searching ? searchResults : null, paintedSearchKeys),
-    [paintedSearchKeys, periodDays, searchResults, searching],
-  );
+  const listRows = useCalendarListRows(periodDays, searching ? searchResults : null);
   const listSelection = useCalendarListSelection({
     L,
-    rows: listRows,
+    rows: listRows.rows,
     resetKey: `${presentation}|${view}|${anchor}|${searching ? searchQuery : ""}`,
     activeKey: activeEventKey ?? "",
     calendars,
@@ -852,7 +848,7 @@ export function CalendarWorkspace({
       labels={L}
       locale={locale}
       selection={listSelection.selection}
-      onPaintedKeysChange={setPaintedSearchKeys}
+      onPaintedKeysChange={listRows.onPaintedKeysChange}
     />
   ) : (
     <CalendarEventList

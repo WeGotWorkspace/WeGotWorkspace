@@ -36,6 +36,23 @@ export function calendarListRows(
   return rows;
 }
 
+/**
+ * The list's rows for the selection and the keymap: the period's occurrences, or while
+ * searching the hits the list has painted so far (it shows a page of them at a time).
+ * Hand `onPaintedKeysChange` to `CalendarSearchResultsList`.
+ */
+export function useCalendarListRows(
+  days: readonly AgendaDay[],
+  searchResults: CalendarSearchResults | null,
+) {
+  const [paintedSearchKeys, setPaintedSearchKeys] = useState<ReadonlySet<string> | null>(null);
+  const rows = useMemo(
+    () => calendarListRows(days, searchResults, paintedSearchKeys),
+    [days, paintedSearchKeys, searchResults],
+  );
+  return { rows, onPaintedKeysChange: setPaintedSearchKeys };
+}
+
 type UseCalendarListSelectionArgs = {
   L: CalendarUILabels;
   /** `calendarListRows`: the rows in list order, with their calendars. */
