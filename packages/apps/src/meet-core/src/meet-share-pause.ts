@@ -55,9 +55,10 @@ export function watchMeetSharePause(host: MeetSharePauseHost): () => void {
 
 /**
  * Keep the pause in the call store, post it as HTTP media too, and tell the
- * sharer when they are back, with why a phone pauses its share (#3210). The HTTP post lands after the share start in each
- * peer's mailbox, so an older media message cannot clear the pause on their
- * next poll (the data channel alone does not order against HTTP).
+ * sharer when they are back, with why a phone pauses its share (#3210).
+ * The HTTP post lands after the share start in each peer's mailbox, so an
+ * older media message cannot clear the pause on their next poll (the data
+ * channel alone does not order against HTTP).
  */
 export function applyMeetSharePause(
   paused: boolean,
