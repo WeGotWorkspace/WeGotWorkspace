@@ -76,7 +76,6 @@ final class SpecConventions
         'GET /.well-known/jwks.json', // RFC 7517: a JWK Set is { "keys": [...] }.
         'GET /admin/security-policy',
         'GET /admin/storage', // one resource with a per-kind breakdown
-        'GET /calendars/working-hours',
         'GET /capabilities',
         'GET /settings/state',
     ];

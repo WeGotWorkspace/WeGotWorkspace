@@ -20,6 +20,7 @@ use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -33,6 +34,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     /** @var array<string, string> */
@@ -133,7 +135,7 @@ final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
         $colleagues = app(TeamColleagues::class);
 
         $out = [
-            'invitees' => $this->asUser($viewer)->getJson('/api/v1/calendars/scheduling/invitees')->assertOk()->json(),
+            'invitees' => $this->calendarExtrasAs($viewer)->invitees()->assertSucceeded()->json(),
             'share principals' => $this->asUser($viewer)->getJson('/api/v1/files/shares/principals?q=car')->assertOk()->json(),
             'open a DM' => $this->statusAndBody($this->asUser($viewer)->postJson('/api/v1/chat/dms', ['principal' => 'carol'])),
             'channel list' => array_column(

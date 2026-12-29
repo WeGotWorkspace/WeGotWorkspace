@@ -38,6 +38,8 @@ final class JmapCapabilitySet
         NotesCapabilityProvider::class,
         ChatCapabilityProvider::class,
         AvailabilityCapabilityProvider::class,
+        CalendarInboxCapabilityProvider::class,
+        CalendarSettingsCapabilityProvider::class,
         MailCapabilityProvider::class,
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,

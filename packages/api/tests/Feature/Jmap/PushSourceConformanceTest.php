@@ -7,8 +7,11 @@ namespace Tests\Feature\Jmap;
 use App\Dav\Server\WgwCardBackend;
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
+use App\Models\CalendarSubscription;
+use App\Models\SchedulingObject;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use Illuminate\Support\Facades\Cache;
@@ -55,7 +58,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
     ];
 
     protected function setUp(): void
@@ -170,6 +173,27 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 $response = $this->withBearer($alice())->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
                 $this->assertContains($response->getStatusCode(), [200, 201]);
             }, ['alice', 'bob']],
+            'calendarinbox' => [fn () => SchedulingObject::query()->create([
+                'principaluri' => 'principals/bob',
+                'calendardata' => $this->sampleIcs('Invite', 'conformance-invite', '20300102T100000Z', '20300102T110000Z'),
+                'uri' => 'conformance-invite.ics',
+                'lastmodified' => time(),
+                'etag' => md5('conformance-invite'),
+                'size' => 10,
+            ]), ['bob']],
+            'calendarsubscriptions' => [fn () => CalendarSubscription::query()->create([
+                'id' => '00000000-0000-4000-8000-00000000c0f0',
+                'username' => 'bob',
+                'principal_uri' => 'principals/bob',
+                'calendar_uri' => 'conformance-feed',
+                'url' => 'https://example.org/feed.ics',
+                'name' => 'Feed',
+                'last_fetched_at' => now(),
+            ]), ['bob']],
+            'calendarsettings' => [fn () => $this->withBearer($bob())->postJson('/api/v1/jmap', [
+                'using' => [JmapCapabilities::CORE, JmapCapabilities::CALENDAR_SETTINGS],
+                'methodCalls' => [['WorkingHours/set', ['accountId' => 'bob', 'update' => ['singleton' => ['enabled' => true, 'timeZone' => 'Europe/Amsterdam']]], 'w']],
+            ])->assertJsonPath('methodResponses.0.1.updated.singleton.enabled', true), ['bob']],
         ];
     }
 

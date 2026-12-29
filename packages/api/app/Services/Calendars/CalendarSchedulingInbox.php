@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Calendars;
+
+use App\Models\CalendarInstance;
+use App\Models\SchedulingObject;
+use App\Services\Jmap\JmapAccountStateCodec;
+use App\Services\Jmap\Snapshots\JmapSnapshotChanges;
+
+/**
+ * The scheduling inbox as the JMAP type `CalendarSchedulingNotification` (#3228).
+ *
+ * The state is cheap, so the push stream can read it every round: a hash over the
+ * user's RFC 6638 inbox rows (uri and etag) and the sync tokens of the event
+ * calendars the user can see. An answer to an invitation lands in the user's own
+ * copy of the event, so the calendar tokens carry it. The hash holds no uid,
+ * name or address.
+ */
+final class CalendarSchedulingInbox
+{
+    public const TYPE = 'CalendarSchedulingNotification';
+
+    public function __construct(
+        private readonly CalendarSchedulingNotificationService $notifications,
+        private readonly CalendarRepository $calendars,
+    ) {}
+
+    /**
+     * The inbox now, in server order, and its state. Reading it drops cancelled and
+     * duplicate invitations, as the REST list did, so the state is read after.
+     *
+     * @return array{state: string, list: list<array<string, mixed>>}
+     */
+    public function read(string $username): array
+    {
+        $list = array_map(self::present(...), $this->notifications->list($username)['list']);
+        $state = $this->state($username, $this->calendars->accessibleVeventInstances($username));
+        JmapSnapshotChanges::remember(self::TYPE, $username, $state, $list);
+
+        return ['state' => $state, 'list' => $list];
+    }
+
+    /**
+     * @param  iterable<CalendarInstance>  $eventCalendars  the event calendars the user can see
+     */
+    public function state(string $username, iterable $eventCalendars): string
+    {
+        $rows = SchedulingObject::query()
+            ->where('principaluri', 'principals/'.$username)
+            ->orderBy('id')
+            ->get(['uri', 'etag'])
+            ->map(static fn (SchedulingObject $row): string => $row->uri.'='.$row->etag)
+            ->implode(',');
+        $calendars = JmapAccountStateCodec::compose($this->calendars->syncTokensFor($eventCalendars));
+
+        return JmapSnapshotChanges::stateOf('i', $rows.'|'.$calendars);
+    }
+
+    /**
+     * One notification on the wire: the shape the REST resource had.
+     *
+     * @param  array<string, mixed>  $notification
+     * @return array<string, mixed>
+     */
+    public static function present(array $notification): array
+    {
+        return [
+            'id' => (string) $notification['id'],
+            'uid' => $notification['uid'],
+            'method' => $notification['method'],
+            'title' => $notification['title'],
+            'organizerEmail' => $notification['organizerEmail'],
+            'organizerName' => $notification['organizerName'] ?? null,
+            'start' => $notification['start'] ?? null,
+            'end' => $notification['end'] ?? null,
+            'allDay' => (bool) ($notification['allDay'] ?? false),
+            'location' => $notification['location'] ?? null,
+            'url' => $notification['url'] ?? null,
+            'recurring' => (bool) ($notification['recurring'] ?? false),
+            'participationStatus' => $notification['participationStatus'],
+            'eventId' => $notification['eventId'] ?? null,
+            'etag' => $notification['etag'] ?? '',
+        ];
+    }
+}

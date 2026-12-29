@@ -29,14 +29,9 @@ use App\Http\Controllers\Api\V1\Auth\RequestPasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RevokeController;
 use App\Http\Controllers\Api\V1\Auth\TokenController;
 use App\Http\Controllers\Api\V1\Calendars\AvailabilityPublicLinkController;
-use App\Http\Controllers\Api\V1\Calendars\CalendarAvailabilityController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarEventImportController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarFeedsController;
-use App\Http\Controllers\Api\V1\Calendars\CalendarReplyMailboxController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
-use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
-use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
-use App\Http\Controllers\Api\V1\Calendars\CalendarWorkingHoursController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
 use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
@@ -337,34 +332,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
 
     Route::middleware('wgw.calendars')->group(function (): void {
         Route::post('calendars/events/import', CalendarEventImportController::class)->middleware('wgw.not-external');
-        Route::get('calendars/scheduling/invitees', [CalendarSchedulingNotificationsController::class, 'invitees'])->middleware('wgw.not-external');
-        Route::get('calendars/scheduling/notifications', [CalendarSchedulingNotificationsController::class, 'index']);
-        Route::post('calendars/scheduling/notifications/{notificationId}/respond', [CalendarSchedulingNotificationsController::class, 'respond'])
-            ->where('notificationId', '[^/]+');
-        Route::delete('calendars/scheduling/notifications/{notificationId}', [CalendarSchedulingNotificationsController::class, 'destroy'])
-            ->where('notificationId', '[^/]+');
-
-        Route::get('calendars/subscriptions', [CalendarSubscriptionsController::class, 'index'])->middleware('wgw.not-external');
-        Route::post('calendars/subscriptions', [CalendarSubscriptionsController::class, 'store'])->middleware('wgw.not-external');
-        Route::get('calendars/subscriptions/{subscriptionId}', [CalendarSubscriptionsController::class, 'show'])
-            ->where('subscriptionId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
-        Route::delete('calendars/subscriptions/{subscriptionId}', [CalendarSubscriptionsController::class, 'destroy'])
-            ->where('subscriptionId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
-        Route::post('calendars/subscriptions/{subscriptionId}/refresh', [CalendarSubscriptionsController::class, 'refresh'])
-            ->where('subscriptionId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
-        Route::get('calendars/availability', [CalendarAvailabilityController::class, 'show'])->middleware('wgw.not-external');
-        Route::put('calendars/availability', [CalendarAvailabilityController::class, 'update'])->middleware('wgw.not-external');
-        Route::get('calendars/working-hours', [CalendarWorkingHoursController::class, 'show'])->middleware('wgw.not-external');
-        Route::put('calendars/working-hours', [CalendarWorkingHoursController::class, 'update'])->middleware('wgw.not-external');
         Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show'])->middleware('wgw.not-external');
         Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store'])->middleware('wgw.not-external');
         Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate'])->middleware('wgw.not-external');
         Route::patch('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'update'])->middleware('wgw.not-external');
         Route::delete('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'destroy'])->middleware('wgw.not-external');
-        Route::get('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'show'])->middleware('wgw.not-external');
-        Route::put('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'update'])->middleware('wgw.not-external');
-        Route::post('calendars/reply-mailbox/test', [CalendarReplyMailboxController::class, 'test'])->middleware('wgw.not-external');
-        Route::delete('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'destroy'])->middleware('wgw.not-external');
         Route::get('calendars/{calendarId}/feed', [CalendarFeedsController::class, 'show'])
             ->where('calendarId', '[A-Za-z0-9_-]+')->middleware('wgw.not-external');
         Route::post('calendars/{calendarId}/feed', [CalendarFeedsController::class, 'store'])

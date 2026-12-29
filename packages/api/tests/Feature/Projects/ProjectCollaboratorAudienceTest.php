@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Calendars\CalendarExtrasJmapClient;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
@@ -40,6 +42,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CollectionMetadataStateAssertions;
     use FederationHostFixtures;
     use GuestTestFixtures;
@@ -134,7 +137,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
 
     public function test_the_dm_rail_and_invitee_list_leave_the_collaborator_out(): void
     {
-        $this->assertNotContains($this->guest, $this->usernames($this->as('dave')->getJson('/api/v1/calendars/scheduling/invitees')->assertOk()->json('list')));
+        $this->assertNotContains($this->guest, $this->usernames($this->inboxAs('dave')->invitees()->assertSucceeded()->json('list')));
         $this->as('dave')->postJson('/api/v1/chat/channels', ['kind' => 'dm', 'shareWith' => [$this->guest => ['mayRead' => true, 'mayWrite' => true]]])
             ->assertStatus(Response::HTTP_BAD_REQUEST);
     }
@@ -167,8 +170,8 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->imipMethods('REQUEST', 'Inside'));
 
         // The collaborator accepts on their own copy: the reply travels back locally.
-        $notificationId = (string) $this->as($this->guest)->getJson('/api/v1/calendars/scheduling/notifications')->assertOk()->json('list.0.id');
-        $this->as($this->guest)->postJson('/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond', ['participationStatus' => 'accepted'])->assertOk();
+        $notificationId = (string) $this->inboxAs($this->guest)->schedulingNotifications()->assertSucceeded()->json('list.0.id');
+        $this->inboxAs($this->guest)->respond($notificationId, ['participationStatus' => 'accepted'])->assertSucceeded();
 
         $this->assertSame(['accepted'], $this->partstatsOf('dave', $eventId));
         $this->assertSame([], $this->imipMethods('REPLY', 'Inside'));
@@ -456,6 +459,12 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     private function as(string $username): static
     {
         return $this->withBearer((string) $this->app->make(AuthTokenService::class)->issueForUsername($username)['access_token']);
+    }
+
+    /** Calendar inbox and invitees over JMAP (#3228), with a token issued like {@see self::as()}. */
+    private function inboxAs(string $username): CalendarExtrasJmapClient
+    {
+        return $this->calendarExtrasAs($username, (string) $this->app->make(AuthTokenService::class)->issueForUsername($username)['access_token']);
     }
 
     /**
