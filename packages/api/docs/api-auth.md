@@ -206,16 +206,19 @@ A form post (not JSON) for a user with two-factor on does not sign in; it goes b
 
 ### Calendar, contacts, files and Meet apps
 
-With two-factor on, DAV Basic and Meet Basic refuse the account password, before the verified-password memory is read, so a password remembered from before does not work either. Those apps use app passwords (`/api/v1/settings/app-passwords`). A valid app password signs in even while the protocol sign-in limit for that user or address is reached; the limit only blocks account-password attempts (an old client still sending the account password cannot lock out the new app passwords). With two-factor on, creating one takes a current authenticator code (`code`) instead of the account password (`currentPassword`); without `code` it answers 422 `mfa_code_required`. `users.dav_password_used_at`, shown when setup starts, tells the user which apps still use the account password.
+With two-factor on, DAV Basic and Meet Basic refuse the account password, before the verified-password memory is read, so a password remembered from before does not work either. Those apps use app passwords (the JMAP type `AppPassword`, below). A valid app password signs in even while the protocol sign-in limit for that user or address is reached; the limit only blocks account-password attempts (an old client still sending the account password cannot lock out the new app passwords). With two-factor on, creating one takes a current authenticator code (`code`) instead of the account password (`currentPassword`); without `code`, `AppPassword/set` refuses it with an `invalidProperties` SetError (`properties: ["code"]`, `code: mfa_code_required`) on an HTTP 200 batch; the web client shows that as a 422. `users.dav_password_used_at`, shown when setup starts, tells the user which apps still use the account password.
 
 App passwords work with two-factor off too; then the account password keeps working next to them. Each is 16 lowercase letters, shown once (in groups of four); clients may send it with or without the spaces. Only its sha256 is stored.
 
-| Route | Body | Answer |
+Settings reads and changes them over JMAP (#3229), capability `urn:wgw:jmap:account-security`, with `Device` (signed-in native apps) and `McpGrant` (AI assistant consents, id = OAuth client id) next to it. Each type has `get`, `changes`, `query` (newest first, `position`/`limit` in, `total` out), `queryChanges` (always `cannotCalculateChanges`) and `set`. A user only ever sees and revokes their own: another user's id is `notFound`, another account id `accountNotFound`, and guests do not get the capability. Every create or revoke moves the type's state, so other tabs re-read through push. Sign-in, token issue and the password check stay HTTP.
+
+| Method | Arguments | Answer |
 |---|---|---|
-| `GET /api/v1/settings/app-passwords` | | `{ appPasswords: [{ id, name, createdAt, lastUsedAt, lastUsedClient }] }`, newest first |
-| `POST /api/v1/settings/app-passwords` | `name` (≤ 60) and `code` with two-factor on, else `currentPassword` | 201 `{ appPassword, password }`; 403 `current_password_invalid` or `mfa_code_invalid`; 422 `mfa_code_required` or `app_password_limit` (50 active); 429 `throttled` with `Retry-After` |
-| `DELETE /api/v1/settings/app-passwords/{id}` | | revoked; 404 when it is not the caller's |
-| `POST /api/v1/settings/app-passwords/revocations` | | every app password of the caller revoked |
+| `AppPassword/query` + `AppPassword/get` | `position`, `limit` | `[{ id, name, createdAt, lastUsedAt, lastUsedClient, scope, available }]`; the secret is never returned |
+| `AppPassword/set` `create` | `name` (≤ 60), `scope`, and `code` with two-factor on, else `currentPassword` | `created` with the record plus `password`, the only time it is shown; `notCreated` with `forbidden` (`code` `current_password_invalid` or `mfa_code_invalid`), `invalidProperties` (`mfa_code_required`, `app_password_scope_invalid`), `overQuota` (`app_password_limit`, 50 active) or `rateLimit` (`throttled`, `retryAfter` in seconds) |
+| `AppPassword/set` `destroy` | ids | revoked at once; `notFound` when it is not the caller's |
+| `AppPassword/set` `update` | | `forbidden`: an app password cannot be changed |
+| `Device/set` `destroy`, `McpGrant/set` `destroy` | ids | the device or grant is revoked; its next request is refused |
 
 `lastUsedAt` and `lastUsedClient` (the app's `User-Agent`) are written at most once per five minutes. An app password never signs in on `/auth/token`, `/oauth/session` or a current-password check.
 

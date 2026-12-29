@@ -53,6 +53,7 @@ final class JmapCapabilitySet
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
+        AccountSecurityCapabilityProvider::class,
         SettingsCapabilityProvider::class,
     ];
 

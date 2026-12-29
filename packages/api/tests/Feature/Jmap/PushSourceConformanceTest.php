@@ -10,14 +10,18 @@ use App\Events\WorkspaceEvent;
 use App\Models\CalendarSubscription;
 use App\Models\MailAccount;
 use App\Models\SchedulingObject;
+use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Mail\Index\MailChangeLog;
+use App\Services\Native\NativeDeviceSessions;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\Projects\ProjectsOverJmap;
 use Tests\Support\Tasks\TasksOverJmap;
@@ -43,6 +47,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class PushSourceConformanceTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
+    use ConfiguresMcp;
     use DriveTestFixtures;
     use ProjectsOverJmap;
     use TasksOverJmap;
@@ -63,6 +68,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
         'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
+        'apppasswords', 'devices', 'mcpgrants',
     ];
 
     protected function setUp(): void
@@ -216,6 +222,19 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 'using' => [JmapCapabilities::CORE, JmapCapabilities::CALENDAR_SETTINGS],
                 'methodCalls' => [['WorkingHours/set', ['accountId' => 'bob', 'update' => ['singleton' => ['enabled' => true, 'timeZone' => 'Europe/Amsterdam']]], 'w']],
             ])->assertJsonPath('methodResponses.0.1.updated.singleton.enabled', true), ['bob']],
+            'apppasswords' => [function () use ($bob): void {
+                $set = $this->withBearer($bob())->postJson('/api/v1/jmap', [
+                    'using' => [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY],
+                    'methodCalls' => [['AppPassword/set', ['accountId' => 'bob', 'create' => ['n' => ['name' => 'Phone', 'currentPassword' => 'secret']]], 's']],
+                ])->assertOk();
+                $this->assertNotNull($set->json('methodResponses.0.1.created.n.id'));
+            }, ['bob']],
+            'devices' => [function (): void {
+                $id = (string) Str::ulid();
+                app(NativeDeviceSessions::class)->register($id, 'bob', 'wegotdrive', 'Mac');
+                app(RefreshTokenRepository::class)->issue('bob', 'user', $id);
+            }, ['bob']],
+            'mcpgrants' => [fn () => $this->issueMcpGrant($this->mcpUser('bob'), $this->mcpClient()), ['bob']],
         ];
     }
 

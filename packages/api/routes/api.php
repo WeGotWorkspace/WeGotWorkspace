@@ -70,9 +70,6 @@ use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
 use App\Http\Controllers\Api\V1\Security\CspReportController;
-use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
-use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
-use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
 use App\Http\Controllers\Api\V1\Settings\TotpController as SettingsTotpController;
 use App\Http\Controllers\Api\V1\System\CapabilitiesController;
 use App\Http\Controllers\Api\V1\System\HealthController;
@@ -322,17 +319,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
     Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');
     Route::post('settings/totp/recovery-codes', [SettingsTotpController::class, 'recoveryCodes'])->middleware('wgw.not-external');
-    Route::get('settings/app-passwords', [SettingsAppPasswordsController::class, 'index'])->middleware('wgw.not-external');
-    Route::post('settings/app-passwords', [SettingsAppPasswordsController::class, 'store'])->middleware('wgw.not-external');
-    Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll'])->middleware('wgw.not-external');
-    Route::delete('settings/app-passwords/{appPasswordId}', [SettingsAppPasswordsController::class, 'destroy'])
-        ->whereNumber('appPasswordId')->middleware('wgw.not-external');
-    Route::get('settings/devices', [SettingsDevicesController::class, 'index'])->middleware('wgw.not-external');
-    Route::delete('settings/devices/{deviceId}', [SettingsDevicesController::class, 'destroy'])
-        ->where('deviceId', '[0-9A-Za-z]{26}')->middleware('wgw.not-external');
-    Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index'])->middleware('wgw.not-external');
-    Route::delete('settings/mcp-grants/{clientId}', [SettingsMcpGrantsController::class, 'destroy'])
-        ->where('clientId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
+    // App passwords, devices and AI assistant grants are JMAP types (#3229):
+    // AppPassword, Device and McpGrant under urn:wgw:jmap:account-security.
 
     Route::middleware('wgw.calendars')->group(function (): void {
         Route::post('calendars/events/import', CalendarEventImportController::class)->middleware('wgw.not-external');

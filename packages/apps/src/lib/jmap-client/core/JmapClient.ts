@@ -1,5 +1,6 @@
 import { JmapMethodError, JmapRequestError } from "./errors.js";
 import {
+  ACCOUNT_SECURITY_CAPABILITY,
   CALENDARS_CAPABILITY,
   CONTACTS_CAPABILITY,
   CORE_CAPABILITY,
@@ -82,7 +83,15 @@ export class JmapClient {
     // A share-link guest's upload Session has FileNode only (#1715).
     const hasFileNodes = FILENODE_CAPABILITY in session.capabilities;
     const hasTasks = TASKS_CAPABILITY in session.capabilities;
-    if (!hasCalendars && !hasContacts && !hasNotes && !hasFileNodes && !hasTasks) {
+    const hasAccountSecurity = ACCOUNT_SECURITY_CAPABILITY in session.capabilities;
+    if (
+      !hasCalendars &&
+      !hasContacts &&
+      !hasNotes &&
+      !hasFileNodes &&
+      !hasTasks &&
+      !hasAccountSecurity
+    ) {
       throw new JmapRequestError(
         `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, or ${TASKS_CAPABILITY}`,
       );
