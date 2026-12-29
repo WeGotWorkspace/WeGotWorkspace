@@ -22,7 +22,6 @@ import {
   type MailWindows,
 } from "@/lib/offline/core/storage-policy";
 import { daysAgo, FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
-import type { JmapMailboxRecord } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
   countOutsideMailWindows,
   measureMailStore,
@@ -106,7 +105,7 @@ describe("mail mirror", () => {
     const result = await syncMailAccount(username, server.account, server.call, {
       windows: { previews: "1y", full: "1m" },
     });
-    expect(result).toMatchObject({ changed: true, done: true });
+    expect(result).toEqual({ changed: true, done: true });
     const stored = await readMailEmails(username, server.accountId);
     expect(stored.map((email) => email.id)).toEqual([recent.id]);
     expect(stored[0].keywords).toEqual({ $flagged: true });
