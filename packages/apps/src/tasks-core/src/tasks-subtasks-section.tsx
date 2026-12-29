@@ -177,11 +177,22 @@ export function TasksParentSelect({
   onChange: (parentUid: string | null) => void;
   onOpenParent?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [armed, setArmed] = useState(false);
   const current = parentUid ? options.find((task) => task.uid === parentUid) : undefined;
   const value = current?.uid ?? NO_PARENT;
+  // Radix renders every item even while the menu is closed (#3267): it needs them for
+  // typeahead on the focused trigger. The whole list mounts only while the trigger has
+  // focus or the menu is open; otherwise just "None" and the current parent.
+  const listed = armed ? options : current ? [current] : [];
   const select = (
     <Select
       value={value}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setArmed(true);
+      }}
       onValueChange={(next) => {
         if (next === value) return;
         onChange(next === NO_PARENT ? null : next);
@@ -193,12 +204,16 @@ export function TasksParentSelect({
         aria-label={L.subtaskOf}
         disabled={disabled}
         label={current ? taskListTitle(current, L.untitledTask) : L.noParentTask}
+        onFocus={() => setArmed(true)}
+        onBlur={() => {
+          if (!open) setArmed(false);
+        }}
       />
       <SelectContent className={TASK_FIELD_SELECT_CONTENT_CLASS}>
         <SelectItem value={NO_PARENT} className={TASK_FIELD_SELECT_ITEM_CLASS}>
           {L.noParentTask}
         </SelectItem>
-        {options.map((task) => (
+        {listed.map((task) => (
           <SelectItem key={task.id} value={task.uid!} className={TASK_FIELD_SELECT_ITEM_CLASS}>
             {taskListTitle(task, L.untitledTask)}
           </SelectItem>
