@@ -107,11 +107,8 @@ describe("markShellEntries", () => {
     ]);
   });
 
-  it("refuses to guess when the app bundle was never seen", () => {
-    expect(() => markShellEntries(entries, null)).toThrow(/shell is unknown/);
-  });
-
-  it("passes the dev worker's empty precache through", () => {
+  it("changes nothing when no app bundle was seen (Storybook, the dev worker)", () => {
+    expect(markShellEntries(entries, null)).toEqual(entries);
     expect(markShellEntries([], null)).toEqual([]);
   });
 
@@ -133,5 +130,21 @@ describe("shellPrecachePlugin", () => {
     ]);
     expect(manifest[0]).toEqual({ url: "index.html", revision: "r", size: 1, shell: true });
     expect(manifest[1].shell).toBeUndefined();
+  });
+
+  it("leaves a Storybook build alone: iframe.html, no index.html", async () => {
+    const { plugin, transform } = shellPrecachePlugin();
+    plugin.writeBundle(
+      {},
+      bundleOf(
+        asset("iframe.html", `<script type="module" src="./assets/iframe-a.js"></script>`),
+        chunk("assets/iframe-a.js", { isEntry: true }),
+      ),
+    );
+    const entries = [
+      { url: "iframe.html", revision: "r", size: 1 },
+      { url: "assets/iframe-a.js", revision: null, size: 1 },
+    ];
+    await expect(transform(entries)).resolves.toEqual({ manifest: entries });
   });
 });
