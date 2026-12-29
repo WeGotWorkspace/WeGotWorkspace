@@ -264,8 +264,8 @@ final class JmapCapabilities
 
     /**
      * Vendor chat account-level capability. Session-level value is the empty
-     * object. Mutations stay on REST /chat/* (get/changes only — the client
-     * never calls ChatChannel/set or ChatMessage/set).
+     * object. ChatChannel/set and ChatMessage/set carry every chat write; the
+     * REST /chat writes are deprecated.
      *
      * @return array<string, mixed>
      */

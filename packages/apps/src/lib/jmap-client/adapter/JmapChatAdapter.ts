@@ -23,7 +23,7 @@ export type JmapChatAdapterOptions = {
 /**
  * Inbound-only JMAP adapter: ChatChannel/ChatMessage `/changes` →
  * `/get` changed ids, all in one request per round ({@link pullChangesRound},
- * #2986). Mutations stay on REST `/chat/*`. Chat volume makes
+ * #2986). Writes go through `ChatMessage/set` / `ChatChannel/set` (`meet-chat-jmap.ts`). Chat volume makes
  * `hasMoreChanges` real, so the round is followed up until it clears.
  */
 export class JmapChatAdapter extends JmapInboundAdapter {
