@@ -23,12 +23,15 @@ use App\Services\Mail\Mime\MimeParser;
 class MailMessageIndexer
 {
     public const HEADER_FIELDS = [
-        'MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES', 'SUBJECT', 'FROM', 'TO', 'CC', 'BCC', 'REPLY-TO', 'DATE', 'CONTENT-TYPE',
+        'MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES', 'SUBJECT', 'FROM', 'TO', 'CC', 'BCC', 'REPLY-TO', 'DATE', 'CONTENT-TYPE', 'CONTENT-TRANSFER-ENCODING',
     ];
 
     private const CHUNK = 200;
 
     private const PREVIEW_BYTES = 6144;
+
+    /** The second, longer read for a message whose first bytes held no text. */
+    private const LONG_PREVIEW_BYTES = 65_536;
 
     public function __construct(
         private readonly MailChangeLog $log,
@@ -48,7 +51,7 @@ class MailMessageIndexer
         foreach (array_chunk($uids, self::CHUNK) as $chunk) {
             $set = implode(',', $chunk);
             $metas = $client->fetchMeta($set, self::HEADER_FIELDS)->messages;
-            $heads = $client->textHeads(array_keys($metas), self::PREVIEW_BYTES);
+            $heads = $this->heads($client, $metas);
             foreach ($chunk as $uid) {
                 $meta = $metas[$uid] ?? null;
                 if ($meta === null || $meta->hasFlag('\\Deleted')) {
@@ -65,6 +68,48 @@ class MailMessageIndexer
         return $added;
     }
 
+    /**
+     * A newsletter's first bytes can be all `<head>` (meta tags and CSS): no text to show. Those
+     * few messages are read again further in, so their row gets a line instead of nothing.
+     *
+     * @param  array<int, ImapMessageMeta>  $metas
+     * @param  array<int, string>  $heads
+     * @return array<int, string>
+     */
+    /**
+     * The first bytes of each message's body, for its preview.
+     *
+     * @param  array<int, ImapMessageMeta>  $metas  by UID, with at least the Content-Type header
+     * @return array<int, string>
+     */
+    public function heads(ImapClient $client, array $metas): array
+    {
+        if ($metas === []) {
+            return [];
+        }
+
+        return $this->longerHeadsWhereEmpty($client, $metas, $client->textHeads(array_keys($metas), self::PREVIEW_BYTES));
+    }
+
+    private function longerHeadsWhereEmpty(ImapClient $client, array $metas, array $heads): array
+    {
+        $empty = [];
+        foreach ($heads as $uid => $head) {
+            if (strlen($head) < self::PREVIEW_BYTES) {
+                continue;
+            }
+            $meta = $metas[$uid] ?? null;
+            if ($meta !== null && self::previewOf($meta, $head)[0] === '') {
+                $empty[] = $uid;
+            }
+        }
+        if ($empty === []) {
+            return $heads;
+        }
+
+        return array_replace($heads, $client->textHeads($empty, self::LONG_PREVIEW_BYTES));
+    }
+
     private function add(MailAccount $account, MailMailbox $mailbox, ImapMessageMeta $meta, string $head): void
     {
         $headers = $meta->headers ?? new MailHeaders([]);
@@ -72,7 +117,7 @@ class MailMessageIndexer
         $references = MailThreading::ids(implode(' ', $headers->all('references')));
         $inReplyTo = MailThreading::ids($headers->first('in-reply-to'));
         $thread = $this->threading->threadFor($account, $messageId, $references, $inReplyTo);
-        [$preview, $hasAttachment] = self::preview((string) ($headers->first('content-type') ?? 'text/plain'), $head);
+        [$preview, $hasAttachment] = self::previewOf($meta, $head);
         $subject = MimeHeaderValue::decodeWords((string) $headers->first('subject'));
         $from = MailAddressList::parse($headers->first('from'));
         $to = MailAddressList::parse($headers->first('to'));
@@ -120,14 +165,33 @@ class MailMessageIndexer
      *
      * @return array{string, bool}
      */
-    public static function preview(string $contentType, string $head): array
+    /**
+     * The preview of a message from its fetched headers and the first bytes of its body.
+     *
+     * @return array{string, bool}
+     */
+    public static function previewOf(ImapMessageMeta $meta, string $head): array
+    {
+        return self::preview(
+            (string) ($meta->headers?->first('content-type') ?? 'text/plain'),
+            $head,
+            (string) ($meta->headers?->first('content-transfer-encoding') ?? ''),
+        );
+    }
+
+    public static function preview(string $contentType, string $head, string $transferEncoding = ''): array
     {
         $type = strtolower(trim(explode(';', $contentType, 2)[0]));
-        $part = MimeParser::parse('Content-Type: '.$contentType."\r\n\r\n".$head);
+        // A message of one part carries its Content-Transfer-Encoding in the message's own
+        // headers: without it a quoted-printable body would show as `=E2=80=8C`.
+        $encoding = trim($transferEncoding) !== '' ? 'Content-Transfer-Encoding: '.trim($transferEncoding)."\r\n" : '';
+        $part = MimeParser::parse('Content-Type: '.$contentType."\r\n".$encoding."\r\n".$head);
         $parts = new JmapBodyParts($part);
         $preview = $parts->preview();
         if ($preview === '' && str_starts_with($type, 'text/')) {
-            $preview = HtmlText::preview($type === 'text/html' ? HtmlText::toText($head) : $head);
+            $preview = HtmlText::preview(
+                $type === 'text/html' || HtmlText::looksLikeHtml($head) ? HtmlText::toText($head) : $head,
+            );
         }
         $hasAttachment = $type === 'multipart/mixed' || $parts->hasAttachment()
             || ($type !== '' && ! str_starts_with($type, 'text/') && ! str_starts_with($type, 'multipart/'));

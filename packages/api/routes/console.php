@@ -2,6 +2,7 @@
 
 use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\MailAccount;
 use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
@@ -38,6 +39,7 @@ use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Jmap\Push\PushTypesDocs;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\LinkPreviews\LinkPreviewService;
+use App\Services\Mail\Index\MailPreviewRepair;
 use App\Services\Mail\Later\MailDueWork;
 use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Meet\MeetReservationService;
@@ -724,6 +726,19 @@ Artisan::command('wgw:mail:fetch', function (MailFetcher $fetcher): int {
 
     return Command::SUCCESS;
 })->purpose('Fetch new mail for the mail accounts whose turn has come (#401); the mail push source rings the readers');
+
+Artisan::command('wgw:mail:repair-previews {--account= : Only this mail account id}', function (MailPreviewRepair $repair): int {
+    $accounts = MailAccount::query()->when($this->option('account'), fn ($query, $id) => $query->whereKey((int) $id))->get();
+    $total = 0;
+    foreach ($accounts as $account) {
+        $changed = $repair->repair($account);
+        $total += $changed;
+        $this->line(sprintf('Account %d: %d preview(s) made again.', $account->id, $changed));
+    }
+    $this->info(sprintf('Made %d preview(s) again.', $total));
+
+    return Command::SUCCESS;
+})->purpose('Make list previews again where they may show a sender\'s CSS or markup (#401)');
 
 Artisan::command('wgw:notify:due-alarms', function (AlertDueScheduler $scheduler): int {
     $fired = $scheduler->scan();
