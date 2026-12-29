@@ -1,18 +1,17 @@
+// An open Settings → Calendar pane re-reads on push when another device changes the working hours.
+//
+// The open tab is the only tab of its browser context, so no BroadcastChannel reaches it: the
+// change is made over JMAP from the test process, as another device would. Only the
+// `CalendarSettings` push source can deliver it.
+//
+// Bound: 8 s. No poll runs while push is connected (#2582).
 import { expect, test, type BrowserContext } from "./helpers/live-test";
-import { openUser, OWNER, type Tab } from "./helpers/live-matrix";
+import { openUser, OWNER } from "./helpers/live-matrix";
 import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
-
-/**
- * #3228: an open Settings → Calendar pane follows a change made on another device, on push.
- * The change is saved over JMAP from outside the browser context, so no BroadcastChannel
- * carries it: only the `CalendarSettings` live source (push types `WorkingHours`,
- * `AvailabilitySettings`, `CalendarReplyMailbox`) can make the pane read it again.
- *
- * Bound: 8 s. No poll runs while push is connected (#2582), so only push can deliver it.
- */
 
 const PUSH_BOUND_MS = 8_000;
 const SWITCH = "Use working hours";
+
 const DEFAULTS = {
   enabled: false,
   timeZone: null,
@@ -21,7 +20,7 @@ const DEFAULTS = {
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
-test("working hours saved on another device show in the open settings pane on push", async ({
+test("working hours changed on another device show in the open pane on push", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -33,7 +32,7 @@ test("working hours saved on another device show in the open settings pane on pu
       predicate: (response) => /\/jmap\/events\//.test(response.url()) && response.status() === 200,
       timeout: 30_000,
     });
-    const tab = (await context.newPage()) as Tab;
+    const tab = await context.newPage();
     await tab.goto("/settings/calendar");
     await expect(tab.getByRole("switch", { name: SWITCH })).toHaveAttribute(
       "aria-checked",
@@ -45,25 +44,20 @@ test("working hours saved on another device show in the open settings pane on pu
       if (frame === tab.mainFrame()) navigations += 1;
     });
 
-    // Another device: on, Monday from 08:00.
     const sentAt = Date.now();
     await saveCalendarSetting("WorkingHours", {
       enabled: true,
-      timeZone: "Europe/Amsterdam",
-      days: [
-        { day: 1, start: "08:00", end: "17:00" },
-        ...[2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" })),
-      ],
+      timeZone: "Europe/Berlin",
+      days: DEFAULTS.days.map((d) => (d.day === 1 ? { ...d, start: "08:00" } : d)),
     });
-
-    const timeout = Math.max(1, PUSH_BOUND_MS - (Date.now() - sentAt));
+    const left = () => Math.max(1, PUSH_BOUND_MS - (Date.now() - sentAt));
     await expect(tab.getByRole("switch", { name: SWITCH })).toHaveAttribute(
       "aria-checked",
       "true",
-      { timeout },
+      { timeout: left() },
     );
     await expect(tab.getByRole("textbox", { name: "Monday start" })).toHaveValue("08:00", {
-      timeout: Math.max(1, PUSH_BOUND_MS - (Date.now() - sentAt)),
+      timeout: left(),
     });
     expect(navigations, "the tab never reloaded").toBe(0);
   } finally {

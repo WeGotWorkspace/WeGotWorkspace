@@ -98,14 +98,6 @@ final class WgwApiRateLimiters
     }
 
     /**
-     * Seconds until the account's `wgw-api` bucket has room again (at least 1).
-     */
-    public static function apiRetryAfter(string $username): int
-    {
-        return max(1, RateLimiter::availableIn(md5(self::API.'user:'.$username)));
-    }
-
-    /**
      * One scan budget for every caller of unified search, including MCP tools.
      */
     public static function consumeSearch(string $username): void

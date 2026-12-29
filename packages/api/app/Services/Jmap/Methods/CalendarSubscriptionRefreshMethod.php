@@ -8,7 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Calendars\CalendarSubscriptionService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
-use App\Services\Jmap\JmapWriteCharge;
+use App\Services\Jmap\Methods\Concerns\ChargesApiObjects;
 use App\Services\Jmap\Methods\Concerns\ServesComputedList;
 
 /**
@@ -18,6 +18,7 @@ use App\Services\Jmap\Methods\Concerns\ServesComputedList;
  */
 final class CalendarSubscriptionRefreshMethod implements JmapMethodInterface
 {
+    use ChargesApiObjects;
     use ServesComputedList;
 
     /** Each refresh fetches a remote feed: keep one call short. */
@@ -48,9 +49,12 @@ final class CalendarSubscriptionRefreshMethod implements JmapMethodInterface
         }
         $refreshed = $notRefreshed = [];
         foreach ($ids as $id) {
+            if (! $this->chargeApiObject($username)) {
+                $notRefreshed[$id] = self::budgetSpent();
+
+                continue;
+            }
             try {
-                // Each id fetches its feed again: it costs a REST write.
-                JmapWriteCharge::charge($username);
                 $refreshed[$id] = $this->subscriptions->refresh($username, $id);
             } catch (ApiHttpException $e) {
                 $notRefreshed[$id] = self::setError($e);

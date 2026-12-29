@@ -30,11 +30,11 @@ final class CalendarSchedulingInbox
     ) {}
 
     /**
-     * The inbox now, in server order, and its state. The state is read first: an
-     * invitation that lands between the two reads then rings the next push round
-     * instead of hiding behind a state that already counts it. Reading the list drops
-     * cancelled and duplicate invitations, as the REST list did; that moves the state
-     * too, and the extra ring's /changes diffs against the list remembered here.
+     * The inbox now, in server order, and its state. Reading it drops cancelled and
+     * duplicate invitations, as the REST list did. The state is read first: an
+     * invitation that lands between the two reads is then in the list but not in the
+     * state, so the next push round rings for it. A state gone stale by that cleanup
+     * costs one more, correct `/changes`.
      *
      * @return array{state: string, list: list<array<string, mixed>>}
      */

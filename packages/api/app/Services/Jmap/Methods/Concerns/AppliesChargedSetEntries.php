@@ -7,16 +7,30 @@ namespace App\Services\Jmap\Methods\Concerns;
 use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Services\Jmap\JmapSetErrors;
-use App\Services\Jmap\JmapWriteCharge;
 
 /**
  * One /set entry at a time, with the REST write budget: the request was
- * counted once on `wgw-api`, and every write after the first in the whole request
- * costs one more hit ({@see JmapWriteCharge}, {@see WgwApiRateLimiters::consumeApiObject()}),
- * as it would as its own REST call. A spent budget is a `rateLimit` SetError for that object only.
+ * counted once on `wgw-api`, and every object after the first in the whole request (across /set calls) costs one more
+ * hit ({@see WgwApiRateLimiters::consumeApiObject()}), as it would as its own
+ * REST call. A spent budget is a `rateLimit` SetError for that object only.
  */
 trait AppliesChargedSetEntries
 {
+    private const CHARGED_ENTRIES_ATTRIBUTE = 'jmap.chargedSetEntries';
+
+    /**
+     * The count of chat writes so far in this HTTP request, across every
+     * /set call of it: the first rides on the request's own `wgw-api` hit.
+     */
+    private function nextChargedEntry(): int
+    {
+        $request = request();
+        $n = (int) $request->attributes->get(self::CHARGED_ENTRIES_ATTRIBUTE, 0);
+        $request->attributes->set(self::CHARGED_ENTRIES_ATTRIBUTE, $n + 1);
+
+        return $n;
+    }
+
     /**
      * @template T
      *
@@ -25,7 +39,7 @@ trait AppliesChargedSetEntries
      */
     private function applyCharged(string $username, callable $write): array
     {
-        if (! JmapWriteCharge::allows($username)) {
+        if ($this->nextChargedEntry() > 0 && ! WgwApiRateLimiters::consumeApiObject($username)) {
             return [null, ['type' => 'rateLimit', 'description' => 'Too many requests.']];
         }
         try {

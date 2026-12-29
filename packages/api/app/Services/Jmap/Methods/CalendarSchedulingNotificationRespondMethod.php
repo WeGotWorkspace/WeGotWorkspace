@@ -10,7 +10,7 @@ use App\Services\Calendars\CalendarSchedulingInbox;
 use App\Services\Calendars\CalendarSchedulingNotificationService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
-use App\Services\Jmap\JmapWriteCharge;
+use App\Services\Jmap\Methods\Concerns\ChargesApiObjects;
 use App\Services\Jmap\Methods\Concerns\ServesComputedList;
 
 /**
@@ -23,6 +23,7 @@ use App\Services\Jmap\Methods\Concerns\ServesComputedList;
  */
 final class CalendarSchedulingNotificationRespondMethod implements JmapMethodInterface
 {
+    use ChargesApiObjects;
     use ServesComputedList;
 
     private const STATUSES = ['accepted', 'tentative', 'declined'];
@@ -75,9 +76,10 @@ final class CalendarSchedulingNotificationRespondMethod implements JmapMethodInt
             throw new JmapMethodException('invalidArguments', 'scope must be this or future.');
         }
 
+        if (! $this->chargeApiObject($username)) {
+            throw new JmapMethodException('serverUnavailable', 'Too many requests.', ['retryAfter' => 60]);
+        }
         try {
-            // An answer mails the organizer: it costs a REST write.
-            JmapWriteCharge::charge($username);
             $notification = $this->notifications->respond($username, $id, $payload);
         } catch (ApiHttpException $e) {
             throw self::methodError($e);

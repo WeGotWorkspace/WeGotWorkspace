@@ -7,7 +7,7 @@ namespace App\Services\Jmap\Methods;
 use App\Exceptions\ApiHttpException;
 use App\Services\Calendars\CalendarSubscriptionService;
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\JmapWriteCharge;
+use App\Services\Jmap\Methods\Concerns\ChargesApiObjects;
 use App\Services\Jmap\Methods\Concerns\ServesComputedList;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 
@@ -19,6 +19,7 @@ use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
  */
 final class CalendarSubscriptionSetMethod implements JmapMethodInterface
 {
+    use ChargesApiObjects;
     use ServesComputedList;
     use ValidatesSetArguments;
 
@@ -50,9 +51,12 @@ final class CalendarSubscriptionSetMethod implements JmapMethodInterface
         $created = $notCreated = $notUpdated = $notDestroyed = [];
         $destroyed = [];
         foreach ($create as $creationId => $draft) {
+            if (! $this->chargeApiObject($username)) {
+                $notCreated[(string) $creationId] = self::budgetSpent();
+
+                continue;
+            }
             try {
-                // Each create fetches a URL the caller chose: it costs a REST write.
-                JmapWriteCharge::charge($username);
                 $created[(string) $creationId] = $this->subscriptions->create($username, $this->createPayload($draft));
             } catch (ApiHttpException $e) {
                 $notCreated[(string) $creationId] = self::setError($e);
@@ -65,8 +69,12 @@ final class CalendarSubscriptionSetMethod implements JmapMethodInterface
             if (! is_string($id) || $id === '') {
                 continue;
             }
+            if (! $this->chargeApiObject($username)) {
+                $notDestroyed[$id] = self::budgetSpent();
+
+                continue;
+            }
             try {
-                JmapWriteCharge::charge($username);
                 $this->subscriptions->destroy($username, $id);
                 $destroyed[] = $id;
             } catch (ApiHttpException $e) {
