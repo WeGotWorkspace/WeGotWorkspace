@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { CalendarEventDialog } from "@/calendar-core/src/calendar-event-dialog";
 import {
   calendarEventFormIsValid,
