@@ -143,6 +143,14 @@ final class JmapProjectMethodsTest extends WgwDatabaseTestCase
         $this->assertSame(0, $this->jmap('dave', 'Project/query', ['filter' => ['teamSlug' => 't2']])['total']);
     }
 
+    public function test_query_changes_cannot_be_calculated(): void
+    {
+        foreach (['Project/queryChanges', 'ProjectCollaborator/queryChanges'] as $method) {
+            $response = $this->send('dave', [[$method, ['sinceQueryState' => 'x'], 'q']])->json('methodResponses.0.1.type');
+            $this->assertSame('cannotCalculateChanges', $response);
+        }
+    }
+
     public function test_query_refuses_a_sort_and_an_unknown_filter(): void
     {
         $sort = $this->send('dave', [['Project/query', ['sort' => [['property' => 'name']]], 'q']])->json('methodResponses.0.1.type');

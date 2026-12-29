@@ -127,10 +127,12 @@ final class OwnershipRegistry
             'Project/get',
             'Project/changes',
             'Project/query',
+            'Project/queryChanges',
             'Project/set',
             'ProjectCollaborator/get',
             'ProjectCollaborator/changes',
             'ProjectCollaborator/query',
+            'ProjectCollaborator/queryChanges',
             'ProjectCollaborator/set',
             'ProjectPerson/get',
         ] as $method) {

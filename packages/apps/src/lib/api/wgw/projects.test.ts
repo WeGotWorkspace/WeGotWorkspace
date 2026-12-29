@@ -258,6 +258,22 @@ describe("createWgwProjectOperations", () => {
       ]);
     });
 
+    it("reads the whole list when more Projects changed than one Project/get takes", async () => {
+      const operations = operationsWith();
+      await operations.list();
+      const many = Array.from({ length: 501 }, (_, index) => `x${index}`);
+      answer = (name, args) =>
+        name === "Project/changes"
+          ? { newState: "S2", created: [], updated: many, destroyed: [] }
+          : defaultAnswer(name, args);
+      expect(await operations.list({ state: "S2" })).toEqual([project("p1")]);
+      expect(sent).toEqual([
+        "Project/query+Project/get",
+        "Project/changes",
+        "Project/query+Project/get",
+      ]);
+    });
+
     it("a write drops the shared list, so the next read asks the server for all of it", async () => {
       const operations = operationsWith();
       await operations.list();

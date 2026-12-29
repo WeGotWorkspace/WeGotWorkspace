@@ -10,6 +10,9 @@ const USING = ["urn:ietf:params:jmap:core", PROJECTS_CAPABILITY];
 /** One page of a `/query` (#3134): the app asks for a page at a time. */
 export const PROJECTS_PAGE_SIZE = 100;
 
+/** The most ids one `/get` accepts (`MAX_OBJECTS_IN_GET` on the server). */
+const MAX_OBJECTS_IN_GET = 500;
+
 /** REST reasons the server keeps in `wgw:reason` for a write refused because of the object's state. */
 const CONFLICTS = new Set([
   "archived",
@@ -168,6 +171,8 @@ async function changedSince(
   if (changed.length === 0) {
     return { state: changes.newState, list: kept };
   }
+  // `Project/get` refuses more ids than the server's bound: read the whole list instead.
+  if (changed.length > MAX_OBJECTS_IN_GET) return null;
   const [got] = await projectsJmap(deps, "Read projects", [["Project/get", { ids: changed }, "g"]]);
   const fresh = ((got?.list as Project[] | undefined) ?? []).filter((project) => !project.archived);
   return { state: changes.newState, list: [...kept, ...fresh] };

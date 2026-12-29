@@ -69,10 +69,12 @@ use App\Services\Jmap\Methods\ProjectChangesMethod;
 use App\Services\Jmap\Methods\ProjectCollaboratorChangesMethod;
 use App\Services\Jmap\Methods\ProjectCollaboratorGetMethod;
 use App\Services\Jmap\Methods\ProjectCollaboratorQueryMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryChangesMethod;
 use App\Services\Jmap\Methods\ProjectCollaboratorSetMethod;
 use App\Services\Jmap\Methods\ProjectGetMethod;
 use App\Services\Jmap\Methods\ProjectPersonGetMethod;
 use App\Services\Jmap\Methods\ProjectQueryMethod;
+use App\Services\Jmap\Methods\ProjectQueryChangesMethod;
 use App\Services\Jmap\Methods\ProjectSetMethod;
 use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
@@ -185,10 +187,12 @@ final class JmapMethodDispatcher
         ProjectGetMethod::class,
         ProjectChangesMethod::class,
         ProjectQueryMethod::class,
+        ProjectQueryChangesMethod::class,
         ProjectSetMethod::class,
         ProjectCollaboratorGetMethod::class,
         ProjectCollaboratorChangesMethod::class,
         ProjectCollaboratorQueryMethod::class,
+        ProjectCollaboratorQueryChangesMethod::class,
         ProjectCollaboratorSetMethod::class,
         ProjectPersonGetMethod::class,
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
