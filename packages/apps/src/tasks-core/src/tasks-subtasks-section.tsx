@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight, CircleDashed, Trash2, X } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { Badge } from "@/ui/badge";
@@ -178,20 +178,33 @@ export function TasksParentSelect({
   onOpenParent?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [armed, setArmed] = useState(false);
+  const typed = useRef({ text: "", at: 0 });
   const current = parentUid ? options.find((task) => task.uid === parentUid) : undefined;
   const value = current?.uid ?? NO_PARENT;
-  // Radix renders every item even while the menu is closed (#3267): it needs them for
-  // typeahead on the focused trigger. The whole list mounts only while the trigger has
-  // focus or the menu is open; otherwise just "None" and the current parent.
-  const listed = armed ? options : current ? [current] : [];
+  // Radix renders every item even while the menu is closed (#3267). The whole list mounts
+  // only while the menu is open; otherwise just "None" and the current parent. Typeahead
+  // on the closed trigger matches against `options` itself, without mounting items.
+  const listed = open ? options : current ? [current] : [];
+  const typeahead = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (open || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+    const buffer = typed.current;
+    if (event.key === " " && buffer.text === "") return;
+    event.preventDefault();
+    const now = Date.now();
+    buffer.text = (now - buffer.at > 700 ? "" : buffer.text) + event.key.toLowerCase();
+    buffer.at = now;
+    const starts = (text: string) => text.toLowerCase().startsWith(buffer.text);
+    const hit = options.find((task) => task.uid && starts(taskListTitle(task, L.untitledTask)));
+    const next = hit ? hit.uid! : starts(L.noParentTask) ? NO_PARENT : null;
+    if (next === null || next === value) return;
+    onChange(next === NO_PARENT ? null : next);
+  };
   const select = (
     <Select
       value={value}
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) setArmed(true);
       }}
       onValueChange={(next) => {
         if (next === value) return;
@@ -204,10 +217,7 @@ export function TasksParentSelect({
         aria-label={L.subtaskOf}
         disabled={disabled}
         label={current ? taskListTitle(current, L.untitledTask) : L.noParentTask}
-        onFocus={() => setArmed(true)}
-        onBlur={() => {
-          if (!open) setArmed(false);
-        }}
+        onKeyDown={typeahead}
       />
       <SelectContent className={TASK_FIELD_SELECT_CONTENT_CLASS}>
         <SelectItem value={NO_PARENT} className={TASK_FIELD_SELECT_ITEM_CLASS}>

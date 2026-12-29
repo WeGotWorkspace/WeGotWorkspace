@@ -222,7 +222,7 @@ describe("TasksParentSelect", () => {
     return { options, reads };
   }
 
-  it("renders no other task's option while closed and unfocused (#3267)", () => {
+  it("renders no other task's option while closed, focused or not (#3267)", () => {
     const { options, reads } = countedOptions(["Alpha", "Beta", "Zeta"]);
     render(<TasksParentSelect L={L} options={options} parentUid="beta" onChange={vi.fn()} />);
     expect(reads.get("Alpha")).toBeUndefined();
@@ -236,10 +236,28 @@ describe("TasksParentSelect", () => {
     render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={onChange} />);
     const trigger = screen.getByRole("combobox", { name: "Subtask of" });
     fireEvent.focus(trigger);
-    expect(reads.get("Zeta")).toBeGreaterThan(0);
     fireEvent.keyDown(trigger, { key: "z" });
     expect(onChange).toHaveBeenCalledWith("zeta");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryAllByRole("option")).toEqual([]);
+  });
+
+  it("lists every candidate when opened with the mouse", () => {
+    const { options } = countedOptions(["Alpha", "Beta", "Zeta"]);
+    render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={vi.fn()} />);
+    // jsdom has no pointer capture; Radix reads it on a pointer press.
+    HTMLElement.prototype.hasPointerCapture ??= () => false;
+    fireEvent.pointerDown(screen.getByRole("combobox", { name: "Subtask of" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "None",
+      "Alpha",
+      "Beta",
+      "Zeta",
+    ]);
   });
 
   it("lists every candidate when opened from the keyboard", () => {
