@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { adminAddTeamMember, adminCreateTeam, adminCreateUser, ensureAdmin } from "./admin-jmap";
-import { api, OWNER, passwordFor } from "./live-matrix";
+import { OWNER, passwordFor } from "./live-matrix";
 import { setTeamAdmin } from "./teams-jmap";
 import { addCollaborator, createProject } from "./projects-jmap";
 
