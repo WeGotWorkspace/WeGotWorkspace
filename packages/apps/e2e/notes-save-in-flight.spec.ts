@@ -7,10 +7,10 @@
 //
 // A title typed into an open note travels with the collab body save
 // (`PUT /notes/items/{id}`), not the metadata outbox. So these cases edit what
-// the outbox carries: tags, and the notebook a note lives in.
-import { expect, test, type Request, type Route } from "./helpers/live-test";
+// the outbox carries over JMAP (Note/set): tags, and the notebook a note lives in.
+import { expect, test, type Route } from "./helpers/live-test";
+import { createNoteJmap, deleteNoteJmap, isNoteCreate, isNoteUpdate } from "./helpers/notes-jmap";
 import {
-  api,
   converge,
   ensureTeamNotebook,
   listTitles,
@@ -37,12 +37,11 @@ const QUEUED_MS = 2_500;
 /** Room for the notebook move to land; it is sent at once since #1854. */
 const MOVE_UNDO_MS = 2_500;
 
-/** Counts answered metadata PATCHes of one note. */
+/** Counts answered metadata updates (Note/set) of one note. */
 function answeredPatches(tab: Tab, uid: string) {
   const answered = { count: 0 };
   tab.on("response", (response) => {
-    if (isMetadataPatch(response.request()) && response.url().includes(`/notes/items/${uid}`))
-      answered.count += 1;
+    if (isNoteUpdate(response.request(), uid)) answered.count += 1;
   });
   return answered;
 }
@@ -72,12 +71,6 @@ function gate() {
       ]),
     release,
   };
-}
-
-/** A metadata PATCH (tunnelled as POST with an override header). */
-function isMetadataPatch(request: Request): boolean {
-  const override = request.headers()["x-http-method-override"]?.toUpperCase();
-  return request.method() === "PATCH" || (request.method() === "POST" && override === "PATCH");
 }
 
 /** All Items, once the notebooks are listed: a note made before that has no notebook. */
@@ -145,11 +138,11 @@ test("create in flight: title and tags added meanwhile reach the server", async 
     await showAllItems(a);
 
     const create = gate();
-    await a.route("**/api/v1/notes/items", (route) =>
-      route.request().method() === "POST" ? create.hold(route) : route.continue(),
+    await a.route("**/api/v1/jmap", (route) =>
+      isNoteCreate(route.request()) ? create.hold(route) : route.fallback(),
     );
     await a.getByRole("button", { name: "New note" }).click();
-    await create.seen("the create POST");
+    await create.seen("the create");
     uid = new URL(a.url()).pathname.split("/").pop() ?? "";
     expect(uid).not.toBe("");
 
@@ -162,8 +155,8 @@ test("create in flight: title and tags added meanwhile reach the server", async 
 
     // The follow-up save of those edits: held too, while one more tag is added.
     const followUp = gate();
-    await a.route(`**/api/v1/notes/items/${uid}`, (route) =>
-      isMetadataPatch(route.request()) ? followUp.hold(route) : route.continue(),
+    await a.route("**/api/v1/jmap", (route) =>
+      isNoteUpdate(route.request(), uid) ? followUp.hold(route) : route.fallback(),
     );
     create.release();
     await followUp.seen("the update with the edits made during the create");
@@ -191,7 +184,7 @@ test("create in flight: title and tags added meanwhile reach the server", async 
   } finally {
     annotate(events);
     await context.close().catch(() => undefined);
-    if (uid) await api(OWNER, "DELETE", `/notes/items/${uid}`).catch(() => undefined);
+    if (uid) await deleteNoteJmap(uid).catch(() => undefined);
   }
 });
 
@@ -200,13 +193,7 @@ test("update in flight: a move back while the first move is saved wins", async (
   const events: string[] = [];
   const uid = crypto.randomUUID();
   const title = `in-flight move ${Date.now().toString(36)}`;
-  const created = await api(OWNER, "POST", "/notes/items", {
-    uid,
-    notebookId: PRIVATE_NOTEBOOK,
-    title,
-    body: "",
-  });
-  expect(created.status).toBe(201);
+  await createNoteJmap({ uid, notebookId: PRIVATE_NOTEBOOK, title, body: "" });
   const context = await openUser(browser, OWNER);
   try {
     const a = await openNotesTab(context, OWNER, "A", events);
@@ -217,8 +204,8 @@ test("update in flight: a move back while the first move is saved wins", async (
 
     const answered = answeredPatches(a, uid);
     const save = gate();
-    await a.route(`**/api/v1/notes/items/${uid}`, (route) =>
-      isMetadataPatch(route.request()) ? save.hold(route) : route.continue(),
+    await a.route("**/api/v1/jmap", (route) =>
+      isNoteUpdate(route.request(), uid) ? save.hold(route) : route.fallback(),
     );
     // Saved while offline, so it waits in the outbox; held once it is sent.
     await setTabOffline(a, true);
@@ -251,6 +238,6 @@ test("update in flight: a move back while the first move is saved wins", async (
   } finally {
     annotate(events);
     await context.close().catch(() => undefined);
-    await api(OWNER, "DELETE", `/notes/items/${uid}`).catch(() => undefined);
+    await deleteNoteJmap(uid).catch(() => undefined);
   }
 });

@@ -144,8 +144,9 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
+  // Project and ProjectCollaborator share one push state (urn:wgw:jmap:projects, #3226).
   Projects: {
-    pushTypes: ["Project"],
+    pushTypes: ["Project", "ProjectCollaborator"],
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },

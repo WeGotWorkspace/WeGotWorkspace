@@ -57,7 +57,7 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->projectChannel = (string) $project['resources']['channelId'];
         foreach ([$this->guest, $this->federated] as $collaborator) {
-            $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $collaborator])->assertCreated();
+            $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $collaborator])->assertCreated();
         }
         $this->projectId = (string) $project['id'];
     }
@@ -129,7 +129,7 @@ final class ProjectCollaboratorMeetTest extends WgwDatabaseTestCase
     public function test_a_removed_collaborator_is_out_of_the_call_at_the_next_poll(): void
     {
         $this->join($this->guest, $this->projectChannel, 'peer-guest')->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->projectId.'/collaborators/'.$this->guest)->assertSuccessful();
+        $this->asUser('bob')->projects()->removeCollaborator($this->projectId, $this->guest)->assertSuccessful();
 
         $this->as($this->guest)->getJson('/api/v1/rooms/'.$this->projectChannel.'/events?peerId=peer-guest')->assertForbidden();
         $this->join($this->guest, $this->projectChannel, 'peer-guest', self::KNOCK_PREFIX.'Gina')->assertForbidden()->assertProblem(...self::REFUSED);
