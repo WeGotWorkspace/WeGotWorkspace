@@ -54,8 +54,8 @@ import {
  *   ({@link pullChangesRound}). Opening Meet, a push wake and the backup poll all
  *   run this. With no cursor, or after `cannotCalculateChanges`, a snapshot lists
  *   the channels one `ChatChannel/query` page at a time and stores the current
- *   states; every channel's history is then
- *   listed again, because the changes before that state were never read.
+ *   states; every channel's history is then listed again, because the changes
+ *   before that state were never read.
  * - {@link pullChatHistories}: per channel `ChatMessage/query` (`inChannel`, the
  *   newest window through a negative `position`) and `ChatMessage/get` by result
  *   reference, for as many channels per request as `maxCallsInRequest` allows.

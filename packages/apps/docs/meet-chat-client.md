@@ -101,7 +101,8 @@ windows one request per `maxCallsInRequest / 2` channels. Open and receive stay
   back-reference per request, the first request also carrying
   `ChatMessage/get []` (the state). Each page is stored as it arrives, and
   `onChannels` runs after every page that more pages follow, so the sidebar
-  fills from the first page; up to 100 channels it is one request, as before. A `queryState` that moves between pages (a channel added, removed or
+  fills from the first page; up to 100 channels it is one request, as before.
+  A `queryState` that moves between pages (a channel added, removed or
   renamed) lists again from the first page. A cached channel no page listed is
   gone. The cursor is the first page's state, stored **before** any history is
   read, so a message posted during the history read comes with the next round.
