@@ -242,6 +242,7 @@ export const liveTierSpecs = [
   "tasks-list-pages",
   "tasks-list-windowed",
   "tasks-live-text",
+  "tasks-orphan-save",
   "tasks-push",
   "tasks-reload-queued-create",
   "tasks-subtasks-live",

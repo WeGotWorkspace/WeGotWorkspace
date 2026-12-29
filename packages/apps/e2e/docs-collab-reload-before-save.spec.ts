@@ -207,6 +207,10 @@ test("no extra save: the author saved, then closed a second later", async ({ bro
 
   await typeAndLetAuthorSave(author, other, apiPath, `SAVED-CLOSED-${stamp}`);
   await other.page.waitForTimeout(1_000);
+  // A real tab close runs pagehide, which removes the author's awareness state at once;
+  // closing the context alone would leave it to time out after 30 s.
+  await author.page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await other.page.waitForTimeout(1_000);
   await author.context.close();
   await other.page.waitForTimeout(PAST_QUIET_MS);
   expect(other.puts).toEqual([]);
