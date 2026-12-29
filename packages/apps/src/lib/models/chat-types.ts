@@ -49,8 +49,10 @@ export type ChatLinkPreview = {
 
 /** An image stored with the conversation; the message body is its caption. */
 export type ChatAttachment = {
-  /** FileNode id (`fn-…`) the image is read by. */
+  /** FileNode id (`fn-…`) the image is read by; empty until the message create stored it. */
   nodeId: string;
+  /** The sender's upload, before the message create stored it in the channel. */
+  blobId?: string;
   name: string;
   type: string;
   size: number;

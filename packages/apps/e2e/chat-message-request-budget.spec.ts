@@ -13,7 +13,7 @@ import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpe
  * member per message after the doorbell read: the sync round (4 JMAP), the
  * read marker (1.75), the inbox read (1.4), `notifications/ack` (0.75) and
  * `notifications/local-ack` (0.75). #2986 makes the round one request and lets
- * the read-marker post carry the inbox rows.
+ * the read marker carry the inbox rows.
  *
  * Manual measurement: `WGW_CHAT_REQUEST_BUDGET=1`, on a production preview
  * build, with `playwright.traffic.config.mjs` (it also reports the service
@@ -39,8 +39,9 @@ test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 });
 
 /** The follow-up a message causes, as counted in the spike's X8 cell. */
 const FOLLOW_UP = [
+  // The sync round and, since the JMAP chat writes, the read marker (`ChatChannel/set`).
   "POST /jmap",
-  // Sent as POST with a method override, like the other chat writes.
+  // Kept so a run against an older server still counts its read-marker post.
   "POST /chat/channels/:id/read-marker",
   "GET /notifications",
   "POST /notifications/ack",
