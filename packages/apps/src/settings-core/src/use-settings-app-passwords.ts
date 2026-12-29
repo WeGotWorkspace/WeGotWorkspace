@@ -181,7 +181,20 @@ export function useSettingsAppPasswords(
   }, [load]);
   useOnReconnect(() => void load(phase === "ready"));
   // Another tab or device created or revoked one: re-read quietly (#3229).
-  useLivePull("AppPasswords", () => load(true), { enabled: phase === "ready" });
+  // A failed read answers false, so the server rings again instead of leaving a stale list.
+  useLivePull(
+    "AppPasswords",
+    async () => {
+      const request = ++requestRef.current;
+      try {
+        const next = await ops.list();
+        if (request === requestRef.current) setRows(next);
+      } catch {
+        return false;
+      }
+    },
+    { enabled: phase === "ready" },
+  );
 
   const openCreate = () => {
     form.reset(EMPTY_FORM);

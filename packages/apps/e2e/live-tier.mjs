@@ -190,6 +190,7 @@ export const liveTierSpecs = [
   "rtc-idle-poll",
   "rtc-signal-names-mixed",
   "server-outage",
+  "settings-app-passwords-push",
   "settings-calendar-availability",
   "settings-calendar-working-hours",
   "settings-dialog-stays-open",
