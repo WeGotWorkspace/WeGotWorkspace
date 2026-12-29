@@ -171,6 +171,18 @@ describe("createDocsThreadsLiveClient over ThreadEntry (#3224)", () => {
     expect(wakeAfterWrite).toHaveBeenCalledTimes(3);
   });
 
+  it("reads a reply's thread to its end when it is longer than one query page", async () => {
+    const replies = Array.from({ length: 520 }, (_, i) =>
+      doc({ id: `R${String(i).padStart(3, "0")}`, parentId: "T1", body: `r${i}` }),
+    );
+    server.seed([root("T1"), ...replies]);
+
+    const replied = await client.reply(PATH, "T1", { id: "R999", body: "Last" });
+
+    expect(replied.messages).toHaveLength(522);
+    expect(replied.messages.at(-1)).toMatchObject({ id: "R999", body: "Last" });
+  });
+
   it("turns a refused write into a DocsThreadsRequestError with the REST status", async () => {
     server.seed([root("T1")]);
     server.refuse("T1", { type: "forbidden" });

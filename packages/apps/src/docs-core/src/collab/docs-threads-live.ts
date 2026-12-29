@@ -2,6 +2,7 @@ import { threadSetError, withThreads } from "@/lib/api/wgw/threads-jmap";
 import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
 import { documentWakeTargets } from "@/lib/live/wake/wake-targets";
 import type {
+  JmapThreadEntryPage,
   JmapThreadEntrySetArgs,
   JmapThreadsClient,
 } from "@/lib/jmap-client/threads/JmapThreadsClient";
@@ -27,16 +28,32 @@ function docsFilter(path: string, rootId?: string): JmapThreadEntryFilter {
 }
 
 /** Every entry of a document's threads, window by window. */
-async function allEntries(threads: JmapThreadsClient, path: string): Promise<JmapThreadEntry[]> {
+/** Every entry `filter` matches: `first`, then the windows after it, until `total` is read. */
+async function completeEntries(
+  threads: JmapThreadsClient,
+  filter: JmapThreadEntryFilter,
+  first: JmapThreadEntryPage,
+): Promise<JmapThreadEntry[]> {
   const entries: JmapThreadEntry[] = [];
-  let anchor: string | null = null;
+  let page = first;
   for (;;) {
-    const page = await threads.page(docsFilter(path), { anchor, limit: DOCS_THREADS_PAGE_SIZE });
     entries.push(...page.entries);
     const { ids, position, total } = page.query;
     if (ids.length === 0 || position + ids.length >= (total ?? 0)) return entries;
-    anchor = ids[ids.length - 1];
+    page = await threads.page(filter, {
+      anchor: ids[ids.length - 1],
+      limit: DOCS_THREADS_PAGE_SIZE,
+    });
   }
+}
+
+/** Every entry `filter` matches, read in windows of DOCS_THREADS_PAGE_SIZE. */
+async function allEntries(
+  threads: JmapThreadsClient,
+  filter: JmapThreadEntryFilter,
+): Promise<JmapThreadEntry[]> {
+  const first = await threads.page(filter, { limit: DOCS_THREADS_PAGE_SIZE });
+  return completeEntries(threads, filter, first);
 }
 
 function threadOf(entries: readonly JmapThreadEntry[], rootId: string): DocsFileThread | null {
@@ -75,9 +92,11 @@ async function writeThread(
     if (refused) throw threadSetError(`ThreadEntry/set ${phase}`, refused, docsThreadsError);
     const entry = phase === "create" ? set.created?.[key] : set.updated?.[key];
     const writtenRoot = entry?.id ? (entry.parentId ?? entry.id) : rootId;
-    if (writtenRoot === rootId && read) return threadOf(read.entries, rootId);
-    const reread = await threads.page(docsFilter(path, writtenRoot));
-    return threadOf(reread.entries, writtenRoot);
+    // The server caps a query page at maxObjectsInGet; a longer thread is read to its end.
+    if (writtenRoot === rootId && read) {
+      return threadOf(await completeEntries(threads, docsFilter(path, rootId), read), rootId);
+    }
+    return threadOf(await allEntries(threads, docsFilter(path, writtenRoot)), writtenRoot);
   });
   if (!thread) {
     throw new DocsThreadsRequestError("ThreadEntry/set: the thread is gone", 404, "not_found");
@@ -91,7 +110,9 @@ async function writeThread(
 export function createDocsThreadsLiveClient(): DocsThreadsClient {
   return {
     async list(path) {
-      const entries = await withThreads(docsThreadsError, (threads) => allEntries(threads, path));
+      const entries = await withThreads(docsThreadsError, (threads) =>
+        allEntries(threads, docsFilter(path)),
+      );
       return docsFileThreadsFromEntries(entries);
     },
     create(path, input) {
