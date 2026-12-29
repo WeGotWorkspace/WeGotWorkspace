@@ -50,9 +50,9 @@
     "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:tasks": {
-    "gzip": 479145,
-    "brotli": 410562,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 483942,
+    "brotli": 414714,
+    "reason": "Threads move from REST to JMAP (#3224): the JMAP threads client (JmapThreadsClient, thread-errors, threads-jmap) is bundled into Tasks for task comments (+4.7 KiB gzip). Measured from the CI build of #3286, 2026-12-29."
   },
   "total": {
     "gzip": 3046655,
