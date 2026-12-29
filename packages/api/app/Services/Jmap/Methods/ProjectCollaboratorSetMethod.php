@@ -8,7 +8,6 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Methods\Concerns\ProjectSetItems;
-use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 use App\Services\Projects\ProjectCollaborators;
 use App\Services\Projects\ProjectJmapState;
 
@@ -25,7 +24,6 @@ use App\Services\Projects\ProjectJmapState;
 final class ProjectCollaboratorSetMethod implements JmapMethodInterface
 {
     use ProjectSetItems;
-    use ValidatesSetArguments;
 
     private const CREATE_PROPERTIES = ['projectId', 'email', 'username', 'displayName'];
 
@@ -52,36 +50,22 @@ final class ProjectCollaboratorSetMethod implements JmapMethodInterface
 
     public function handle(string $username, array $args): array
     {
-        $oldState = $this->states->stateFor($username);
-        $this->guardIfInState($args, $oldState);
-        [$create, $update, $destroy] = $this->setOperations($args);
-
-        $created = [];
-        $notCreated = [];
-        foreach ($create as $creationId => $payload) {
-            $this->apply($notCreated, (string) $creationId, function () use ($username, $payload, &$created, $creationId): void {
-                $this->external->assertNotExternal($username, 'Project collaborators');
-                $created[(string) $creationId] = $this->create($username, $payload);
-            });
-        }
-
+        [$oldState, $create, $update, $destroy] = $this->openSet($this->states, $username, $args);
+        // A collaborator has nothing to change: every update is refused.
         $notUpdated = [];
         foreach (array_keys($update) as $id) {
             $notUpdated[(string) $id] = ['type' => 'forbidden', 'description' => 'A collaborator has nothing to change. Remove and add them again.'];
         }
 
-        $destroyed = [];
-        $notDestroyed = [];
-        foreach ($destroy as $id) {
-            if (! is_string($id) || $id === '') {
-                continue;
-            }
-            $this->apply($notDestroyed, $id, function () use ($username, $id, &$destroyed): void {
-                $this->external->assertNotExternal($username, 'Project collaborators');
-                $this->collaborators->removeById($username, $id);
-                $destroyed[] = $id;
-            });
-        }
+        [$created, $notCreated] = $this->eachEntry($create, function (string $creationId, mixed $payload) use ($username): array {
+            $this->external->assertNotExternal($username, 'Project collaborators');
+
+            return $this->create($username, $payload);
+        });
+        [$destroyed, $notDestroyed] = $this->eachDestroy($destroy, function (string $id) use ($username): void {
+            $this->external->assertNotExternal($username, 'Project collaborators');
+            $this->collaborators->removeById($username, $id);
+        });
 
         return $this->setResponse(
             $username,

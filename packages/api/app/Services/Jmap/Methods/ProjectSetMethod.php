@@ -8,7 +8,6 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Methods\Concerns\ProjectSetItems;
-use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 use App\Services\Projects\ProjectJmapState;
 use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectService;
@@ -29,7 +28,6 @@ use App\Services\Projects\ProjectService;
 final class ProjectSetMethod implements JmapMethodInterface
 {
     use ProjectSetItems;
-    use ValidatesSetArguments;
 
     private const CREATE_PROPERTIES = ['teamSlug', 'name', 'color'];
 
@@ -59,40 +57,18 @@ final class ProjectSetMethod implements JmapMethodInterface
 
     public function handle(string $username, array $args): array
     {
-        $oldState = $this->states->stateFor($username);
-        $this->guardIfInState($args, $oldState);
-        [$create, $update, $destroy] = $this->setOperations($args);
+        [$oldState, $create, $update, $destroy] = $this->openSet($this->states, $username, $args);
 
-        $created = [];
-        $notCreated = [];
-        foreach ($create as $creationId => $payload) {
-            $this->apply($notCreated, (string) $creationId, function () use ($username, $payload, &$created, $creationId): void {
-                $this->external->assertNotExternal($username, 'Project changes');
-                $payload = $this->object($payload, self::CREATE_PROPERTIES);
-                $created[(string) $creationId] = $this->projects->create($username, $payload);
-            });
-        }
+        [$created, $notCreated] = $this->eachEntry($create, function (string $creationId, mixed $payload) use ($username): array {
+            $this->external->assertNotExternal($username, 'Project changes');
 
-        $updated = [];
-        $notUpdated = [];
-        foreach ($update as $id => $patch) {
-            $this->apply($notUpdated, (string) $id, function () use ($username, $patch, &$updated, $id): void {
-                $updated[(string) $id] = $this->update($username, (string) $id, $this->object($patch, self::UPDATE_PROPERTIES));
-            });
-        }
-
-        $destroyed = [];
-        $notDestroyed = [];
-        foreach ($destroy as $id) {
-            if (! is_string($id) || $id === '') {
-                continue;
-            }
-            $this->apply($notDestroyed, $id, function () use ($username, $id, &$destroyed): void {
-                $this->external->assertNotExternal($username, 'Project changes');
-                $this->lifecycle->purge($username, $id);
-                $destroyed[] = $id;
-            });
-        }
+            return $this->projects->create($username, $this->object($payload, self::CREATE_PROPERTIES));
+        });
+        [$updated, $notUpdated] = $this->eachEntry($update, fn (string $id, mixed $patch): array => $this->update($username, $id, $this->object($patch, self::UPDATE_PROPERTIES)));
+        [$destroyed, $notDestroyed] = $this->eachDestroy($destroy, function (string $id) use ($username): void {
+            $this->external->assertNotExternal($username, 'Project changes');
+            $this->lifecycle->purge($username, $id);
+        });
 
         return $this->setResponse(
             $username,
