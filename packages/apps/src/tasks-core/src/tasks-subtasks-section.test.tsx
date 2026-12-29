@@ -232,7 +232,7 @@ describe("TasksParentSelect", () => {
   });
 
   it("keeps typeahead on the focused, closed trigger", () => {
-    const { options, reads } = countedOptions(["Alpha", "Beta", "Zeta"]);
+    const { options } = countedOptions(["Alpha", "Beta", "Zeta"]);
     const onChange = vi.fn();
     render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={onChange} />);
     const trigger = screen.getByRole("combobox", { name: "Subtask of" });
