@@ -315,7 +315,7 @@ export const relayTierSpecPattern = /rtc-relay\.spec\.ts/;
  * `playwright.pwa.config.mjs` runs it. Not part of the Storybook or live tier.
  */
 export const pwaTierSpecPattern =
-  /(drive-offline-tree|pwa-offline-reload|pwa-update-activates)\.spec\.ts/;
+  /(drive-offline-tree|pwa-offline-reload|pwa-route-before-fill|pwa-shell-fill-offline|pwa-update-activates)\.spec\.ts/;
 
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the

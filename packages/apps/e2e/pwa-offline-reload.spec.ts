@@ -1,9 +1,11 @@
-// Production build: app routes are lazy chunks (#1628), and the service worker
-// still precaches every chunk, so after one online visit each app opens offline,
+// Production build: app routes are lazy chunks (#1628). The service worker
+// installs the shell and fetches every other chunk in the background (#3275),
+// so after one online visit each app opens offline once that fill is done,
 // including an app that was never opened. Runs on `vite preview` through
 // `playwright.pwa.config.mjs`; the dev server registers no navigation route and
 // an empty precache, so the live tier cannot see this.
 import { expect, test } from "./helpers/live-test";
+import { waitForShellFillDone } from "./helpers/shell-fill";
 
 // App entry chunks; `calendar-<hash>.js` alone is shared code that Contacts imports.
 const OTHER_APP_CHUNK =
@@ -20,10 +22,13 @@ test("one cold visit to Contacts: Contacts reloads offline, and Calendar's code 
   await expect(page.getByRole("button", { name: "Refresh contacts" })).toBeEnabled({
     timeout: 60_000,
   });
-  // A worker controls the page only after install, and install finishes the precache.
+  // A worker controls the page only after install, and install caches the shell.
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, {
     timeout: 60_000,
   });
+  // The rest of the app code arrives through the paced background fill.
+  test.setTimeout(6 * 60_000);
+  await waitForShellFillDone(page);
 
   const cacheState = await page.evaluate(async () => {
     const precached = new Set<string>();
