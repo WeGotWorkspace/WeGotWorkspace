@@ -6,6 +6,7 @@ import { api, openUser, passwordFor, type Tab } from "./live-matrix";
 import { recordPushRequests, spyOnMesh } from "./mesh-spy";
 import { revealTask, showAllTasks, waitForTasks } from "./tasks-matrix";
 import { collaboratorWorld, ok, openGuest } from "./project-collaborators";
+import { getProject } from "./projects-jmap";
 
 /**
  * Room wakes from the apps (#2983), with four people:
@@ -220,7 +221,7 @@ export async function openWakeWorld(
   const own = (who: "lead" | Receiver) => options.browserFor?.[who] ?? browser;
   const base = await collaboratorWorld();
   const { run, lead, mate, project } = base;
-  const full = (await ok(api(lead, "GET", `/projects/${project.id}`))) as {
+  const full = (await ok(getProject(lead, project.id))) as {
     resources: { taskListId: string; channelId: string; driveFolderPath: string };
   };
   const taskTitle = `Wake task ${run}`;
