@@ -16604,6 +16604,8 @@
           "Notifications"
         ],
         "summary": "List inbox notifications",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/query + Notification/get on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16640,7 +16642,8 @@
             "$ref": "#/components/responses/JmapForbidden"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/ack": {
@@ -16650,6 +16653,8 @@
           "Notifications"
         ],
         "summary": "Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored.",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16678,7 +16683,7 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notifications ack-all" }
+        "x-wgw-cli": false
       }
     },
     "/notifications/local-ack": {
@@ -16688,6 +16693,8 @@
           "Notifications"
         ],
         "summary": "Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored.",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16716,7 +16723,7 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notifications local-ack-all" }
+        "x-wgw-cli": false
       }
     },
     "/notifications/{notificationId}/ack": {
@@ -16726,6 +16733,8 @@
           "Notifications"
         ],
         "summary": "Mark a notification as read",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16765,7 +16774,8 @@
             "$ref": "#/components/responses/JmapNotFound"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/{notificationId}/local-ack": {
@@ -16775,6 +16785,8 @@
           "Notifications"
         ],
         "summary": "Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push)",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16805,7 +16817,8 @@
             "$ref": "#/components/responses/JmapNotFound"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/push/vapid-public-key": {

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 use App\Models\Notification;
-use App\Models\NotificationDelivery;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Storage\StoragePaths;
@@ -28,7 +27,7 @@ final class NotificationAccessSweep
 
     public function __construct(
         private readonly DriveShareAuthorizer $authorizer,
-        private readonly NotificationInboxMarkers $markers,
+        private readonly NotificationChangeLog $changeLog,
         private readonly FileNodeIndexService $fileNodes,
         private readonly StoragePaths $paths,
     ) {}
@@ -49,31 +48,22 @@ final class NotificationAccessSweep
             $candidates[$reader][$path][] = $id;
         }
 
+        /** @var array<string, list<string>> $gone reader => row ids */
         $gone = [];
-        $principals = [];
         foreach ($candidates as $reader => $byPath) {
             $reader = (string) $reader;
             $may = $this->authorizer->mayViewMany(array_map('strval', array_keys($byPath)), ['username' => $reader, 'role' => 'user']);
             foreach ($byPath as $path => $ids) {
                 if (! ($may[(string) $path] ?? false)) {
-                    array_push($gone, ...$ids);
-                    $principals[$reader] = true;
+                    $gone[$reader] = [...($gone[$reader] ?? []), ...$ids];
                 }
             }
         }
-        $gone = array_values(array_unique($gone));
-        if ($gone === []) {
-            return 0;
-        }
-        NotificationDelivery::query()->whereIn('notification_id', $gone)->delete();
 
-        $deleted = Notification::query()->whereIn('id', $gone)->delete();
-        // A mass delete skips the model event that moves the marker; an open bell refetches on it.
-        foreach (array_keys($principals) as $principal) {
-            $this->markers->bump((string) $principal);
-        }
-
-        return $deleted;
+        return $this->changeLog->destroyByPrincipal(array_map(
+            static fn (array $ids): array => array_values(array_unique($ids)),
+            $gone,
+        ));
     }
 
     /**

@@ -10,6 +10,7 @@ export const USING = {
   tasks: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"],
   calendarInbox: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-inbox"],
   calendarSettings: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:calendar-settings"],
+  notifications: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
 };
 
 export async function jmap(client, using, calls) {
@@ -66,4 +67,13 @@ export async function tasksOnList(client, accountId, taskListId, properties) {
 /** Applies a JMAP patch to one task; throws when the server refuses it. */
 export async function updateTask(client, accountId, taskId, patch) {
   return setOk(await jmap1(client, USING.tasks, "Task/set", { accountId, update: { [taskId]: patch } }), "update task");
+}
+
+/** The newest 100 rows of a persona's notification inbox, newest first (what the bell and Home read). */
+export async function inboxRows(client, accountId) {
+  const [, [, got]] = await jmap(client, USING.notifications, [
+    ["Notification/query", { accountId, sort: [{ property: "createdAt", isAscending: false }], limit: 100 }, "q"],
+    ["Notification/get", { accountId, "#ids": { resultOf: "q", name: "Notification/query", path: "/ids" } }, "g"],
+  ]);
+  return got.list ?? [];
 }

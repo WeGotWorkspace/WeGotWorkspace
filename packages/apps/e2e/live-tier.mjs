@@ -166,6 +166,7 @@ export const liveTierSpecs = [
   "notifications-hidden-call",
   "notifications-inbox-poll",
   "notifications-inbox-push",
+  "notifications-jmap-sync",
   "notifications-read-batch",
   "notifications-time-zone",
   "notifications-toast",
