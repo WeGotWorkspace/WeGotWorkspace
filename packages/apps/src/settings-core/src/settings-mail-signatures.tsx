@@ -4,7 +4,8 @@ import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useResetOnOpen } from "@/hooks/use-reset-on-open";
-import { mailPrefsLabels as T, type MailSignature } from "@/lib/mail-prefs";
+import { mailPrefsLabels as T } from "@/lib/mail-prefs";
+import type { MailSignature } from "@/lib/mail/mail-signatures";
 import type { MailAccount } from "@/lib/models/mail-types";
 import {
   DropdownMenu,
@@ -34,6 +35,7 @@ type Editing = { signature: MailSignature; isNew: boolean } | null;
 /**
  * Settings → Mail → Signatures: the signatures you wrote, each with the mailboxes compose offers
  * it for. The first that fits a mailbox is the one compose starts with; compose can switch.
+ * They live in your account, so `readOnly` (offline) shows them without Edit or Delete.
  */
 export function SettingsMailSignatures({
   value,
@@ -41,10 +43,13 @@ export function SettingsMailSignatures({
   accounts,
   editing,
   onEditingChange,
+  readOnly = false,
 }: {
   value: readonly MailSignature[];
   onChange: (signatures: MailSignature[]) => void;
   accounts: readonly MailAccount[];
+  /** Offline: changing them needs a connection. */
+  readOnly?: boolean;
   /** Kept by the pane: its New signature button opens the same dialog. */
   editing: Editing;
   onEditingChange: (editing: Editing) => void;
@@ -59,7 +64,9 @@ export function SettingsMailSignatures({
 
   return (
     <>
-      {value.length === 0 ? (
+      {readOnly ? (
+        <p className="settings-mail-signatures__empty">{T.signaturesOffline}</p>
+      ) : value.length === 0 ? (
         <p className="settings-mail-signatures__empty">{T.signaturesEmpty}</p>
       ) : null}
       {value.map((signature) => (
@@ -76,6 +83,7 @@ export function SettingsMailSignatures({
               size="sm"
               label={T.signatureEdit}
               aria-label={`${T.signatureEdit}: ${signature.name}`}
+              disabled={readOnly}
               onClick={() => onEditingChange({ signature, isNew: false })}
             />
             <DropdownMenu>
@@ -84,6 +92,7 @@ export function SettingsMailSignatures({
                   type="button"
                   variant="ghost"
                   label={T.signatureMore(signature.name)}
+                  disabled={readOnly}
                   icon={<EllipsisVertical aria-hidden />}
                 />
               </DropdownMenuTrigger>

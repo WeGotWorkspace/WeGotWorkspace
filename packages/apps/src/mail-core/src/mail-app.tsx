@@ -12,6 +12,7 @@ import {
 import type { MailDriveAccess } from "@/lib/models/mail-types";
 import { openTabAt } from "@/lib/files/open-tab-at";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
+import { defaultMailSignatures } from "@/lib/api/wgw/mail-signatures";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -81,9 +82,13 @@ function createMailDriveAccess(username: string): MailDriveAccess {
  */
 export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
   const source = useMemo(() => given ?? createMailJmapSource(), [given]);
-  // The list behind Always from this sender: one copy, shared with Settings → Mail.
+  // The list behind Always from this sender and your signatures: one copy each, shared with Settings → Mail.
   const operations = useMemo(
-    () => ({ ...source.operations, imageSenders: defaultMailImageSenders() }),
+    () => ({
+      ...source.operations,
+      imageSenders: defaultMailImageSenders(),
+      signatures: defaultMailSignatures(),
+    }),
     [source],
   );
   const navigate = useNavigate();

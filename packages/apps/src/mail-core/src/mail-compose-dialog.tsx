@@ -1,3 +1,4 @@
+import type { MailSignature } from "@/lib/mail/mail-signatures";
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import {
@@ -38,6 +39,8 @@ export type MailComposeDialogProps = {
   /** Why the last save failed, shown with the form. */
   saveError?: string | null;
   accounts: readonly MailAccount[];
+  /** Your signatures: the picker offers those for the From mailbox. */
+  signatures?: readonly MailSignature[];
   contacts: readonly MailAddress[];
   L: MailUILabels;
   now: Date;
@@ -68,6 +71,7 @@ export function MailComposeDialog({
   saveState = "idle",
   saveError = null,
   accounts,
+  signatures,
   contacts,
   L,
   now,
@@ -153,6 +157,7 @@ export function MailComposeDialog({
                   latestDraft={latestDraft}
                   onChange={onFormChange}
                   accounts={accounts}
+                  signatures={signatures}
                   contacts={contacts}
                   L={L}
                   error={error ?? saveError}

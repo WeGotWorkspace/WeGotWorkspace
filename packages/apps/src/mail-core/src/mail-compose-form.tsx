@@ -3,7 +3,7 @@ import { Paperclip } from "lucide-react";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type { MailAccount, MailAddress, MailAttachment } from "@/lib/models/mail-types";
-import { defaultSignatureFor, signaturesFor, useMailPrefs } from "@/lib/mail-prefs";
+import { defaultSignatureFor, signaturesFor, type MailSignature } from "@/lib/mail/mail-signatures";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
 import { swapComposeSignature } from "@/mail-core/src/mail-compose-signature";
 import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
@@ -33,6 +33,8 @@ export type MailComposeFormProps = {
   latestDraft?: () => MailComposeDraft | null;
   onChange: (draft: MailComposeDraft) => void;
   accounts: readonly MailAccount[];
+  /** Your signatures (Settings → Mail): the picker offers those for the From mailbox. */
+  signatures?: readonly MailSignature[];
   contacts: readonly MailAddress[];
   L: MailUILabels;
   /** The send was refused: shown under the recipients. */
@@ -42,6 +44,8 @@ export type MailComposeFormProps = {
 
 /** The picker's value for no signature (Select items need a non-empty value). */
 const NO_SIGNATURE = "__none";
+
+const NO_SIGNATURES: readonly MailSignature[] = [];
 
 let attachmentCounter = 0;
 
@@ -65,6 +69,7 @@ export function MailComposeForm({
   latestDraft,
   onChange,
   accounts,
+  signatures = NO_SIGNATURES,
   contacts,
   L,
   error,
@@ -106,9 +111,8 @@ export function MailComposeForm({
   );
 
   // Your signatures (Settings → Mail): the picker offers those for the From mailbox.
-  const prefs = useMailPrefs();
   const signatureText = (id: string | null | undefined) =>
-    prefs.signatures.find((signature) => signature.id === id)?.text ?? null;
+    signatures.find((signature) => signature.id === id)?.text ?? null;
   const chooseSignature = (id: string | null) => {
     const from = signatureText(current().signatureId);
     patch({ signatureId: id });
@@ -119,10 +123,12 @@ export function MailComposeForm({
     patch({ accountId });
     // A signature that is not for the new mailbox gives way to that mailbox's first one.
     if (signatureId === undefined) return;
-    const fits = signaturesFor(prefs, accountId).some((signature) => signature.id === signatureId);
-    if (!fits) chooseSignature(defaultSignatureFor(prefs, accountId)?.id ?? null);
+    const fits = signaturesFor(signatures, accountId).some(
+      (signature) => signature.id === signatureId,
+    );
+    if (!fits) chooseSignature(defaultSignatureFor(signatures, accountId)?.id ?? null);
   };
-  const offered = signaturesFor(prefs, draft.accountId);
+  const offered = signaturesFor(signatures, draft.accountId);
   const from = accounts.find((account) => account.id === draft.accountId);
   const fromLabel = from ? `${from.name} <${from.address}>` : "";
   const signatureLabel =

@@ -436,6 +436,7 @@ function MailWorkspaceScoped({
       <MailComposeWindow
         store={composer.composeStore}
         accounts={data.accounts}
+        signatures={shell.signatures}
         contacts={data.contacts}
         L={L}
         now={nowDate}

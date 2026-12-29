@@ -98,6 +98,13 @@ final class JmapCapabilities
     public const SETTINGS = 'urn:wgw:jmap:settings';
 
     /**
+     * Vendor mail signatures (#401): the caller's own `MailSignature` objects, any number, each
+     * for the mailboxes they pick, in their order; get, changes and set on the username account.
+     * Identity/get shows the first one for a mailbox as its signature, read-only.
+     */
+    public const MAIL_SIGNATURES = 'urn:wgw:jmap:mail-signatures';
+
+    /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
      * RFC 8621 Mailbox objects (a subset of their properties). Not
      * urn:ietf:params:jmap:mail until Email, Thread and the counts exist, so a

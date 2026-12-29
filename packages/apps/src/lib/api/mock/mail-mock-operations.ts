@@ -1,4 +1,5 @@
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
+import { createMemoryMailSignatures } from "@/lib/mail/mail-signatures";
 import type { MailAPIOperations } from "@/lib/models/mail-types";
 
 /**
@@ -27,6 +28,7 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     searchMail: async () => ({ threadIds: [], cursor: null, incomplete: false, offline: false }),
     subscribeNotices: () => () => {},
     imageSenders: createMemoryMailImageSenders(),
+    signatures: createMemoryMailSignatures(),
     createMailbox: async ({ accountId, parentId, name }) => ({
       id: `${accountId}:f-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
       accountId,

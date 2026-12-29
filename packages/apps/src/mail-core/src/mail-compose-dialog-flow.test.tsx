@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
 import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
-import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
+import { createMemoryMailSignatures } from "@/lib/mail/mail-signatures";
 import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
 import { loadMailComposeForm } from "@/mail-core/src/mail-compose-form-loader";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -273,18 +273,15 @@ describe("Mail: Save as draft", () => {
 });
 
 describe("Mail: signatures in compose", () => {
-  afterEach(() => localStorage.clear());
-
   it("starts with the mailbox's first signature and the picker swaps it in the text", async () => {
-    writeMailPrefs({
-      ...MAIL_PREFS_DEFAULT,
-      signatures: [
-        { id: "full", name: "Full", text: "Alex Morgan\nNorthwind", accountIds: ["me"] },
-        { id: "short", name: "Short", text: "Alex", accountIds: ["me", "support"] },
-        { id: "team", name: "Team only", text: "Support desk", accountIds: ["support"] },
-      ],
-    });
-    await renderMail();
+    // Your signatures live in your account: Mail reads them from the shared store.
+    const signatures = createMemoryMailSignatures([
+      { id: "full", name: "Full", text: "Alex Morgan\nNorthwind", accountIds: ["me"] },
+      { id: "short", name: "Short", text: "Alex", accountIds: ["me", "support"] },
+      { id: "team", name: "Team only", text: "Support desk", accountIds: ["support"] },
+    ]);
+    await renderMail({ signatures });
+    await waitFor(() => expect(signatures.getSnapshot().loaded).toBe(true));
     answer("Reply");
     const dialog = await composer();
     const body = dialog.getByRole("textbox", { name: "Message" });

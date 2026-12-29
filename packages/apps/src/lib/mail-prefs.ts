@@ -1,28 +1,17 @@
 import { useSyncExternalStore } from "react";
+import type { MailSignature, MailSignaturesOnDevice } from "@/lib/mail/mail-signatures";
 import { subscribeStoredPreference } from "@/lib/stored-preference-subscription";
 
 /** When remote images in a message load: never, after asking per message, or always. */
 export type MailRemoteImages = "never" | "ask" | "always";
 
-/** A signature you wrote, and the mailboxes compose may offer it for. */
-export type MailSignature = {
-  id: string;
-  name: string;
-  /** Plain text. */
-  text: string;
-  /** Mail account ids it applies to; empty applies to none. */
-  accountIds: string[];
-};
-
-/** Mail preferences of this device. */
+/** Mail preferences of this device. Signatures live in the account (`lib/mail/mail-signatures`). */
 export type MailPrefs = {
   /** The mailbox New email starts from; null (or one that is gone) means the personal one. */
   defaultAccountId: string | null;
   /** Group messages into conversations in the list. */
   threaded: boolean;
   remoteImages: MailRemoteImages;
-  /** In order: the first that applies to a mailbox is the one compose starts with. */
-  signatures: MailSignature[];
   /** Also sign replies and forwards. */
   signReplies: boolean;
 };
@@ -31,7 +20,6 @@ export const MAIL_PREFS_DEFAULT: MailPrefs = {
   defaultAccountId: null,
   threaded: true,
   remoteImages: "ask",
-  signatures: [],
   signReplies: true,
 };
 
@@ -80,11 +68,14 @@ export const mailPrefsLabels = {
   imageSendersRemove: (address: string) => `Stop loading images from ${address}`,
   imageSendersRemoveFailed: "Could not remove this sender. Try again.",
   saveError: "Could not save your mail settings on this device.",
+  signaturesOffline: "Changing signatures needs a connection.",
+  signaturesSaveError: "Could not save your signatures. Try again.",
 } as const;
 
 const STORAGE_KEY = "wgw.mail.prefs";
 const CHANGE_EVENT = "wgw-mail-prefs";
 
+/** Signatures this device kept before they lived in the account (#401). */
 function readSignatures(raw: unknown): MailSignature[] {
   // Before the list: one text per account id. Each becomes a signature for that mailbox.
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -119,7 +110,6 @@ function readSignatures(raw: unknown): MailSignature[] {
 
 function normalise(raw: unknown): MailPrefs {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<MailPrefs>;
-  const signatures = readSignatures(value.signatures);
   return {
     defaultAccountId:
       typeof value.defaultAccountId === "string" && value.defaultAccountId
@@ -130,7 +120,6 @@ function normalise(raw: unknown): MailPrefs {
       value.remoteImages === "never" || value.remoteImages === "always"
         ? value.remoteImages
         : "ask",
-    signatures,
     signReplies: typeof value.signReplies === "boolean" ? value.signReplies : true,
   };
 }
@@ -159,12 +148,27 @@ export function readMailPrefs(): MailPrefs {
   return prefs;
 }
 
+/** The stored prefs as JSON, or null. */
+function readStored(): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Stores the prefs; false when storage rejects them (private mode, full quota). */
 export function writeMailPrefs(prefs: MailPrefs): boolean {
   if (typeof localStorage === "undefined") return false;
   let stored = true;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(normalise(prefs)));
+    // Signatures not yet moved into the account stay until they are.
+    const legacy = readStored()?.signatures;
+    const value =
+      legacy === undefined ? normalise(prefs) : { ...normalise(prefs), signatures: legacy };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
   } catch {
     stored = false;
   }
@@ -180,15 +184,23 @@ export function useMailPrefs(): MailPrefs {
   return useSyncExternalStore(subscribeMailPrefs, readMailPrefs, () => MAIL_PREFS_DEFAULT);
 }
 
-/** The signatures compose may offer for an account, in your order. */
-export function signaturesFor(prefs: MailPrefs, accountId: string): MailSignature[] {
-  return prefs.signatures.filter((signature) => signature.accountIds.includes(accountId));
-}
-
-/** The signature compose starts with for an account: the first that applies, or none. */
-export function defaultSignatureFor(prefs: MailPrefs, accountId: string): MailSignature | null {
-  return signaturesFor(prefs, accountId)[0] ?? null;
-}
+/**
+ * Signatures this device kept in its mail prefs (either stored shape): the signature store moves
+ * them into the account once, then forgets them here.
+ */
+export const legacyMailSignaturesOnDevice: MailSignaturesOnDevice = {
+  read: () => (typeof localStorage === "undefined" ? [] : readSignatures(readStored()?.signatures)),
+  forget: () => {
+    const value = typeof localStorage === "undefined" ? null : readStored();
+    if (!value || !("signatures" in value)) return;
+    const { signatures: _moved, ...rest } = value;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
+    } catch {
+      // Storage refused: the next load moves nothing (the account has signatures) and tries again.
+    }
+  },
+};
 
 /** The mailbox New email starts from: the chosen default while it exists, else the personal one. */
 export function defaultMailAccountId(

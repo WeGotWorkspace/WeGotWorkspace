@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { MAIL_PREFS_DEFAULT, readMailPrefs, writeMailPrefs } from "@/lib/mail-prefs";
+import { MAIL_PREFS_DEFAULT, writeMailPrefs } from "@/lib/mail-prefs";
 import { createMailSeedData } from "@/lib/api/mock/mail-seed";
 import { createMemoryMailImageSenders } from "@/lib/mail/mail-image-senders";
+import { createMemoryMailSignatures } from "@/lib/mail/mail-signatures";
 import { SettingsMailPane } from "@/settings-core/src/settings-mail-pane";
 import { SettingsStoryScope } from "./settings-story-scope";
 
@@ -12,7 +13,11 @@ const meta = {
   title: "Features/Mail/Settings pane",
   component: SettingsMailPane,
   parameters: { layout: "padded" },
-  args: { accounts, imageSenders: createMemoryMailImageSenders() },
+  args: {
+    accounts,
+    imageSenders: createMemoryMailImageSenders(),
+    signatures: createMemoryMailSignatures(),
+  },
   decorators: [
     (Story) => (
       <SettingsStoryScope>
@@ -67,19 +72,21 @@ export const ImageSenders: Story = {
   },
 };
 
-/** Signatures: New signature opens the dialog; each is for the mailboxes switched on. */
+/** Signatures, kept in your account: New signature opens the dialog; each is for the mailboxes switched on. */
 export const Signatures: Story = {
   tags: ["vitest-ci"],
-  beforeEach: () => {
-    writeMailPrefs({
-      ...MAIL_PREFS_DEFAULT,
-      signatures: [{ id: "full", name: "Full", text: "Alex Morgan", accountIds: ["me"] }],
-    });
+  args: {
+    signatures: createMemoryMailSignatures([
+      { id: "full", name: "Full", text: "Alex Morgan", accountIds: ["me"] },
+    ]),
   },
-  play: async ({ canvasElement }) => {
+  beforeEach: () => {
+    writeMailPrefs(MAIL_PREFS_DEFAULT);
+  },
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
-    await expect(canvas.getByText("Full")).toBeInTheDocument();
+    await expect(await canvas.findByText("Full")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "New signature" }));
     const dialog = within(await page.findByRole("dialog", { name: "New signature" }));
     await userEvent.type(dialog.getByRole("textbox", { name: "Text" }), "Support desk");
@@ -88,10 +95,9 @@ export const Signatures: Story = {
     await userEvent.click(dialog.getByRole("switch", { name: "Personal" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText("Team")).toBeInTheDocument();
-    // The settings save themselves a moment later.
-    await waitFor(() =>
-      expect(readMailPrefs().signatures.map((s) => s.name)).toEqual(["Full", "Team"]),
-    );
-    await expect(readMailPrefs().signatures[1].accountIds).not.toContain("me");
+    // Saved in the account at once.
+    const saved = () => args.signatures?.getSnapshot().signatures ?? [];
+    await waitFor(() => expect(saved().map((s) => s.name)).toEqual(["Full", "Team"]));
+    await expect(saved()[1].accountIds).not.toContain("me");
   },
 };

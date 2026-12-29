@@ -52,6 +52,7 @@ final class JmapCapabilitySet
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
         SettingsCapabilityProvider::class,
+        MailSignaturesCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

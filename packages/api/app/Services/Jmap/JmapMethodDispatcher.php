@@ -59,6 +59,9 @@ use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Jmap\Methods\MailboxChangesMethod;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\MailboxSetMethod;
+use App\Services\Jmap\Methods\MailSignatureChangesMethod;
+use App\Services\Jmap\Methods\MailSignatureGetMethod;
+use App\Services\Jmap\Methods\MailSignatureSetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
 use App\Services\Jmap\Methods\NotebookGetMethod;
 use App\Services\Jmap\Methods\NotebookSetMethod;
@@ -241,6 +244,9 @@ final class JmapMethodDispatcher
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
         // urn:wgw:jmap:settings (vendor; the caller's own profile and settings, #3221)
+        MailSignatureGetMethod::class,
+        MailSignatureChangesMethod::class,
+        MailSignatureSetMethod::class,
         UserSettingsGetMethod::class,
         UserSettingsChangesMethod::class,
         UserSettingsSetMethod::class,
