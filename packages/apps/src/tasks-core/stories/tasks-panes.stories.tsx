@@ -102,7 +102,8 @@ async function playListAndDetail(canvasElement: HTMLElement) {
   expect(getComputedStyle(circle).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 
   await userEvent.click(row.querySelector(".list-item__button")!);
-  const detailTitle = await waitFor(() => canvas.getByLabelText(L.addTaskName));
+  // The detail pane loads in its own chunk (#3274); give it time on a busy machine.
+  const detailTitle = await canvas.findByLabelText(L.addTaskName, {}, { timeout: 10_000 });
   expect((detailTitle as HTMLTextAreaElement).value).toBe("Buy milk");
   await waitFor(() =>
     expect(row.querySelector(".list-item__button")).toHaveAttribute("data-active", "true"),

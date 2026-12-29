@@ -323,7 +323,10 @@ async function playQuickView(canvasElement: HTMLElement) {
     expect(node).toBeTruthy();
     return node;
   });
-  expect(within(popover).getByLabelText(L.addTaskName)).toHaveValue("Review API spec");
+  // The detail pane loads in its own chunk (#3274).
+  expect(await within(popover).findByLabelText(L.addTaskName, {}, { timeout: 10_000 })).toHaveValue(
+    "Review API spec",
+  );
   expect(cardFor(canvasElement, "Review API spec")).toHaveAttribute("data-selected", "true");
   return popover;
 }
