@@ -155,11 +155,13 @@ export function settingsStateFromUserSettings(
   };
 }
 
-/** The former `GET /me` shape, which the session and the device-copy rules read. */
+/**
+ * The parts of the former `GET /me` shape that the session and the device-copy rules read. No
+ * `role`: nothing in the app reads it (admin rights come from `isAdmin`).
+ */
 export function meFromUserSettings(settings: Record<string, unknown>): Record<string, unknown> {
   return {
     username: text(settings.username),
-    role: "user",
     origin: settings.origin,
     projectCollaborator: settings.projectCollaborator === true,
     mfa: settings.mfa,

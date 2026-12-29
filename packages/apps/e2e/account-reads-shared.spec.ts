@@ -7,9 +7,16 @@
 import { expect, test, type Request } from "./helpers/live-test";
 import { isJmapCall } from "./helpers/jmap-calls";
 import { openUser, OWNER } from "./helpers/live-matrix";
+import { pushConnected } from "./helpers/mesh-spy";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const LIMIT = 3;
+/** Longer than `ACCOUNT_READ_MAX_AGE_MS` (60 s), the age-out the settings had before push. */
+const IDLE_MS = 65_000;
+
+/** A page's own `UserSettings/get` (the service worker's copy of the same request is skipped). */
+const isSettingsRead = (request: Request) =>
+  !request.serviceWorker() && isJmapCall(request, "UserSettings/get");
 
 test.describe("Shared account reads (live app)", () => {
   test("five apps opened in a fresh browser read UserSettings once, not per app", async ({
@@ -93,6 +100,70 @@ test.describe("Shared account reads (live app)", () => {
         await restored.catch(() => undefined);
       }
       await context.close();
+    }
+  });
+
+  test("an idle tab sends no settings read while push is healthy, and a save on another device reaches it by push", async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const deviceA = await openUser(browser, OWNER);
+    const deviceB = await openUser(browser, OWNER);
+    const unique = `E2E Push ${Date.now()}`;
+    let original = "";
+    const profile = await deviceB.newPage();
+    const nameField = profile.getByRole("textbox", { name: "Display name" });
+    try {
+      const connected = pushConnected(deviceA);
+      const tab = await deviceA.newPage();
+      await tab.goto("/calendar");
+      await connected;
+      await tab.waitForLoadState("networkidle");
+
+      const reads: number[] = [];
+      tab.on("request", (request) => {
+        if (isSettingsRead(request)) reads.push(Date.now());
+      });
+
+      // Idle past the old age-out: push is healthy, so nothing reads the settings again.
+      await tab.waitForTimeout(IDLE_MS);
+      expect(reads).toHaveLength(0);
+
+      // Device B saves a new display name.
+      await profile.goto("/settings/profile");
+      await expect(nameField).toBeVisible({ timeout: 30_000 });
+      original = await nameField.inputValue();
+      const saved = profile.waitForResponse(
+        (res) => isJmapCall(res.request(), "UserSettings/set") && res.ok(),
+        { timeout: 30_000 },
+      );
+      await nameField.fill(unique);
+      await saved;
+
+      // Device A, not reloaded: the UserSettings ring reads the settings once.
+      await expect.poll(() => reads.length, { timeout: 30_000 }).toBe(1);
+
+      // Settings through the app's own router (no page load) shows the new name from the kept
+      // answer, with no further read.
+      await tab.evaluate(() => {
+        window.history.pushState({}, "", "/settings/profile");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await expect(tab.getByRole("textbox", { name: "Display name" })).toHaveValue(unique, {
+        timeout: 30_000,
+      });
+      expect(reads).toHaveLength(1);
+    } finally {
+      if (original !== "") {
+        const restored = profile.waitForResponse(
+          (res) => isJmapCall(res.request(), "UserSettings/set") && res.ok(),
+          { timeout: 30_000 },
+        );
+        await nameField.fill(original).catch(() => undefined);
+        await restored.catch(() => undefined);
+      }
+      await deviceA.close();
+      await deviceB.close();
     }
   });
 });

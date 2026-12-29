@@ -49,10 +49,16 @@ final class UserSettingsReader
     }
 
     /**
+     * The state over what the user owns. `logoutUrl` is left out: it is derived from the request
+     * (host, or the browser origin on the API-only dev host), so two hostnames for one server
+     * would otherwise give one object two states.
+     *
      * @param  array<string, mixed>  $object  from {@see forUsername()}
      */
     public static function stateOf(array $object): string
     {
+        unset($object['logoutUrl']);
+
         return substr(hash('sha256', (string) json_encode($object)), 0, 16);
     }
 
