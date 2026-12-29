@@ -35,6 +35,16 @@ type ChangesRoundOptions = {
   types: readonly string[];
   /** A `properties` list for a type's gets (RFC 8620 §5.1); a type without one gets every property. */
   properties?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * More calls for the round's first request, answered in {@link ChangesRound.extra} by
+   * call id: what the caller needs read with the delta costs no request of its own.
+   */
+  extraCalls?: readonly JmapInvocation[];
+};
+
+/** A round's records per type, and the answers to its {@link ChangesRoundOptions.extraCalls}. */
+export type ChangesRound = Map<string, RoundTypeResult<unknown>> & {
+  extra?: Map<string, JmapInvocation>;
 };
 
 function fail(name: string, callId: string, args: Record<string, unknown>): never {
@@ -58,9 +68,7 @@ function fail(name: string, callId: string, args: Record<string, unknown>): neve
  *   {@link JmapMethodError}, so the adapter re-lists as before.
  * - A type without a stored state is skipped (no cursor yet).
  */
-export async function pullChangesRound(
-  options: ChangesRoundOptions,
-): Promise<Map<string, RoundTypeResult<unknown>>> {
+export async function pullChangesRound(options: ChangesRoundOptions): Promise<ChangesRound> {
   const { client, accountId, using, types } = options;
   const getArgs = (type: string): Record<string, unknown> => {
     const properties = options.properties?.[type];
@@ -69,6 +77,8 @@ export async function pullChangesRound(
   const maxChanges = maxObjectsInGet(client.session);
   const results = new Map<string, Accumulated>();
   let pending = types.filter((type) => client.getState(accountId, type) !== undefined);
+  const extraCalls = [...(options.extraCalls ?? [])];
+  const extra = new Map<string, JmapInvocation>();
   for (const type of pending) {
     results.set(type, {
       created: new Set(),
@@ -78,7 +88,11 @@ export async function pullChangesRound(
     });
   }
 
-  for (let page = 0; page < MAX_CHANGES_PAGES && pending.length > 0; page++) {
+  for (
+    let page = 0;
+    page < MAX_CHANGES_PAGES && (pending.length > 0 || (page === 0 && extraCalls.length > 0));
+    page++
+  ) {
     const calls: JmapInvocation[] = [];
     const ids = new Map<string, { changes: string; created: string; updated: string }>();
     for (const type of pending) {
@@ -105,8 +119,15 @@ export async function pullChangesRound(
         ],
       );
     }
+    if (page === 0) calls.push(...extraCalls);
     const response = await client.request(calls, using);
     const byId = new Map(response.methodResponses.map((r) => [r[2], r] as const));
+    if (page === 0) {
+      for (const [, , callId] of extraCalls) {
+        const answer = byId.get(callId);
+        if (answer) extra.set(callId, answer);
+      }
+    }
 
     const more: string[] = [];
     for (const type of pending) {
@@ -142,7 +163,8 @@ export async function pullChangesRound(
     pending = more;
   }
 
-  const out = new Map<string, RoundTypeResult<unknown>>();
+  const out: ChangesRound = new Map<string, RoundTypeResult<unknown>>();
+  if (extraCalls.length > 0) out.extra = extra;
   for (const [type, acc] of results) {
     out.set(type, {
       records: [...acc.records.entries()]

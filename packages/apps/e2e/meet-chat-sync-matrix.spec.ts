@@ -126,13 +126,20 @@ type OutboxRow = {
   lastStatus: number | null;
   retries: number;
 };
-type TabCache = { messages: CachedMessage[]; outbox: OutboxRow[]; token: string | null };
+type TabCache = {
+  messages: CachedMessage[];
+  outbox: OutboxRow[];
+  /** The account's `ChatMessage` cursor (#3218: one for all channels). */
+  token: string | null;
+  /** The channel's history has been read once. */
+  backfilled: boolean;
+};
 
 /** The tab's chat cache for one channel (by its REST id; DMs are not used here). */
 async function tabCache(tab: Tab, channelId: string): Promise<TabCache> {
   return tab.evaluate(async (channel) => {
     const user = localStorage.getItem("wgw.offline.meet-chat.username");
-    const empty = { messages: [], outbox: [], token: null };
+    const empty = { messages: [], outbox: [], token: null, backfilled: false };
     if (!user) return empty;
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(`wgw-offline-${user.trim().toLowerCase()}`);
@@ -188,7 +195,8 @@ async function tabCache(tab: Tab, channelId: string): Promise<TabCache> {
     return {
       messages,
       outbox,
-      token: meta.find((row) => row.key === `meet-chat:state:${channel}`)?.value ?? null,
+      token: meta.find((row) => row.key === "meet-chat:state:__jmap_ChatMessage__")?.value ?? null,
+      backfilled: meta.some((row) => row.key === `meet-chat:backfill:${channel}`),
     };
   }, channelId);
 }
@@ -222,8 +230,8 @@ async function openChannel(
   await pollCache(
     tab,
     channelId,
-    (c) => c.token !== null,
-    "the first backfill stored a token",
+    (c) => c.token !== null && c.backfilled,
+    "the first backfill stored the cursor and the channel's history",
   ).toBe(true);
   return tab;
 }
@@ -286,13 +294,16 @@ async function reloadOffline(tab: Tab): Promise<void> {
   await expect(composer(tab)).toBeVisible({ timeout: 30_000 });
 }
 
-/** The `since` tokens of the tab's REST message pulls from now on. */
+/** The `sinceState` of the tab's `ChatMessage/changes` calls from now on. */
 function watchPulls(tab: Tab) {
   const calls = { sinces: [] as string[] };
   tab.on("requestfinished", (request: Request) => {
-    const url = new URL(request.url());
-    if (url.pathname.endsWith("/chat/messages/changes")) {
-      calls.sinces.push(url.searchParams.get("since") ?? "");
+    if (!new URL(request.url()).pathname.endsWith("/api/v1/jmap")) return;
+    const methodCalls =
+      (request.postDataJSON() as { methodCalls?: [string, { sinceState?: string }][] } | null)
+        ?.methodCalls ?? [];
+    for (const [method, args] of methodCalls) {
+      if (method === "ChatMessage/changes") calls.sinces.push(args.sinceState ?? "");
     }
   });
   return calls;
@@ -649,8 +660,8 @@ test.describe("meet chat offline", () => {
       await pollCache(tab, channelId, bodies, "loaded").toEqual([`${id} keep`, `${id} doomed`]);
       const before = (await tabCache(tab, channelId)).token;
 
-      // The live JMAP poll starts from the server's state on every load, so
-      // changes made before the reload reach the cache through the token alone.
+      // The reload's one read is a changes round from the stored account cursor,
+      // so changes made before the reload reach the cache through it.
       await setTabOffline(tab, true);
       await deleteMessage(doomed);
       await post(channelId, `${id} new`);

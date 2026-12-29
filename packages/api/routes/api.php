@@ -438,44 +438,44 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
 
     // Chat channels (Epic #701, chunk B): CalDAV VJOURNAL collections with
     // chat-/dm- URI prefixes, API-only (hidden from DAV by WgwCalendarBackend).
-    // The writes here are deprecated (`wgw.chat-rest-write`): the app writes
-    // with ChatChannel/set and ChatMessage/set. Scripts, team-sim and the k6
-    // load tests still call them.
-    Route::get('chat/channels/changes', [ChatChannelsController::class, 'changes']);
-    Route::get('chat/channels', [ChatChannelsController::class, 'index']);
-    Route::post('chat/channels', [ChatChannelsController::class, 'store'])->middleware('wgw.chat-rest-write');
-    Route::get('chat/channels/{channelId}', [ChatChannelsController::class, 'show'])
+    // Every route here but dm-people and file-access is deprecated
+    // (`wgw.chat-rest-deprecated`): the app reads and writes chat over JMAP
+    // (#3218). Scripts, team-sim and the k6 load tests still call them.
+    Route::get('chat/channels/changes', [ChatChannelsController::class, 'changes'])->middleware('wgw.chat-rest-deprecated');
+    Route::get('chat/channels', [ChatChannelsController::class, 'index'])->middleware('wgw.chat-rest-deprecated');
+    Route::post('chat/channels', [ChatChannelsController::class, 'store'])->middleware('wgw.chat-rest-deprecated');
+    Route::get('chat/channels/{channelId}', [ChatChannelsController::class, 'show'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])->middleware('wgw.chat-rest-write')
+    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])->middleware('wgw.chat-rest-write')
+    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
     // A Project collaborator opens DMs with the Team members of their Projects (#2841); the
     // repository refuses any other external account.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.chat-rest-write');
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.chat-rest-deprecated');
     Route::get('chat/dm-people', [ChatChannelsController::class, 'dmPeople']);
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
-    Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
+    Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])->middleware('wgw.chat-rest-write')
+    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
-    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])->middleware('wgw.chat-rest-write')
+    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat file attachments (#1625): who can already open these Drive files. Read-only.
     Route::post('chat/channels/{channelId}/file-access', [ChatFileAccessController::class, 'show'])
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])->middleware('wgw.chat-rest-write')
+    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])->middleware('wgw.chat-rest-deprecated')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes']);
-    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])->middleware('wgw.chat-rest-write')
+    Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes'])->middleware('wgw.chat-rest-deprecated');
+    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
-    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])->middleware('wgw.chat-rest-write')
+    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
-    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])->middleware('wgw.chat-rest-write')
+    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])->middleware('wgw.chat-rest-deprecated')
         ->where('messageId', '[^/]+');
     // Outside link previews (#2492): fetched once on paste, images served from our own origin.
     Route::post('link-previews', [LinkPreviewsController::class, 'store']);

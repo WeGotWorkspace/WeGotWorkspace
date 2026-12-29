@@ -145,10 +145,11 @@ function countChatChanges(tab: Page): { stop: () => number } {
 }
 
 /**
- * Resolves once the live inbound sync runs and the first catch-up is done.
- * Its first call is one request with empty `ChatChannel/get` and `ChatMessage/get`.
- * A message before the catch-up settles lands through it instead of
- * push, so the spec would prove nothing.
+ * Resolves once the open's chat read ran and the tab went quiet. Since #3218
+ * that read is one JMAP request (a snapshot on a first visit, a changes round
+ * from the stored cursor after a reload); the live adapter starts from the same
+ * cursor without a request of its own. A message before the catch-up settles
+ * lands through it instead of push, so the spec would prove nothing.
  */
 async function inboundReady(tab: Page): Promise<void> {
   let lastRequest = Date.now();
@@ -159,19 +160,10 @@ async function inboundReady(tab: Page): Promise<void> {
   tab.on("request", onRequest);
   try {
     await tab.waitForResponse(
-      (response) => {
-        if (!response.url().endsWith("/api/v1/jmap")) return false;
-        const calls = (response.request().postDataJSON() as { methodCalls?: unknown[][] } | null)
-          ?.methodCalls;
-        if (!calls?.length) return false;
-        // The catch-up is one request: empty `ChatChannel/get` and `ChatMessage/get` together.
-        return calls.every(([method, args]) => {
-          const ids = (args as { ids?: unknown[] } | undefined)?.ids;
-          return (
-            (method === "ChatChannel/get" || method === "ChatMessage/get") && ids?.length === 0
-          );
-        });
-      },
+      (response) =>
+        jmapMethods(response.request()).some((method) =>
+          /^Chat(Message|Channel)\/(get|changes|query)$/.test(method),
+        ),
       { timeout: 60_000 },
     );
     await expect.poll(() => Date.now() - lastRequest, { timeout: 30_000 }).toBeGreaterThan(1_500);
