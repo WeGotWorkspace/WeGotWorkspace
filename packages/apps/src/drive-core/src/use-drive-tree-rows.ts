@@ -1,3 +1,4 @@
+import { useSharedValue } from "@/lib/offline/core/use-shared-value";
 import {
   useCallback,
   useEffect,
@@ -100,13 +101,15 @@ export function useDriveTreeRows({
     { nameQuery: offlineSearchQuery },
   );
 
-  const treeFiles = useMemo(
+  const mappedTreeFiles = useMemo(
     () =>
       tree && state.settled
         ? driveFilesFromTreeEntries(state.rows, tree, username, rootLabels)
         : null,
     [rootLabels, state.rows, state.settled, tree, username],
   );
+  // Rows a sync page did not change stay the same objects: their list rows do not re-render.
+  const treeFiles = useSharedValue(mappedTreeFiles);
 
   const isFolderTree = tree?.kind === "folder" || tree?.kind === "trash";
   const folderUiPath = view.type === "folder" ? view.path : null;

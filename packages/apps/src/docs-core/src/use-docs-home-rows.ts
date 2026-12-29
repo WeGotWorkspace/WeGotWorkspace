@@ -1,3 +1,4 @@
+import { useSharedValue } from "@/lib/offline/core/use-shared-value";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
@@ -122,7 +123,7 @@ export function useDocsHomeRows({
   });
 
   const groupRootsKey = groupRoots?.map((root) => `${root.slug}\0${root.label}`).join("\n") ?? "";
-  const treeFiles = useMemo(
+  const mappedTreeFiles = useMemo(
     () =>
       readsTree && state.settled
         ? docsFilesFromTreeEntries(state.rows, tree, username, { personalDriveLabel, groupRoots })
@@ -130,6 +131,8 @@ export function useDocsHomeRows({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- groupRootsKey tracks slug/label content
     [readsTree, state.rows, state.settled, tree, username, personalDriveLabel, groupRootsKey],
   );
+  // Rows a sync page did not change stay the same objects: their list rows do not re-render.
+  const treeFiles = useSharedValue(mappedTreeFiles);
 
   const reloadServer = server.reload;
   const reload = useCallback(() => {

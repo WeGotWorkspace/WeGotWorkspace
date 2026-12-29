@@ -112,4 +112,35 @@ describe("useHybridBootstrap", () => {
     expect(result.current.complete).toBe(true);
     expect(load).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps unchanged rows when a patch lands the same data again (#3270)", async () => {
+    type Boot = { rows: { id: string; name: string }[] };
+    const cached: Boot = {
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+    };
+    const load = () => new Promise<Boot>(() => undefined);
+    const readCache = () => Promise.resolve(cached);
+    const { result } = renderHook(() => useHybridBootstrap<Boot>({ load, readCache }));
+    await waitFor(() => expect(result.current.data).toBe(cached));
+
+    result.current.patchBootstrap(() => ({
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+    }));
+    await waitFor(() => expect(result.current.data).toBe(cached));
+
+    result.current.patchBootstrap(() => ({
+      rows: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B2" },
+      ],
+    }));
+    await waitFor(() => expect(result.current.data?.rows[1]?.name).toBe("B2"));
+    expect(result.current.data?.rows[0]).toBe(cached.rows[0]);
+  });
 });
