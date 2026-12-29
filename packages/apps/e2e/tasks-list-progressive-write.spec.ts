@@ -9,6 +9,7 @@ import {
   createList,
   createTask,
   deleteList,
+  deleteTask,
   patchTask,
   revealTask,
   serverState,
@@ -120,6 +121,51 @@ test.describe("Tasks progressive load with writes", () => {
     } finally {
       await deleteList(listA);
       await deleteList(listB);
+    }
+  });
+
+  test("the inbox alias route reads the Inbox first, also after a reload mid-load", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const inbox = "tasks-inbox"; // INBOX_TASK_LIST_URI: what `/tasks/lists/inbox` opens
+    const other = await createList(`Progressive C ${RUN}`);
+    const inInbox = await createTask(inbox, `in Inbox ${RUN}`);
+    try {
+      await createTask(other, `in C ${RUN}`);
+      resetApiBudgetAfterSetup();
+
+      // The first Task/query of each load, and the other list's queries answer late.
+      const firstQueries: (string | undefined)[] = [];
+      await page.route(JMAP_ROUTE, async (route) => {
+        const calls = jmapCallsIn(route.request());
+        const queried = calls
+          .filter(([name]) => name === "Task/query")
+          .map(([, args]) => (args.filter as { inTaskList?: string } | undefined)?.inTaskList);
+        if (calls.some(([name]) => name === "TaskList/get") && queried.length > 0) {
+          firstQueries.push(queried[0]);
+        }
+        if (queried.includes(other)) await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
+        await route.continue();
+      });
+
+      const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+      const inboxRow = page.getByText(`in Inbox ${RUN}`, { exact: true });
+      await page.goto("/tasks/lists/inbox");
+      await waitForTasks(page as Tab);
+      await expect(inboxRow).toBeVisible();
+      await expect(refresh).toBeDisabled();
+
+      await page.reload();
+      await waitForTasks(page as Tab);
+      await expect(inboxRow).toBeVisible();
+      await expect(refresh).toBeDisabled();
+
+      expect(firstQueries.slice(0, 2)).toEqual([inbox, inbox]);
+      await expect(refresh).toBeEnabled({ timeout: 60_000 });
+    } finally {
+      await deleteTask(inInbox.id);
+      await deleteList(other);
     }
   });
 });
