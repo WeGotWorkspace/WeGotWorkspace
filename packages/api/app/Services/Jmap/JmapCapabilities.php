@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Projects\ProjectService;
 use App\Services\Teams\TeamMemberDirectory;
 
 /**
@@ -111,6 +112,13 @@ final class JmapCapabilities
      * standard client never meets a half mail capability; the move is a rename.
      */
     public const MAIL = 'urn:wgw:jmap:mail';
+
+    /**
+     * Vendor Projects of the caller's Teams (#3226, Epic #3216): Project, its
+     * collaborators from outside (ProjectCollaborator) and the people a picker
+     * inside a Project offers (ProjectPerson). No IETF datatype exists.
+     */
+    public const PROJECTS = 'urn:wgw:jmap:projects';
 
     /**
      * RFC 8621 mail over the user's own IMAP account (#401). Advertised only
@@ -263,6 +271,18 @@ final class JmapCapabilities
             'webUrlTemplate' => null,
             // Clients use FileNode/set + blob upload (roadmap non-goal).
             'webWriteUrlTemplate' => null,
+        ];
+    }
+
+    /**
+     * Vendor Projects account-level capability (#3226). Session-level value is the empty object.
+     *
+     * @return array<string, mixed>
+     */
+    public static function projectsAccountCapability(): array
+    {
+        return [
+            'maxNameLength' => ProjectService::NAME_MAX_LENGTH,
         ];
     }
 

@@ -1,4 +1,4 @@
-import type { Temporal } from "@js-temporal/polyfill";
+import type { Temporal } from "@/lib/datetime/temporal";
 import type { IANATimeZone } from "./timezone.js";
 import type { CalendarExclusionDates, CalendarRecurrenceRule } from "../recurrence/index.js";
 import type { CalendarEventTimeSpan } from "./CalendarEventTimeSpan.js";

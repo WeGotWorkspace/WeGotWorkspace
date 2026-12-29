@@ -97,7 +97,7 @@ final class ProjectCreateTest extends WgwDatabaseTestCase
             ['teamSlug' => 't1', 'name' => 'Ok', 'color' => 'blue'],
             ['teamSlug' => 't1', 'name' => 'Ok', 'color' => '#12345'],
         ] as $payload) {
-            $this->asUser('bob')->postJson('/api/v1/projects', $payload)
+            $this->asUser('bob')->projects()->create($payload)
                 ->assertStatus(400)
                 ->assertJsonPath('code', 'invalidProperties');
         }
@@ -109,7 +109,7 @@ final class ProjectCreateTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch', '#22c55e');
         $markerBefore = $this->markerOf('t1');
 
-        $patched = $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch', 'color' => '#3b82f6'])
+        $patched = $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Big launch', 'color' => '#3b82f6'])
             ->assertOk()
             ->json();
 
@@ -130,10 +130,10 @@ final class ProjectCreateTest extends WgwDatabaseTestCase
         }
         $this->assertGreaterThan($markerBefore, $this->markerOf('t1'), 'The write bumps the Team marker.');
 
-        $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], [])->assertStatus(400);
+        $this->asUser('bob')->projects()->patch($project['id'], [])->assertStatus(400);
 
         Project::query()->whereKey($project['id'])->update(['archived_at' => now()]);
-        $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Again'])
+        $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Again'])
             ->assertStatus(409)
             ->assertJsonPath('code', 'archived');
     }

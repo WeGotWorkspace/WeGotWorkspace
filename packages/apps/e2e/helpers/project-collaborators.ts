@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { api, OWNER, passwordFor } from "./live-matrix";
 import { setTeamAdmin } from "./teams-jmap";
+import { addCollaborator, createProject } from "./projects-jmap";
 
 /** Project collaborators (#2841): a Team with a lead (team admin) and a mate, a Project, a guest. */
 
@@ -48,10 +49,10 @@ export async function collaboratorWorld(): Promise<CollaboratorWorld> {
   }
   await ok(setTeamAdmin(OWNER, team, lead, true));
   const project = (await ok(
-    api(lead, "POST", "/projects", { teamSlug: team, name: `Launch ${run}` }),
+    createProject(lead, { teamSlug: team, name: `Launch ${run}` }),
   )) as CollaboratorWorld["project"];
   const added = (await ok(
-    api(lead, "POST", `/projects/${project.id}/collaborators`, {
+    addCollaborator(lead, project.id, {
       email: `gina-${run}@outside.example`,
       displayName: `Gina ${run}`,
     }),

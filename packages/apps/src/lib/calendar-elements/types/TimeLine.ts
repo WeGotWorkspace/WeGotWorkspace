@@ -1,4 +1,4 @@
-import type { Temporal } from "@js-temporal/polyfill";
+import type { Temporal } from "@/lib/datetime/temporal";
 
 export interface TimelineEvent {
   start: number;

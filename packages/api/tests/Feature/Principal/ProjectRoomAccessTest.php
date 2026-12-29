@@ -48,7 +48,7 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
         ]);
         $this->guest = $this->seedGuest()->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -72,12 +72,12 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
         $other = $this->createProject('bob', 't1', 'Inside only');
 
         foreach (['dave', $this->guest] as $username) {
-            $this->as($username)->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', true);
+            $this->as($username)->projects()->show($this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', true);
         }
-        $this->as('dave')->getJson('/api/v1/projects/'.$other['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
+        $this->as('dave')->projects()->show($other['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertSuccessful();
-        $this->as('dave')->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertSuccessful();
+        $this->as('dave')->projects()->show($this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
     }
 
     public function test_outsiders_get_the_unknown_room_answer(): void
@@ -100,7 +100,7 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
         $davePeer = $this->join('dave');
         $this->join($this->guest);
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertSuccessful();
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertSuccessful();
 
         $this->assertSame(0, PrincipalPeer::query()->where('owner_user', 'u:'.$this->guest)->count());
         // The last collaborator is gone, so the room is gone for members too.
@@ -110,7 +110,7 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
     public function test_a_collaborator_of_an_archived_project_is_dropped_at_the_next_poll(): void
     {
         $guestPeer = $this->join($this->guest);
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
+        $this->asUser('bob')->projects()->archive($this->project['id'])->assertOk();
 
         $this->poll($this->guest, $guestPeer)->assertForbidden()->assertProblem(...self::REFUSED);
     }

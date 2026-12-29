@@ -11,7 +11,13 @@ import {
 } from "@/meet-core/src/meet-control-messages";
 
 /** What a person discloses about their own mic, camera and screen (#2542). */
-export type MeetMediaState = { mic: boolean; camera: boolean; screen?: boolean };
+export type MeetMediaState = {
+  mic: boolean;
+  camera: boolean;
+  screen?: boolean;
+  /** The share is paused while the sharer's page is in the background (#2938). */
+  screenPaused?: boolean;
+};
 
 /**
  * This tab's media state for one peer, on the call data channel (#2542). It
@@ -28,6 +34,7 @@ export function meetMediaStateFrame(
     mic: state.mic,
     camera: state.camera,
     ...(state.screen === undefined ? {} : { screen: state.screen }),
+    ...(state.screenPaused ? { screenPaused: true } : {}),
   });
   return meetDcChatFrame({ id, text, ts: now });
 }
@@ -58,6 +65,7 @@ export function acceptMeetDataChat(input: {
       mic: control.mic,
       camera: control.camera,
       ...(control.screen === undefined ? {} : { screen: control.screen }),
+      ...(control.screenPaused ? { screenPaused: true } : {}),
     });
     return;
   }

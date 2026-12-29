@@ -32,7 +32,7 @@ final class ProjectCollaboratorNotifiedAudienceTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest()->username;
         $project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void

@@ -1,13 +1,14 @@
-// One /projects read and one room configuration read per browser (live app, Epic #2284).
+// One Projects read (a JMAP Project/* request) and one room configuration read per browser (live app, Epic #2284).
 // A fresh browser opens five apps at once. The Project list and the RTC settings of the
 // presence rooms are the same answer for all of them, so the server hears each once, not once
 // per app. (UserSettings may be read once more for the first push state.)
 // A Project created elsewhere is read once by all open tabs together,
 // and every tab shows it.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER } from "./helpers/live-matrix";
+import { openUser, OWNER } from "./helpers/live-matrix";
 import { isJmapCall } from "./helpers/jmap-calls";
 import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
+import { archiveProject, createProject, purgeProject } from "./helpers/projects-jmap";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const TEAM = "team";
@@ -19,10 +20,17 @@ function isRead(request: Request, pathname: RegExp): boolean {
   return request.method() === "GET" && pathname.test(url.pathname);
 }
 
+/** A JMAP request that reads Projects (urn:wgw:jmap:projects, #3226). */
+function isProjectsRead(request: Request): boolean {
+  const url = new URL(request.url());
+  if (request.method() !== "POST" || url.pathname !== "/api/v1/jmap") return false;
+  return /"Project\/(get|query|changes)"/.test(request.postData() ?? "");
+}
+
 const filterTrigger = (page: Page) => page.getByRole("combobox", { name: "Project" });
 
 test.describe("Shared Projects and room configuration reads (live app)", () => {
-  test("five apps opened in a fresh browser read /projects and the room configuration once, not per app", async ({
+  test("five apps opened in a fresh browser read the Projects and the room configuration once, not per app", async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -30,7 +38,7 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
     try {
       const counts = { projects: 0, configuration: 0, settings: 0 };
       const onRequest = (request: Request) => {
-        if (isRead(request, /^\/api\/v1\/projects$/)) counts.projects += 1;
+        if (isProjectsRead(request)) counts.projects += 1;
         if (isRead(request, /^\/api\/v1\/rooms\/p_[^/]+\/configuration$/))
           counts.configuration += 1;
         if (isJmapCall(request, "UserSettings/get")) counts.settings += 1;
@@ -81,10 +89,10 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
 
       let reads = 0;
       context.on("request", (request) => {
-        if (isRead(request, /^\/api\/v1\/projects$/)) reads += 1;
+        if (isProjectsRead(request)) reads += 1;
       });
-      const created = await api(OWNER, "POST", "/projects", { teamSlug: TEAM, name });
-      expect(created.status, "POST /projects").toBeLessThan(300);
+      const created = await createProject(OWNER, { teamSlug: TEAM, name });
+      expect(created.status, "Project/set create").toBeLessThan(300);
       projectId = (created.json as { id: string }).id;
 
       // The push rings in every tab; each tab lists the new Project.
@@ -106,8 +114,8 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
     } finally {
       await context.close();
       if (projectId) {
-        await api(OWNER, "POST", `/projects/${projectId}/archive`);
-        await api(OWNER, "DELETE", `/projects/${projectId}`);
+        await archiveProject(OWNER, projectId);
+        await purgeProject(OWNER, projectId);
       }
       if (appointedAdmin) await setTeamAdmin(OWNER, TEAM, OWNER, false);
     }

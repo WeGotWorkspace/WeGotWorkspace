@@ -7,8 +7,9 @@ import {
   tokenFor,
 } from "./helpers/notifications-live";
 import { cleanUpCase, readAllNotifications } from "./helpers/tasks-matrix";
-import { api, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { OWNER, TEAMMATE } from "./helpers/live-matrix";
 import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
+import { archiveProject, createProject, purgeProject } from "./helpers/projects-jmap";
 
 /**
  * Chat notifications carry their Team and Project (#2711), so the dashboard filter covers them:
@@ -33,8 +34,8 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
     expect((await setTeamAdmin(OWNER, TEAM, OWNER, true)).status).toBe(204);
     appointed = true;
   }
-  const created = await api(OWNER, "POST", "/projects", { teamSlug: TEAM, name });
-  expect(created.status, "POST /projects").toBeLessThan(300);
+  const created = await createProject(OWNER, { teamSlug: TEAM, name });
+  expect(created.status, "Project/set create").toBeLessThan(300);
   const project = created.json as { id: string; resources: { channelId: string } };
 
   const ownerToken = await tokenFor(OWNER);
@@ -75,8 +76,8 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
     await expect(rows).not.toContainText(`project ${id}`);
   } finally {
     await context.close();
-    await api(OWNER, "POST", `/projects/${project.id}/archive`);
-    await api(OWNER, "DELETE", `/projects/${project.id}`);
+    await archiveProject(OWNER, project.id);
+    await purgeProject(OWNER, project.id);
     if (appointed) await setTeamAdmin(OWNER, TEAM, OWNER, false);
     await cleanUpCase(id).catch(() => undefined);
     for (const user of [OWNER, TEAMMATE]) await readAllNotifications(user).catch(() => undefined);

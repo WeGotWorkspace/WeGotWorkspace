@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CalendarEventsMap, type IANATimeZone } from "@/lib/calendar-engine";
 import { TimeLine } from "../TimeLine/TimeLine";

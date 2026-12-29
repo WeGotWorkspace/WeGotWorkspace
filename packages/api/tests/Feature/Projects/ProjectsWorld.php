@@ -7,6 +7,7 @@ namespace Tests\Feature\Projects;
 use App\Models\Principal;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
 
 /**
  * The world of the Projects tests (#817).
@@ -19,6 +20,7 @@ use Tests\Support\AdminTestFixtures;
 trait ProjectsWorld
 {
     use AdminTestFixtures;
+    use ProjectsOverJmap;
 
     /** @var array<string, string> */
     private array $tokens = [];
@@ -53,7 +55,7 @@ trait ProjectsWorld
         if ($color !== null) {
             $payload['color'] = $color;
         }
-        $response = $this->asUser($caller)->postJson('/api/v1/projects', $payload);
+        $response = $this->asUser($caller)->projects()->create($payload);
         $response->assertCreated();
 
         /** @var array<string, mixed> */
@@ -62,7 +64,7 @@ trait ProjectsWorld
 
     protected function listProjects(string $caller, bool $archived = false): TestResponse
     {
-        return $this->asUser($caller)->getJson('/api/v1/projects'.($archived ? '?archived=1' : ''));
+        return $this->asUser($caller)->projects()->list($archived);
     }
 
     private function principalOf(string $username): Principal
