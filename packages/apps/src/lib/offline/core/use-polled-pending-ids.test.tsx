@@ -87,4 +87,28 @@ describe("usePolledPendingIds", () => {
 
     expect(result.current).toBe(first);
   });
+
+  it("drops a slow read that a newer one overtook", async () => {
+    let finishSlow: (ids: string[]) => void = () => undefined;
+    const listIds = vi.fn((username: string) =>
+      username === "alice"
+        ? new Promise<string[]>((resolve) => {
+            finishSlow = resolve;
+          })
+        : Promise.resolve(["bob-card"]),
+    );
+    const { result, rerender } = renderHook(
+      ({ username }) => usePolledPendingIds(username, listIds, true),
+      { initialProps: { username: "alice" } },
+    );
+    rerender({ username: "bob" });
+    await flushPoll(0);
+    expect([...result.current]).toEqual(["bob-card"]);
+
+    await act(async () => {
+      finishSlow(["alice-card"]);
+    });
+
+    expect([...result.current]).toEqual(["bob-card"]);
+  });
 });

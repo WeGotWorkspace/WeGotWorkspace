@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const PENDING_IDS_POLL_INTERVAL_MS = 4000;
 
@@ -26,14 +26,18 @@ export function usePolledPendingIds(
   refreshKey?: number,
 ): ReadonlySet<string> {
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
+  const latestRead = useRef(0);
 
   const refresh = useCallback(async () => {
+    // A read that started before a later one must not overwrite its result.
+    const read = ++latestRead.current;
     if (!username) {
       setPendingIds(EMPTY_IDS);
       return;
     }
     try {
       const ids = new Set(await listIds(username));
+      if (read !== latestRead.current) return;
       setPendingIds((prev) => (sameIdSet(prev, ids) ? prev : ids));
     } catch {
       // Keep the last known state if the offline store read fails.
