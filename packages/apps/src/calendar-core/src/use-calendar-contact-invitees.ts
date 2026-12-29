@@ -11,6 +11,7 @@ import {
   refreshCachedContacts,
 } from "@/lib/offline/contacts/contacts-hybrid-operations";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 export type CalendarContactInviteesState = {
@@ -68,8 +69,8 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
     if (!account) return;
     const cached = await readContactsBootstrapFromCache(account);
     if (cached) {
-      setCards(cached.data.cards);
-      setAddressBooks(cached.data.addressBooks);
+      setCards((prev) => shareUnchanged(prev, cached.data.cards));
+      setAddressBooks((prev) => shareUnchanged(prev, cached.data.addressBooks));
     }
   }, [account]);
 
@@ -80,8 +81,9 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
       if (loadGen.current !== gen) return;
       setCacheComplete(Boolean(cached) && !coldDownload);
       if (cached) {
-        setCards(cached.data.cards);
-        setAddressBooks(cached.data.addressBooks);
+        // Keep the cards a sync page did not change, so the overlay does not rebuild (#3270).
+        setCards((prev) => shareUnchanged(prev, cached.data.cards));
+        setAddressBooks((prev) => shareUnchanged(prev, cached.data.addressBooks));
       }
     },
     [account],
@@ -139,7 +141,7 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
       if (loadGen.current !== gen) return;
       const next = await refreshCalendarContactCards(account);
       if (next == null || loadGen.current !== gen) return;
-      setCards(next);
+      setCards((prev) => shareUnchanged(prev, next));
       // A first download may have just finished: start the live sync.
       await readCacheState(gen);
     });

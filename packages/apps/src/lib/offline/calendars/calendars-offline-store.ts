@@ -17,6 +17,7 @@ import {
   replaceMirrorRows,
   writeMirrorSession,
 } from "@/lib/offline/core/mirror-cache";
+import { createMirrorRowParser } from "@/lib/offline/core/stable-rows";
 import {
   isSyncNoticeOutboxRow,
   listOutboxMutationsForDomain,
@@ -73,6 +74,12 @@ function eventRow(
   };
 }
 
+// One parser per table: an event that did not change since the last read is the
+// same object for every reader in this tab (Calendar, Home) (#3270).
+const parseCachedCalendars = createMirrorRowParser();
+const parseCachedEvents = createMirrorRowParser();
+const parseCachedGroups = createMirrorRowParser();
+
 export async function readCalendarBootstrapFromCache(
   username: string,
 ): Promise<CalendarAppBootstrap | null> {
@@ -93,9 +100,11 @@ export async function readCalendarBootstrapFromCache(
   return {
     session,
     data: {
-      calendars: parseMirrorRows<CalendarInfo>(calendars),
-      events: parseMirrorRows<JmapCalendarEvent>(events),
-      groups: groupsLoaded ? parseMirrorRows<CalendarDirectoryGroup>(groups) : undefined,
+      calendars: parseMirrorRows<CalendarInfo>(calendars, parseCachedCalendars),
+      events: parseMirrorRows<JmapCalendarEvent>(events, parseCachedEvents),
+      groups: groupsLoaded
+        ? parseMirrorRows<CalendarDirectoryGroup>(groups, parseCachedGroups)
+        : undefined,
     },
   };
 }

@@ -4,6 +4,7 @@ import { subscribeStarredPathsChanged } from "@/lib/offline/docs/docs-stars-stor
 import { subscribeDriveRemoteChanges } from "@/lib/offline/drive/drive-file-node-push";
 import type { FileTreeEntryFilter, FileTreeView } from "@/lib/files/tree-view/tree-view-predicates";
 import { queryFileTreeView, type FileTreeViewResult } from "@/lib/files/tree-view/tree-view-query";
+import { shareUnchanged } from "@/lib/offline/core/stable-rows";
 
 export type FileTreeViewState = FileTreeViewResult & {
   /** False until the first read for this view and filter has answered. */
@@ -52,7 +53,15 @@ export function useFileTreeView(
     let current = true;
     void queryFileTreeView(username, stable.view, stable.entryFilter, online).then(
       (next) => {
-        if (current) setResult({ key, state: { ...next, settled: true } });
+        if (!current) return;
+        // A re-read after a sync page keeps the rows that did not change, and the
+        // whole result when none did, so the list does not re-render (#3270).
+        setResult((previous) => {
+          const state: FileTreeViewState = { ...next, settled: true };
+          if (previous?.key !== key) return { key, state };
+          const shared = shareUnchanged(previous.state, state);
+          return shared === previous.state ? previous : { key, state: shared };
+        });
       },
       () => {
         if (!current) return;
