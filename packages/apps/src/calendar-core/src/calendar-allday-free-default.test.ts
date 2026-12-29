@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import { newEventFreeBusyStatus } from "@/lib/calendar/calendar-alerts";
 import {

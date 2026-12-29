@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 /** Keep “starts in 5 minutes” from going stale; cheap enough for sidebar + header. */
 export const MEET_NOW_TICK_MS = 30_000;
