@@ -79,6 +79,17 @@ describe("createNoteItem notebook resolution", () => {
     expect(sent).not.toHaveProperty("status");
   });
 
+  it("sends a star with the create, not as a second write", async () => {
+    vi.mocked(listNotebooks).mockResolvedValue([{ id: "group-eng", name: "Engineering" }]);
+
+    await createNoteItem({ notebookId: "group-eng", starred: true });
+
+    expect(createVjournalNote).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createVjournalNote).mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ starred: true }),
+    );
+  });
+
   it("throws a 404 naming the notebook when neither matches", async () => {
     vi.mocked(listNotebooks).mockResolvedValue([{ id: "notes-drafts", name: "Drafts" }]);
 

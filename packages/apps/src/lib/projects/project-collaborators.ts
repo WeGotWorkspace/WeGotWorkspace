@@ -1,29 +1,29 @@
-import { wgwErrorMessageFromBody, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwProjectsJmapDeps } from "@/lib/api/wgw/projects";
+import { projectsError, projectsJmap, queryAll } from "@/lib/api/wgw/projects-jmap";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import type {
-  ProjectCollaborator,
-  ProjectCollaboratorAdded,
-} from "@wgw/openapi-types/projects-types";
+import type { ProjectCollaborator } from "@wgw/openapi-types/projects-types";
 
 export type { ProjectCollaborator };
 
-const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/collaborators`;
+/** What adding someone answers: the collaborator, and whether a sign-in link was mailed. */
+export type ProjectCollaboratorAdded = {
+  collaborator: ProjectCollaborator;
+  invitationMailed: boolean;
+};
 
-/** The server's own sentence (such as "Add them to the Team instead."), for the toast. */
-async function readOk(res: Response): Promise<unknown> {
-  if (!res.ok) {
-    throw new WgwRequestError(
-      wgwErrorMessageFromBody(await res.text(), res.status, res.statusText),
-      res.status,
-    );
-  }
-  return wgwReadJson(res);
-}
-
-/** People from outside who work on the Project (#2841), for any member of its Team. */
+/**
+ * People from outside who work on the Project (#2841), for any member of its Team, over JMAP
+ * (`ProjectCollaborator/query` and `/get`, #3226). A failure carries the server's sentence (such
+ * as "Add them to the Team instead.") for the toast.
+ */
 export async function fetchProjectCollaborators(projectId: string): Promise<ProjectCollaborator[]> {
-  const body = (await readOk(await wgwFetch(base(projectId)))) as { list?: ProjectCollaborator[] };
-  return Array.isArray(body.list) ? body.list : [];
+  const { list } = await queryAll<ProjectCollaborator>(
+    wgwProjectsJmapDeps,
+    "Read collaborators",
+    "ProjectCollaborator",
+    { filter: { projectId } },
+  );
+  return list;
 }
 
 /** A team admin adds someone from outside by email: an invited guest. */
@@ -31,19 +31,24 @@ export async function addProjectCollaborator(
   projectId: string,
   email: string,
 ): Promise<ProjectCollaboratorAdded> {
-  const res = await wgwFetch(base(projectId), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  return (await readOk(res)) as ProjectCollaboratorAdded;
+  const [answer = {}] = await projectsJmap(wgwProjectsJmapDeps, "Add collaborator", [
+    ["ProjectCollaborator/set", { create: { c: { projectId, email } } }, "s"],
+  ]);
+  const refused = (answer.notCreated as Record<string, object> | null)?.c;
+  if (refused) throw projectsError("Add collaborator", refused);
+  const created = (
+    answer.created as Record<string, ProjectCollaborator & { invitationMailed?: boolean }> | null
+  )?.c;
+  if (!created) throw new WgwRequestError("Add collaborator failed (502): no answer", 502);
+  const { invitationMailed, ...collaborator } = created;
+  return { collaborator, invitationMailed: invitationMailed === true };
 }
 
-export async function removeProjectCollaborator(
-  projectId: string,
-  username: string,
-): Promise<void> {
-  await readOk(
-    await wgwFetch(`${base(projectId)}/${encodeURIComponent(username)}`, { method: "DELETE" }),
-  );
+/** A team admin removes a collaborator (its `id` from the list); their access ends at once. */
+export async function removeProjectCollaborator(collaboratorId: string): Promise<void> {
+  const [answer = {}] = await projectsJmap(wgwProjectsJmapDeps, "Remove collaborator", [
+    ["ProjectCollaborator/set", { destroy: [collaboratorId] }, "s"],
+  ]);
+  const refused = (answer.notDestroyed as Record<string, object> | null)?.[collaboratorId];
+  if (refused) throw projectsError("Remove collaborator", refused);
 }

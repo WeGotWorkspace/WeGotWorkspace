@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarAppBootstrap } from "@/lib/api/mock/calendar-bootstrap";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
