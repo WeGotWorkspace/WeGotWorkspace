@@ -7,6 +7,9 @@ const servers = vi.hoisted(() => ({ current: null as null | MockJmapServer }));
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "bob",
   wgwFetch: vi.fn(async (path: string, init: RequestInit) => {
     const server = servers.current!;
     const url = path === "/jmap/session" ? server.sessionUrl : server.apiUrl;

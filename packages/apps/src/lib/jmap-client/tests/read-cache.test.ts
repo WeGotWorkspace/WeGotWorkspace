@@ -253,7 +253,7 @@ describe("JmapClient with a shared session and read cache", () => {
     const readCache = new JmapReadCache({ keepMs: 3_000 });
     const client = () =>
       new JmapClient({ sessionUrl: "/jmap/session", fetch: fetchImpl, loadSession, readCache });
-    return { posted, loadSession, client };
+    return { posted, loadSession, client, fetchImpl };
   }
 
   it("sends an identical read of two clients once, and connects without its own session GET", async () => {
@@ -278,5 +278,18 @@ describe("JmapClient with a shared session and read cache", () => {
     await a.call("Calendar/set", { accountId: "alice", create: {} }, [CALENDARS_CAPABILITY]);
     await get();
     expect(posted).toEqual([["Calendar/get"], ["Calendar/set"], ["Calendar/get"]]);
+  });
+
+  it("sends a read with headers of its own by itself, with those headers", async () => {
+    const { posted, client, fetchImpl } = setup();
+    const a = client();
+    await a.connect();
+    const calls: JmapInvocation[] = [["Calendar/get", { accountId: "alice", ids: null }, "c0"]];
+    const using = [CORE_CAPABILITY, CALENDARS_CAPABILITY];
+    await a.request(calls, using);
+    await a.request(calls, using, { headers: { "X-Traffic-Class": "background" } });
+    expect(posted).toEqual([["Calendar/get"], ["Calendar/get"]]);
+    const init = fetchImpl.mock.calls[1]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-Traffic-Class"]).toBe("background");
   });
 });

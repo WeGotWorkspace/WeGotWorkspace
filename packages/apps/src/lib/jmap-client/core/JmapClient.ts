@@ -175,21 +175,22 @@ export class JmapClient {
     const cache = this.#options.readCache;
     let parsed: JmapResponse;
     if (!cache) {
-      parsed = await this.#send(using, methodCalls, init?.signal);
-    } else if (isSharedRead(methodCalls)) {
+      parsed = await this.#send(using, methodCalls, init);
+    } else if (isSharedRead(methodCalls) && !init?.headers) {
       // Not aborted by this caller's signal: others may have joined the request.
       parsed = await withCallerSignal(
         cache.read(using, methodCalls, () => this.#send(using, methodCalls)),
         init?.signal,
       );
     } else if (isReadOnly(methodCalls)) {
-      // A `/changes` from this client's own cursor: not shared, and it changes nothing.
-      parsed = await this.#send(using, methodCalls, init?.signal);
+      // A `/changes` from this client's own cursor, or a read with headers of its
+      // own (a traffic class): not shared, and it changes nothing.
+      parsed = await this.#send(using, methodCalls, init);
     } else {
       // A write: what was kept for its capabilities may be stale now, and after it too.
       cache.invalidate(using);
       try {
-        parsed = await this.#send(using, methodCalls, init?.signal);
+        parsed = await this.#send(using, methodCalls, init);
       } finally {
         cache.invalidate(using);
       }
@@ -204,7 +205,7 @@ export class JmapClient {
   async #send(
     using: string[],
     methodCalls: JmapInvocation[],
-    signal?: AbortSignal,
+    init?: { signal?: AbortSignal; headers?: Record<string, string> },
   ): Promise<JmapResponse> {
     const body: JmapRequest = { using, methodCalls };
     const response = await this.#fetch(this.session.apiUrl, {
@@ -216,7 +217,7 @@ export class JmapClient {
         ...init?.headers,
       },
       body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
+      ...(init?.signal ? { signal: init.signal } : {}),
     });
     if (!response.ok) {
       let detail: unknown;
