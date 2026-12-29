@@ -25,6 +25,11 @@ export type MeetCallSnapshot = {
   micOn: boolean;
   videoOn: boolean;
   screenOn: boolean;
+  /**
+   * Our camera stopped mid-call and opening it again gave up (#2959). The
+   * camera is released and peers see it as off; the user restarts it.
+   */
+  cameraStopped: boolean;
   startedAt: number | null;
   participants: MeetRemotePeer[];
   chatMessages: MeetChatLine[];
@@ -76,6 +81,7 @@ function createInitialSnapshot(): MeetCallSnapshot {
     micOn: true,
     videoOn: true,
     screenOn: false,
+    cameraStopped: false,
     startedAt: null,
     participants: [],
     chatMessages: [],
@@ -131,6 +137,8 @@ export class MeetCallStore {
   readonly videoOnRef: Ref<boolean> = { current: true };
 
   readonly screenOnRef: Ref<boolean> = { current: false };
+
+  readonly cameraStoppedRef: Ref<boolean> = { current: false };
 
   readonly remoteCallActiveRef: Ref<boolean> = { current: false };
 
@@ -260,6 +268,8 @@ export class MeetCallStore {
 
   setVideoOn = (value: Updater<boolean>): void => {
     this.set("videoOn", value, this.videoOnRef);
+    // Turning the camera off ends a stopped camera (#2959), from any surface.
+    if (!this.videoOnRef.current) this.setCameraStopped(false);
     syncMeetLocalTrackEnabled(this.localStreamRef.current, {
       mic: this.micOnRef.current,
       video: this.videoOnRef.current,
@@ -268,6 +278,10 @@ export class MeetCallStore {
 
   setScreenOn = (value: Updater<boolean>): void => {
     this.set("screenOn", value, this.screenOnRef);
+  };
+
+  setCameraStopped = (value: Updater<boolean>): void => {
+    this.set("cameraStopped", value, this.cameraStoppedRef);
   };
 
   setStartedAt = (value: Updater<number | null>): void => {
@@ -354,6 +368,7 @@ export class MeetCallStore {
 
   resetIdleMediaDefaults = (): void => {
     this.setScreenOn(false);
+    this.setCameraStopped(false);
     this.setMicOn(true);
     this.setVideoOn(true);
   };

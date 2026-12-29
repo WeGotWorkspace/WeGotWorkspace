@@ -69,7 +69,7 @@ describe("UserAvatar", () => {
     expect(img?.getAttribute("decoding")).toBe("async");
   });
 
-  it("keeps photo imgs eager when loading is omitted", () => {
+  it("loads photo imgs lazily and decodes them async by default (suite image norm)", () => {
     const { container } = render(
       <UserAvatar
         displayName="Jane Doe"
@@ -80,8 +80,8 @@ describe("UserAvatar", () => {
     );
     const img = container.querySelector("img.user-avatar__image");
     expect(img).toBeTruthy();
-    expect(img?.getAttribute("loading")).toBeNull();
-    expect(img?.getAttribute("decoding")).toBeNull();
+    expect(img?.getAttribute("loading")).toBe("lazy");
+    expect(img?.getAttribute("decoding")).toBe("async");
   });
 
   it("announces online presence on the mark", () => {

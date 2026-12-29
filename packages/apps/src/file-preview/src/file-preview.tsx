@@ -205,6 +205,9 @@ export function FilePreview({
     <img
       src={blobUrl}
       alt={fileName}
+      // The file you opened: loads at once, decodes off the main thread.
+      loading="eager"
+      decoding="async"
       className={mediaClassName}
       width={blobPreview?.width}
       height={blobPreview?.height}

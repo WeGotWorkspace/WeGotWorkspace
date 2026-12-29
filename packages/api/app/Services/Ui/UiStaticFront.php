@@ -53,11 +53,6 @@ final class UiStaticFront
             return InstallerWebBase::redirectToInstallWizard();
         }
 
-        // Temporary. A 301 would stick in browsers after the Mail client returns in v1.0.
-        if ($this->isUnshippedMailClientPath($webBase, $path)) {
-            return redirect(InstallerWebBase::url($webBase, '/'), 302)->setContent('');
-        }
-
         // 302, not 301: a permanent redirect would stick in browsers if /apps is reused.
         if ($this->isRemovedPluginAppPath($webBase, $path)) {
             return redirect(InstallerWebBase::url($webBase, '/'), 302)->setContent('');
@@ -121,17 +116,6 @@ final class UiStaticFront
     private function isRemovedPluginAppPath(string $webBase, string $path): bool
     {
         $prefix = InstallerWebBase::url($webBase, '/apps');
-
-        return $path === $prefix || $path === $prefix.'/' || str_starts_with($path, $prefix.'/');
-    }
-
-    /**
-     * Bookmarks and an installed Mail PWA still request `/mail`. That prefix is
-     * not a shell route, so without this redirect the request falls through to SabreDAV.
-     */
-    private function isUnshippedMailClientPath(string $webBase, string $path): bool
-    {
-        $prefix = InstallerWebBase::url($webBase, '/mail');
 
         return $path === $prefix || $path === $prefix.'/' || str_starts_with($path, $prefix.'/');
     }

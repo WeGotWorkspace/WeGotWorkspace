@@ -1,4 +1,5 @@
 import { SCHEME_COLORS } from "@/lib/scheme-colors.generated";
+import { subscribeStoredPreference } from "@/lib/stored-preference-subscription";
 
 /**
  * Device-level colour theme. Stored on this browser, not on the account.
@@ -54,16 +55,7 @@ export function resolveTheme(preference: ThemePreference): ResolvedTheme {
 }
 
 export function subscribeThemePreference(listener: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener();
-  };
-  window.addEventListener(CHANGE_EVENT, listener);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, listener);
-    window.removeEventListener("storage", onStorage);
-  };
+  return subscribeStoredPreference(STORAGE_KEY, CHANGE_EVENT, listener);
 }
 
 /** Installed window chrome follows the resolved theme. `index.html` ships the meta. */

@@ -55,6 +55,7 @@ export const ROUTE_CHUNKS = Object.freeze({
   contacts: "contacts-app",
   docs: "docs-app",
   drive: "drive-app-with-docs",
+  mail: "mail-app",
   meet: "wegotworkspace-meet-live-route",
   notes: "notes-app",
   settings: "settings-app",

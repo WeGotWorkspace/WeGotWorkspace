@@ -16,6 +16,7 @@ const toastApi = {
 };
 
 let rtcOptions: UseMeetRtcOptions | null = null;
+let localMediaArgs: { cameraBlockedRef?: unknown } | null = null;
 
 vi.mock("@/hooks/use-app-toast", () => ({
   useAppToast: () => toastApi,
@@ -30,7 +31,8 @@ vi.mock("@/meet-core/src/use-meet-inbound-media-hints", () => ({
 }));
 
 vi.mock("@/meet-core/src/use-meet-local-media", () => ({
-  useMeetLocalMedia: () => ({
+  useMeetLocalMedia: (args: { cameraBlockedRef?: unknown }) => ({
+    ...((localMediaArgs = args), {}),
     localVideoRef: { current: null },
     screenPreviewStream: null,
     audioInputs: [],
@@ -85,6 +87,8 @@ function createRoom(): MeetRoomState {
     refreshPeersRef: { current: () => {} },
     micOnRef: { current: true },
     videoOnRef: { current: false },
+    cameraStoppedRef: { current: false },
+    setCameraStopped: vi.fn(),
     screenOnRef: { current: false },
     roomCodeRef: { current: "room-1" },
     displayNameRef: { current: "Alex" },
@@ -131,6 +135,22 @@ describe("useMeetCallSession leave toast", () => {
     expect(toastApi.show).toHaveBeenCalledWith(meetLabels.participantLeft("Admin"), {
       severity: "info",
     });
+  });
+
+  it("gives local media a camera gate that follows the stopped camera", () => {
+    const room = createRoom();
+    renderHook(() =>
+      useMeetCallSession({
+        room,
+        rtc: { stunUrls: "", turnAvailable: false, forceRelay: false },
+        isGuestSession: false,
+        leaveRef: { current: null },
+      }),
+    );
+    const gate = localMediaArgs?.cameraBlockedRef as { current: boolean };
+    expect(gate.current).toBe(false);
+    room.cameraStoppedRef.current = true;
+    expect(gate.current).toBe(true);
   });
 
   it("does not toast when the local peer is removed", () => {

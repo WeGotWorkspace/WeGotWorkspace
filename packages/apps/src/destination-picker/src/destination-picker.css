@@ -1,11 +1,5 @@
 @import "../../styles.css" reference;
 
-:is(.drive-dialog-surface, .docs-dialog-surface) {
-  /* One height for every folder: the header and five rows (with the table's 2px row
-   * spacing), then it scrolls. */
-  --destination-picker-body-height: calc(var(--list-row-height, 3rem) * 6 + 1.125rem);
-}
-
 /* The list reaches past the content edge by the rows' padding (below): the dialog's
  * scrolling body bleeds by that much (modal-surface.css), so the reach is no sideways
  * scroll. */
@@ -50,8 +44,10 @@
 }
 
 .destination-picker__body {
-  @apply flex flex-col;
-  height: var(--destination-picker-body-height);
+  @apply flex flex-col overflow-y-auto;
+  /* One height for every folder, in every app: the header and five rows (with the table's
+   * 2px row spacing), then it scrolls. */
+  height: var(--destination-picker-body-height, calc(var(--list-row-height, 3rem) * 6 + 1.125rem));
   /* Out by the rows' own padding, so row text lines up with the rows above (labels
    * start, fields end) while hover and selection keep their room. */
   margin-inline: calc(-1 * var(--list-row-padding-x, 1rem));
@@ -88,4 +84,80 @@
 .destination-picker__new-folder-error {
   @apply text-sm;
   color: var(--destructive);
+}
+
+/* The listing (`DestinationPickerList`): the list table, the name across the free room. */
+.destination-picker-list {
+  @apply table-fixed;
+}
+
+.destination-picker-list__name-cell {
+  width: 100%;
+  min-width: 0;
+}
+
+.destination-picker-list__name {
+  @apply flex min-w-0 items-center gap-2.5;
+}
+
+.destination-picker-list__name > svg {
+  @apply size-4 shrink-0;
+  color: var(--workspace-accent);
+}
+
+.destination-picker-list__title {
+  @apply flex min-w-0 flex-1 items-center gap-1.5;
+}
+
+.destination-picker-list__title > :first-child {
+  @apply min-w-0 truncate font-medium;
+}
+
+/* "Current location" and the like: quiet, at the end of the name. */
+.destination-picker-list__hint {
+  @apply ml-auto shrink-0 text-xs;
+  color: var(--muted-foreground);
+}
+
+/* A row that cannot be chosen (a file when picking a folder, Drafts). */
+.destination-picker-list__row[aria-disabled="true"] {
+  @apply pointer-events-none;
+  color: color-mix(in oklab, var(--workspace-foreground) 42%, transparent);
+}
+
+.destination-picker-list__row[aria-disabled="true"] .destination-picker-list__name > :first-child {
+  opacity: 0.45;
+}
+
+/* Opens a folder with one tap (touch has no double-click); Enter does it by keyboard. */
+.destination-picker-list__open {
+  @apply inline-flex size-8 shrink-0 items-center justify-center rounded;
+  color: var(--muted-foreground);
+}
+
+.destination-picker-list__open:hover {
+  background: var(--button-outline-active-background);
+}
+
+/* Stands in for unmounted rows: no padding, no hairline, no scroll anchoring. */
+.destination-picker-list__spacer {
+  overflow-anchor: none;
+  pointer-events: none;
+}
+
+.destination-picker-list__spacer > td {
+  padding: 0;
+  border: 0;
+}
+
+/* A folder mark on a quiet tile, the same as Drive's list avatar (`drive-file-avatar--sm`). */
+.destination-picker-list__tile {
+  @apply inline-flex size-8 shrink-0 items-center justify-center;
+  border-radius: calc(var(--control-radius, 0.5rem) - 0.25rem);
+  background-color: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.destination-picker-list__tile > svg {
+  @apply size-4;
+  color: var(--workspace-foreground);
 }

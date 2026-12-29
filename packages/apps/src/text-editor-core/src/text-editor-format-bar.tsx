@@ -166,13 +166,14 @@ export function TextEditorFormatBar({
       style={floating ? { left: floating.left, top: floating.top } : undefined}
       // Keep the selection where it is: the bar acts on the text, not on focus.
       // Portalled menus and the link dialog bubble through React, not the DOM: leave those alone.
-      onMouseDown={
-        floating
-          ? (event) => {
-              if (event.currentTarget.contains(event.target as Node)) event.preventDefault();
-            }
-          : undefined
-      }
+      // A fixed bar keeps the focus in the text for its buttons too: a clicked button would
+      // otherwise hold it until the editor takes it back a frame later, and typing in between
+      // goes nowhere. Its fields (if any) still take focus.
+      onMouseDown={(event) => {
+        const target = event.target as Element;
+        if (!event.currentTarget.contains(target)) return;
+        if (floating || target.closest("button")) event.preventDefault();
+      }}
     >
       <div className="text-editor-format-bar__controls">
         {showHistory ? (

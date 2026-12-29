@@ -4,6 +4,7 @@ import { useMeetCallStoreContext } from "@/meet-core/src/meet-call-provider";
 import { isDisplayCaptureSupported } from "@/meet-core/src/meet-display-capture";
 import type { MeetAPIOperations, MeetRtcSettings } from "@/lib/models/meet-types";
 import { useMeetCallSession } from "@/meet-core/src/use-meet-call-session";
+import { useMeetCameraStop } from "@/meet-core/src/use-meet-camera-stop";
 import { meetCanModerateKnocks, useMeetMutations } from "@/meet-core/src/use-meet-mutations";
 import { useMeetRoomState } from "@/meet-core/src/use-meet-room-state";
 
@@ -62,6 +63,12 @@ export function useMeetController({
     leaveRef,
     callStore: callStore ?? undefined,
   });
+  const cameraStop = useMeetCameraStop({
+    room,
+    announce: callSession.announceMediaPresence,
+    ensureLocalMedia: callSession.ensureLocalMedia,
+    getLocalStream: callSession.getLocalStream,
+  });
   const mutations = useMeetMutations({
     room,
     session: callSession,
@@ -81,6 +88,9 @@ export function useMeetController({
     micOn: room.micOn,
     videoOn: room.videoOn,
     screenOn: room.screenOn,
+    cameraStopped: cameraStop.cameraStopped,
+    restartingCamera: cameraStop.restartingCamera,
+    restartCamera: cameraStop.restartCamera,
     screenPreviewStream: callSession.screenPreviewStream,
     startedAt: room.startedAt,
     peers: room.peers,

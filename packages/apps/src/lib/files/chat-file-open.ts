@@ -3,6 +3,7 @@ import { DOCS_HOME_EXTENSIONS } from "@/lib/files/docs-home-listing";
 import { uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
 import { isSheetsFilePath } from "@/lib/files/file-home-kind";
+import { openTabAt } from "@/lib/files/open-tab-at";
 
 /**
  * Where a file in a chat message opens, by node id: Sheets for spreadsheets, Docs for
@@ -17,23 +18,18 @@ export function chatFileHref(nodeId: string, name: string): string | null {
   return null;
 }
 
+/** The Drive address of the folder a file lives in, by node id (followed through renames and moves). */
+export async function driveFolderHrefForNode(nodeId: string, username: string): Promise<string> {
+  const location = await fetchDriveFileNodeLocation({ id: nodeId });
+  const parent = location.path.replace(/\/[^/]*$/u, "") || "/";
+  return `/drive?view=folder&path=${encodeURIComponent(uiPathFromApiPath(parent, username))}`;
+}
+
 /**
  * Opens the folder a file lives in, in Drive, in a new tab. The file's current path comes
  * from `GET files/node`, so a rename or move since the message was sent is followed. The tab
  * is opened first, inside the click, so a pop-up blocker lets it through.
  */
 export async function openChatFileInDrive(nodeId: string, username: string): Promise<void> {
-  const tab = window.open("", "_blank");
-  if (tab) tab.opener = null;
-  try {
-    const location = await fetchDriveFileNodeLocation({ id: nodeId });
-    const parent = location.path.replace(/\/[^/]*$/u, "") || "/";
-    const folder = encodeURIComponent(uiPathFromApiPath(parent, username));
-    const href = `/drive?view=folder&path=${folder}`;
-    if (tab) tab.location.href = href;
-    else window.location.assign(href);
-  } catch (error) {
-    tab?.close();
-    throw error;
-  }
+  return openTabAt(() => driveFolderHrefForNode(nodeId, username));
 }

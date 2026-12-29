@@ -99,6 +99,8 @@ export type MeetRtcSessionOptions = {
   onVideoLimits?: (limits: VideoLimits) => void;
   /** The user's camera toggle, so a profile change never switches it on. */
   cameraWanted?: () => boolean;
+  /** Our camera stalled and opening it again gave up; it is released (#2959). */
+  onCameraStopped?: () => void;
   /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
   onMeetData?: (remoteId: string, data: string) => void;
   /**
@@ -151,6 +153,7 @@ export class MeetRtcSession {
     screenTrackId: () => this.encoding.screenTrackId,
     replaceVideoTrack: (track) => this.replaceVideoTrack(track),
     peerConnections: () => this.peerConnections(),
+    stopped: () => this.options.onCameraStopped?.(),
   });
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();

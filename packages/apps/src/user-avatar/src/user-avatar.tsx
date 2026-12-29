@@ -91,9 +91,9 @@ export type UserAvatarProps = {
    * (chat authors). Default: the control hairline and the per-user palette.
    */
   variant?: "default" | "tint";
-  /** Native `<img>` loading hint. List rows pass `lazy`; omit (eager) for the open card. */
+  /** Native `<img>` loading hint: lazy by default (suite norm); `eager` where it must show at once. */
   loading?: "eager" | "lazy";
-  /** Native `<img>` decoding hint. List rows pass `async`. */
+  /** Native `<img>` decoding hint: async by default (suite norm). */
   decoding?: "async" | "auto" | "sync";
   onClick?: () => void;
   className?: string;
@@ -125,8 +125,8 @@ export function UserAvatar({
   presence,
   color,
   variant = "default",
-  loading,
-  decoding,
+  loading = "lazy",
+  decoding = "async",
   onClick,
   className,
   ariaLabel,
