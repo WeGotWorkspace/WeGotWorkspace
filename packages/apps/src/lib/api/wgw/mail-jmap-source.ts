@@ -102,8 +102,8 @@ const FIRST_LOAD_PAGES = 1;
  */
 const FILL_SHOW_EVERY_MS = 10_000;
 
-/** A paced fill page: its counted `call`, and the folders the page before it fetched. */
-type MailFill = { call?: MailJmapCall; mailboxes?: JmapMailboxRecord[] };
+/** A paced fill page: its counted `call`. */
+type MailFill = { call?: MailJmapCall };
 
 type AccountState = {
   account: MailSessionAccount;
@@ -313,7 +313,7 @@ export function createMailJmapSource(
   const syncAccount = (account: MailSessionAccount, maxPages: number, fill: MailFill = {}) => {
     const name = user();
     const previous = syncing.get(account.id) ?? Promise.resolve();
-    const options = { windows: windowsOf(account), maxPages, mailboxes: fill.mailboxes };
+    const options = { windows: windowsOf(account), maxPages };
     const next = previous
       .catch(() => {})
       .then(() => syncMailAccount(name, account, fill.call ?? call, options));
@@ -405,14 +405,12 @@ export function createMailJmapSource(
       };
       try {
         for (const state of [...accounts.values()]) {
-          // Folders once per run; every request pays the pacer, not every page (#3263).
+          // Every request pays the pacer, not every page (#3263).
           const page = pacedByRequests(call, "first");
-          let mailboxes: JmapMailboxRecord[] | undefined;
           for (let done = false; !done;) {
             const result = await page((counted) =>
-              syncAccount(state.account, 1, { call: counted, mailboxes }),
+              syncAccount(state.account, 1, { call: counted }),
             );
-            mailboxes = result.mailboxes;
             done = result.done;
             unshown ||= result.changed;
             if (unshown && (done || Date.now() - shownAt >= fillShowEveryMs)) await show();
