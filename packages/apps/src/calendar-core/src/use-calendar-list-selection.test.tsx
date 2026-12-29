@@ -167,25 +167,53 @@ describe("useCalendarListSelection", () => {
 
   it("opens the next or previous event with the arrow keys and selects it", () => {
     const openEvent = vi.fn();
-    const { result } = renderHook(() =>
-      useCalendarListSelection({
-        L,
-        rows,
-        resetKey: "week",
-        activeKey: "b",
-        calendars,
-        openEvent,
-        leaveEvent: vi.fn(),
-        requestConfirm: vi.fn(),
-        deleteEvents: vi.fn(),
-        moveEvents: vi.fn(),
-      }),
+    const { result, rerender } = renderHook(
+      ({ activeKey }) =>
+        useCalendarListSelection({
+          L,
+          rows,
+          resetKey: "week",
+          activeKey,
+          calendars,
+          openEvent,
+          leaveEvent: vi.fn(),
+          requestConfirm: vi.fn(),
+          deleteEvents: vi.fn(),
+          moveEvents: vi.fn(),
+        }),
+      { initialProps: { activeKey: "b" } },
     );
     act(() => result.current.navigateListByKeyboard(1, false));
     expect(openEvent).toHaveBeenLastCalledWith("c");
     expect(result.current.selectedIds).toEqual(["c"]);
+    rerender({ activeKey: "c" });
     act(() => result.current.navigateListByKeyboard(-1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("b");
+  });
+
+  it("opens the first or last row when the open event is not in the list", () => {
+    const render = () =>
+      renderHook(() =>
+        useCalendarListSelection({
+          L,
+          rows,
+          resetKey: "week",
+          activeKey: "gone",
+          calendars,
+          openEvent,
+          leaveEvent: vi.fn(),
+          requestConfirm: vi.fn(),
+          deleteEvents: vi.fn(),
+          moveEvents: vi.fn(),
+        }),
+      );
+    const openEvent = vi.fn();
+    const down = render();
+    act(() => down.result.current.navigateListByKeyboard(1, false));
     expect(openEvent).toHaveBeenLastCalledWith("a");
+    const up = render();
+    act(() => up.result.current.navigateListByKeyboard(-1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
   });
 
   it("steps from the picked row when the open row is an overlay (no active key)", () => {

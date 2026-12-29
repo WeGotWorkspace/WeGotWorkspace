@@ -90,7 +90,11 @@ export function useCalendarListSelection({
   // A task-due or birthday row opens an overlay, not an event: no `activeKey`, so step
   // from the one picked row instead.
   const pickedKey = selectedIds.length === 1 ? selectedIds[0]! : "";
-  const steppingFrom = activeKey || (visibleIds.includes(pickedKey) ? pickedKey : "");
+  const steppingFrom = visibleIds.includes(activeKey)
+    ? activeKey
+    : visibleIds.includes(pickedKey)
+      ? pickedKey
+      : "";
   const { navigateListByKeyboard: stepListByKeyboard } = useListKeyboardNavigation({
     visibleIds,
     activeId: steppingFrom,
