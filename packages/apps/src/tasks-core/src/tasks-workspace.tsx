@@ -50,14 +50,15 @@ import { TasksListPanel, TasksPaneHeader } from "@/tasks-core/src/tasks-list-pan
 import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
 import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
-import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
+import { TasksDetailActionBar } from "@/tasks-core/src/tasks-detail-action-bar";
+import { usePreloadTasksDetail } from "@/tasks-core/src/tasks-detail-loader";
+import { TasksDetailPane, TasksThreadPane } from "@/tasks-core/src/tasks-detail-pane";
 import { useTaskSubtasksUi } from "@/tasks-core/src/use-task-subtasks-ui";
 import { subtaskProgressByParentId } from "@/lib/models/task-subtasks";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
 import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
 import { useTasksTagRename, useTasksTagSidebar } from "@/tasks-core/src/tasks-tags-ui";
-import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
-import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
+import { CollabSessionPresence } from "@/text-editor-core/docs-collab/collab-session-presence";
 import {
   DEFAULT_BOARD_STATUS_FILTER,
   DEFAULT_TASK_STATUS_FILTER,
@@ -154,6 +155,7 @@ export function TasksWorkspace({
   const icsFileInputRef = useRef<HTMLInputElement>(null);
   const online = useSyncExternalStore(subscribeBrowserOnline, getConnectivitySnapshot, () => true);
   const isTouch = useIsTouch();
+  usePreloadTasksDetail();
 
   const viewer = useMemo(
     () => ({ username: session.user.username, email: session.user.email }),
@@ -579,7 +581,7 @@ export function TasksWorkspace({
               actions={selectionBarButtons}
             />
           ) : editingTask ? (
-            <TasksDetailView
+            <TasksDetailPane
               key={editingTask.id}
               task={editingTask}
               L={L}
@@ -602,7 +604,7 @@ export function TasksWorkspace({
               footer={
                 <>
                   {subtasksUi?.section}
-                  <TasksThreadSection
+                  <TasksThreadPane
                     key={`${editingTask.id}:${editingTask.taskListId}`}
                     task={editingTask}
                     canPost={activeTaskWritable}
