@@ -303,6 +303,28 @@ final class MeetRelayTest extends WgwDatabaseTestCase
         ])->assertStatus(429);
     }
 
+    /** #3144: the new net class name is accepted; peers on the old build still read udp-blocked. */
+    public function test_relay_takes_the_snake_case_net_class_and_hints_under_the_old_name(): void
+    {
+        $this->configureRelay();
+        $token = $this->userBearerToken();
+        $this->joinAsMember('host-peer', $token);
+        $guest = $this->withoutBearer()->guestJoin('guest-peer', 'Guest');
+
+        $this->withBearer($token)->postJson($this->meetRoomPath('/relay'), [
+            'peerId' => 'host-peer',
+            'target' => 'guest-peer',
+            'reason' => 'failed',
+            'net' => 'udp_blocked',
+        ])->assertOk();
+
+        $this->assertSame(['relay-hint'], array_column($this->pollGuest($guest['sessionKey']), 'type'));
+        $peers = $this->withoutBearer()
+            ->getJson($this->meetRoomPath('/events').'?peerId=guest-peer&sessionKey='.$guest['sessionKey'])
+            ->json('peers');
+        $this->assertSame('udp-blocked', $peers[0]['net']);
+    }
+
     private function configureRelay(): void
     {
         $this->setAppSettings([

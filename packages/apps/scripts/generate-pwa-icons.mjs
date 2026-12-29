@@ -72,6 +72,7 @@ const WORKSPACE_APPS = [
   "contacts",
   "docs",
   "drive",
+  "mail",
   "meet",
   "notes",
   "settings",

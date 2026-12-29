@@ -10,7 +10,8 @@ use App\Services\Tasks\TaskRepository;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -18,10 +19,12 @@ use Tests\Support\WgwDatabaseTestCase;
  * The app picks a task's UID before it sends the create, and sends the same
  * UID on every resend (#2155). Safari reports a create that a reload cut off
  * as failed although the server stored it; the outbox then sends it again. A
- * resend must land on the first task instead of making a second one.
+ * resend must land on the first task instead of making a second one. Over
+ * Task/set (#3170) a resend is a create that answers the first task's id.
  */
 final class TasksClientUidCreateTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -33,22 +36,18 @@ final class TasksClientUidCreateTest extends WgwDatabaseTestCase
     public function test_resending_the_same_create_returns_the_first_task(): void
     {
         $uid = 'urn:uuid:'.Str::uuid();
-        $first = $this->create($uid, 'Buy milk')->assertCreated();
+        $first = $this->create($uid, 'Buy milk')->assertSucceeded();
         $id = (string) $first->json('id');
 
         foreach (['Buy milk', 'Second tab'] as $title) {
             $this->create($uid, $title)
-                ->assertOk()
                 ->assertJsonPath('id', $id)
                 ->assertJsonPath('uid', $uid)
                 ->assertJsonPath('title', 'Buy milk');
         }
 
         $this->assertSame(1, CalendarObject::query()->where('uid', $uid)->count());
-        $listed = collect($this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI)
-            ->assertOk()
-            ->json('list'))
+        $listed = collect($this->tasksAs('bob')->tasksIn(InboxTaskListProvisioner::URI)->assertSucceeded()->json('list'))
             ->where('uid', $uid);
         $this->assertCount(1, $listed);
     }
@@ -56,14 +55,13 @@ final class TasksClientUidCreateTest extends WgwDatabaseTestCase
     public function test_the_same_uid_in_another_list_is_a_task_of_its_own(): void
     {
         $uid = 'urn:uuid:'.Str::uuid();
-        $this->create($uid, 'In the inbox')->assertCreated();
-        $other = (string) $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Side project'])
-            ->assertCreated()
+        $this->create($uid, 'In the inbox')->assertSucceeded();
+        $other = (string) $this->tasksAs('bob')
+            ->createTaskList(['name' => 'Side project'])
+            ->assertSucceeded()
             ->json('id');
 
         $this->create($uid, 'Elsewhere', $other)
-            ->assertCreated()
             ->assertJsonPath('taskListId', $other)
             ->assertJsonPath('title', 'Elsewhere');
     }
@@ -71,9 +69,9 @@ final class TasksClientUidCreateTest extends WgwDatabaseTestCase
     public function test_without_a_uid_every_create_is_a_new_task(): void
     {
         $payload = $this->sampleTaskCreatePayload();
-        $token = $this->userBearerToken();
-        $a = (string) $this->withBearer($token)->postJson('/api/v1/tasks/items', $payload)->assertCreated()->json('id');
-        $b = (string) $this->withBearer($token)->postJson('/api/v1/tasks/items', $payload)->assertCreated()->json('id');
+        $bob = $this->tasksAs('bob');
+        $a = (string) $bob->create($payload)->assertSucceeded()->json('id');
+        $b = (string) $bob->create($payload)->assertSucceeded()->json('id');
 
         $this->assertNotSame($a, $b);
     }
@@ -97,7 +95,6 @@ final class TasksClientUidCreateTest extends WgwDatabaseTestCase
         });
 
         $this->create($uid, 'Loser')
-            ->assertOk()
             ->assertJsonPath('uid', $uid)
             ->assertJsonPath('title', 'Winner');
 
@@ -105,9 +102,9 @@ final class TasksClientUidCreateTest extends WgwDatabaseTestCase
         $this->assertSame(1, CalendarObject::query()->where('uid', $uid)->count());
     }
 
-    private function create(string $uid, string $title, string $listId = InboxTaskListProvisioner::URI): TestResponse
+    private function create(string $uid, string $title, string $listId = InboxTaskListProvisioner::URI): TasksJmapResult
     {
-        return $this->withBearer($this->userBearerToken())->postJson('/api/v1/tasks/items', [
+        return $this->tasksAs('bob')->create([
             ...$this->sampleTaskCreatePayload($listId),
             'uid' => $uid,
             'title' => $title,

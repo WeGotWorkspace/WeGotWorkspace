@@ -137,9 +137,9 @@ describe("useMeetCallSession leave toast", () => {
     });
   });
 
-  it("keeps the camera gate the same object across renders", () => {
+  it("gives local media a camera gate that follows the stopped camera", () => {
     const room = createRoom();
-    const { rerender } = renderHook(() =>
+    renderHook(() =>
       useMeetCallSession({
         room,
         rtc: { stunUrls: "", turnAvailable: false, forceRelay: false },
@@ -147,10 +147,10 @@ describe("useMeetCallSession leave toast", () => {
         leaveRef: { current: null },
       }),
     );
-    const first = localMediaArgs?.cameraBlockedRef;
-    rerender();
-    expect(first).toBeDefined();
-    expect(localMediaArgs?.cameraBlockedRef).toBe(first);
+    const gate = localMediaArgs?.cameraBlockedRef as { current: boolean };
+    expect(gate.current).toBe(false);
+    room.cameraStoppedRef.current = true;
+    expect(gate.current).toBe(true);
   });
 
   it("does not toast when the local peer is removed", () => {

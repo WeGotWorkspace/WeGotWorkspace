@@ -70,6 +70,7 @@ New endpoints follow paging, lists, errors and preconditions now. Existing endpo
 - No `offset`/`page`: items shift while a person pages.
 - Incremental sync is a separate pattern, not paging: `since` (or a state token) in, the changes plus `newState` and `hasMoreChanges` out.
 - The `paging` rule in `SpecConventions` enforces this; an old name (`offset`, `before`, `hasMore`, `nextBefore`) may stay one release, marked `deprecated`.
+- A list that moves to JMAP (Epic #3216) pages through its `/query` instead: `position` and `limit` in, `total` out (RFC 8620 §5.5, shared `HandlesQueryArguments`). Do not add `cursor` paging to a REST list that is due to move; that work is thrown away when the route goes (#3134).
 
 ### Lists
 
@@ -143,8 +144,8 @@ Next to `x-wgw-access`, an operation may carry `x-wgw-cli`:
 |-------|---------|
 | `false` | Not a command: sign-in plumbing, protocols the CLI speaks through helpers, endpoints only a browser or a meeting peer calls. |
 | `{ "name": "files unstar" }` | This exact command path, when the derived one clashes or reads badly. |
-| `{ "columns": ["title", "id"] }` | Default table columns. |
-| `{ "rows": "data.files" }` | Where the rows are, for an answer without a response schema. |
+| `{ "columns": ["title", "id"] }` | Default table columns: properties of the row. |
+| `{ "rows": "items" }` | Where the rows are, when the answer has more than one array. A list answer `{ list, nextCursor }` needs none. |
 
 Operations with `x-wgw-access: guest` or `guest-only` are not commands unless `x-wgw-cli` names them. A property may carry `"x-wgw-cli-default": "ulid"` (or `"uuid"`) when the client makes the id; the CLI then fills it in.
 
@@ -155,4 +156,4 @@ JMAP data types get their hints from `App\Services\Jmap\Capabilities\JmapCliHint
 
 The session serves the hints, plus every method the session can call, under the vendor capability `https://wegotworkspace.org/jmap/methods`.
 
-`pnpm run check:cli-names` runs in `ci:quality:api`. It fails when two operations, or two JMAP methods, get one name, or when a command is also a group (`files star` next to `files star delete`). A JMAP command whose name REST already has is listed, not failed: REST wins.
+`pnpm run check:cli-names` runs in `ci:quality:api`. It fails when two operations, or two JMAP methods, get one name, or when a command is also a group (`files star` next to `files star delete`). It also fails when a table hint points at nothing: `rows` at a field the answer lacks or marks deprecated, or `columns` the row does not have (for a JMAP type, checked when the spec has its schema). A JMAP command whose name REST already has is listed, not failed: REST wins.

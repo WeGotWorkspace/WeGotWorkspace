@@ -60,7 +60,7 @@ describe("SettingsApp sidebar click → URL", { timeout: 15_000 }, () => {
     expect(history.location.pathname).toBe("/settings");
     expect(screen.getByRole("heading", { name: "Profile" })).toBeTruthy();
 
-    expect(screen.queryByRole("button", { name: "Mail" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mail" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Calendar" })).toBeTruthy();
     const sections = document.querySelector(".app-sidebar__sections");
     expect(sections).toBeInstanceOf(HTMLElement);
@@ -123,13 +123,11 @@ describe("SettingsApp sidebar click → URL", { timeout: 15_000 }, () => {
     expect(screen.getByRole("heading", { name: "Offline" })).toBeTruthy();
   });
 
-  it("sends a retired /settings/mail link to Profile", async () => {
+  it("opens Mail (#401) from a deep link", async () => {
     const { history } = await renderSettingsApp("/settings/mail");
-    expect(screen.queryByRole("button", { name: "Mail" })).toBeNull();
-    await waitFor(() => {
-      expect(history.location.pathname).toBe("/settings");
-    });
-    expect(screen.getByRole("heading", { name: "Profile" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mail" })).toBeTruthy();
+    expect(history.location.pathname).toBe("/settings/mail");
+    expect(await screen.findByRole("heading", { name: "Mailboxes" })).toBeTruthy();
   });
 
   it("opens Calendar display settings from a deep link", async () => {

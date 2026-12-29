@@ -170,11 +170,12 @@ describe("ContactUserAvatar", () => {
         size="xl"
         compact
         className="contacts-detail-view__avatar"
+        loading="eager"
       />,
     );
     const img = container.querySelector("img.user-avatar__image");
     expect(img).toBeTruthy();
-    expect(img?.getAttribute("loading")).toBeNull();
-    expect(img?.getAttribute("decoding")).toBeNull();
+    expect(img?.getAttribute("loading")).toBe("eager");
+    expect(img?.getAttribute("decoding")).toBe("async");
   });
 });

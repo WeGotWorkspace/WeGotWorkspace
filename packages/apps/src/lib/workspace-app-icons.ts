@@ -9,6 +9,7 @@ export const WORKSPACE_APP_IDS = [
   "sheets",
   "settings",
   "meet",
+  "mail",
   "admin",
 ] as const;
 
@@ -31,6 +32,7 @@ export const WORKSPACE_APP_ACCENT: Record<WorkspaceAppId, string> = {
   sheets: "#8ace00",
   settings: "#003311",
   meet: "#962fa8",
+  mail: "#de4b0e",
   admin: "#003311",
 };
 

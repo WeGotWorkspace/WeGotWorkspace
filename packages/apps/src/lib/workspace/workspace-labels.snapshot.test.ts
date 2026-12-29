@@ -17,6 +17,7 @@ import { driveUploadBatchLabels } from "@/drive-core/src/drive-upload-batch-labe
 import { driveUploadIssueLabels } from "@/drive-core/src/drive-upload-issue-labels";
 import { docsPageSetupLabels } from "@/lib/docs-page-setup-labels";
 import { workspaceDestructiveDialogLabels } from "@/lib/workspace/destructive-dialog";
+import { defaultMailLabels } from "@/mail-core/src/mail-labels";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { defaultNotesLabels } from "@/notes-core/src/notes-labels";
 import { MCP_SCOPE_CATALOG } from "@/settings-core/src/mcp-scope-labels";
@@ -74,6 +75,7 @@ const BAGS: Record<string, unknown> = {
   drive: driveLabels,
   driveUploadBatch: driveUploadBatchLabels,
   driveUploadIssue: driveUploadIssueLabels,
+  mail: defaultMailLabels,
   mcpScopes: MCP_SCOPE_CATALOG,
   meet: meetLabels,
   notes: defaultNotesLabels,

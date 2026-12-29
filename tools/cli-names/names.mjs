@@ -208,8 +208,118 @@ export function jmapCommands(list) {
 }
 
 /**
- * Names that clash. REST and JMAP are checked apart: a JMAP command whose name REST
- * already has is not an error, REST wins and the overlap is listed.
+ * The schema at a dotted path inside `schema`, or why there is none: a missing
+ * field, or one marked deprecated (it goes away, so a hint may not lean on it).
+ *
+ * @param {any} doc
+ * @param {any} schema
+ * @param {string} path
+ * @returns {{ schema?: any, why?: string }}
+ */
+function schemaAt(doc, schema, path) {
+  let here = schema;
+  for (const key of path.split(".")) {
+    const prop = properties(doc, here)[key];
+    if (!prop) return { why: `the answer has no "${path}"` };
+    if (prop.deprecated) return { why: `"${path}" is deprecated` };
+    here = resolveRef(doc, prop);
+  }
+  return { schema: here };
+}
+
+/** Properties of an object schema, allOf parts merged. */
+function properties(doc, schema) {
+  const s = resolveRef(doc, schema);
+  if (!s) return {};
+  return Object.assign(
+    {},
+    ...(s.allOf ?? []).map((/** @type {any} */ part) => properties(doc, part)),
+    s.properties ?? {},
+  );
+}
+
+/** The row schema of a list answer: its items, or the items of its one array field. */
+function rowSchema(doc, schema) {
+  const s = resolveRef(doc, schema);
+  if (typeOf(s) === "array") return resolveRef(doc, s.items);
+  const arrays = Object.values(properties(doc, s))
+    .filter((p) => !p.deprecated)
+    .map((p) => resolveRef(doc, p))
+    .filter((p) => typeOf(p) === "array");
+  return arrays.length === 1 ? resolveRef(doc, arrays[0].items) : undefined;
+}
+
+/**
+ * Table hints that name fields the answer does not have (#3088): `rows` must reach
+ * a field that is there and not deprecated, `columns` must be properties of the row.
+ * JMAP column hints are checked where the spec has a schema for the type.
+ *
+ * @param {any} doc
+ * @param {{ cli?: Record<string, any> }} jmap
+ */
+function hintProblems(doc, jmap) {
+  const problems = [];
+  const missingColumns = (
+    /** @type {any} */ row,
+    /** @type {string[]} */ cols,
+  ) => {
+    const props = properties(doc, row);
+    return cols.filter((c) => !(c in props));
+  };
+  for (const [url, item] of Object.entries(doc.paths ?? {})) {
+    for (const method of METHODS) {
+      const cli = item?.[method]?.["x-wgw-cli"];
+      if (!cli || typeof cli !== "object") continue;
+      if (!cli.rows && !cli.columns) continue;
+      const source = `${method.toUpperCase()} ${url}`;
+      const ok =
+        item[method].responses?.["200"] ?? item[method].responses?.["201"];
+      const answer = ok?.content?.["application/json"]?.schema;
+      let row;
+      if (cli.rows) {
+        const at = schemaAt(doc, answer, cli.rows);
+        if (at.why) {
+          problems.push({
+            rule: "hint-rows",
+            name: source,
+            detail: `x-wgw-cli rows: ${at.why}`,
+          });
+          continue;
+        }
+        row = resolveRef(doc, at.schema?.items);
+      } else {
+        row = rowSchema(doc, answer);
+      }
+      if (!row || !cli.columns) continue;
+      const missing = missingColumns(row, cli.columns);
+      if (missing.length > 0) {
+        problems.push({
+          rule: "hint-columns",
+          name: source,
+          detail: `x-wgw-cli columns the row does not have: ${missing.join(", ")}`,
+        });
+      }
+    }
+  }
+  for (const [type, hint] of Object.entries(jmap.cli ?? {})) {
+    const schema = doc.components?.schemas?.[type];
+    if (!schema || !hint?.columns) continue;
+    const missing = missingColumns(schema, hint.columns);
+    if (missing.length > 0) {
+      problems.push({
+        rule: "hint-columns",
+        name: type,
+        detail: `JmapCliHints columns ${type} does not have: ${missing.join(", ")}`,
+      });
+    }
+  }
+  return problems;
+}
+
+/**
+ * Names that clash, and table hints that point at nothing. REST and JMAP are
+ * checked apart: a JMAP command whose name REST already has is not an error,
+ * REST wins and the overlap is listed.
  *
  * @param {any} doc
  * @param {{ methods: Record<string, string>, cli?: Record<string, any> }} jmap
@@ -259,6 +369,8 @@ export function lint(doc, jmap) {
       ),
     )
     .map((c) => ({ name: c.name, source: c.source }));
+
+  problems.push(...hintProblems(doc, jmap));
 
   return { rest, jmap: j, problems, overlaps };
 }

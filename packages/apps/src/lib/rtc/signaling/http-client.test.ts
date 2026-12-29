@@ -259,11 +259,11 @@ describe("HttpSignalingClient", () => {
       channel: "meet",
       apiBase: "/api/v1/rooms",
       fetchImpl,
-      caps: ["since-ack"],
+      caps: ["since_ack"],
     });
     await client.join({ room: "abcd-efgh-ijkl", name: "Alice", peerId: "peer-1" });
     const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
-    expect(body.caps).toEqual(["since-ack"]);
+    expect(body.caps).toEqual(["since_ack"]);
   });
 
   it("omits caps entirely when none are configured", async () => {

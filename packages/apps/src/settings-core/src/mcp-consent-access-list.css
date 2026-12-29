@@ -16,12 +16,14 @@
   @apply ml-auto;
 }
 
-.mcp-consent-access__app-icon {
-  @apply inline-flex size-6 shrink-0 overflow-hidden rounded-md;
+.mcp-consent-access__static {
+  @apply text-sm;
+  color: var(--workspace-label-color);
 }
 
-.mcp-consent-access__app-icon svg {
-  @apply block size-full;
+/* The suite app tile (WorkspaceAppIcon `tile`, corners 1/6 of the size), at row size. */
+.mcp-consent-access__app-icon {
+  @apply inline-flex size-6 shrink-0;
 }
 
 .mcp-consent-access .field-label-row--inline {
@@ -39,4 +41,20 @@
 .mcp-consent-access__option-hint {
   @apply text-xs;
   color: var(--workspace-label-color);
+}
+
+/* Read-only rows (Settings → AI assistants): an app name and a short level always fit on
+ * one line, so they stay side by side where the suite folds rows to one column. */
+@media (max-width: 767px) {
+  .mcp-consent-access .field-label-row--inline:has(.mcp-consent-access__static) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .mcp-consent-access
+    .field-label-row--inline:has(.mcp-consent-access__static)
+    > .field-label-row__control {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }

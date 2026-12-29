@@ -193,6 +193,1003 @@
     }
   },
   "paths": {
+    "/mail/account": {
+      "get": {
+        "operationId": "getMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Read my mail account",
+        "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Connect or change my mail account",
+        "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "422": {
+            "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many logins in the window; `Retry-After` says when to try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Disconnect my mail account",
+        "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "204": {
+            "description": "Disconnected (also when none was connected)"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          }
+        }
+      }
+    },
+    "/mail/image-senders": {
+      "get": {
+        "operationId": "listMailImageSenders",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "List the senders whose remote images always load",
+        "description": "The caller's own list for \"Always from this sender\" (#401), for every mailbox they read, sorted by address. Images still go through the image proxy.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "200": {
+            "description": "The list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "list"
+                  ],
+                  "properties": {
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "address"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string",
+                            "format": "email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addMailImageSender",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Always load remote images from a sender",
+        "description": "Adds an address to the caller's list, stored lower-case. Adding one already on the list answers that row. At most 1000 senders.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "address"
+                ],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "200": {
+            "description": "The sender's row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "address"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string",
+                      "format": "email"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`code` is `invalidProperties` (not an email address) or `limit_reached` (1000 senders already).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/image-senders/{senderId}": {
+      "delete": {
+        "operationId": "deleteMailImageSender",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Stop always loading remote images from a sender",
+        "description": "Removes a row of the caller's list by id, so no address is in the URL. An id that is not the caller's, or already gone, answers the same.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "parameters": [
+          {
+            "name": "senderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "204": {
+            "description": "Not on the caller's list any more."
+          }
+        }
+      }
+    },
+    "/mail/images": {
+      "get": {
+        "operationId": "getMailImage",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Read a remote image of a message through the image proxy",
+        "description": "A remote image an HTML message shows (#401), fetched by the server so the sender never sees the reader. Only URLs the server signed for this user in Email/get (`remoteImages`) are fetched, so it is not an open proxy. Fetches go to public addresses only (DNS pinned, every redirect checked, at most 3), http(s) on ports 80 and 443, 5 MB at most; only PNG, JPEG, GIF, WebP and ICO by their bytes (SVG is refused). One disk cache is shared by all users, fresh for the sender's Cache-Control clamped to 1-30 days and revalidated after; a failure is remembered for 10 minutes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "The image URL as Email/get listed it."
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Its signature for this user from Email/get `remoteImages`."
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "200": {
+            "description": "The image bytes. The type comes from checking the bytes, never from the outside server.",
+            "headers": {
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "default-src 'none'; sandbox"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "immutable, max-age=2592000, private"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/x-icon": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/account/drive-folder": {
+      "put": {
+        "operationId": "updateMailAccountDriveFolder",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Choose the Drive folder for my mailbox's attachments",
+        "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "description": "Not a folder id, or not a folder the caller sees",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The folder is outside the mailbox's own Drive",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mail account is connected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/account/test": {
+      "post": {
+        "operationId": "testMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Test my mail account",
+        "description": "Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "description": "No mail account is connected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A server refused the login",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many logins in the window",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/account/discover": {
+      "post": {
+        "operationId": "discoverMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Find and connect my mail account",
+        "description": "Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDiscoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What discovery found; the account when connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountDiscovery"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "429": {
+            "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{teamSlug}/mail/account": {
+      "get": {
+        "operationId": "getTeamMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Read the Team's mail account",
+        "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateTeamMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Connect or change the Team's mail account",
+        "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "422": {
+            "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many logins in the window; `Retry-After` says when to try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteTeamMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Disconnect the Team's mail account",
+        "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "204": {
+            "description": "Disconnected (also when none was connected)"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ]
+      }
+    },
+    "/teams/{teamSlug}/mail/account/drive-folder": {
+      "put": {
+        "operationId": "updateTeamMailAccountDriveFolder",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Choose the Drive folder for the Team mailbox's attachments",
+        "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "description": "Not a folder id, or not a folder the caller sees",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The folder is outside the mailbox's own Drive",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No mail account is connected, or not a Team the caller manages",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{teamSlug}/mail/account/test": {
+      "post": {
+        "operationId": "testTeamMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Test the Team's mail account",
+        "description": "Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "200": {
+            "description": "The mail account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountState"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "description": "No mail account is connected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A server refused the login",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many logins in the window",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+            }
+          }
+        ]
+      }
+    },
+    "/teams/{teamSlug}/mail/account/discover": {
+      "post": {
+        "operationId": "discoverTeamMailAccount",
+        "tags": [
+          "Mail"
+        ],
+        "summary": "Find and connect the Team's mail account",
+        "description": "Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountDiscoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What discovery found; the account when connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountDiscovery"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "429": {
+            "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Team, or not a Team admin of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "teamSlug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          }
+        }
+      ]
+    },
     "/projects": {
       "get": {
         "operationId": "listProjects",
@@ -5195,7 +6192,7 @@
           }
         },
         "x-wgw-access": "guest",
-        "x-wgw-cli": { "name": "files ls", "rows": "data.files", "columns": ["type", "name", "size", "path"] }
+        "x-wgw-cli": { "name": "files ls", "columns": ["type", "name", "size", "path"] }
       }
     },
     "/files/collaboration": {
@@ -9217,7 +10214,7 @@
           "Rooms"
         ],
         "summary": "Request relay credentials",
-        "description": "Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.",
+        "description": "Mint short-lived TURN credentials for the calling peer and drop a `relay_hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.",
         "parameters": [
           {
             "name": "roomId",
@@ -10659,468 +11656,6 @@
         "x-wgw-access": "user"
       }
     },
-    "/tasks/capabilities": {
-      "get": {
-        "operationId": "getTasksCapabilities",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Tasks JMAP capability subset",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Tasks capabilities",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TasksCapabilitiesResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/tasklists/changes": {
-      "get": {
-        "operationId": "listTasksTasklistsChanges",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Incremental task list collection changes",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "since",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task list changes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JmapTaskListChangesResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/tasklists": {
-      "get": {
-        "operationId": "listTasksTasklists",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "List task lists",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task list collection",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskTaskListListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "post": {
-        "operationId": "createTasksTasklist",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Create a task list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskListCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created task list",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/JmapConflict"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/tasklists/{taskListId}": {
-      "get": {
-        "operationId": "getTasksTasklist",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Fetch a task list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskListId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task list",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskList"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "patch": {
-        "operationId": "updateTasksTasklist",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Update a task list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskListId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskListPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
-            },
-            "description": "Updated task list",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "delete": {
-        "operationId": "deleteTasksTasklist",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Delete a task list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskListId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskListDeleteOptions"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": { "description": "Task list deleted" },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/JmapConflict"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/items": {
-      "get": {
-        "operationId": "listTasksItems",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "List tasks in a task list",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskListId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "integer", "minimum": 1, "maximum": 500 },
-            "description": "Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "maxLength": 255 },
-            "description": "The `nextCursor` of the previous page."
-          },
-          {
-            "name": "fields",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "enum": ["list"] },
-            "description": "`list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task list items. Over-cap stored tasks are omitted; this response has no total.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskListResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          }
-        },
-        "x-wgw-access": "user",
-        "x-wgw-cli": { "columns": ["title", "workflowStatus", "due", "id"] },
-        "description": "Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry."
-      },
-      "post": {
-        "operationId": "createTasksItem",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Create a task",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The task a repeated create with the same `uid` in the same list already made",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created task",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/JmapConflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/JmapPayloadTooLarge"
-          },
-          "422": {
-            "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user",
-        "description": "Per-object iCalendar caps: 512 KiB serialized size; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex."
-      }
-    },
     "/tasks/items/import": {
       "post": {
         "operationId": "importTasksItems",
@@ -11233,357 +11768,6 @@
           },
           "404": {
             "$ref": "#/components/responses/JmapNotFound"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/items/query": {
-      "post": {
-        "operationId": "queryTasksItems",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Query task item ids",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskItemQueryRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Matching task ids",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskItemQueryResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/tasks/items/{taskId}": {
-      "get": {
-        "operationId": "getTasksItem",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Fetch a task",
-        "description": "HTTP 413 payload_too_large means the stored iCalendar object exceeds the per-object size cap (512 KiB), not that the HTTP request body was too large. Component/property complexity uses 400 payload_too_complex.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          },
-          "413": {
-            "$ref": "#/components/responses/JmapPayloadTooLarge"
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "put": {
-        "operationId": "replaceTasksItem",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Replace a task",
-        "description": "A `taskListIds` that names another writable list moves the task there; the task keeps its id and the answer carries the new `taskListId`. 409 when the task shares its iCalendar object with other tasks, or the target list already holds an object with its id. Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Unmodified-Since",
-            "in": "header",
-            "required": false,
-            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
-            },
-            "description": "Updated task",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/JmapConflict"
-          },
-          "412": {
-            "$ref": "#/components/responses/JmapPreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/JmapPayloadTooLarge"
-          },
-          "422": {
-            "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "patch": {
-        "operationId": "updateTasksItem",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Partially update a task",
-        "description": "Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Unmodified-Since",
-            "in": "header",
-            "required": false,
-            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "headers": {
-              "X-Wgw-Notified": { "$ref": "#/components/headers/X-Wgw-Notified" }
-            },
-            "description": "Updated task",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/JmapPreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/JmapPayloadTooLarge"
-          },
-          "422": {
-            "description": "`invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user"
-      },
-      "delete": {
-        "operationId": "deleteTasksItem",
-        "tags": [
-          "Tasks"
-        ],
-        "summary": "Delete a task",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the delete is refused with 412.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "If-Unmodified-Since",
-            "in": "header",
-            "required": false,
-            "description": "HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": { "description": "Task deleted" },
-          "400": {
-            "$ref": "#/components/responses/JmapBadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/JmapForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/JmapNotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/JmapPreconditionFailed"
           }
         },
         "x-wgw-access": "user"
@@ -15618,7 +15802,7 @@
             "name": "types",
             "in": "path",
             "required": true,
-            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored.",
+            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored.",
             "schema": {
               "type": "string",
               "maxLength": 512,

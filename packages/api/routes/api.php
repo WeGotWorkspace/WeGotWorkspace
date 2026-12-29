@@ -62,6 +62,9 @@ use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
+use App\Http\Controllers\Api\V1\Mail\MailAccountController;
+use App\Http\Controllers\Api\V1\Mail\MailImageController;
+use App\Http\Controllers\Api\V1\Mail\MailImageSendersController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -84,11 +87,8 @@ use App\Http\Controllers\Api\V1\Settings\StateController as SettingsStateControl
 use App\Http\Controllers\Api\V1\Settings\TotpController as SettingsTotpController;
 use App\Http\Controllers\Api\V1\System\CapabilitiesController;
 use App\Http\Controllers\Api\V1\System\HealthController;
-use App\Http\Controllers\Api\V1\Tasks\CapabilitiesController as TasksCapabilitiesController;
-use App\Http\Controllers\Api\V1\Tasks\TaskCalendarsController;
 use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
-use App\Http\Controllers\Api\V1\Tasks\TasksController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
 use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
 use App\Http\Controllers\Api\V1\Threads\ThreadsController;
@@ -96,6 +96,7 @@ use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
@@ -295,6 +296,20 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
+    // The caller's own IMAP and SMTP account for Mail (#401).
+    Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
+    Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
+    Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::post('mail/account/discover', [MailAccountController::class, 'discover'])->middleware('wgw.not-external');
+    Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder'])->middleware('wgw.not-external');
+    Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Senders whose remote images this user always loads ("Always from this sender").
+    Route::get('mail/image-senders', [MailImageSendersController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('mail/image-senders', [MailImageSendersController::class, 'store'])->middleware('wgw.not-external');
+    Route::delete('mail/image-senders/{senderId}', [MailImageSendersController::class, 'destroy'])->middleware('wgw.not-external');
+    // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
+    Route::get('mail/images', [MailImageController::class, 'show'])
+        ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
     Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
@@ -305,6 +320,13 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
             Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
             Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
+            // The Team's mail account (#401): Team admins only.
+            Route::get('mail/account', [MailAccountController::class, 'show']);
+            Route::put('mail/account', [MailAccountController::class, 'update']);
+            Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::post('mail/account/discover', [MailAccountController::class, 'discover']);
+            Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
+            Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);
@@ -377,30 +399,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     });
 
     Route::middleware('wgw.tasks')->group(function (): void {
-        Route::get('tasks/capabilities', TasksCapabilitiesController::class);
-        Route::get('tasks/tasklists/changes', [TaskCalendarsController::class, 'changes']);
-        Route::get('tasks/tasklists', [TaskCalendarsController::class, 'index']);
-        Route::post('tasks/tasklists', [TaskCalendarsController::class, 'store']);
-        Route::get('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'show'])
-            ->where('taskListId', '[a-z0-9_-]+');
-        Route::patch('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'update'])
-            ->where('taskListId', '[a-z0-9_-]+');
-        Route::delete('tasks/tasklists/{taskListId}', [TaskCalendarsController::class, 'destroy'])
-            ->where('taskListId', '[a-z0-9_-]+');
+        // Lists and tasks are JMAP (TaskList/*, Task/*, #3170); only these stay REST.
         Route::get('tasks/tasklists/{taskListId}/members', TaskListMembersController::class)
             ->where('taskListId', '[a-z0-9_-]+');
-        Route::post('tasks/items/query', [TasksController::class, 'query']);
         Route::post('tasks/items/import', TaskImportController::class)->middleware('wgw.not-external');
-        Route::get('tasks/items', [TasksController::class, 'index']);
-        Route::post('tasks/items', [TasksController::class, 'store']);
-        Route::get('tasks/items/{taskId}', [TasksController::class, 'show'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::put('tasks/items/{taskId}', [TasksController::class, 'update'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::patch('tasks/items/{taskId}', [TasksController::class, 'patch'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
-        Route::delete('tasks/items/{taskId}', [TasksController::class, 'destroy'])
-            ->where('taskId', '[A-Za-z0-9_.#:-]+');
         Route::get('tasks/items/{taskId}/text', [TaskTextController::class, 'show'])
             ->where('taskId', '[A-Za-z0-9_.#:-]+');
         Route::put('tasks/items/{taskId}/text', [TaskTextController::class, 'update'])

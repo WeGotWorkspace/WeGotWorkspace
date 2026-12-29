@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\JmapRest;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class JmapRestCrossUserAclTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -22,51 +25,44 @@ final class JmapRestCrossUserAclTest extends WgwDatabaseTestCase
 
     public function test_guest_cannot_access_jmap_rest_resources(): void
     {
-        $this->getJson('/api/v1/tasks/items/demo-task')->assertUnauthorized();
+        $this->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::TASKS],
+            'methodCalls' => [['Task/get', ['accountId' => 'bob', 'ids' => ['demo-task']], 'c0']],
+        ])->assertUnauthorized();
     }
 
     public function test_user_cannot_read_other_users_task(): void
     {
         $taskId = $this->seedTaskViaPdo('carol', 'carol-task-read.ics', $this->sampleTodoIcs('Carol Task'));
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items/'.$taskId)
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
+        $this->tasksAs('bob')->task($taskId)
+            ->assertSetError('notFound');
     }
 
     public function test_user_cannot_update_other_users_task(): void
     {
         $taskId = $this->seedTaskViaPdo('carol', 'carol-task-update.ics', $this->sampleTodoIcs('Carol Task Update'));
 
-        $this->withBearer($this->userBearerToken())
-            ->putJson('/api/v1/tasks/items/'.$taskId, $this->sampleTaskCreatePayload())
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
+        $this->tasksAs('bob')->replace($taskId, $this->sampleTaskCreatePayload())
+            ->assertSetError('notFound');
 
-        $this->withBearer($this->userBearerToken())
-            ->patchJson('/api/v1/tasks/items/'.$taskId, ['title' => 'Hijacked'])
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
+        $this->tasksAs('bob')->patch($taskId, ['title' => 'Hijacked'])
+            ->assertSetError('notFound');
     }
 
     public function test_user_cannot_delete_other_users_task(): void
     {
         $taskId = $this->seedTaskViaPdo('carol', 'carol-task-delete.ics', $this->sampleTodoIcs('Carol Task Delete'));
 
-        $this->withBearer($this->userBearerToken())
-            ->deleteJson('/api/v1/tasks/items/'.$taskId)
-            ->assertNotFound()
-            ->assertJsonPath('code', 'not_found');
+        $this->tasksAs('bob')->delete($taskId)
+            ->assertSetError('notFound');
     }
 
     public function test_user_cannot_list_other_users_tasks(): void
     {
         $this->seedTaskViaPdo('carol', 'carol-list-task.ics', $this->sampleTodoIcs('Carol List Task'));
 
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI)
-            ->assertOk()
+        $this->tasksAs('bob')->tasksIn(InboxTaskListProvisioner::URI)
             ->assertJsonPath('list', []);
     }
 }

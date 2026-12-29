@@ -817,147 +817,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tasks/capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tasks JMAP capability subset */
-        get: operations["getTasksCapabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Incremental task list collection changes */
-        get: operations["listTasksTasklistsChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List task lists */
-        get: operations["listTasksTasklists"];
-        put?: never;
-        /** Create a task list */
-        post: operations["createTasksTasklist"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/tasklists/{taskListId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Fetch a task list */
-        get: operations["getTasksTasklist"];
-        put?: never;
-        post?: never;
-        /** Delete a task list */
-        delete: operations["deleteTasksTasklist"];
-        options?: never;
-        head?: never;
-        /** Update a task list */
-        patch: operations["updateTasksTasklist"];
-        trace?: never;
-    };
-    "/tasks/items/query": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Query task item ids */
-        post: operations["queryTasksItems"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List tasks in a task list
-         * @description Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry.
-         */
-        get: operations["listTasksItems"];
-        put?: never;
-        /**
-         * Create a task
-         * @description Per-object iCalendar caps: 512 KiB serialized size; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        post: operations["createTasksItem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/items/{taskId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Fetch a task
-         * @description HTTP 413 payload_too_large means the stored iCalendar object exceeds the per-object size cap (512 KiB), not that the HTTP request body was too large. Component/property complexity uses 400 payload_too_complex.
-         */
-        get: operations["getTasksItem"];
-        /**
-         * Replace a task
-         * @description A `taskListIds` that names another writable list moves the task there; the task keeps its id and the answer carries the new `taskListId`. 409 when the task shares its iCalendar object with other tasks, or the target list already holds an object with its id. Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        put: operations["replaceTasksItem"];
-        post?: never;
-        /** Delete a task */
-        delete: operations["deleteTasksItem"];
-        options?: never;
-        head?: never;
-        /**
-         * Partially update a task
-         * @description Per-object iCalendar caps: 512 KiB serialized; 64 combined nested VEVENT+VTODO+VALARM (VTIMEZONE excluded). Oversize → 413 payload_too_large; over-component → 400 payload_too_complex.
-         */
-        patch: operations["updateTasksItem"];
-        trace?: never;
-    };
     "/contacts/cards/import": {
         parameters: {
             query?: never;
@@ -1952,7 +1811,7 @@ export interface paths {
         put?: never;
         /**
          * Request relay credentials
-         * @description Mint short-lived TURN credentials for the calling peer and drop a `relay-hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
+         * @description Mint short-lived TURN credentials for the calling peer and drop a `relay_hint` in the target's mailbox. Guests are served only once admitted, or while an authenticated member is in an unreserved ad-hoc room; a knocking peer is refused. Every request writes one `rtc_relay_events` row. Rate limit: 6 per minute per actor.
          */
         post: operations["requestRoomRelay"];
         delete?: never;
@@ -4040,6 +3899,248 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my mail account
+         * @description The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected.
+         */
+        get: operations["getMailAccount"];
+        /**
+         * Connect or change my mail account
+         * @description Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox.
+         */
+        put: operations["updateMailAccount"];
+        post?: never;
+        /**
+         * Disconnect my mail account
+         * @description Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself.
+         */
+        delete: operations["deleteMailAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/image-senders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the senders whose remote images always load
+         * @description The caller's own list for "Always from this sender" (#401), for every mailbox they read, sorted by address. Images still go through the image proxy.
+         */
+        get: operations["listMailImageSenders"];
+        put?: never;
+        /**
+         * Always load remote images from a sender
+         * @description Adds an address to the caller's list, stored lower-case. Adding one already on the list answers that row. At most 1000 senders.
+         */
+        post: operations["addMailImageSender"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/image-senders/{senderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop always loading remote images from a sender
+         * @description Removes a row of the caller's list by id, so no address is in the URL. An id that is not the caller's, or already gone, answers the same.
+         */
+        delete: operations["deleteMailImageSender"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a remote image of a message through the image proxy
+         * @description A remote image an HTML message shows (#401), fetched by the server so the sender never sees the reader. Only URLs the server signed for this user in Email/get (`remoteImages`) are fetched, so it is not an open proxy. Fetches go to public addresses only (DNS pinned, every redirect checked, at most 3), http(s) on ports 80 and 443, 5 MB at most; only PNG, JPEG, GIF, WebP and ICO by their bytes (SVG is refused). One disk cache is shared by all users, fresh for the sender's Cache-Control clamped to 1-30 days and revalidated after; a failure is remembered for 10 minutes.
+         */
+        get: operations["getMailImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/account/drive-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Drive folder for my mailbox's attachments
+         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts.
+         */
+        put: operations["updateMailAccountDriveFolder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/account/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test my mail account
+         * @description Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it.
+         */
+        post: operations["testMailAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/account/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find and connect my mail account
+         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.
+         */
+        post: operations["discoverMailAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamSlug}/mail/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Team's mail account
+         * @description The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        get: operations["getTeamMailAccount"];
+        /**
+         * Connect or change the Team's mail account
+         * @description Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        put: operations["updateTeamMailAccount"];
+        post?: never;
+        /**
+         * Disconnect the Team's mail account
+         * @description Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        delete: operations["deleteTeamMailAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamSlug}/mail/account/drive-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Drive folder for the Team mailbox's attachments
+         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        put: operations["updateTeamMailAccountDriveFolder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamSlug}/mail/account/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the Team's mail account
+         * @description Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        post: operations["testTeamMailAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamSlug}/mail/account/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find and connect the Team's mail account
+         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        post: operations["discoverTeamMailAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4647,7 +4748,7 @@ export interface components {
             /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
             isAdmin: boolean;
             logoutUrl: string;
-            /** @description Whether Connected assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
             mcpEnabled: boolean;
             mfa: components["schemas"]["MfaStatus"];
         };
@@ -6479,11 +6580,6 @@ export interface components {
         JmapUTCDateTime: string;
         /** @description A wall-clock time in a JSCalendar object (RFC 8984 LocalDateTime), read with the object's `timeZone`, never converted to UTC: `2030-01-09T09:00:00` with an IANA `timeZone` is 09:00 there, also across a DST change; with `timeZone` null it is floating (the same clock time everywhere). A trailing `Z` (timeZone null) is a UTC time kept from iCalendar, and a bare date (`2030-01-09`) appears when `showWithoutTime` is true. A moment (when something happened) is a JmapUTCDateTime instead. */
         JmapLocalDateTime: string;
-        TasksCapabilitiesResponse: {
-            enabled: boolean;
-            jmapCapability: string;
-            supportedTaskProperties: string[];
-        };
         TaskListRights: {
             mayReadItems: boolean;
             mayWriteAll: boolean;
@@ -6526,9 +6622,6 @@ export interface components {
             /** @description True when this instance is an inbound ACL share (access 2 or 3), not the owner or group-collection member. */
             isSharee?: boolean;
             myRights: components["schemas"]["TaskListRights"];
-        };
-        TaskTaskListListResponse: {
-            list: components["schemas"]["TaskList"][];
         };
         TaskAlertOffsetTrigger: {
             /** @constant */
@@ -6658,12 +6751,6 @@ export interface components {
             };
             /** @description iCalendar SEQUENCE: goes up by one on each change that matters to attendees. */
             sequence?: number;
-        };
-        /** @description REST list for GET /tasks/items. This response has no total. Tasks whose stored iCalendar exceeds the per-object payload or component cap (512 KiB / 64 combined VEVENT+VTODO+VALARM) are omitted from list; the response stays 200. */
-        TaskListResponse: {
-            list: components["schemas"]["Task"][];
-            /** @description Present with `limit`: pass it as `cursor` for the next page; null when this was the last page. */
-            nextCursor?: string | null;
         };
         TaskCreate: {
             taskListIds: {
@@ -6815,31 +6902,6 @@ export interface components {
             shareWith?: {
                 [key: string]: components["schemas"]["CalendarRights"] | null;
             } | null;
-        };
-        TaskListDeleteOptions: {
-            /** @default false */
-            onDestroyRemoveContents: boolean;
-        };
-        TaskItemQueryFilter: {
-            inTaskList: components["schemas"]["JmapId"];
-            uid?: string;
-        };
-        TaskItemQueryRequest: {
-            filter: components["schemas"]["TaskItemQueryFilter"];
-            limit?: number;
-        };
-        TaskItemQueryResponse: {
-            ids: components["schemas"]["JmapId"][];
-            total: number;
-        };
-        JmapTaskListChangesResponse: {
-            oldState: string;
-            newState: string;
-            created: components["schemas"]["JmapId"][];
-            updated: components["schemas"]["JmapId"][];
-            destroyed: components["schemas"]["JmapId"][];
-            /** @description Always false: one answer covers every task list. */
-            hasMoreChanges: boolean;
         };
         ContactCardImportError: {
             index: number;
@@ -8065,8 +8127,23 @@ export interface components {
             clientId: string;
             clientName: string;
             clientOrigin: string;
-            /** Format: date-time */
+            /**
+             * @description How the client registered: `cimd` = client ID metadata document (name and origin come from the vendor's HTTPS metadata), `dcr` = dynamic client registration (name chosen by the client itself; a new client per registration).
+             * @enum {string}
+             */
+            clientRegistration: "cimd" | "dcr";
+            /**
+             * Format: date-time
+             * @description When the user connected this client: the recorded approval, else the first token issued for it.
+             */
             connectedAt: string;
+            /**
+             * Format: date-time
+             * @description When the user approved this client on the consent page. Null for grants approved before approvals were recorded.
+             */
+            approvedAt: string | null;
+            /** @description User agent of the browser the user approved this client in (max 512 characters). No IP address is stored. */
+            approvedUserAgent: string | null;
             scopes: string[];
             /** Format: date-time */
             lastUsedAt?: string | null;
@@ -8219,16 +8296,10 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
-        /**
-         * @description Network class the peer measured for itself before joining.
-         * @enum {string}
-         */
-        RtcNetClass: "open" | "symmetric" | "udp-blocked" | "unknown";
-        /**
-         * @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters.
-         * @enum {string}
-         */
-        RtcPeerCapability: "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
+        /** @description Network class the peer measured for itself before joining. */
+        RtcNetClass: ("open" | "symmetric" | "udp_blocked" | "unknown") | "udp-blocked";
+        /** @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters. */
+        RtcPeerCapability: ("bin" | "ice_batch" | "ticket" | "meet_dc" | "yjs_http" | "relay_jit" | "since_ack") | ("ice-batch" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack");
         /**
          * @description Collaboration rights computed by the server at join from the drive share rights. Fail-closed: a peer row without a server-written value reads as `read`.
          * @enum {string}
@@ -8332,11 +8403,8 @@ export interface components {
             id?: number;
             from: string;
             to?: string;
-            /**
-             * @description `relay-hint` is server-inserted only: a client that sends it is answered with `bad_type`.
-             * @enum {string}
-             */
-            type: "offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs-sv" | "relay-hint";
+            /** @description `relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`. */
+            type: ("offer" | "answer" | "ice" | "bye" | "chat" | "yjs" | "yjs_sv" | "relay_hint") | ("yjs-sv" | "relay-hint");
             payload?: unknown;
         };
         RtcPollResponse: {
@@ -8355,8 +8423,7 @@ export interface components {
             /** @description Sending peer on meeting rooms. */
             from?: string;
             to: string;
-            /** @enum {string} */
-            type: "offer" | "answer" | "ice" | "bye" | "yjs" | "yjs-sv";
+            type: ("offer" | "answer" | "ice" | "bye" | "yjs" | "yjs_sv") | "yjs-sv";
             payload?: unknown;
         };
         RtcRelayRequest: {
@@ -10053,6 +10120,108 @@ export interface components {
             contentTag?: string;
             versionId?: string | null;
             contentSha256?: string | null;
+        };
+        MailAccountServer: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            /** @description Login name. For SMTP, null means the IMAP login. */
+            username: string | null;
+        };
+        /** @description A connected IMAP and SMTP account for Mail. Passwords are never returned. */
+        MailAccount: {
+            /** @description The JMAP account id of this mailbox. */
+            accountId: string;
+            /** @enum {string} */
+            kind: "personal" | "team";
+            teamSlug: string | null;
+            /** @description Name shown as the sender. */
+            name: string;
+            /** @description Sender address. */
+            email: string;
+            imap: components["schemas"]["MailAccountServer"];
+            smtp: components["schemas"]["MailAccountServer"];
+            passwordSet: boolean;
+            /** @description A separate password for the outgoing server is stored; without one, the incoming password signs in. */
+            smtpPasswordSet: boolean;
+            /**
+             * @description `needs_attention` after a login failed; fetching stops until a save or test succeeds.
+             * @enum {string}
+             */
+            status: "ok" | "needs_attention";
+            lastError: string | null;
+            /** Format: date-time */
+            lastFetchedAt: string | null;
+            /** @description Where Save to Drive puts attachments by default; null means "Mail attachments". */
+            driveFolder: components["schemas"]["MailAccountDriveFolder"] | null;
+        };
+        MailAccountDriveFolder: {
+            /** @description FileNode id of the folder. */
+            id: string;
+            /** @description Its path inside the mailbox's Drive, as "Projects / Receipts"; empty for the top. */
+            path: string;
+        };
+        MailAccountDriveFolderUpdate: {
+            /** @description A folder in the mailbox's own Drive, or null for "Mail attachments". */
+            folderId: string | null;
+        };
+        MailAccountState: {
+            account: components["schemas"]["MailAccount"] | null;
+        };
+        MailAccountServerUpdate: {
+            host: string;
+            /** @description IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls. */
+            port?: number | null;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            /** @description Required for IMAP. For SMTP, null means the IMAP login. */
+            username?: string | null;
+            /** @description IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password. */
+            password?: string | null;
+        };
+        MailAccountUpdate: {
+            name: string;
+            email: string;
+            imap: components["schemas"]["MailAccountServerUpdate"];
+            smtp: components["schemas"]["MailAccountServerUpdate"];
+        };
+        MailAccountDiscoverRequest: {
+            /** @description Name shown as the sender. */
+            name: string;
+            email: string;
+            /** @description Used for IMAP and SMTP. Never returned or logged. */
+            password: string;
+            /** @description Step 2: the incoming server to try on 993 (SSL/TLS) and 143 (STARTTLS). Goes with smtpHost. */
+            imapHost?: string | null;
+            /** @description Step 2: the outgoing server to try on 465 (SSL/TLS) and 587 (STARTTLS). Goes with imapHost. */
+            smtpHost?: string | null;
+        };
+        MailAccountDiscoveryServer: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            username: string;
+        };
+        MailAccountDiscovery: {
+            /**
+             * @description `connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next. `notSupported`: the provider takes no password over IMAP (Microsoft: Outlook.com, Hotmail, Live, Microsoft 365); the password was not sent.
+             * @enum {string}
+             */
+            outcome: "connected" | "auth_failed" | "app_password" | "not_found" | "not_supported";
+            account: components["schemas"]["MailAccount"] | null;
+            /** @description Set for `appPassword`: where the provider explains app passwords. */
+            provider: {
+                name: string;
+                /** Format: uri */
+                helpUrl: string;
+            } | null;
+            /** @description The servers that were found or are the best guess, to prefill the next step. */
+            suggestion: {
+                imap: components["schemas"]["MailAccountDiscoveryServer"] | null;
+                smtp: components["schemas"]["MailAccountDiscoveryServer"] | null;
+            };
         };
     };
     responses: {
@@ -12293,447 +12462,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    getTasksCapabilities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tasks capabilities */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TasksCapabilitiesResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    listTasksTasklistsChanges: {
-        parameters: {
-            query?: {
-                since?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list changes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JmapTaskListChangesResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    listTasksTasklists: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list collection */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskTaskListListResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-        };
-    };
-    createTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskListCreate"];
-            };
-        };
-        responses: {
-            /** @description Created task list */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    getTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    deleteTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["TaskListDeleteOptions"];
-            };
-        };
-        responses: {
-            /** @description Task list deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-        };
-    };
-    updateTasksTasklist: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskListId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskListPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated task list */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    queryTasksItems: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskItemQueryRequest"];
-            };
-        };
-        responses: {
-            /** @description Matching task ids */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskItemQueryResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    listTasksItems: {
-        parameters: {
-            query: {
-                taskListId: string;
-                /** @description Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned. */
-                limit?: number;
-                /** @description The `nextCursor` of the previous page. */
-                cursor?: string;
-                /** @description `list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`. */
-                fields?: "list";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task list items. Over-cap stored tasks are omitted; this response has no total. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskListResponse"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-        };
-    };
-    createTasksItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskCreate"];
-            };
-        };
-        responses: {
-            /** @description The task a repeated create with the same `uid` in the same list already made */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            /** @description Created task */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["JmapConflict"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getTasksItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-        };
-    };
-    replaceTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskCreate"];
-            };
-        };
-        responses: {
-            /** @description Updated task */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            409: components["responses"]["JmapConflict"];
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the delete is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            412: components["responses"]["JmapPreconditionFailed"];
-        };
-    };
-    updateTasksItem: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The ETag from the last read. Refused with 412 when the item changed since. Send this or If-Unmodified-Since: without either the update is refused with 412. */
-                "If-Match"?: string;
-                /** @description HTTP date of the last read; the alternative to If-Match. Refused with 412 when the item changed after it. */
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                taskId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated task */
-            200: {
-                headers: {
-                    "X-Wgw-Notified": components["headers"]["X-Wgw-Notified"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            400: components["responses"]["JmapBadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["JmapForbidden"];
-            404: components["responses"]["JmapNotFound"];
-            412: components["responses"]["JmapPreconditionFailed"];
-            413: components["responses"]["JmapPayloadTooLarge"];
-            /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     importContactsCards: {
         parameters: {
             query: {
@@ -13497,7 +13225,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -21040,6 +20768,605 @@ export interface operations {
                 };
             };
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    updateMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many logins in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected (also when none was connected) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+        };
+    };
+    listMailImageSenders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        list: {
+                            id: string;
+                            /** Format: email */
+                            address: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    addMailImageSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    address: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The sender's row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** Format: email */
+                        address: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description `code` is `invalidProperties` (not an email address) or `limit_reached` (1000 senders already). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteMailImageSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                senderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not on the caller's list any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getMailImage: {
+        parameters: {
+            query: {
+                /** @description The image URL as Email/get listed it. */
+                url: string;
+                /** @description Its signature for this user from Email/get `remoteImages`. */
+                sig: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+            200: {
+                headers: {
+                    "X-Content-Type-Options"?: "nosniff";
+                    "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                    "Cache-Control"?: "immutable, max-age=2592000, private";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                    "image/x-icon": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMailAccountDriveFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            /** @description Not a folder id, or not a folder the caller sees */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The folder is outside the mailbox's own Drive */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No mail account is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description No mail account is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A server refused the login */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many logins in the window */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    discoverMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDiscoverRequest"];
+            };
+        };
+        responses: {
+            /** @description What discovery found; the account when connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountDiscovery"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getTeamMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    updateTeamMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+            /** @description A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many logins in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteTeamMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected (also when none was connected) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            404: components["responses"]["JmapNotFound"];
+        };
+    };
+    updateTeamMailAccountDriveFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            /** @description Not a folder id, or not a folder the caller sees */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The folder is outside the mailbox's own Drive */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No mail account is connected, or not a Team the caller manages */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testTeamMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description No mail account is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A server refused the login */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many logins in the window */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    discoverTeamMailAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailAccountDiscoverRequest"];
+            };
+        };
+        responses: {
+            /** @description What discovery found; the account when connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountDiscovery"];
+                };
+            };
+            400: components["responses"]["JmapBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["JmapForbidden"];
+            /** @description Unknown Team, or not a Team admin of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
 }
