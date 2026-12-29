@@ -212,6 +212,21 @@ final class ThreadEntryStore
     }
 
     /**
+     * How many of these UIDs have a stored object in the pool, without reading them.
+     *
+     * @param  list<string>  $uids
+     */
+    public function countStored(int $poolCalendarId, array $uids): int
+    {
+        $count = 0;
+        foreach (array_chunk($uids, 1000) as $chunk) {
+            $count += CalendarObject::query()->where('calendarid', $poolCalendarId)->whereIn('uid', $chunk)->count();
+        }
+
+        return $count;
+    }
+
+    /**
      * Stored ICS per UID, in one query.
      *
      * @param  list<string>  $uids

@@ -60,6 +60,47 @@ final class DocsThreadRepository
     }
 
     /**
+     * How many messages (roots and their replies) {@see list()} would return for a document,
+     * without reading or converting them (ThreadEntry/queryChanges `total`, #3224).
+     *
+     * @param  array{username: string, role: string}  $principal
+     */
+    public function messageCount(array $principal, string $path): int
+    {
+        $path = $this->docs->requireReadable($path, $principal);
+        $instance = $this->pools->findPool(DocsThreadCollectionUris::ownerPrincipalUri($path));
+        if ($instance === null) {
+            return 0;
+        }
+        $calendarId = (int) $instance->calendarid;
+        $rows = DocsThreadIndex::query()->where('calendarid', $calendarId)->where('doc_path', $path)->get(['uid', 'parent_uid'])->all();
+        if ($rows === []) {
+            return 0;
+        }
+        // As assembleThreads: only stored objects, and only replies whose root is listed.
+        $stored = array_fill_keys(CalendarObject::query()
+            ->where('calendarid', $calendarId)
+            ->whereIn('uid', array_map(static fn (DocsThreadIndex $row): string => (string) $row->uid, $rows))
+            ->pluck('uid')
+            ->map('strval')
+            ->all(), true);
+        $roots = [];
+        foreach ($rows as $row) {
+            if (isset($stored[(string) $row->uid]) && ($row->parent_uid === null || $row->parent_uid === '')) {
+                $roots[(string) $row->uid] = true;
+            }
+        }
+        $count = count($roots);
+        foreach ($rows as $row) {
+            if (isset($stored[(string) $row->uid]) && $row->parent_uid !== null && isset($roots[(string) $row->parent_uid])) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
      * @param  array{username: string, role: string}  $principal
      * @param  array<string, mixed>  $payload
      * @return array{thread: array<string, mixed>, created: bool}

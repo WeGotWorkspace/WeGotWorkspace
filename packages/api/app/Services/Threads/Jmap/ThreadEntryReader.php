@@ -89,6 +89,20 @@ final class ThreadEntryReader
     }
 
     /**
+     * How many entries {@see thread()} would list, with the same access checks, without
+     * reading or presenting them.
+     */
+    public function threadSize(string $username, string $subjectType, string $subjectId): int
+    {
+        if ($subjectType === ThreadEntryObjects::FILE) {
+            return $this->docs->messageCount($this->principal($username), $subjectId);
+        }
+        [, $subject] = $this->subject($username, $subjectType, $subjectId);
+
+        return $this->threads->countAll($subject);
+    }
+
+    /**
      * Entry ids changed in one subject's thread since `$since`, walking every page.
      *
      * @return array{newState: string, changed: list<string>, destroyed: list<string>}
