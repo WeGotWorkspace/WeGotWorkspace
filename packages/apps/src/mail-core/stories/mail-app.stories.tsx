@@ -66,7 +66,7 @@ export const ComposeAndSend: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
-    // The compose form loads lazily: wait for it rather than read it as the dialog opens.
+    // The form loads on first use: wait for it, not only for the dialog around it.
     await userEvent.type(
       await within(dialog).findByRole("combobox", { name: "To" }),
       "sam@example.org{Enter}",

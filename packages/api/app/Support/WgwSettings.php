@@ -35,21 +35,37 @@ final class WgwSettings
     /** @var array<string, mixed>|null */
     private ?array $normalized = null;
 
+    /** @var array<string, mixed>|null */
+    private ?array $stored = null;
+
     /**
      * @return array<string, mixed>
      */
     public static function normalized(): array
     {
         $settings = app(self::class);
-        if ($settings->normalized !== null) {
-            return $settings->normalized;
+
+        return $settings->normalized ??= array_merge(self::defaults(), self::coerce(self::stored()));
+    }
+
+    /**
+     * Every stored setting, decoded, read once per request (`AppSetting::setValue()` forgets it),
+     * so a request that asks for several settings reads `app_settings` once.
+     *
+     * @return array<string, mixed>
+     */
+    public static function stored(): array
+    {
+        $settings = app(self::class);
+        if ($settings->stored !== null) {
+            return $settings->stored;
         }
         $db = [];
         foreach (AppSetting::query()->get(['name', 'value']) as $row) {
             $db[(string) $row->name] = AppSetting::decodeValue((string) $row->value);
         }
 
-        return $settings->normalized = array_merge(self::defaults(), self::coerce($db));
+        return $settings->stored = $db;
     }
 
     /**

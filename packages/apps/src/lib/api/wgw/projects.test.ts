@@ -24,7 +24,7 @@ afterEach(() => wgwFetch.mockReset());
 let who = "ada";
 function reads() {
   return createAccountReads({
-    fetch: (path) => wgwFetch(path),
+    fetch: (path, init) => (init ? wgwFetch(path, init) : wgwFetch(path)),
     readJson: (res) => res.json(),
     identity: () => who,
   });
@@ -33,6 +33,19 @@ function operationsWith(account = reads()) {
   return createWgwProjectOperations(account);
 }
 const urls = () => wgwFetch.mock.calls.map((call) => call[0]);
+
+/** The `UserSettings/get` answer (JMAP, #3221) that carries the Teams. */
+function userSettings(groups: unknown[]): Response {
+  return json({
+    methodResponses: [
+      [
+        "UserSettings/get",
+        { state: "u1", list: [{ id: "singleton", username: "ada", groups }] },
+        "get",
+      ],
+    ],
+  });
+}
 
 beforeEach(() => {
   who = "ada";
@@ -52,15 +65,12 @@ describe("createWgwProjectOperations", () => {
     ]);
   });
 
-  it("reads Team slugs, names and role from the settings state", async () => {
+  it("reads Team slugs, names and role from UserSettings", async () => {
     wgwFetch.mockImplementation(async () =>
-      json({
-        user: { username: "ada" },
-        groups: [
-          { id: "principals/groups/design", displayName: "Design", isTeamAdmin: true },
-          { id: "principals/groups/sales/", displayName: "Sales" },
-        ],
-      }),
+      userSettings([
+        { id: "principals/groups/design", displayName: "Design", isTeamAdmin: true },
+        { id: "principals/groups/sales/", displayName: "Sales" },
+      ]),
     );
     expect(await operationsWith().listTeams()).toEqual({
       username: "ada",
@@ -103,15 +113,26 @@ describe("createWgwProjectOperations", () => {
   });
 
   describe("shared list reads", () => {
-    it("reads /projects and /settings/state once for any number of callers", async () => {
+    it("reads /projects and UserSettings once for any number of callers", async () => {
       wgwFetch.mockImplementation(async (path: string) =>
-        json(path === "/projects" ? { list: [{ id: "p1" }] } : { groups: [] }),
+        path === "/projects" ? json({ list: [{ id: "p1" }] }) : userSettings([]),
       );
       const operations = operationsWith();
       await Promise.all([1, 2, 3, 4, 5].map(() => operations.list()));
       await Promise.all([1, 2, 3].map(() => operations.listTeams()));
       await operations.list();
-      expect(urls().sort()).toEqual(["/projects", "/settings/state"]);
+      expect(urls().sort()).toEqual(["/jmap", "/projects"]);
+    });
+
+    it("a Project ring reads the Projects again, never the settings (#3221)", async () => {
+      wgwFetch.mockImplementation(async (path: string) =>
+        path === "/projects" ? json({ list: [] }) : userSettings([]),
+      );
+      const operations = operationsWith();
+      await operations.listTeams();
+      await operations.listTeams({ state: "S1" });
+      await operations.listTeams({ state: "S2" });
+      expect(urls()).toEqual(["/jmap"]);
     });
 
     it("reads once per push state, and again for a newer one", async () => {

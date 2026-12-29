@@ -90,6 +90,13 @@ final class JmapCapabilities
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
 
     /**
+     * Vendor profile and account settings (#3221): one `UserSettings` object per user (id
+     * `singleton`), with get, changes and set. Replaces `GET /settings/state` and
+     * `PUT /settings/profile`, so the push type `UserSettings` wakes a tab instead of a timer.
+     */
+    public const SETTINGS = 'urn:wgw:jmap:settings';
+
+    /**
      * Vendor calendar scheduling inbox (#3228): the iTIP invitations delivered to
      * the user's RFC 6638 inbox, as `CalendarSchedulingNotification` objects. Close
      * to the draft's CalendarEventNotification, which reports changes by sharees

@@ -21,7 +21,7 @@ export const GOALS = Object.freeze({
 });
 
 /** Requests a browser makes on its own while an action runs (presence, polling, CSP reports): not steps of the goal. */
-const BACKGROUND = /^\/api\/v1\/(rooms\/[^/]+\/(events|participants|configuration)|jmap\/events\/|notifications|settings\/state|csp-reports|me$|jmap\/session)/;
+const BACKGROUND = /^\/api\/v1\/(rooms\/[^/]+\/(events|participants|configuration)|jmap\/events\/|notifications|csp-reports|me$|jmap\/session)/;
 
 const GOAL_OF = new Map(Object.entries(GOALS).flatMap(([goal, kinds]) => kinds.map((k) => [k, goal])));
 /** Kinds that are a goal of their own even when they build on another persona's work. */

@@ -3,7 +3,7 @@
  * traffic budget, #2291). It runs in the service worker, the one place every
  * tab's requests pass through, and only looks at same-origin `/api/v1/…`:
  *
- * - **Coalesce:** `settings/state`, `me` and `jmap/session` reads of one
+ * - **Coalesce:** `me` and `jmap/session` reads of one
  *   signed-in session share one request and one answer for a short while,
  *   however many apps and tabs ask at start-up.
  * - **Background:** polls (signaling, the push stream, `…/changes`,
@@ -72,7 +72,7 @@ export const TRAFFIC_CLASS_HEADER = "X-WGW-Traffic";
  */
 export const TRAFFIC_PRIORITY = "priority";
 
-const COALESCE_PATHS = [/\/settings\/state$/, /\/me$/, /\/jmap\/session$/];
+const COALESCE_PATHS = [/\/me$/, /\/jmap\/session$/];
 
 const BACKGROUND_PATHS = [/\/rooms\/[^/]+\/events$/, /\/jmap\/events\//, /\/changes$/];
 

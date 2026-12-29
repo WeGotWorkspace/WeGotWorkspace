@@ -77,7 +77,6 @@ final class SpecConventions
         'GET /admin/security-policy',
         'GET /admin/storage', // one resource with a per-kind breakdown
         'GET /capabilities',
-        'GET /settings/state',
     ];
 
     /**
