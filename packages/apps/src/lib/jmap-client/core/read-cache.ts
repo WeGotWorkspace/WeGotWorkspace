@@ -15,6 +15,9 @@ import { CORE_CAPABILITY, type JmapInvocation, type JmapResponse } from "./types
  * may have made stale ({@link JmapReadCache.applyPush}), so a read after a
  * change always asks the server. Each asker gets its own copy with its own
  * method call ids, and records the states in it on its own client as before.
+ * A push heard while a read is in flight does not make a later asker send its
+ * own read at once: it waits for the answer and uses it if that answer already
+ * holds the pushed state (the push stream's first answer names every type).
  */
 export type JmapReadCacheOptions = {
   keepMs: number;
@@ -29,8 +32,8 @@ type Entry = {
   at: number | null;
   response: JmapResponse | null;
   /**
-   * Pushes heard while in flight. The entry is set aside meanwhile (new askers
-   * send their own read) and comes back when its answer proves current for each.
+   * Pushes heard while in flight. A later asker waits for the answer and uses
+   * it only if it proves current for each; otherwise it sends its own read.
    */
   pushes: Record<string, Record<string, string>>[];
   /** A write dropped it: never kept again. */
@@ -58,8 +61,6 @@ function typeOf(method: string): string {
 export class JmapReadCache {
   #options: JmapReadCacheOptions;
   #entries = new Map<string, Entry>();
-  /** Reads in flight that a push set aside, by key. */
-  #setAside = new Map<string, Set<Entry>>();
 
   constructor(options: JmapReadCacheOptions) {
     this.#options = options;
@@ -71,23 +72,29 @@ export class JmapReadCache {
 
   /**
    * The answer to `methodCalls`: joined, kept, or sent with `send`. The caller
-   * checks {@link isSharedRead} first.
+   * checks {@link isSharedRead} first. `headers` (a traffic class) are part of
+   * what makes two reads the same.
    */
   async read(
     using: readonly string[],
     methodCalls: readonly JmapInvocation[],
     send: () => Promise<JmapResponse>,
+    headers?: Readonly<Record<string, string>>,
   ): Promise<JmapResponse> {
-    const key = requestKey(using, methodCalls);
+    const key = requestKey(using, methodCalls, headers);
     let entry = this.#entries.get(key);
     if (entry && entry.at !== null && this.#now() - entry.at >= this.#options.keepMs) {
       this.#entries.delete(key);
       entry = undefined;
     }
-    if (!entry) {
-      entry = this.#start(key, using, methodCalls, send);
-    }
+    const joinedAfterPush = entry !== undefined && entry.at === null && entry.pushes.length > 0;
+    entry ??= this.#start(key, using, methodCalls, send);
     const shared = await entry.promise;
+    if (joinedAfterPush && !entry.pushes.every((pushed) => isCurrentFor(entry, pushed))) {
+      // Asked after a push the answer turned out older than: ask again (or join
+      // whoever already does).
+      return this.read(using, methodCalls, send, headers);
+    }
     return forCaller(
       shared,
       entry.methodCalls.map(([, , id]) => id),
@@ -117,31 +124,19 @@ export class JmapReadCache {
         this.#settle(key, created);
       },
       () => {
-        this.#setAside.get(key)?.delete(created);
         if (this.#entries.get(key) === created) this.#entries.delete(key);
       },
     );
     return created;
   }
 
-  /** The answer arrived: keep it, bring it back after a push it proves current for, or drop it. */
+  /** The answer arrived: keep it if no write dropped it and it is current for every push heard. */
   #settle(key: string, entry: Entry): void {
-    const aside = this.#setAside.get(key);
-    const wasSetAside = aside?.delete(entry) ?? false;
-    if (aside?.size === 0) this.#setAside.delete(key);
+    if (this.#entries.get(key) !== entry) return;
     const keep =
       this.#options.keepMs > 0 &&
       !entry.dropped &&
       entry.pushes.every((pushed) => isCurrentFor(entry, pushed));
-    if (wasSetAside) {
-      // A newer read of the same thing owns the key now; it answers its own askers.
-      if (keep && !this.#entries.has(key)) {
-        entry.at = this.#now();
-        this.#entries.set(key, entry);
-      }
-      return;
-    }
-    if (this.#entries.get(key) !== entry) return;
     if (keep) entry.at = this.#now();
     else this.#entries.delete(key);
   }
@@ -153,42 +148,28 @@ export class JmapReadCache {
    */
   invalidate(using?: readonly string[]): void {
     const touched = using?.filter((capability) => capability !== CORE_CAPABILITY) ?? [];
-    const stale = (entry: Entry) =>
-      touched.length === 0 || entry.using.some((capability) => touched.includes(capability));
     for (const [key, entry] of this.#entries) {
-      if (!stale(entry)) continue;
+      if (touched.length > 0 && !entry.using.some((capability) => touched.includes(capability))) {
+        continue;
+      }
       entry.dropped = true;
       this.#entries.delete(key);
-    }
-    for (const [key, set] of this.#setAside) {
-      for (const entry of set) {
-        if (!stale(entry)) continue;
-        entry.dropped = true;
-        set.delete(entry);
-      }
-      if (set.size === 0) this.#setAside.delete(key);
     }
   }
 
   /**
    * A pushed state per account and type (RFC 8620 §7.1). A kept answer stays
    * only where it is provably current: for each pushed type it reads, it holds
-   * that type's `/get` with the same state. A read still in flight is set
-   * aside until its answer shows whether it is current.
+   * that type's `/get` with the same state. A read still in flight records the
+   * push; its answer is used and kept only if it proves current for it.
    */
   applyPush(changed: PushedStates): void {
-    for (const set of this.#setAside.values()) for (const entry of set) entry.pushes.push(changed);
     for (const [key, entry] of this.#entries) {
       if (entry.response) {
         if (!isCurrentFor(entry, changed)) this.#entries.delete(key);
         continue;
       }
-      if (!readsPushedType(entry, changed)) continue;
-      entry.pushes.push(changed);
-      this.#entries.delete(key);
-      const aside = this.#setAside.get(key) ?? new Set<Entry>();
-      aside.add(entry);
-      this.#setAside.set(key, aside);
+      if (readsPushedType(entry, changed)) entry.pushes.push(changed);
     }
   }
 }
@@ -224,10 +205,15 @@ function isCurrentFor(entry: Entry, changed: PushedStates): boolean {
 }
 
 /** Call ids differ per client; the key names a call by its place in the request. */
-function requestKey(using: readonly string[], methodCalls: readonly JmapInvocation[]): string {
+function requestKey(
+  using: readonly string[],
+  methodCalls: readonly JmapInvocation[],
+  headers?: Readonly<Record<string, string>>,
+): string {
   const index = new Map(methodCalls.map(([, , id], i) => [id, i]));
   return JSON.stringify([
     using,
+    headers ? Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)) : [],
     methodCalls.map(([name, args]) => [name, withIndexedReferences(args, index)]),
   ]);
 }

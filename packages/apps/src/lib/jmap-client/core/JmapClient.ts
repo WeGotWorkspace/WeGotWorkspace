@@ -176,15 +176,21 @@ export class JmapClient {
     let parsed: JmapResponse;
     if (!cache) {
       parsed = await this.#send(using, methodCalls, init);
-    } else if (isSharedRead(methodCalls) && !init?.headers) {
+    } else if (isSharedRead(methodCalls)) {
       // Not aborted by this caller's signal: others may have joined the request.
+      // Shared only with a read that carries the same headers (a traffic class).
+      const headers = init?.headers;
       parsed = await withCallerSignal(
-        cache.read(using, methodCalls, () => this.#send(using, methodCalls)),
+        cache.read(
+          using,
+          methodCalls,
+          () => this.#send(using, methodCalls, headers ? { headers } : undefined),
+          headers,
+        ),
         init?.signal,
       );
     } else if (isReadOnly(methodCalls)) {
-      // A `/changes` from this client's own cursor, or a read with headers of its
-      // own (a traffic class): not shared, and it changes nothing.
+      // A `/changes` from this client's own cursor: not shared, and it changes nothing.
       parsed = await this.#send(using, methodCalls, init);
     } else {
       // A write: what was kept for its capabilities may be stale now, and after it too.

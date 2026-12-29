@@ -186,28 +186,53 @@ describe("JmapReadCache", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it("sets a read in flight aside on a push, and keeps it only if its answer is current", async () => {
+  it("an asker after a push waits for the read in flight and asks again if it is older", async () => {
     const cache = new JmapReadCache({ keepMs: 3_000 });
     const stale = deferred<JmapResponse>();
     const send = vi.fn(() => stale.promise);
     const first = cache.read(USING, calendarGet("c0"), send);
     cache.applyPush({ alice: { Calendar: "s2" } });
 
-    // A reader after the push sends its own read.
     send.mockImplementation(async () => answer("c0", "s2"));
-    const second = await cache.read(USING, calendarGet("c0"), send);
-    expect(send).toHaveBeenCalledTimes(2);
-    expect((second.methodResponses[0]![1] as { state: string }).state).toBe("s2");
-
+    const second = cache.read(USING, calendarGet("c0"), send);
+    const third = cache.read(USING, calendarGet("c0"), send);
     stale.resolve(answer("c0", "s1"));
-    await first;
-    // The newer read stays kept; the stale one is never brought back.
-    const third = await cache.read(USING, calendarGet("c0"), send);
+    expect(((await first).methodResponses[0]![1] as { state: string }).state).toBe("s1");
+    // The answer predates the push: both later askers share one new read.
+    expect(((await second).methodResponses[0]![1] as { state: string }).state).toBe("s2");
+    expect(((await third).methodResponses[0]![1] as { state: string }).state).toBe("s2");
     expect(send).toHaveBeenCalledTimes(2);
-    expect((third.methodResponses[0]![1] as { state: string }).state).toBe("s2");
+    await cache.read(USING, calendarGet("c0"), send);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it("brings a set-aside read back when its answer already holds the pushed state", async () => {
+  it("an asker after a push uses the read in flight when its answer holds the pushed state", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const sent = deferred<JmapResponse>();
+    const send = vi.fn(() => sent.promise);
+    const first = cache.read(USING, calendarGet("c0"), send);
+    cache.applyPush({ alice: { Calendar: "s2" } });
+    const second = cache.read(USING, calendarGet("c0"), send);
+    sent.resolve(answer("c0", "s2"));
+    await Promise.all([first, second]);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("a write drops a read in flight that a later asker joined after a push", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const sent = deferred<JmapResponse>();
+    const send = vi.fn(() => sent.promise);
+    const first = cache.read(USING, calendarGet("c0"), send);
+    cache.applyPush({ alice: { Calendar: "s1" } });
+    cache.invalidate(USING);
+    sent.resolve(answer("c0", "s1"));
+    await first;
+    send.mockImplementation(async () => answer("c0", "s3"));
+    await cache.read(USING, calendarGet("c0"), send);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a read in flight through a push when its answer already holds the pushed state", async () => {
     const cache = new JmapReadCache({ keepMs: 3_000 });
     const sent = deferred<JmapResponse>();
     const send = vi.fn(() => sent.promise);
@@ -280,14 +305,15 @@ describe("JmapClient with a shared session and read cache", () => {
     expect(posted).toEqual([["Calendar/get"], ["Calendar/set"], ["Calendar/get"]]);
   });
 
-  it("sends a read with headers of its own by itself, with those headers", async () => {
+  it("shares a read with headers only with a read with the same headers, and sends them", async () => {
     const { posted, client, fetchImpl } = setup();
-    const a = client();
-    await a.connect();
+    const [a, b] = [client(), client()];
+    await Promise.all([a.connect(), b.connect()]);
     const calls: JmapInvocation[] = [["Calendar/get", { accountId: "alice", ids: null }, "c0"]];
     const using = [CORE_CAPABILITY, CALENDARS_CAPABILITY];
+    const background = { headers: { "X-Traffic-Class": "background" } };
     await a.request(calls, using);
-    await a.request(calls, using, { headers: { "X-Traffic-Class": "background" } });
+    await Promise.all([a.request(calls, using, background), b.request(calls, using, background)]);
     expect(posted).toEqual([["Calendar/get"], ["Calendar/get"]]);
     const init = fetchImpl.mock.calls[1]?.[1] as RequestInit;
     expect((init.headers as Record<string, string>)["X-Traffic-Class"]).toBe("background");

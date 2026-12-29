@@ -3,10 +3,11 @@ import type {
   NotificationInboxItem,
   NotificationInboxList,
 } from "@/lib/models/notifications-types";
-import { wgwApiBaseUrl, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { createWgwJmapClient } from "@/lib/api/wgw/wgw-jmap-client";
 import {
   CORE_CAPABILITY,
-  JmapClient,
+  type JmapClient,
   JmapRequestError,
   NOTIFICATIONS_CAPABILITY,
   type JmapInvocation,
@@ -20,21 +21,14 @@ export const INBOX_PAGE_SIZE = 100;
 const USING = [CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY];
 const NEWEST_FIRST = [{ property: "createdAt", isAscending: false }];
 
-function toApiRelativePath(input: string): string {
-  const base = wgwApiBaseUrl();
-  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
-  const path = url.pathname + url.search;
-  return path.startsWith(base) ? path.slice(base.length) : path;
-}
-
 let cachedClient: JmapClient | null = null;
 
-/** The inbox's JMAP client (urn:wgw:jmap:notifications); the session is read once per page. */
+/**
+ * The inbox's JMAP client (urn:wgw:jmap:notifications), on the tab's shared
+ * session and read cache: the bell's two readers ask for the list once.
+ */
 function notificationsJmapClient(): JmapClient {
-  cachedClient ??= new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  });
+  cachedClient ??= createWgwJmapClient();
   return cachedClient;
 }
 

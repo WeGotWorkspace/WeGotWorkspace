@@ -4,6 +4,9 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwFetch: vi.fn(),
   wgwReadJson: vi.fn(),
   wgwApiBaseUrl: () => "/api/v1",
+  wgwIsGuestSession: () => false,
+  wgwGuestSharePath: () => null,
+  wgwSignedInUsername: () => "ada",
 }));
 
 import { wgwFetch } from "@/lib/api/wgw/http";
