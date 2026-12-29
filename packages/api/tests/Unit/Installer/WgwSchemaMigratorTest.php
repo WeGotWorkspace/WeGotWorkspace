@@ -214,6 +214,8 @@ final class WgwSchemaMigratorTest extends TestCase
             'collab_update_log',
             'collab_epoch_archives',
             'jmap_note_states',
+            'task_query_state',
+            'task_query_rows',
             'oauth_clients',
             'oauth_auth_codes',
             'oauth_access_tokens',
