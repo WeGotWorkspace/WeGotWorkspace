@@ -34,7 +34,7 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest('gina@outside.example', 'Gina Outside')->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->as('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -75,7 +75,7 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
     {
         $channelId = (string) $this->as('dave')->postJson('/api/v1/chat/dms', ['principal' => $this->guest])->assertOk()->json('id');
 
-        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertNoContent();
+        $this->as('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertNoContent();
 
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$channelId)->assertNotFound();
         $this->as($this->guest)->postJson('/api/v1/chat/channels/'.$channelId.'/messages', ['id' => '01JZ0000000000000000000012', 'body' => 'still there?'])->assertNotFound();
@@ -98,14 +98,14 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
 
         // Two collaborators never message each other.
         $other = $this->seedGuest('hank@outside.example', 'Hank Outside')->username;
-        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $other])->assertCreated();
+        $this->as('bob')->projects()->addCollaborator($this->project['id'], ['username' => $other])->assertCreated();
         $this->as($this->guest)->postJson('/api/v1/chat/dms', ['principal' => $other])->assertStatus(400);
     }
 
     public function test_a_federated_collaborator_and_a_member_open_the_same_dm(): void
     {
         $federated = $this->federatedPerson($this->approvedPartner())->username;
-        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $this->as('bob')->projects()->addCollaborator($this->project['id'], ['username' => $federated])->assertCreated();
 
         $channelId = (string) $this->as('dave')->postJson('/api/v1/chat/dms', ['principal' => $federated])->assertOk()->json('id');
         $this->as($federated)->postJson('/api/v1/chat/dms', ['principal' => 'dave'])->assertOk()->assertJsonPath('id', $channelId);
@@ -121,9 +121,9 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
         $partner = $this->approvedPartner();
         $anna = $this->federatedPerson($partner, 'anna', 'sub-anna', ['t2'])->username;
         $ben = $this->federatedPerson($partner, 'ben', 'sub-ben', ['t1'])->username;
-        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $anna])->assertCreated();
+        $this->as('bob')->projects()->addCollaborator($this->project['id'], ['username' => $anna])->assertCreated();
         $other = $this->createProject('carol', 't2', 'Other');
-        $this->as('carol')->postJson('/api/v1/projects/'.$other['id'].'/collaborators', ['username' => $ben])->assertCreated();
+        $this->as('carol')->projects()->addCollaborator($other['id'], ['username' => $ben])->assertCreated();
 
         $channelId = (string) $this->as($anna)->postJson('/api/v1/chat/dms', ['principal' => $ben])->assertOk()->json('id');
         $this->as($ben)->postJson('/api/v1/chat/dms', ['principal' => $anna])->assertOk()->assertJsonPath('id', $channelId);
@@ -132,7 +132,7 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
 
         $this->as($anna)->postJson('/api/v1/chat/channels/'.$channelId.'/messages', ['id' => '01JZ0000000000000000000020', 'body' => 'Hi Ben'])->assertCreated();
 
-        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$anna)->assertNoContent();
+        $this->as('bob')->projects()->removeCollaborator($this->project['id'], $anna)->assertNoContent();
 
         $this->as($anna)->postJson('/api/v1/chat/dms', ['principal' => $ben])->assertOk()->assertJsonPath('id', $channelId);
         $this->as($ben)->postJson('/api/v1/chat/dms', ['principal' => $anna])->assertOk()->assertJsonPath('id', $channelId);

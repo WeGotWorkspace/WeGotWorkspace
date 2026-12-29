@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { createNotesJmapClient } from "@/lib/api/wgw/notes-jmap";
-import { noteFromVjournal, type NotesVjournalNote } from "@/lib/api/wgw/notes-vjournal";
+import { noteFromVjournal, vjournalNoteFromJmap } from "@/lib/api/wgw/notes-vjournal";
 import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
 import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapNotesAdapter, type JmapNote, type JmapNotebook } from "@/lib/jmap-client";
@@ -20,7 +20,7 @@ import {
 import { noteBodyInRoom } from "@/notes-core/src/note-body-rooms";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 
-/** Backup poll while push is not healthy (REST `/changes` is the mock-tier fallback). */
+/** Backup poll while push is not healthy. */
 export const NOTES_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Notes.backup.intervalMs;
 
 function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollection {
@@ -39,21 +39,8 @@ function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollecti
   };
 }
 
-export function jmapNoteToVjournal(note: JmapNote): NotesVjournalNote {
-  return {
-    id: note.id,
-    notebookId: note.notebookId,
-    title: note.title ?? null,
-    body: note.body ?? "",
-    categories: note.categories ?? [],
-    status: note.status ?? null,
-    archived: note.archived,
-    etag: note.etag ?? "",
-    starred: note.starred,
-    updatedAt: note.updatedAt,
-    contentUpdatedAt: note.contentUpdatedAt,
-  };
-}
+/** Kept for the tests and callers that name it; the mapping lives with the transport. */
+export const jmapNoteToVjournal = vjournalNoteFromJmap;
 
 /**
  * A note fetched without `body` keeps the body its room put in the cache.
@@ -94,7 +81,7 @@ type UseNotesLiveInboundArgs = {
  * runs one `/changes` round right away; the poll backs it up only while
  * push is not healthy. One tab per browser does this; the others re-read the
  * cache it writes (#2252). Returns false when JMAP is unavailable, so the
- * caller runs its REST `/changes` interval instead (#1351).
+ * caller runs its `/changes` interval (`syncNotesInbound`) instead (#1351).
  */
 export function useNotesLiveInbound({
   username,
@@ -161,7 +148,7 @@ export function useNotesLiveInbound({
         if (!cancelled) setAdapter(next);
       })
       .catch((error: unknown) => {
-        // No notes JMAP capability, or the session failed: the caller's REST
+        // No notes JMAP capability, or the session failed: the caller's
         // `/changes` interval takes over (#1351).
         if (!cancelled) console.warn("[notes] live inbound sync unavailable", error);
       });
