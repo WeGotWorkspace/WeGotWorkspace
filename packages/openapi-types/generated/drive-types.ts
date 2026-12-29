@@ -77,11 +77,13 @@ export type DriveShareSessionShareSummary = components["schemas"]["DriveShareSes
 export type DriveShareShareWithMap = components["schemas"]["DriveShareShareWithMap"];
 export type DriveShareUpdateRequest = components["schemas"]["DriveShareUpdateRequest"];
 export type DriveStarPathList = components["schemas"]["DriveStarPathList"];
+export type DriveStarredDataResponse = components["schemas"]["DriveStarredDataResponse"];
 export type DriveStarsData = components["schemas"]["DriveStarsData"];
 export type DriveStarsResponse = components["schemas"]["DriveStarsResponse"];
 export type DriveStarUpdateRequest = components["schemas"]["DriveStarUpdateRequest"];
 export type DriveStarUpdateResponse = components["schemas"]["DriveStarUpdateResponse"];
 export type DriveStarUpdateResult = components["schemas"]["DriveStarUpdateResult"];
+export type DriveUpdatedResponse = components["schemas"]["DriveUpdatedResponse"];
 export type DriveUserData = components["schemas"]["DriveUserData"];
 export type DriveUserResponse = components["schemas"]["DriveUserResponse"];
 

@@ -283,9 +283,14 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::get('changes', [ThreadsController::class, 'changes']);
         });
 
-    // Drive context, search and stars moved to JMAP (#3222): the drive-context account
-    // capability, FileNode/query `nameMatch`, and the FileNode `isStarred` extension.
+    // Drive context and search moved to JMAP (#3222): the drive-context account capability
+    // and FileNode/query `nameMatch`. Stars are the FileNode `isStarred` extension; the
+    // star routes stay, deprecated, for the `wegot` CLI, which sends only each method's
+    // own capability in `using` and so cannot set `isStarred` yet.
     Route::middleware($filesSession)->group(function (): void {
+        Route::post('files/star', [FilesController::class, 'star']);
+        Route::delete('files/star', [FilesController::class, 'unstar']);
+        Route::get('files/starred', [FilesController::class, 'starred']);
         Route::post('files/rooms', [FilesController::class, 'resolveRoom']);
     });
 

@@ -30,6 +30,7 @@ final class DriveService
         private DriveShareAuthorizer $authorizer,
         private DriveShareService $shares,
         private DriveSessionStore $session,
+        private DriveStarService $stars,
         private AdminRoleResolver $adminRoles,
         private FileNodeIndexService $fileNodes,
         private DriveTrashNames $trashNames,
@@ -223,6 +224,43 @@ final class DriveService
         }
 
         return 'Deleted';
+    }
+
+    /**
+     * The caller's stars on items they may still view. A star on an item they lost access to stays hidden.
+     * Deprecated REST path (#3222), kept for the `wegot` CLI: the app reads FileNode `isStarred`.
+     *
+     * @param  array{username: string, role: string}  $principal
+     * @return list<string>
+     */
+    public function listStarredPaths(array $principal): array
+    {
+        $this->assertFilesEnabled();
+
+        return $this->stars->listPaths($principal['username'], fn (string $path): bool => $this->authorizer->mayView($path, $principal));
+    }
+
+    /**
+     * A star is per user, so anyone who may view the item may star or unstar it for themselves.
+     * Deprecated REST path (#3222), kept for the `wegot` CLI. It bumps the node's FileNode
+     * state too, so a JMAP client sees the change.
+     *
+     * @param  array{username: string, role: string}  $principal
+     */
+    public function updateStar(array $principal, string $path, bool $starred): string
+    {
+        $this->assertFilesEnabled();
+        $path = $this->paths->normalizeVirtualPath($path);
+        $this->authorizer->assertMayRead($path, $principal);
+        $this->stars->setStarred($principal['username'], $path, $starred);
+        $this->syncFileNodeIndex(function () use ($path): void {
+            $node = $this->fileNodes->liveByKey($this->paths->virtualToStorageKey($path));
+            if ($node !== null) {
+                $this->fileNodes->recordMetadataChange($node);
+            }
+        });
+
+        return 'Updated';
     }
 
     /**

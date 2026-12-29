@@ -76,6 +76,8 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/collaboration',
         'GET /files/collaboration/archive',
         'POST /files/rooms',
+        'POST /files/star',
+        'DELETE /files/star',
         'GET /jmap/download/{accountId}/{blobId}/{name}',
         'POST /files/download-tickets',
         'POST /jmap/download-tickets/{accountId}',
@@ -126,7 +128,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     private const SET_VARIANTS = ['content', 'rename', 'destroy', 'create-child'];
 
     /** Operations whose ACL is one path check; they run a narrower scope set. */
-    private const NARROW_OPS = ['POST /files/rooms'];
+    private const NARROW_OPS = ['POST /files/rooms', 'POST /files/star', 'DELETE /files/star'];
 
     private const NARROW_SCOPES = [
         Scope::OwnUser, Scope::OwnGroup, Scope::OtherUser, Scope::FormerGroup,
@@ -156,6 +158,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'POST /files/shares/{shareId}/invites',
         'POST /files/shares/{shareId}/invites/{inviteId}/resend',
         'DELETE /files/shares/{shareId}/invites/{inviteId}',
+        'POST /files/star',
+        'DELETE /files/star',
+        'GET /files/starred',
         'POST /files/rooms',
         'GET /jmap/download/{accountId}/{blobId}/{name}',
         'POST /jmap/upload/{accountId}',
@@ -263,6 +268,10 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                 $cases[] = OwnershipCase::of($op, $actor, Scope::OwnGroup, Outcome::NotFound)->variant('peer-share');
             }
             $cases[] = OwnershipCase::of('GET /files/shares/by-principal', $actor, Scope::OtherUser, Outcome::Forbidden)->variant('scope');
+
+            foreach ([Scope::OwnUser, Scope::OwnGroup, Scope::FormerGroup] as $scope) {
+                $cases[] = OwnershipCase::of('GET /files/starred', $actor, $scope, self::isOwn($scope) ? Outcome::Allowed : Outcome::NotFound);
+            }
 
             // The share dialog directory: the actor's own group is listed; principals it shares nothing with are not.
             $cases[] = OwnershipCase::of('GET /files/shares/principals', $actor, Scope::OwnGroup, Outcome::Allowed);
@@ -598,6 +607,8 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'POST /files/collaboration/updates' => $this->runCollabAppend($case, $target),
             'GET /files/collaboration/archive' => $this->runCollabArchive($case, $target),
             'POST /files/rooms' => $this->runRoom($case, $target),
+            'POST /files/star', 'DELETE /files/star' => $this->runStar($case, $target),
+            'GET /files/starred' => $this->runStarred($case, $target),
             'GET /files/shared-with-me' => $this->runSharedWithMe($case, $target),
             'GET /files/shares' => $this->runShareIndex($case, $target),
             'GET /files/shares/by-principal' => $this->runByPrincipal($case, $target),
@@ -729,6 +740,15 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             if ($scope === Scope::OwnGroup) {
                 $target['peerLinkId'] = $this->createShare($dave, $folder, 'public');
             }
+        }
+
+        if (in_array($case->operation, ['GET /files/starred', 'DELETE /files/star'], true)
+            && ($scope === Scope::FormerGroup || self::isOwn($scope))) {
+            $this->requestAs($case->actor, 'POST', '/files/star?path='.rawurlencode($doc))->assertOk();
+        }
+        // The owner's own star on the target, which no other user's star request may touch.
+        if (in_array($case->operation, ['POST /files/star', 'DELETE /files/star'], true) && $owner !== $self) {
+            $this->requestAsUsername($owner, 'POST', '/files/star?path='.rawurlencode($doc))->assertOk();
         }
 
         // `after-issue` rows end the access themselves, after minting a ticket.
@@ -1006,7 +1026,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $query = match ($route) {
             '/files/shares/by-principal' => '?principal=dave',
             '/files/shares/principals' => '?query=a',
-            '/files/shared-with-me', '/files/shares' => '',
+            '/files/shared-with-me', '/files/shares', '/files/starred' => '',
             default => str_contains($route, '{') ? '' : '?path='.rawurlencode('/users/member/box'),
         };
         $response = $this->requestAs($case->actor, $method, $uri.$query);
@@ -1407,6 +1427,42 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         if ($case->outcome === Outcome::Allowed) {
             $this->assertIsString($response->json('roomId'), $case->key());
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runStar(OwnershipCase $case, array $target): void
+    {
+        [$method] = explode(' ', $case->operation, 2);
+        $self = $this->usernameFor($case->actor);
+        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, '/files/star?path='.rawurlencode($target['doc']));
+        // Stars are per user: the owner's own star never moves, and a refused request leaves the actor's as they were.
+        $stars = fn (): array => [
+            'owner' => $target['owner'] === $self ? null : $this->requestAsUsername($target['owner'], 'GET', '/files/starred')->json('data.paths'),
+            'actor' => $case->outcome === Outcome::Allowed ? null : $this->requestAs($case->actor, 'GET', '/files/starred')->json('data.paths'),
+        ];
+        $response = $this->assertUnchanged($stars, $send, $case->key());
+        if ($case->outcome !== Outcome::Allowed) {
+            $this->assertTargetHidden($response, $target, $case);
+        }
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runStarred(OwnershipCase $case, array $target): void
+    {
+        $response = $this->requestAs($case->actor, 'GET', '/files/starred');
+        $response->assertOk();
+        $paths = array_map('strval', (array) $response->json('data.paths'));
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($target['doc'], $paths, $case->key());
+
+            return;
+        }
+        $this->assertIdsAbsent([$target['doc']], $paths, $case->key());
     }
 
     // ---- Runners: share management ---------------------------------------

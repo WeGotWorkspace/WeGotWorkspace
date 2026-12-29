@@ -9,6 +9,7 @@ use App\Exceptions\RealtimeApiException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\CollabLogHttp;
 use App\Http\Support\ListResponse;
+use App\Http\Support\ResourceResponse;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Collab\CollabJoinAuthorizer;
 use App\Services\Collab\CollabRoomPolicy;
@@ -263,6 +264,34 @@ final class FilesController
         return $payload;
     }
 
+    /** Deprecated (#3222): FileNode/set `isStarred`. Kept for the `wegot` CLI. */
+    public function star(Request $request): JsonResponse
+    {
+        $path = $this->requireDrivePath($request);
+
+        return $this->starAnswer($request, $path, true);
+    }
+
+    /** Deprecated (#3222): FileNode/set `isStarred`. Kept for the `wegot` CLI. */
+    public function unstar(Request $request): JsonResponse
+    {
+        $path = $this->requireDrivePath($request);
+
+        return $this->starAnswer($request, $path, false);
+    }
+
+    /** Deprecated (#3222): FileNode/query `isStarred`. Kept for the `wegot` CLI. */
+    public function starred(Request $request): JsonResponse
+    {
+        $principal = $this->principal($request);
+
+        return $this->driveCall(function () use ($principal): JsonResponse {
+            $paths = $this->drive->listStarredPaths($principal);
+
+            return ResourceResponse::deprecated(ListResponse::json($paths, legacy: ['data' => ['paths' => $paths]]));
+        });
+    }
+
     /**
      * The room id is handed out only to a caller who may join the room: the
      * same room check and read check as the join itself. Anything else is a
@@ -295,6 +324,15 @@ final class FilesController
             $listing = $callback();
 
             return ListResponse::json($listing['files'], extra: ['location' => $listing['location']], legacy: ['data' => $listing]);
+        });
+    }
+
+    private function starAnswer(Request $request, string $path, bool $starred): JsonResponse
+    {
+        return $this->driveCall(function () use ($request, $path, $starred): JsonResponse {
+            $legacy = $this->drive->updateStar($this->principal($request), $path, $starred);
+
+            return ResourceResponse::withLegacyData(['starred' => $starred], legacy: $legacy);
         });
     }
 

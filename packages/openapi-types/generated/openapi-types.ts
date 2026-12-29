@@ -4111,6 +4111,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star path
+         * @deprecated
+         * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        post: operations["createFilesStar"];
+        /**
+         * Unstar path
+         * @deprecated
+         * @description Removes the caller's own star. Allowed on any path the caller may view. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        delete: operations["deleteFilesStar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/starred": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List starred paths
+         * @deprecated
+         * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        get: operations["listFilesStarred"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10148,6 +10195,27 @@ export interface components {
                 imap: components["schemas"]["MailAccountDiscoveryServer"] | null;
                 smtp: components["schemas"]["MailAccountDiscoveryServer"] | null;
             };
+        };
+        DriveStarredDataResponse: {
+            /** @description Starred paths. */
+            list: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
+                paths: string[];
+            };
+        };
+        DriveUpdatedResponse: {
+            /** @description Whether the path is starred now. */
+            starred: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
+             * @constant
+             */
+            data: "Updated";
         };
     };
     responses: {
@@ -21149,6 +21217,98 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+        };
+    };
+    createFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starred */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unstarred */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listFilesStarred: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paths */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveStarredDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }

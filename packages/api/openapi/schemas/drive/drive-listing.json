@@ -55,5 +55,55 @@
         "description": "Deprecated: location and the list as files, sent for one release (#3120). Read the top-level fields."
       }
     }
+  },
+  "DriveStarredDataResponse": {
+    "type": "object",
+    "required": [
+      "list"
+    ],
+    "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Starred paths."
+      },
+      "data": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "deprecated": true,
+        "description": "Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146)."
+      }
+    }
+  },
+  "DriveUpdatedResponse": {
+    "type": "object",
+    "required": [
+      "starred",
+      "data"
+    ],
+    "properties": {
+      "starred": {
+        "type": "boolean",
+        "description": "Whether the path is starred now."
+      },
+      "data": {
+        "type": "string",
+        "const": "Updated",
+        "deprecated": true,
+        "description": "Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146."
+      }
+    }
   }
 }

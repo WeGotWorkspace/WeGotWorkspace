@@ -26,6 +26,8 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 | `GET /api/v1/files/children?path=` | user (deprecated, #3222: guest share sessions without an upload grant) |
 | `GET/HEAD /api/v1/files/content?path=` | user (deprecated for signed-in Drive reads, #3222: guest share sessions and Docs/chat images) |
 | `GET/PUT /api/v1/files/collaboration?path=` | user |
+| `POST/DELETE /api/v1/files/star?path=` | user (deprecated, #3222: kept for the `wegot` CLI; the app uses FileNode `isStarred`) |
+| `GET /api/v1/files/starred` | user (deprecated, #3222: kept for the `wegot` CLI) |
 | `POST /api/v1/files/rooms?path=` | user |
 
 ## Meetings + Rooms
