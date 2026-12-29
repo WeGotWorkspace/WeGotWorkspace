@@ -186,12 +186,12 @@ export class JmapClient {
       // A `/changes` from this client's own cursor: not shared, and it changes nothing.
       parsed = await this.#send(using, methodCalls, init?.signal);
     } else {
-      // A write: what was kept may be stale now, and after it too.
-      cache.invalidate();
+      // A write: what was kept for its capabilities may be stale now, and after it too.
+      cache.invalidate(using);
       try {
         parsed = await this.#send(using, methodCalls, init?.signal);
       } finally {
-        cache.invalidate();
+        cache.invalidate(using);
       }
     }
     if (this.#sessionState !== null && parsed.sessionState !== this.#sessionState) {

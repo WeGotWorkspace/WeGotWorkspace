@@ -119,6 +119,46 @@ describe("JmapReadCache", () => {
     expect((after.methodResponses[0]![1] as { state: string }).state).toBe("s2");
   });
 
+  it("a write drops only the kept reads that share a capability with it", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const chatUsing = [CORE_CAPABILITY, "urn:wgw:jmap:chat"];
+    const chatGet: JmapInvocation[] = [
+      ["ChatChannel/get", { accountId: "alice", ids: null }, "c0"],
+    ];
+    const calendarSend = vi.fn(async () => answer("c0"));
+    const chatSend = vi.fn(async () => answer("c0"));
+    await cache.read(USING, calendarGet("c0"), calendarSend);
+    await cache.read(chatUsing, chatGet, chatSend);
+
+    cache.invalidate(chatUsing);
+    await cache.read(USING, calendarGet("c0"), calendarSend);
+    await cache.read(chatUsing, chatGet, chatSend);
+    expect(calendarSend).toHaveBeenCalledOnce();
+    expect(chatSend).toHaveBeenCalledTimes(2);
+
+    // A write that names only core could touch anything.
+    cache.invalidate([CORE_CAPABILITY]);
+    await cache.read(USING, calendarGet("c0"), calendarSend);
+    expect(calendarSend).toHaveBeenCalledTimes(2);
+  });
+
+  it("a write drops a read in flight of its capability, not of another", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const sent = deferred<JmapResponse>();
+    const send = vi.fn(() => sent.promise);
+    const first = cache.read(USING, calendarGet("c0"), send);
+    cache.invalidate([CORE_CAPABILITY, "urn:wgw:jmap:chat"]);
+    sent.resolve(answer("c0"));
+    await first;
+    await cache.read(USING, calendarGet("c0"), send);
+    expect(send).toHaveBeenCalledOnce();
+
+    cache.invalidate([CORE_CAPABILITY, CALENDARS_CAPABILITY]);
+    send.mockImplementation(async () => answer("c0", "s2"));
+    await cache.read(USING, calendarGet("c0"), send);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps an answer through a push of the state it already holds", async () => {
     const cache = new JmapReadCache({ keepMs: 3_000 });
     const send = vi.fn(async () => answer("c0", "s1"));

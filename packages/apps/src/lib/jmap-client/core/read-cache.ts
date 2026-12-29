@@ -1,4 +1,4 @@
-import type { JmapInvocation, JmapResponse } from "./types.js";
+import { CORE_CAPABILITY, type JmapInvocation, type JmapResponse } from "./types.js";
 
 /**
  * Joins identical JMAP reads of separate clients, so a view open sends each
@@ -10,7 +10,8 @@ import type { JmapInvocation, JmapResponse } from "./types.js";
  *
  * Only calls made of `/get` and `/query` methods are shared: they answer the
  * same for the same arguments. A write (any method but a read) passes through
- * and drops everything kept, before and after it. A pushed state drops what it
+ * and drops, before and after it, every kept read that shares a capability
+ * with it besides core: a chat write leaves a kept `Calendar/get` alone. A pushed state drops what it
  * may have made stale ({@link JmapReadCache.applyPush}), so a read after a
  * change always asks the server. Each asker gets its own copy with its own
  * method call ids, and records the states in it on its own client as before.
@@ -21,6 +22,7 @@ export type JmapReadCacheOptions = {
 };
 
 type Entry = {
+  using: readonly string[];
   methodCalls: readonly JmapInvocation[];
   promise: Promise<JmapResponse>;
   /** When the answer arrived; null while in flight. */
@@ -83,7 +85,7 @@ export class JmapReadCache {
       entry = undefined;
     }
     if (!entry) {
-      entry = this.#start(key, methodCalls, send);
+      entry = this.#start(key, using, methodCalls, send);
     }
     const shared = await entry.promise;
     return forCaller(
@@ -95,10 +97,12 @@ export class JmapReadCache {
 
   #start(
     key: string,
+    using: readonly string[],
     methodCalls: readonly JmapInvocation[],
     send: () => Promise<JmapResponse>,
   ): Entry {
     const created: Entry = {
+      using,
       methodCalls,
       promise: send(),
       at: null,
@@ -142,12 +146,28 @@ export class JmapReadCache {
     else this.#entries.delete(key);
   }
 
-  /** Forget every shared read: the next read of each asks the server. */
-  invalidate(): void {
-    for (const entry of this.#entries.values()) entry.dropped = true;
-    for (const set of this.#setAside.values()) for (const entry of set) entry.dropped = true;
-    this.#entries.clear();
-    this.#setAside.clear();
+  /**
+   * Forget the shared reads a write with `using` may have made stale: those
+   * sharing a capability with it besides core. Without `using`, or for a write
+   * that names only core, forget every one. The next read of each asks the server.
+   */
+  invalidate(using?: readonly string[]): void {
+    const touched = using?.filter((capability) => capability !== CORE_CAPABILITY) ?? [];
+    const stale = (entry: Entry) =>
+      touched.length === 0 || entry.using.some((capability) => touched.includes(capability));
+    for (const [key, entry] of this.#entries) {
+      if (!stale(entry)) continue;
+      entry.dropped = true;
+      this.#entries.delete(key);
+    }
+    for (const [key, set] of this.#setAside) {
+      for (const entry of set) {
+        if (!stale(entry)) continue;
+        entry.dropped = true;
+        set.delete(entry);
+      }
+      if (set.size === 0) this.#setAside.delete(key);
+    }
   }
 
   /**
