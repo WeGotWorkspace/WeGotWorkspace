@@ -705,9 +705,10 @@ export function CalendarWorkspace({
     [dateRange, listEvents, listLayout, surfaceDisplay.timezone, visibleCalendarIds],
   );
   const activeEventKey = liveEventPreview ? eventPreviewOccurrenceKey(liveEventPreview) : undefined;
+  const [paintedSearchKeys, setPaintedSearchKeys] = useState<ReadonlySet<string> | null>(null);
   const listRows = useMemo(
-    () => calendarListRows(periodDays, searching ? searchResults : null),
-    [periodDays, searchResults, searching],
+    () => calendarListRows(periodDays, searching ? searchResults : null, paintedSearchKeys),
+    [paintedSearchKeys, periodDays, searchResults, searching],
   );
   const listSelection = useCalendarListSelection({
     L,
@@ -851,6 +852,7 @@ export function CalendarWorkspace({
       labels={L}
       locale={locale}
       selection={listSelection.selection}
+      onPaintedKeysChange={setPaintedSearchKeys}
     />
   ) : (
     <CalendarEventList

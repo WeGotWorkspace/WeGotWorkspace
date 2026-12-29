@@ -272,10 +272,16 @@ export function CalendarEventList({
     () => calendarEventListFocusKey(entries, activeKey, selectedIds),
     [activeKey, entries, selectedIds],
   );
-  const pinned = useMemo(
-    () => (focusKey ? [focusKey, ...(pinnedKeys ?? [])] : pinnedKeys),
-    [focusKey, pinnedKeys],
-  );
+  // Every day-row of the focused occurrence stays mounted: they share one
+  // `data-list-item-id`, so the focus pin cannot tell a continuation row from the first.
+  const pinned = useMemo(() => {
+    const focusEntry = entries.find((entry) => entry.kind === "item" && entry.key === focusKey);
+    if (focusEntry?.kind !== "item") return pinnedKeys;
+    const dayRows = entries.flatMap((entry) =>
+      entry.kind === "item" && entry.item.id === focusEntry.item.id ? [entry.key] : [],
+    );
+    return [...dayRows, ...(pinnedKeys ?? [])];
+  }, [entries, focusKey, pinnedKeys]);
   const renderEntry = useCallback(
     (entry: CalendarEventListEntry) =>
       entry.kind === "day" ? (

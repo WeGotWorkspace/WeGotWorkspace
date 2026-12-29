@@ -187,4 +187,23 @@ describe("useCalendarListSelection", () => {
     act(() => result.current.navigateListByKeyboard(-1, false));
     expect(openEvent).toHaveBeenLastCalledWith("a");
   });
+
+  it("steps from the picked row when the open row is an overlay (no active key)", () => {
+    const { result, openEvent } = renderSelection();
+    act(() => result.current.selection.onItemClick("b", click()));
+    openEvent.mockClear();
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
+  });
+
+  it("opens the first row on ↓ and the last on ↑ when nothing is open or picked", () => {
+    const { result, openEvent } = renderSelection();
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("a");
+    expect(result.current.selectedIds).toEqual(["a"]);
+
+    const second = renderSelection();
+    act(() => second.result.current.navigateListByKeyboard(-1, false));
+    expect(second.openEvent).toHaveBeenLastCalledWith("c");
+  });
 });
