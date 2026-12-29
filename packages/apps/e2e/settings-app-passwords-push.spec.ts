@@ -1,7 +1,8 @@
 // An app password created or revoked in one tab shows in another tab of the same account at
 // once, without a reload (#3229). One user of its own, so no other spec's list is touched.
-import { api, OWNER, passwordFor } from "./helpers/live-matrix";
+import { OWNER, passwordFor } from "./helpers/live-matrix";
 import { expect, test, type Page } from "./helpers/live-test";
+import { adminCreateUser, adminDeleteUser, ensureAdmin } from "./helpers/admin-jmap";
 
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
 const USER = `e2e-apppush-${Date.now().toString(36)}`;
@@ -11,17 +12,19 @@ const NAME = "Laptop calendar";
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
 test.beforeAll(async () => {
-  const created = await api(OWNER, "POST", "/admin/users", {
-    username: USER,
-    password: PASSWORD,
-    displayName: "E2E App password push",
-    email: `${USER}@example.test`,
-  });
-  expect(created.status, JSON.stringify(created.json)).toBeLessThan(300);
+  ensureAdmin(
+    await adminCreateUser(OWNER, {
+      username: USER,
+      password: PASSWORD,
+      displayName: "E2E App password push",
+      email: `${USER}@example.test`,
+    }),
+    `create ${USER}`,
+  );
 });
 
 test.afterAll(async () => {
-  await api(OWNER, "DELETE", `/admin/users/${USER}`);
+  await adminDeleteUser(OWNER, USER);
 });
 
 /** Settings mounts again a few times right after load, which drops an open dialog. */

@@ -1,5 +1,11 @@
 import { expect, test } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 import { setTeamAdmin, setTeamMember } from "./helpers/teams-jmap";
 
 /**
@@ -26,18 +32,20 @@ test("a team admin's members dialog follows another admin's changes", async ({ b
     [adminB, `Admin B ${run}`],
     [outsider, nameX],
   ]) {
-    await ensureOk(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username,
         password: passwordFor(username),
         displayName,
         email: `${username}@example.test`,
       }),
+      `create ${username}`,
+      { allowExisting: true },
     );
   }
-  await ensureOk(await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }));
+  ensureAdmin(await adminCreateTeam(OWNER, team, team), "create Team", { allowExisting: true });
   for (const member of [adminA, adminB]) {
-    await ensureOk(await api(OWNER, "PUT", `/admin/groups/${team}/members/${member}`));
+    ensureAdmin(await adminAddTeamMember(OWNER, team, member), `add ${member}`);
     expect((await setTeamAdmin(OWNER, team, member, true)).status).toBe(204);
   }
 
@@ -61,11 +69,3 @@ test("a team admin's members dialog follows another admin's changes", async ({ b
     await contextA.close();
   }
 });
-
-/** 200/201, or 400 "already …" for an account a previous run created. */
-async function ensureOk(res: { status: number; json: unknown }): Promise<void> {
-  if (res.status >= 200 && res.status < 300) return;
-  const error = (res.json as { error?: string } | null)?.error ?? "";
-  if (res.status === 400 && /already/i.test(error)) return;
-  throw new Error(`Setup ${res.status}: ${JSON.stringify(res.json)}`);
-}

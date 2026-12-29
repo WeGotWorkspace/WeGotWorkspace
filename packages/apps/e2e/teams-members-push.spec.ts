@@ -7,7 +7,15 @@
 // a third member N there is no "+1" until X joins. Neither page reads the roster on a timer:
 // only a `Team` ring (and the write's Tier-0 wake) makes them read again.
 import { expect, test, type Locator, type Page } from "./helpers/live-test";
-import { api, OWNER, openUser, passwordFor } from "./helpers/live-matrix";
+import { OWNER, openUser, passwordFor } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminDeleteTeam,
+  adminDeleteUser,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 import { setTeamAdmin } from "./helpers/teams-jmap";
 
 const MORE_ONE = "1 more person with access";
@@ -40,8 +48,8 @@ test.describe("Team members follow the Team push type", () => {
     const newcomerName = `Xavi ${run}`;
 
     for (const username of [adminA, adminB, plain, other, newcomer]) {
-      await ok(
-        api(OWNER, "POST", "/admin/users", {
+      ensureAdmin(
+        await adminCreateUser(OWNER, {
           username,
           password: passwordFor(username),
           displayName: username === newcomer ? newcomerName : username,
@@ -50,9 +58,9 @@ test.describe("Team members follow the Team push type", () => {
         `create ${username}`,
       );
     }
-    await ok(api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }), "create Team");
+    ensureAdmin(await adminCreateTeam(OWNER, team, team), "create Team");
     for (const member of [adminA, adminB, plain, other]) {
-      await ok(api(OWNER, "PUT", `/admin/groups/${team}/members/${member}`), `add ${member}`);
+      ensureAdmin(await adminAddTeamMember(OWNER, team, member), `add ${member}`);
     }
     for (const admin of [adminA, adminB]) {
       await ok(setTeamAdmin(OWNER, team, admin, true), `appoint ${admin}`);
@@ -101,9 +109,9 @@ test.describe("Team members follow the Team push type", () => {
       });
     } finally {
       await Promise.all(contexts.map((context) => context.close()));
-      await api(OWNER, "DELETE", `/admin/groups/${team}`);
+      await adminDeleteTeam(OWNER, team);
       for (const username of [adminA, adminB, plain, other, newcomer]) {
-        await api(OWNER, "DELETE", `/admin/users/${username}`);
+        await adminDeleteUser(OWNER, username);
       }
     }
   });
