@@ -15,8 +15,7 @@ import {
 } from "@/lib/offline/core/offline-db";
 import { listOutboxMutationsForDomain } from "@/lib/offline/core/outbox-store";
 import {
-  DEFAULT_PERSONAL_MAIL_WINDOWS,
-  DEFAULT_TEAM_MAIL_WINDOWS,
+  DEFAULT_MAIL_WINDOWS,
   mailWindows,
   setDeviceProfile,
   setMailWindows,
@@ -138,20 +137,20 @@ describe("mail mirror", () => {
     const big = server.add(daysAgo(6));
     server.bodies.set(big.id, "x".repeat(300 * 1024));
     const older = server.add(daysAgo(200));
-    await fillAll(server, DEFAULT_PERSONAL_MAIL_WINDOWS);
+    await fillAll(server, DEFAULT_MAIL_WINDOWS);
 
     const first = await prefetchMailBodies(
       username,
       server.accountId,
       server.call,
-      DEFAULT_PERSONAL_MAIL_WINDOWS,
+      DEFAULT_MAIL_WINDOWS,
     );
     expect(first).toEqual({ fetched: 2, next: big.receivedAt });
     const second = await prefetchMailBodies(
       username,
       server.accountId,
       server.call,
-      DEFAULT_PERSONAL_MAIL_WINDOWS,
+      DEFAULT_MAIL_WINDOWS,
       first.next,
     );
     expect(second.fetched).toBe(0);
@@ -393,13 +392,12 @@ describe("mail mirror", () => {
     expect(await readMailAccount(username, server.accountId)).toBeNull();
     const rows = await listOutboxMutationsForDomain(username, MAIL_DOMAIN);
     expect(rows.map((row) => JSON.parse(row.payload).accountId)).toEqual(["other"]);
-    expect(mailWindows(server.accountId, "personal")).toEqual(DEFAULT_PERSONAL_MAIL_WINDOWS);
+    expect(mailWindows(server.accountId)).toEqual(DEFAULT_MAIL_WINDOWS);
   });
 
-  it("defaults a Team mailbox to smaller windows", () => {
-    expect(mailWindows("team-box", "team")).toEqual(DEFAULT_TEAM_MAIL_WINDOWS);
-    expect(DEFAULT_TEAM_MAIL_WINDOWS).toEqual({ previews: "1y", full: "1m" });
-    expect(DEFAULT_PERSONAL_MAIL_WINDOWS).toEqual({ previews: "all", full: "3m" });
+  it("gives every mailbox, personal or Team, the same defaults", () => {
+    expect(mailWindows("team-box")).toEqual(DEFAULT_MAIL_WINDOWS);
+    expect(DEFAULT_MAIL_WINDOWS).toEqual({ previews: "all", full: "3m" });
   });
 
   it("keeps the mirror in memory only on a shared device", async () => {
