@@ -29,6 +29,9 @@ final class JmapCliHints
         'TaskList' => ['name' => 'tasks lists', 'columns' => ['name', 'color', 'isDefault', 'id']],
         'FileNode' => ['name' => 'files nodes', 'columns' => ['nodeType', 'name', 'size', 'modified', 'id']],
         'TeamMember' => ['name' => 'teams members'],
+        'Team' => ['name' => 'teams', 'columns' => ['name', 'id']],
+        // TeamCandidate/get answers only what a query in the same request found (#3227).
+        'TeamCandidate' => ['name' => 'teams candidates', 'columns' => ['username', 'displayName', 'email', 'isMember']],
         'Mailbox' => ['name' => 'mail mailboxes'],
         'Project' => ['name' => 'projects', 'columns' => ['name', 'teamSlug', 'isDefault', 'archived', 'id']],
         'ProjectCollaborator' => ['name' => 'projects collaborators', 'columns' => ['displayName', 'status', 'projectId', 'id']],

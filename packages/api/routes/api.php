@@ -76,7 +76,6 @@ use App\Http\Controllers\Api\V1\System\HealthController;
 use App\Http\Controllers\Api\V1\Tasks\TaskImportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskListMembersController;
 use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
-use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
 use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
@@ -296,16 +295,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
     Route::get('mail/images', [MailImageController::class, 'show'])
         ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
-    // Member management by a team admin of the Team or an organization admin (#2278).
-    // The controller answers a Team the caller may not manage like an unknown Team.
-    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
+    // Team rosters and member writes are JMAP since #3227 (Team/*, TeamCandidate/*).
+    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+'])
         ->group(function (): void {
-            Route::get('members', [TeamMembersController::class, 'index']);
-            Route::get('member-candidates', [TeamMembersController::class, 'candidates']);
-            Route::put('members/{username}', [TeamMembersController::class, 'store']);
-            Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
-            Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
-            Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
             // The Team's mail account (#401): Team admins only.
             Route::get('mail/account', [MailAccountController::class, 'show']);
             Route::put('mail/account', [MailAccountController::class, 'update']);

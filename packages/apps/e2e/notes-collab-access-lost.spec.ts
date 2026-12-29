@@ -17,6 +17,7 @@ import {
   warmUpApp,
 } from "./helpers/notes-matrix";
 import { NOTE_EDITOR } from "./helpers/notes-live";
+import { teamMembers } from "./helpers/teams-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -52,13 +53,8 @@ test("a member removed from the group loses the open live note", async ({ browse
     await expect(avatars(memberRoster)).toHaveCount(1, { timeout: 60_000 });
 
     // Each avatar names the other user (the awareness username), by display name.
-    const members = await api(OWNER, "GET", `/teams/${TEAM_SLUG}/members`);
-    const names = new Map(
-      (members.json as { list: { username: string; displayName: string }[] }).list.map((m) => [
-        m.username,
-        m.displayName,
-      ]),
-    );
+    const members = await teamMembers(OWNER, TEAM_SLUG);
+    const names = new Map(members.json.list.map((m) => [m.username, m.displayName]));
     await expect(avatars(adminRoster).getByLabel(names.get(TEAMMATE)!)).toHaveCount(1);
     await expect(avatars(memberRoster).getByLabel(names.get(OWNER)!)).toHaveCount(1);
 

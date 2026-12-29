@@ -9440,7 +9440,7 @@
                 "properties": {
                     "capabilities": {
                         "type": "object",
-                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: \"UserSettings\" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent",
+                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: \"UserSettings\" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. The vendor capability `urn:wgw:jmap:teams` (#3227: Team/get, Team/changes and Team/set with schema Team, TeamCandidate/query, TeamCandidate/queryChanges and TeamCandidate/get with schema TeamCandidate) is an empty object here; its account object is TeamsAccountCapability. It is always advertised, except to an external user. Feature-gated-off domains are absent",
                         "additionalProperties": {
                             "type": "object"
                         }
@@ -11459,6 +11459,28 @@
                     }
                 },
                 "description": "A `McpGrant` object of the `urn:wgw:jmap:account-security` JMAP capability (#3229): an AI assistant the caller connected over MCP. `McpGrant/set` destroy revokes its tokens at once. The consent record keeps the browser user agent and the time, no IP address. `lastUsedAt` and `shareCalls` do not move the JMAP state."
+            },
+            "SettingsMcpGrantList": {
+                "type": "object",
+                "required": [
+                    "list"
+                ],
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsMcpGrant"
+                        }
+                    },
+                    "grants": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsMcpGrant"
+                        },
+                        "deprecated": true,
+                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
+                    }
+                }
             },
             "DocsFileThreadAuthor": {
                 "type": "object",
@@ -13848,6 +13870,29 @@
                     }
                 }
             },
+            "SettingsAppPasswordList": {
+                "type": "object",
+                "required": [
+                    "list"
+                ],
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "description": "Active app passwords of the caller, newest first. Revoked ones are not listed.",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsAppPassword"
+                        }
+                    },
+                    "appPasswords": {
+                        "type": "array",
+                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list.",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsAppPassword"
+                        },
+                        "deprecated": true
+                    }
+                }
+            },
             "SettingsAppPasswordCreateRequest": {
                 "type": "object",
                 "description": "A create object of `AppPassword/set`. Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `UserSettings/get` → `mfa.enabled` says which. Neither is stored or returned. A refusal is a SetError: `invalidProperties`, `forbidden` (`code` says `current_password_invalid` or `mfa_code_invalid`), `rateLimit` with `retryAfter` seconds, or `overQuota` (`app_password_limit`).",
@@ -13924,61 +13969,6 @@
                 "required": [
                     "username",
                     "displayName"
-                ]
-            },
-            "TeamMemberListResponse": {
-                "type": "object",
-                "properties": {
-                    "list": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/TeamMember"
-                        }
-                    }
-                },
-                "required": [
-                    "list"
-                ]
-            },
-            "TeamMemberCandidate": {
-                "type": "object",
-                "description": "A user a team admin may add to the Team. This search is the only place where the team-admin role shows a user outside the caller's Teams.",
-                "properties": {
-                    "username": {
-                        "type": "string"
-                    },
-                    "displayName": {
-                        "type": "string"
-                    },
-                    "email": {
-                        "type": "string",
-                        "description": "Empty when the account has no address."
-                    },
-                    "isMember": {
-                        "type": "boolean",
-                        "description": "Already a member of this Team."
-                    }
-                },
-                "required": [
-                    "username",
-                    "displayName",
-                    "email",
-                    "isMember"
-                ]
-            },
-            "TeamMemberCandidateListResponse": {
-                "type": "object",
-                "properties": {
-                    "list": {
-                        "type": "array",
-                        "maxItems": 20,
-                        "items": {
-                            "$ref": "#/components/schemas/TeamMemberCandidate"
-                        }
-                    }
-                },
-                "required": [
-                    "list"
                 ]
             },
             "ProjectResources": {
@@ -16810,6 +16800,28 @@
                     }
                 }
             },
+            "SettingsDeviceList": {
+                "type": "object",
+                "required": [
+                    "list"
+                ],
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsDevice"
+                        }
+                    },
+                    "devices": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SettingsDevice"
+                        },
+                        "deprecated": true,
+                        "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
+                    }
+                }
+            },
             "AdminSecurityPolicyPerson": {
                 "type": "object",
                 "required": [
@@ -18411,6 +18423,122 @@
                     "logoutUrl",
                     "mcpEnabled",
                     "mfa"
+                ]
+            },
+            "TeamsAccountCapability": {
+                "type": "object",
+                "description": "Account object of the vendor capability `urn:wgw:jmap:teams` (#3227): Team/get|changes|set and TeamCandidate/query|queryChanges|get. Not in an external user's session.",
+                "properties": {
+                    "maxCandidatesPerQuery": {
+                        "type": "integer",
+                        "description": "The most ids one TeamCandidate/query returns; a larger `limit` is lowered to it."
+                    },
+                    "minCandidateTextLength": {
+                        "type": "integer",
+                        "description": "The shortest `filter.text` TeamCandidate/query accepts."
+                    },
+                    "pushType": {
+                        "type": "string",
+                        "const": "Team",
+                        "description": "The push type that rings when a Team the user is in changes."
+                    }
+                },
+                "required": [
+                    "maxCandidatesPerQuery",
+                    "minCandidateTextLength",
+                    "pushType"
+                ]
+            },
+            "Team": {
+                "type": "object",
+                "description": "A Team as the caller reads it (Team/get). The account's Teams are the ones the caller is a member of; an organization admin also reads any other Team by id. Anyone else gets `notFound`, as for an unknown Team. Team/set changes `members` only, with the patches `members/{username}` (`{}` or `{\"isTeamAdmin\": true}` adds, `null` removes) and `members/{username}/isTeamAdmin` (appoint or dismiss), for a team admin of the Team or an organization admin; anyone else gets `notFound`. A Team that has a team admin keeps one (`forbidden`), a team admin is a member (`invalidProperties`), and create and destroy are `forbidden` (Team management is the organization admin's).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "The Team's slug, as in `principals/groups/{slug}`."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "members": {
+                        "type": "object",
+                        "description": "Members by username.",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/TeamRosterMember"
+                        }
+                    },
+                    "myRights": {
+                        "$ref": "#/components/schemas/TeamRights"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "members",
+                    "myRights"
+                ]
+            },
+            "TeamRosterMember": {
+                "type": "object",
+                "description": "One member of a Team. A plain member of the Team reads `displayName` only; who may manage its members also reads `email` and `isTeamAdmin`.",
+                "properties": {
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Empty when the account has no address. Only for who may manage the Team's members."
+                    },
+                    "isTeamAdmin": {
+                        "type": "boolean",
+                        "description": "Only for who may manage the Team's members."
+                    }
+                },
+                "required": [
+                    "displayName"
+                ]
+            },
+            "TeamRights": {
+                "type": "object",
+                "properties": {
+                    "mayManageMembers": {
+                        "type": "boolean",
+                        "description": "A team admin of this Team, or an organization admin."
+                    }
+                },
+                "required": [
+                    "mayManageMembers"
+                ]
+            },
+            "TeamCandidate": {
+                "type": "object",
+                "description": "A user a team admin may add to the Team (TeamCandidate/get). TeamCandidate/query (filter `teamId` and `text` of two characters or more; ids are usernames in order; `total` counts every match) is the only place where the team-admin role shows a user outside the caller's Teams. Each query spends one of the caller's 60 searches a minute (`serverUnavailable` with `retryAfter` when spent). TeamCandidate/get (arguments `teamId` and `ids`) returns only users a TeamCandidate/query in the same request found.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "The username."
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Empty when the account has no address."
+                    },
+                    "isMember": {
+                        "type": "boolean",
+                        "description": "Already a member of this Team."
+                    }
+                },
+                "required": [
+                    "id",
+                    "username",
+                    "displayName",
+                    "email",
+                    "isMember"
                 ]
             }
         },
@@ -23143,7 +23271,7 @@
                         "name": "types",
                         "in": "path",
                         "required": true,
-                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox. Unknown names are ignored.",
+                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team. Unknown names are ignored.",
                         "schema": {
                             "type": "string",
                             "maxLength": 512,
@@ -32674,357 +32802,6 @@
                 },
                 "x-wgw-access": "guest",
                 "x-wgw-cli": false
-            }
-        },
-        "/teams/{teamSlug}/members": {
-            "get": {
-                "operationId": "listTeamMembers",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "List a Team's members",
-                "description": "Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamMemberListResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
-            }
-        },
-        "/teams/{teamSlug}/member-candidates": {
-            "get": {
-                "operationId": "listTeamMemberCandidates",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "Search users to add to a Team",
-                "description": "Users whose username, display name or email contains `q`, at most 20, ordered by username. The only place where the team-admin role shows a user outside the caller's Teams. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    },
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "minLength": 2
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TeamMemberCandidateListResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "`q` is shorter than two characters (`invalidProperties`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "429": {
-                        "description": "More than 60 searches a minute by this caller; carries `Retry-After`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/teams/{teamSlug}/members/{username}": {
-            "put": {
-                "operationId": "addTeamMember",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "Add a member to a Team",
-                "description": "Idempotent. 404 for an unknown user. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    },
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Done"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
-            },
-            "delete": {
-                "operationId": "removeTeamMember",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "Remove a member from a Team",
-                "description": "Idempotent. Also removes the member's team-admin role for this Team. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team. The last team admin of the Team cannot be removed: 409 `last_team_admin`.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    },
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Done"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "description": "The last team admin of the Team cannot be removed (`last_team_admin`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/teams/{teamSlug}/admins/{username}": {
-            "put": {
-                "operationId": "addTeamAdmin",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "Appoint a team admin",
-                "description": "Idempotent. The user must be a member of the Team (409 `not_a_member`). For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    },
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Done"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "description": "The user is not a member of this Team (`not_a_member`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "operationId": "removeTeamAdmin",
-                "tags": [
-                    "Teams"
-                ],
-                "summary": "Dismiss a team admin",
-                "description": "Idempotent. A team admin may dismiss themself, unless they are the last one: 409 `last_team_admin`. A Team may start without a team admin. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "teamSlug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    },
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Done"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "description": "The last team admin of the Team cannot be dismissed (`last_team_admin`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                }
             }
         },
         "/notifications/{notificationId}/ack": {

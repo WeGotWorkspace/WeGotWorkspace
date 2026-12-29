@@ -41,6 +41,7 @@ final class JmapCapabilitySet
         AvailabilityCapabilityProvider::class,
         CalendarInboxCapabilityProvider::class,
         CalendarSettingsCapabilityProvider::class,
+        TeamsCapabilityProvider::class,
         MailCapabilityProvider::class,
         MailIetfCapabilityProvider::class,
         SubmissionCapabilityProvider::class,

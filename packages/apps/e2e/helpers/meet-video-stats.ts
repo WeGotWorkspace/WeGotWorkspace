@@ -3,6 +3,7 @@
 // matched across tabs by ICE ufrag.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { api, openUser, OWNER, passwordFor } from "./live-matrix";
+import { setTeamAdmin } from "./teams-jmap";
 
 /** 200/201, or 400 "already …" for something a previous run created. */
 function ensureCreated(res: { status: number; json: unknown }, what: string): void {
@@ -43,7 +44,7 @@ export async function teamChannel(group: string, members: readonly string[]): Pr
       `add ${member}`,
     );
   }
-  ensureCreated(await api(OWNER, "PUT", `/teams/${group}/admins/${OWNER}`), "team admin");
+  ensureCreated(await setTeamAdmin(OWNER, group, OWNER, true), "team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name: group,
     kind: "channel",

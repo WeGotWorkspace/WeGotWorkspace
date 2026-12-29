@@ -53,6 +53,7 @@ use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\SettingsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
+use App\Services\Jmap\Push\Sources\TeamsPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
 use App\Services\Mail\Discovery\MailDnsResolver;
 use App\Services\Mail\Discovery\MailLoginProbe;
@@ -110,6 +111,7 @@ final class WgwServiceProvider extends ServiceProvider
         CalendarInboxPushSource::class,
         CalendarSubscriptionsPushSource::class,
         CalendarSettingsPushSource::class,
+        TeamsPushSource::class,
     ];
 
     public function register(): void

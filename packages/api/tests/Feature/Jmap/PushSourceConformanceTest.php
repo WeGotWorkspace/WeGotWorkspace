@@ -67,8 +67,9 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
-        'apppasswords', 'devices', 'mcpgrants',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
+        'apppasswords', 'devices', 'mcpgrants', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
+        'teams',
     ];
 
     protected function setUp(): void
@@ -235,6 +236,11 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 app(RefreshTokenRepository::class)->issue('bob', 'user', $id);
             }, ['bob']],
             'mcpgrants' => [fn () => $this->issueMcpGrant($this->mcpUser('bob'), $this->mcpClient()), ['bob']],
+            // The team admin appoints bob over JMAP (#3227): both members read the role.
+            'teams' => [fn () => $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                'using' => [JmapCapabilities::CORE, JmapCapabilities::TEAMS],
+                'methodCalls' => [['Team/set', ['accountId' => 'alice', 'update' => ['team' => ['members/bob/isTeamAdmin' => true]]], 'c0']],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.updated', ['team' => null]), ['alice', 'bob']],
         ];
     }
 

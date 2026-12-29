@@ -31,6 +31,7 @@ final class ExternalUserGate
         JmapCapabilities::SUBMISSION,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
+        JmapCapabilities::TEAMS,
         JmapCapabilities::QUOTA,
         // App passwords, devices and AI assistants are not for invited guests (#3229).
         JmapCapabilities::ACCOUNT_SECURITY,

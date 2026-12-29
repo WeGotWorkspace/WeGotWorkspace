@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Chat previews on the presence mesh go to the channel's readers only.
@@ -93,7 +94,7 @@ async function setUp(group: string): Promise<string> {
     await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${group}/members/${member}`));
   }
   // A named Team channel is added by a team admin of that Team.
-  await ensureCreated(await api(OWNER, "PUT", `/teams/${group}/admins/${OWNER}`));
+  await ensureCreated(await setTeamAdmin(OWNER, group, OWNER, true));
   const shared = `${group}-room`;
   await ensureCreated(
     await api(OWNER, "POST", "/admin/groups", { slug: shared, displayName: shared }),

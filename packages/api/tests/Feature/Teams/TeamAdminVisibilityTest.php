@@ -114,9 +114,16 @@ final class TeamAdminVisibilityTest extends WgwDatabaseTestCase
         app(TeamRoles::class)->appoint('t1', 'bob');
         $this->startNextRequest();
 
-        $list = $this->asUser('bob')->getJson('/api/v1/teams/t1/member-candidates?q=car')->assertOk()->json('list');
+        $list = $this->asUser('bob')->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::TEAMS],
+            'methodCalls' => [
+                ['TeamCandidate/query', ['accountId' => 'bob', 'filter' => ['teamId' => 't1', 'text' => 'car']], 'q'],
+                ['TeamCandidate/get', ['accountId' => 'bob', 'teamId' => 't1', '#ids' => ['resultOf' => 'q', 'name' => 'TeamCandidate/query', 'path' => '/ids']], 'g'],
+            ],
+        ])->assertOk()->json('methodResponses.1.1.list');
 
         $this->assertSame([[
+            'id' => 'carol',
             'username' => 'carol',
             'displayName' => (string) $this->principal('carol')->displayname,
             'email' => (string) $this->principal('carol')->email,

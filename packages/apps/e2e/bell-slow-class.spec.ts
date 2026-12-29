@@ -14,6 +14,7 @@ import {
   type WakeWorld,
 } from "./helpers/room-wake-world";
 import { TrafficMeter } from "./helpers/traffic-meter";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * The doorbell's slow class (#2984, Epic #2980): on the `shared` profile a browser linked to
@@ -389,7 +390,7 @@ async function officeUsers(team: string, prefix: string, count: number): Promise
 /** A fresh channel in the Team; the admin joins to add it and leaves, so its polls skew nothing. */
 async function teamChannel(team: string, name: string): Promise<string> {
   ensureCreated(await api(OWNER, "PUT", `/admin/groups/${team}/members/${OWNER}`), "admin in");
-  ensureCreated(await api(OWNER, "PUT", `/teams/${team}/admins/${OWNER}`), "Team admin");
+  ensureCreated(await setTeamAdmin(OWNER, team, OWNER, true), "Team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name,
     kind: "channel",

@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Jmap;
+
+use App\Models\Principal;
+use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Settings\GroupDirectoryService;
+use App\Services\Teams\TeamRoles;
+use Tests\Support\AdminTestFixtures;
+use Tests\Support\Teams\TeamsOverJmap;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Team/changes, the `Team` state and the session capability (#3227). bob is team admin of T1,
+ * dave a member of T1 and T2, erin in no Team; alice is organization admin.
+ */
+final class JmapTeamMethodsTest extends WgwDatabaseTestCase
+{
+    use AdminTestFixtures;
+    use TeamsOverJmap;
+
+    /** @var array<string, string> */
+    private array $tokens = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpAdminFixtures();
+        $this->seedWgwUser('dave', displayName: 'Dave', email: 'dave@example.org');
+        $this->seedWgwUser('erin', displayName: 'Erin', email: 'erin@example.org');
+        Principal::query()->firstOrCreate(['uri' => 'principals/groups'], ['displayname' => 'Groups', 'email' => null]);
+        $t1 = $this->seedWgwGroup('principals/groups/t1', 'T1');
+        $t2 = $this->seedWgwGroup('principals/groups/t2', 'T2');
+        $this->addPrincipalToGroup($t1, Principal::forUsername('bob'));
+        $this->addPrincipalToGroup($t1, Principal::forUsername('dave'));
+        $this->addPrincipalToGroup($t2, Principal::forUsername('dave'));
+        app(TeamRoles::class)->appoint('t1', 'bob');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownAdminFixtures();
+        parent::tearDown();
+    }
+
+    public function test_the_session_advertises_the_capability_and_its_push_type(): void
+    {
+        $session = $this->asUser('dave')->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertEquals((object) [], (object) $session->json('capabilities.'.str_replace('.', '\.', JmapCapabilities::TEAMS)));
+        $this->assertSame(
+            ['maxCandidatesPerQuery' => 20, 'minCandidateTextLength' => 2, 'pushType' => 'Team'],
+            $session->json('accounts.dave.accountCapabilities')[JmapCapabilities::TEAMS] ?? null,
+        );
+    }
+
+    public function test_changes_follow_joining_a_role_a_rename_and_leaving(): void
+    {
+        $start = $this->state('dave');
+        $this->assertSame(['created' => [], 'updated' => [], 'destroyed' => []], $this->changes('dave', $start));
+        $this->assertSame(['created' => ['t1', 't2'], 'updated' => [], 'destroyed' => []], $this->changes('dave', '0:'));
+
+        // A role in T1 changes what dave reads of T1 only.
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => true]));
+        $this->assertSame(['created' => [], 'updated' => ['t1'], 'destroyed' => []], $this->changes('dave', $start));
+
+        // A member's new name moves the Teams that show it.
+        $afterRole = $this->state('dave');
+        Principal::query()->where('uri', 'principals/bob')->update(['displayname' => 'Robert']);
+        $this->assertSame(['created' => [], 'updated' => ['t1'], 'destroyed' => []], $this->changes('dave', $afterRole));
+
+        // Leaving T2 and joining a new Team.
+        $beforeMoves = $this->state('dave');
+        app(GroupDirectoryService::class)->setMembership('principals/groups/t2', 'dave', false);
+        $t3 = $this->seedWgwGroup('principals/groups/t3', 'T3');
+        $this->addPrincipalToGroup($t3, Principal::forUsername('dave'));
+        $this->assertSame(['created' => ['t3'], 'updated' => [], 'destroyed' => ['t2']], $this->changes('dave', $beforeMoves));
+
+        // erin's state did not move for any of it: she is in none of these Teams.
+        $this->assertSame('0:', $this->state('erin'));
+    }
+
+    public function test_a_deleted_team_asks_for_a_fresh_read_and_a_bad_state_is_refused(): void
+    {
+        $start = $this->state('dave');
+        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t2')->assertOk();
+        $this->assertSame('cannotCalculateChanges', $this->changesError('dave', $start));
+        $this->assertSame('cannotCalculateChanges', $this->changesError('dave', 'not-a-state'));
+        $this->assertSame(['t1'], array_column($this->teamsJmap('dave', [['Team/get', ['ids' => null], 'c0']])->json('methodResponses.0.1.list'), 'id'));
+    }
+
+    public function test_the_push_state_is_the_get_state_and_set_honours_if_in_state(): void
+    {
+        $state = $this->state('bob');
+        $this->assertSame($state, app(JmapPushStateResolver::class)->resolve('bob', ['Team'])['states']['Team']['state'] ?? null);
+
+        $stale = $this->teamsJmap('bob', [['Team/set', ['ifInState' => '1:1:1', 'update' => ['t1' => ['members/erin' => (object) []]]], 'c0']])
+            ->json('methodResponses.0');
+        $this->assertSame(['error', 'stateMismatch'], [$stale[0], $stale[1]['type']]);
+
+        $set = $this->teamsJmap('bob', [['Team/set', ['ifInState' => $state, 'update' => ['t1' => ['members/erin' => (object) []]]], 'c0']])
+            ->json('methodResponses.0.1');
+        $this->assertSame($state, $set['oldState']);
+        $this->assertNotSame($state, $set['newState']);
+        $this->assertSame($set['newState'], $this->state('bob'));
+    }
+
+    private function state(string $username): string
+    {
+        return (string) $this->teamsJmap($username, [['Team/get', ['ids' => []], 'c0']])->json('methodResponses.0.1.state');
+    }
+
+    /**
+     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>}
+     */
+    private function changes(string $username, string $since): array
+    {
+        $args = $this->teamsJmap($username, [['Team/changes', ['sinceState' => $since], 'c0']])->json('methodResponses.0.1');
+        $this->assertSame($this->state($username), $args['newState']);
+
+        return ['created' => $args['created'], 'updated' => $args['updated'], 'destroyed' => $args['destroyed']];
+    }
+
+    private function changesError(string $username, string $since): ?string
+    {
+        $response = $this->teamsJmap($username, [['Team/changes', ['sinceState' => $since], 'c0']])->json('methodResponses.0');
+
+        return $response[0] === 'error' ? $response[1]['type'] : null;
+    }
+
+    private function asUser(string $username): static
+    {
+        $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
+
+        return $this->withBearer($this->tokens[$username]);
+    }
+}

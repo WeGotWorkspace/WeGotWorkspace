@@ -26,7 +26,7 @@ final class PushSourceRegistryTest extends TestCase
             'DocThread', 'ThreadEntry', 'RtcRoom', 'Project', 'ProjectCollaborator', 'MeetCall',
             'TeamAvailability', 'Email', 'AppPassword', 'Device', 'McpGrant', 'UserSettings',
             'CalendarSchedulingNotification', 'CalendarSubscription', 'WorkingHours', 'AvailabilitySettings',
-            'CalendarReplyMailbox',
+            'CalendarReplyMailbox', 'Team',
         ], $registry->types());
         foreach ($registry->sources() as $source) {
             $this->assertInstanceOf(PushStateSource::class, $source);

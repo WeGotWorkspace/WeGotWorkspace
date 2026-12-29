@@ -1,5 +1,6 @@
 import { expect, test, type Request, type Route } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Leaving a call and tapping Join again right away gets back into the call: the
@@ -17,11 +18,13 @@ test("a join tapped while the leave request is running gets back into the call",
   for (const [method, path, body] of [
     ["POST", "/admin/groups", { slug: group, displayName: group }],
     ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
-    ["PUT", `/teams/${group}/admins/${OWNER}`, undefined],
   ] as const) {
     const res = await api(OWNER, method, path, body);
     if (res.status >= 300) throw new Error(`${method} ${path} ${res.status}`);
   }
+  // A named Team channel is added by a team admin of that Team (Team/set, #3227).
+  const appointed = await setTeamAdmin(OWNER, group, OWNER, true);
+  if (appointed.status >= 300) throw new Error(`Team/set ${group} ${appointed.status}`);
   const created = await api(OWNER, "POST", "/chat/channels", {
     name: group,
     kind: "channel",

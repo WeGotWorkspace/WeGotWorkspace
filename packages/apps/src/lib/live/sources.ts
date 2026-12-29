@@ -169,6 +169,12 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "none" },
   },
+  // Team rosters (#3227): the member headers and the members dialog; a member write wakes the Team room.
+  Teams: {
+    pushTypes: ["Team"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: "team" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

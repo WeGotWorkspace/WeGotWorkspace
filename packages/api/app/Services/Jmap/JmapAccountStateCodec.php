@@ -17,9 +17,10 @@ final class JmapAccountStateCodec
 {
     /**
      * Composes `{count}:{uri}:{token},...` sorted by calendar uri.
-     * Zero calendars compose to `"0:"`.
+     * Zero calendars compose to `"0:"`. Keys may be ints: PHP stores a numeric key such as a
+     * principal id as one.
      *
-     * @param  array<string, string>  $tokensByUri
+     * @param  array<array-key, string>  $tokensByUri
      */
     public static function compose(array $tokensByUri): string
     {
