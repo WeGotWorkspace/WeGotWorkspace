@@ -21,6 +21,8 @@ use Tests\Support\AdminOverJmap;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -34,6 +36,8 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
+    use ProjectsOverJmap;
+    use SettingsOverJmap;
     use TasksOverJmap;
 
     private GuestIdentity $guest;
@@ -222,7 +226,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_7_no_team_or_project_creation(): void
     {
-        $this->asGuest()->postJson('/api/v1/projects', ['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
+        $this->asGuest()->projects()->create(['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
         $this->adminJmap($this->guestToken, [['AdminTeam/set', ['accountId' => $this->guest->username, 'create' => ['t' => ['name' => 'x']]], 'c']])
             ->assertStatus(400)
             ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
@@ -290,7 +294,16 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_profile_and_two_factor_settings_are_closed(): void
     {
-        $this->asGuest()->putJson('/api/v1/settings/profile', ['email' => 'mine@outside.example'])->assertForbidden();
+        // A guest reads their own UserSettings (origin guest) but cannot change it (#3221).
+        $settings = $this->userSettings($this->guestToken, $this->guest->username);
+        $this->assertSame('guest', $settings['origin']);
+        $error = $this->settingsSetError($this->updateUserSettings($this->guestToken, $this->guest->username, [
+            'displayName' => 'Someone else',
+            'email' => 'mine@outside.example',
+            'currentPassword' => 'secret',
+        ]));
+        $this->assertSame('forbidden', $error['type']);
+        $this->assertSame($settings['displayName'], $this->userSettings($this->guestToken, $this->guest->username)['displayName']);
         $this->asGuest()->postJson('/api/v1/settings/totp')->assertForbidden();
     }
 

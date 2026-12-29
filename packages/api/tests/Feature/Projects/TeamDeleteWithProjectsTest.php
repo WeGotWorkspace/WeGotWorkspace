@@ -55,7 +55,7 @@ final class TeamDeleteWithProjectsTest extends WgwDatabaseTestCase
         $this->assertNull(ProjectMarker::query()->find('t1'));
         $this->assertSame(0, CalendarInstance::query()->where('principaluri', 'principals/groups/t1')->count());
         $this->assertFalse(app(WgwStorage::class)->files()->directoryExists('groups/t1/Launch'));
-        $this->asUser('carol')->getJson('/api/v1/projects/'.$other['id'])->assertOk();
+        $this->asUser('carol')->projects()->show($other['id'])->assertOk();
     }
 
     public function test_a_team_made_again_with_the_same_slug_starts_without_projects(): void

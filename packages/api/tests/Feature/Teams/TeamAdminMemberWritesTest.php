@@ -7,11 +7,13 @@ namespace Tests\Feature\Teams;
 use App\Models\Principal;
 use App\Models\TeamAdmin;
 use App\Services\Settings\GroupDirectoryService;
+use App\Services\Settings\UserSettingsReader;
 use App\Services\Teams\TeamMemberDirectory;
 use App\Services\Teams\TeamRoles;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -24,6 +26,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 {
     use AdminOverJmap;
     use AdminTestFixtures;
+    use SettingsOverJmap;
 
     /** @var array<string, string> */
     private array $tokens = [];
@@ -107,8 +110,11 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 
     public function test_a_team_admin_manages_the_members_of_their_team(): void
     {
+        $erinBefore = app(UserSettingsReader::class)->state('erin');
         $this->asUser('bob')->putJson('/api/v1/teams/t1/members/erin')->assertNoContent();
         $this->assertSame(['bob', 'dave', 'erin'], $this->memberUsernames('t1'));
+        // Joining a Team moves the joiner's UserSettings state, so push wakes their tabs (#3221).
+        $this->assertNotSame($erinBefore, app(UserSettingsReader::class)->state('erin'));
 
         $list = $this->asUser('bob')->getJson('/api/v1/teams/t1/members')->assertOk()->json('list');
         $this->assertSame([
@@ -117,7 +123,8 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
             ['username' => 'erin', 'displayName' => 'Erin Carolsen', 'email' => 'erin@example.org', 'isTeamAdmin' => false],
         ], $list);
 
-        $erinTeams = $this->asUser('erin')->getJson('/api/v1/settings/state')->assertOk()->json('groups');
+        $this->asUser('erin');
+        $erinTeams = $this->userSettings($this->tokens['erin'], 'erin')['groups'];
         $this->assertSame(['principals/groups/t1'], array_column($erinTeams, 'id'));
         $this->assertSame([false], array_column($erinTeams, 'isTeamAdmin'));
 
@@ -132,7 +139,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertSame(['bob', 'dave'], app(TeamRoles::class)->teamAdminsOf('t1'));
         $this->assertSame(
             [true],
-            array_column($this->asUser('dave')->getJson('/api/v1/settings/state')->assertOk()->json('groups'), 'isTeamAdmin'),
+            array_column($this->userSettings($this->issueBearerTokenFor('dave'), 'dave')['groups'], 'isTeamAdmin'),
         );
 
         // dave may now dismiss bob, and bob may dismiss themself.

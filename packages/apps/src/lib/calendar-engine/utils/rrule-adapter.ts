@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { RRule, RRuleSet, type Options, type Weekday } from "rrule";
 import type { CalendarRecurrenceRule } from "../types/calendar/index.js";
 import type { CalendarEvent } from "../types/event.js";

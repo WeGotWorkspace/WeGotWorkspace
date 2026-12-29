@@ -60,14 +60,13 @@ The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was remov
 |-------|--------|
 | `GET /api/v1/search/results` | user |
 | `GET /api/v1/search/results/{resultId}/content` | user |
-| `GET /api/v1/workspace/state` | user |
 
 ## Settings, Notes, DAV
 
 | Route | Access |
 |-------|--------|
-| `GET/PUT /api/v1/settings/*` | user |
-| Notes HTTP | `/api/v1/notes/notebooks`, `/api/v1/notes/items`, `/api/v1/notes/items/{noteId}` (UID), `/star`, `/changes` |
+| `GET/PUT /api/v1/settings/*` | user (the profile and settings state are the JMAP `UserSettings` object, `urn:wgw:jmap:settings`, #3221) |
+| Notes HTTP | Collab resource: `/api/v1/notes/items/{noteId}` (UID; GET, collab `PUT`), `/updates`, `/archive`. Deprecated CRUD (the app syncs over JMAP `Note/*`, `Notebook/*`): `/api/v1/notes/notebooks`, `/api/v1/notes/items`, `PATCH`/`DELETE /api/v1/notes/items/{noteId}`, `/star`, `/changes` |
 | `GET /api/v1/dav/capabilities` | user |
 
 ## Admin

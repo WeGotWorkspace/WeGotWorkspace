@@ -127,7 +127,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
             ->assertJsonPath('collaborator.username', $federated->username)
             ->assertJsonPath('invitationMailed', false);
 
-        $list = $this->asUser('bob')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk();
+        $list = $this->asUser('bob')->projects()->collaborators($project['id'])->assertOk();
         $this->assertEqualsCanonicalizing([$guest->username, $federated->username], array_column($list->json('list'), 'username'));
     }
 
@@ -181,9 +181,9 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->addCollaborator('alice', $project['id'], ['username' => $guest->username])->assertNotFound();
 
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
-        $this->asUser('dave')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))
+        $this->asUser('dave')->projects()->removeCollaborator($project['id'], $guest->username)
             ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
-        $this->asUser('carol')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNotFound();
+        $this->asUser('carol')->projects()->removeCollaborator($project['id'], $guest->username)->assertNotFound();
         $this->assertTrue(ProjectCollaborator::query()->where('username', $guest->username)->exists());
     }
 
@@ -193,12 +193,12 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
 
-        $this->asUser('dave')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')
+        $this->asUser('dave')->projects()->collaborators($project['id'])
             ->assertOk()
             ->assertJsonPath('list.0.username', $guest->username)
             ->assertJsonPath('list.0.displayName', 'Gina Outside');
-        $this->asUser('carol')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
-        $this->asUser('alice')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
+        $this->asUser('carol')->projects()->collaborators($project['id'])->assertNotFound();
+        $this->asUser('alice')->projects()->collaborators($project['id'])->assertNotFound();
     }
 
     public function test_a_guest_is_invited_until_they_first_sign_in_and_only_team_admins_see_the_address(): void
@@ -210,7 +210,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->addCollaborator('bob', $project['id'], ['username' => $federated->username])->assertCreated();
 
         $rows = fn (string $viewer): array => collect($this->asUser($viewer)
-            ->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->json('list'))
+            ->projects()->collaborators($project['id'])->assertOk()->json('list'))
             ->keyBy('username')->all();
 
         $admin = $rows('bob');
@@ -232,14 +232,14 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
 
-        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNoContent();
+        $this->asUser('bob')->projects()->removeCollaborator($project['id'], $guest->username)->assertNoContent();
 
         $this->assertFalse(ProjectCollaborator::query()->where('username', $guest->username)->exists());
         Event::assertDispatched(
             ProjectCollaboratorRemoved::class,
             fn (ProjectCollaboratorRemoved $event): bool => $event->projectId === $project['id'] && $event->username === $guest->username,
         );
-        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNotFound();
+        $this->asUser('bob')->projects()->removeCollaborator($project['id'], $guest->username)->assertNotFound();
     }
 
     public function test_adding_and_removing_move_the_teams_project_marker(): void
@@ -250,7 +250,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
 
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
         $afterAdd = $this->marker('t1');
-        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNoContent();
+        $this->asUser('bob')->projects()->removeCollaborator($project['id'], $guest->username)->assertNoContent();
 
         $this->assertGreaterThan($before, $afterAdd);
         $this->assertGreaterThan($afterAdd, $this->marker('t1'));
@@ -263,7 +263,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
 
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/archive')->assertOk();
+        $this->asUser('bob')->projects()->archive($project['id'])->assertOk();
 
         $this->assertSame(0, ProjectCollaborator::query()->count());
         Event::assertDispatched(ProjectCollaboratorRemoved::class);
@@ -271,7 +271,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
             ->assertStatus(409)->assertJsonPath('code', 'archived');
 
         // Unarchive brings nobody back.
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/unarchive')->assertOk();
+        $this->asUser('bob')->projects()->unarchive($project['id'])->assertOk();
         $this->assertFalse(ProjectCollaborator::query()->where('project_id', $project['id'])->exists());
     }
 
@@ -286,7 +286,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->assertAdminSetOk($this->adminDestroyUser($this->orgAdminToken(), 'alice', $guest->username));
 
         $this->assertFalse(ProjectCollaborator::query()->where('username', $guest->username)->exists());
-        $this->asUser('bob')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->assertJsonPath('list', []);
+        $this->asUser('bob')->projects()->collaborators($project['id'])->assertOk()->assertJsonPath('list', []);
         $this->assertGreaterThan($marker, $this->marker('t1'));
         Event::assertDispatched(
             ProjectCollaboratorRemoved::class,
@@ -378,9 +378,9 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
         $this->withBearer($this->guestBearerToken($guest));
 
-        $this->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertForbidden();
-        $this->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['email' => 'x@outside.example'])->assertForbidden();
-        $this->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertForbidden();
+        $this->projects()->collaborators($project['id'])->assertForbidden();
+        $this->projects()->addCollaborator($project['id'], ['email' => 'x@outside.example'])->assertForbidden();
+        $this->projects()->removeCollaborator($project['id'], $guest->username)->assertForbidden();
     }
 
     public function test_deleting_the_team_removes_the_collaborators(): void
@@ -448,12 +448,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
      */
     private function addCollaborator(string $caller, string $projectId, array $payload): TestResponse
     {
-        return $this->asUser($caller)->postJson('/api/v1/projects/'.$projectId.'/collaborators', $payload);
-    }
-
-    private function collaboratorUrl(string $projectId, string $username): string
-    {
-        return '/api/v1/projects/'.$projectId.'/collaborators/'.$username;
+        return $this->asUser($caller)->projects()->addCollaborator($projectId, $payload);
     }
 
     private function marker(string $team): int

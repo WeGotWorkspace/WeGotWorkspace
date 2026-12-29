@@ -25,8 +25,6 @@ import {
   deleteChatChannel,
   deleteChatMessage,
   isMeetChatGone,
-  listChatChannels,
-  listChatMessages,
   meetChannelFromWire,
   meetChatHttpStatus,
   openChatDm,
@@ -36,8 +34,10 @@ import {
   sendChatMessage,
   toggleChatReaction,
   uploadChatImage,
+  type WgwChatChannel,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { chatReadAll } from "@/lib/api/wgw/meet-chat-jmap";
 import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
@@ -76,7 +76,6 @@ import {
   uiChatMessageForCache,
   upsertChatChannelInCache,
   upsertChatMessageInCache,
-  writeChatChannelMessageCursor,
   writeMeetChatBootstrapMetaToCache,
   writeMeetChatDirectoryToCache,
   type MeetChatCachedBootstrap,
@@ -350,7 +349,6 @@ export function createHybridMeetChatOperations(
         ),
       );
       await upsertChatMessageInCache(username, saved, false);
-      await writeChatChannelMessageCursor(username, restChannelId, saved.id);
       await bumpParentReplyCount(username, parentId);
       notifyMeetChatCacheChanged(username);
       await runner.flush();
@@ -520,7 +518,7 @@ export function createHybridMeetChatOperations(
     },
     openDm: async (principalId: string) => {
       // Find-or-create the DM with a workspace principal: cached hit is free
-      // (and works offline); otherwise the idempotent POST /chat/dms provisions
+      // (and works offline); otherwise an idempotent `ChatChannel/set` DM create provisions
       // the collection shared to both members and the row is cached for the
       // rail, sends, and calls.
       const cached = await findCachedDmChannelByPeer(username, principalId);
@@ -623,27 +621,21 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
 /**
  * An external account keeps no device copy (#2840 chunk F), so its channels and their
  * messages come from the server on every load and nothing is written locally. A Project
- * collaborator (#2841) reads and posts in the Project channel; a channel whose history
- * fails to load opens empty rather than failing the whole page.
+ * collaborator (#2841) reads and posts in the Project channel. A failed
+ * `chatReadAll` fails the whole bootstrap.
  */
 async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
-  const [channels, { directory, groups }] = await Promise.all([
-    listChatChannels(),
+  // One request for the channels and every message they hold (#3218).
+  const [{ channels, messages }, { directory, groups }] = await Promise.all([
+    chatReadAll<WgwChatChannel, WgwChatMessage>(),
     fetchMeetChatDirectory(),
   ]);
-  const histories = await Promise.all(
-    channels.map((channel) =>
-      listChatMessages(channel.id)
-        .then((result) => result.list.map(chatMessageFromWire))
-        .catch(() => [] as ChatMessage[]),
-    ),
-  );
   return {
     ...base,
     data: {
       ...base.data,
       channels: channels.map(meetChannelFromWire),
-      messages: histories.flat(),
+      messages: messages.map(chatMessageFromWire),
       directory,
       groups,
     },

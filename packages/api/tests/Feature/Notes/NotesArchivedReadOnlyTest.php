@@ -153,8 +153,7 @@ final class NotesArchivedReadOnlyTest extends WgwDatabaseTestCase
                 'update' => [$id => ['title' => 'Changed', 'etag' => $etag]],
             ], 'c0'],
         ])->assertOk();
-        $refused->assertJsonPath("methodResponses.0.1.notUpdated.{$id}.type", 'forbidden');
-        $refused->assertJsonPath("methodResponses.0.1.notUpdated.{$id}.description", 'note_archived');
+        $refused->assertJsonPath("methodResponses.0.1.notUpdated.{$id}.type", 'wgw:noteArchived');
 
         $starred = $this->jmap([
             ['Note/set', ['accountId' => 'bob', 'update' => [$id => ['starred' => true]]], 'c0'],

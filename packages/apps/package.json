@@ -26,6 +26,7 @@
     "test:contract": "vitest run --project unit src/lib/api/contract",
     "test:unit": "vitest run --project unit",
     "test:jsdom": "node scripts/run-jsdom.mjs",
+    "test:browser": "vitest run --project browser",
     "test:storybook": "vitest run --project storybook",
     "test:storybook:ci": "STORYBOOK_VITEST_CI=1 vitest run --project storybook",
     "test:done-gate": "node scripts/done-gate.mjs",

@@ -42,7 +42,7 @@ final class ProjectCreateRollbackTest extends WgwDatabaseTestCase
             $channelsBefore = ChatChannelMeta::query()->count();
             $attemptsBefore = count($collections->attempted);
 
-            $this->asUser('bob')->postJson('/api/v1/projects', ['teamSlug' => 't1', 'name' => 'Launch'])
+            $this->asUser('bob')->projects()->create(['teamSlug' => 't1', 'name' => 'Launch'])
                 ->assertStatus(500);
 
             $this->assertSame(

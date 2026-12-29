@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent, CalendarEventsMap } from "../types/event.js";
 import {
   isThisInstanceOverride,

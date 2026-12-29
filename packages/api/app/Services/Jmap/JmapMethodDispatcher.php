@@ -83,6 +83,17 @@ use App\Services\Jmap\Methods\NotificationLocalAckMethod;
 use App\Services\Jmap\Methods\NotificationQueryChangesMethod;
 use App\Services\Jmap\Methods\NotificationQueryMethod;
 use App\Services\Jmap\Methods\NotificationSetMethod;
+use App\Services\Jmap\Methods\ProjectChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorGetMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryChangesMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorQueryMethod;
+use App\Services\Jmap\Methods\ProjectCollaboratorSetMethod;
+use App\Services\Jmap\Methods\ProjectGetMethod;
+use App\Services\Jmap\Methods\ProjectPersonGetMethod;
+use App\Services\Jmap\Methods\ProjectQueryChangesMethod;
+use App\Services\Jmap\Methods\ProjectQueryMethod;
+use App\Services\Jmap\Methods\ProjectSetMethod;
 use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
@@ -104,6 +115,9 @@ use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Services\Jmap\Methods\ThreadChangesMethod;
 use App\Services\Jmap\Methods\ThreadGetMethod;
+use App\Services\Jmap\Methods\UserSettingsChangesMethod;
+use App\Services\Jmap\Methods\UserSettingsGetMethod;
+use App\Services\Jmap\Methods\UserSettingsSetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -192,6 +206,18 @@ final class JmapMethodDispatcher
         ChatMessageSetMethod::class,
         ChatMessageQueryMethod::class,
         ChatMessageQueryChangesMethod::class,
+        // urn:wgw:jmap:projects (vendor Projects and their collaborators, #3226)
+        ProjectGetMethod::class,
+        ProjectChangesMethod::class,
+        ProjectQueryMethod::class,
+        ProjectQueryChangesMethod::class,
+        ProjectSetMethod::class,
+        ProjectCollaboratorGetMethod::class,
+        ProjectCollaboratorChangesMethod::class,
+        ProjectCollaboratorQueryMethod::class,
+        ProjectCollaboratorQueryChangesMethod::class,
+        ProjectCollaboratorSetMethod::class,
+        ProjectPersonGetMethod::class,
         // urn:wgw:jmap:availability (vendor Team availability, #1909)
         TeamMemberGetMethod::class,
         TeamMemberGetAvailabilityMethod::class,
@@ -224,6 +250,10 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:settings (vendor; the caller's own profile and settings, #3221)
+        UserSettingsGetMethod::class,
+        UserSettingsChangesMethod::class,
+        UserSettingsSetMethod::class,
         // urn:wgw:jmap:admin (#3230): only an admin's Session has it.
         AdminUserGetMethod::class,
         AdminUserChangesMethod::class,

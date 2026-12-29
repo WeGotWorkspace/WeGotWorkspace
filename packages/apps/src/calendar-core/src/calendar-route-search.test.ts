@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { todayISODate } from "@/calendar-core/src/calendar-event-model";
 import {
   calendarNavigateTarget,

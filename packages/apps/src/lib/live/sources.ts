@@ -144,13 +144,21 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
+  // Project and ProjectCollaborator share one push state (urn:wgw:jmap:projects, #3226).
   Projects: {
-    pushTypes: ["Project"],
+    pushTypes: ["Project", "ProjectCollaborator"],
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // The caller's own profile and settings (#3221). Personal: a save in another tab or device,
+  // an admin's role change or a Team join reaches it through the bell; no peer wakes it.
+  UserSettings: {
+    pushTypes: ["UserSettings"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
   // Admin Users and Teams (#3230): only admins get these types; other admin tabs re-read the lists.
   AdminDirectory: {
     pushTypes: ["AdminUser", "AdminTeam"],

@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 /** Max wall-clock gap between two IANA zones is 26h (UTC+14 vs UTC−12). */
 const DISPLAY_ZONE_PAD = { hours: 26 };
