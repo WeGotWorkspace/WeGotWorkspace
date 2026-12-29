@@ -731,14 +731,14 @@ Artisan::command('wgw:mail:repair-previews {--account= : Only this mail account 
     $accounts = MailAccount::query()->when($this->option('account'), fn ($query, $id) => $query->whereKey((int) $id))->get();
     $total = 0;
     foreach ($accounts as $account) {
-        $changed = $repair->repair($account);
-        $total += $changed;
-        $this->line(sprintf('Account %d: %d preview(s) made again.', $account->id, $changed));
+        $made = $repair->repair($account);
+        $total += $made;
+        $this->line(sprintf('Account %d: %d preview(s) made again.', $account->id, $made));
     }
     $this->info(sprintf('Made %d preview(s) again.', $total));
 
     return Command::SUCCESS;
-})->purpose('Make list previews again where they may show a sender\'s CSS or markup (#401)');
+})->purpose('Make list previews again now where they may show a sender\'s CSS or markup (#401); the fetcher does it on its own after an update');
 
 Artisan::command('wgw:notify:due-alarms', function (AlertDueScheduler $scheduler): int {
     $fired = $scheduler->scan();
