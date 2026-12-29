@@ -1,7 +1,7 @@
 # Meet chat live client (chunk E)
 
-Client-side wiring for persistent Meet chat: typed REST client, Dexie hybrid
-`MeetChatOperations`, JMAP inbound poll, and the mock-vs-live api source + hook.
+Client-side wiring for persistent Meet chat: the JMAP chat API, Dexie hybrid
+`MeetChatOperations`, JMAP inbound, and the mock-vs-live api source + hook.
 Mirrors the Notes/Tasks hybrid pattern (`notes-api-source.ts` / `use-notes-api.ts`
 / `notes-hybrid-operations.ts`).
 
@@ -9,19 +9,20 @@ Spec: `.agents/specs/701-meet-chat-backend/spec.md` (Epic #701, Task #704).
 
 ## Module map
 
-| Module                                                               | Role                                                                                                            |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `src/lib/api/wgw/meet-chat.ts`                                       | Typed REST client for the 13 `/chat/*` operations (generated `@wgw/openapi-types/chat-types`), wire→app mapping |
-| `src/lib/api/wgw/meet-chat-jmap.ts`                                  | JMAP client factory (`POST /jmap` through `wgwFetch`)                                                           |
-| `src/lib/jmap-client/chat/` + `adapter/JmapChatAdapter.ts`           | `ChatChannel`/`ChatMessage` `/changes` → `/get` inbound poll                                                    |
-| `src/lib/offline/meet-chat/meet-chat-schema.ts`                      | Dexie tables (domain `meet-chat`, version block 60–69)                                                          |
-| `src/lib/offline/meet-chat/chat-ulid.ts`                             | Client-side ULID generator for message ids                                                                      |
-| `src/lib/offline/meet-chat/meet-chat-offline-store.ts`               | Dexie cache, sync tokens, backfill markers, outbox enqueue/coalescing                                           |
-| `src/lib/offline/meet-chat/meet-chat-outbox-flush.ts`                | Outbox replay on reconnect                                                                                      |
-| `src/lib/offline/meet-chat/meet-chat-inbound-sync.ts`                | REST changes-feed inbound + full-history backfill                                                               |
-| `src/lib/offline/meet-chat/meet-chat-jmap-inbound.ts`                | Dexie ingest for remote objects (pending-write protection)                                                      |
-| `src/lib/offline/meet-chat/meet-chat-hybrid-operations.ts`           | `MeetChatOperations` implementation + hybrid bootstrap                                                          |
-| `src/meet-core/src/meet-chat-api-source.ts` / `use-meet-chat-api.ts` | Mock vs live source (`wgwLiveApiEnabled()`) + workspace hook                                                    |
+| Module                                                               | Role                                                                                            |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/lib/api/wgw/meet-chat.ts`                                       | Chat API (JMAP reads and writes; REST only for `dm-people` and `file-access`), wire→app mapping |
+| `src/lib/api/wgw/meet-chat-jmap.ts`                                  | Shared JMAP client (`POST /jmap` through `wgwFetch`), `/get` and `/set` helpers                 |
+| `src/lib/jmap-client/chat/` + `adapter/JmapChatAdapter.ts`           | Push gating and the fallback poll; in pull mode the round itself is `meet-chat-jmap-pull.ts`    |
+| `src/lib/offline/meet-chat/meet-chat-schema.ts`                      | Dexie tables (domain `meet-chat`, version block 60–69)                                          |
+| `src/lib/offline/meet-chat/chat-ulid.ts`                             | Client-side ULID generator for message ids                                                      |
+| `src/lib/offline/meet-chat/meet-chat-offline-store.ts`               | Dexie cache, sync tokens, backfill markers, outbox enqueue/coalescing                           |
+| `src/lib/offline/meet-chat/meet-chat-outbox-flush.ts`                | Outbox replay on reconnect                                                                      |
+| `src/lib/offline/meet-chat/meet-chat-jmap-pull.ts`                   | One account cursor; changes round and batched history reads (#3218)                             |
+| `src/lib/offline/meet-chat/meet-chat-inbound-sync.ts`                | Open, wake and catch-up entry points (lock, sync gate, opened channel first)                    |
+| `src/lib/offline/meet-chat/meet-chat-jmap-inbound.ts`                | Dexie ingest for remote objects (pending-write protection)                                      |
+| `src/lib/offline/meet-chat/meet-chat-hybrid-operations.ts`           | `MeetChatOperations` implementation + hybrid bootstrap                                          |
+| `src/meet-core/src/meet-chat-api-source.ts` / `use-meet-chat-api.ts` | Mock vs live source (`wgwLiveApiEnabled()`) + workspace hook                                    |
 
 ## Dexie schema
 
@@ -36,10 +37,12 @@ Domain `meet-chat`, Dexie version **60** (allocated block 60–69 in
   `ChatMessage` JSON, `createdAt` epoch ms.
 
 Meta keys: `meet-chat:session`, `meet-chat:rtc`,
-`meet-chat:state:__channels__` (channel changes token),
-`meet-chat:state:{channelId}` (per-channel message changes token),
-`meet-chat:cursor:{channelId}` (max ingested message ULID — REST `since` cursor),
-`meet-chat:backfill:{channelId}` (full-history backfill done marker).
+`meet-chat:state:__jmap_ChatChannel__` and `meet-chat:state:__jmap_ChatMessage__`
+(the account cursor: one JMAP state per type for all channels, #3218),
+`meet-chat:backfill:{channelId}` (history read done marker),
+`meet-chat:history-capped:{channelId}` (lean: only the recent window is cached).
+A device with the old per-channel tokens has no account cursor, so its first
+open takes a snapshot and reads every channel's history again.
 
 ## Outbox replay design
 
@@ -71,26 +74,55 @@ flush lands.
 
 ## Inbound sync
 
-- **Live poll (primary):** `JmapChatAdapter` polls `ChatChannel/changes` +
-  `ChatMessage/changes` every **4s** (spec: 3–5s), follows `hasMoreChanges`,
-  fetches changed ids via `/get`, ingests into Dexie.
-  `cannotCalculateChanges` → full `/get` snapshot → `reconcileMeetChatSnapshot`.
-- **REST fallback (reconnect / refresh / first bootstrap):**
-  `syncMeetChatInboundFromRest` — channel changes feed, then per-channel message
-  changes. New messages page in via the ascending `since` ULID cursor; edits or
-  tombstones of **old** messages force a full channel re-list because the REST
-  surface has no message-by-id GET (deliberate: the JMAP path is the efficient
-  live channel).
-- **Backfill:** first sight of a channel reads the changes token, then pages
-  the **entire** history with the `before` ULID cursor (200/page) into Dexie —
-  local-first reads with history available offline, per the spec. The token is
-  read first (`readStateBeforeList`), so a message posted while the pages load
-  comes back on the next changes call instead of falling behind the token.
-- **Missing history is retried:** a channel whose backfill failed (a 503, a
+Every read is JMAP (#3218). Opening Meet and a push wake each send **one**
+request, whatever the number of channels.
+
+| Action                     | Before (REST, 8 Team channels + default + DM)                                                                                     | Now (JMAP)                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| First visit                | 44 chat reads: `channels/changes`, `GET /chat/channels/{id}` per channel, two `messages/changes` and one history list per channel | 2: a snapshot, then every channel's history window in one request         |
+| Open Meet again (reload)   | 24 chat reads: `channels/changes`, then `messages/changes` per channel                                                            | 1: `ChatChannel/changes` + `ChatMessage/changes` + gets by back-reference |
+| Receive one message (push) | 1 JMAP round                                                                                                                      | 1 (the same round, now also the one the open uses)                        |
+
+Measured by `e2e/meet-chat-read-requests.spec.ts`; `GET /chat/dm-people` is
+counted apart (see below).
+
+- **Account cursor:** `pullMeetChatChanges` resumes from the stored
+  `ChatChannel` and `ChatMessage` states: changes for both types plus `/get`
+  by back-reference, following `hasMoreChanges` in one request where it can.
+  The same request looks up the ids of unconfirmed mesh previews, so a preview
+  is confirmed or dropped without a request of its own. A queued local write
+  the round had to skip holds the cursor, so the change comes again.
+- **Snapshot:** no cursor (first visit, a device from before #3218) or
+  `cannotCalculateChanges` → `ChatChannel/get` (all) + `ChatMessage/get []`
+  (the state) in one request. The cursor is stored **before** any history is
+  read, so a message posted during the history read comes with the next round.
+  Every channel's backfill mark is cleared, so its history is read again.
+- **History:** `pullChatHistories` reads the channels without a backfill mark
+  in batches of `maxCallsInRequest / 2` channels per request: per channel
+  `ChatMessage/query { inChannel, position: -window, limit }` (newest first,
+  RFC 8620 negative position) and `ChatMessage/get` by back-reference. Lean
+  mode keeps the recent window (`recentCount`) for channels nobody opened;
+  open channels page their whole history by `maxObjectsInGet`. The channel on
+  screen goes first, read again before each batch. Cached ids of a channel
+  that the listed window should contain but does not are removed.
+- **Live:** `JmapChatAdapter` in pull mode starts from the stored cursor (no
+  request of its own) and runs the same `syncMeetChatLiveRound` for a push or
+  the fallback poll (every 4 s while push is down).
+- **Missing history is retried:** a channel whose history read failed (a 503, a
   dropped connection) has no `meet-chat:backfill:{channelId}` marker, and
   `useMeetChatHistoryCatchUp` pulls it again with a backoff (2 s doubling to
   60 s), at once when a chat push rings and when the person opens a channel.
   It stops once every cached channel has its marker; there is no timed poll.
+- **External accounts** (no device database) read everything in one request:
+  `ChatChannel/get` + `ChatMessage/query` + `ChatMessage/get` by reference.
+
+What stays REST, on purpose:
+
+- `GET /chat/dm-people` — who the caller may message through a Project: a
+  directory read next to scheduling invitees and settings, not synced objects
+  with a state.
+- `POST /chat/channels/{id}/file-access` — a check before a send (who of the
+  channel can open the attached files), an RPC with no object to get or set.
 
 ## JMAP contract assumptions (verified against chunk D)
 
@@ -101,20 +133,19 @@ server-side clarifications marked **[chunk D]** inline:
 1. **Capability + session:** the JMAP session lists `urn:wgw:jmap:chat` in
    `capabilities` and provides a `primaryAccounts["urn:wgw:jmap:chat"]` account
    id (mirrors `NOTES_CAPABILITY`). A session without the capability makes
-   `JmapChatAdapter.initialize()` throw; the hook degrades to the REST path.
+   `meetChatJmap()` throw; the live hook then does not subscribe.
 2. **Method names:** `ChatChannel/get`, `ChatChannel/changes`, `ChatMessage/get`,
    `ChatMessage/changes` — RFC 8620 standard `/get` (`ids: null` = all,
    `ids: []` = state-only envelope) and `/changes` (`sinceState`,
    `created/updated/destroyed`, `newState`, `hasMoreChanges`) argument/response
-   shapes. The client never calls `ChatChannel/set` / `ChatMessage/set`
-   (mutations stay REST). **[chunk D]** The server accordingly ships
-   get/changes only — there are no `/set` methods; a `ChatChannel/set` call
-   returns the standard `unknownMethod` error. (Deviation from the original
-   spec note that `/set` would ship anyway; nothing consumes it.)
-   `ChatMessage/query` (filter `inChannel`, `position`/`limit`) lists message
-   ids without bodies; the full re-list after `cannotCalculateChanges` pages
-   it and fetches explicit-id `/get` chunks of at most `maxObjectsInGet`
-   (#1792), because a get-all above that cap is `requestTooLarge`.
+   shapes. Writes are `ChatChannel/set` and `ChatMessage/set` (see
+   [Writes over JMAP](#writes-over-jmap)); chunk D shipped without them and the
+   REST writes were used until 2026-12-28.
+   `ChatMessage/query` (filter `inChannel`, `position`/`limit`, a negative
+   `position` counting from the end) lists message ids without bodies; history
+   reads page it with `/get` by back-reference in windows of at most
+   `maxObjectsInGet` (#1792), because a get-all above that cap is
+   `requestTooLarge`.
 3. **Object shapes:** JMAP `ChatChannel` and `ChatMessage` objects use the
    **same field names and value encodings as the REST OpenAPI schemas**
    (`openapi/schemas/chat/` → `ChatChannel`, `ChatMessage`): notably `id`
@@ -137,31 +168,73 @@ server-side clarifications marked **[chunk D]** inline:
      channel destroy, which this client does
      (`ingestRemoteChatChannelDestroyed`);
    - when a channel is newly shared to the account, its channel id appears in
-     `ChatChannel/changes.created` — the client then runs a one-time REST
-     history backfill for that channel (it does **not** assume the messages
+     `ChatChannel/changes.created` — the client then reads that channel's
+     history once for that channel (it does **not** assume the messages
      replay through `ChatMessage/changes.created`). **[chunk D]** The server
      relies on this: a newly visible channel is primed at its current token
      and its pre-share history is deliberately **never** replayed as `created`
-     ids, so the REST backfill is mandatory, not defensive.
+     ids, so the history read is mandatory, not defensive.
 5. **`hasMoreChanges` is real** (never hardcoded false, unlike Notes): the
-   adapter follows up to 20 pages per tick and the REST sync loops the same way.
+   changes round follows it, in the same request where back-references allow.
 6. **`cannotCalculateChanges`:** returned as a standard JMAP method-level error
    with `type: "cannotCalculateChanges"` when the change log was pruned → the
-   client refetches everything and reconciles. The REST changes endpoints
-   signal the same condition with an error body `{ "code":
-"cannotCalculateChanges" }` (mirrors `/notes/*/changes`).
-7. **State tokens are opaque strings**; the client stores them per type
-   (channels) and per channel (messages, REST path) and never inspects them.
+   client takes a snapshot and reads every channel's history again.
+7. **State tokens are opaque strings**; the client stores one per type for
+   the whole account and never inspects them.
+
+## Writes over JMAP
+
+Every chat write the app sends is one JMAP request (`lib/api/wgw/meet-chat-jmap.ts`,
+called from the unchanged functions in `meet-chat.ts`). The server runs the REST
+FormRequest rules and the same repository calls, so membership, read-only channels,
+guests, Project collaborators and Team default channels answer as before.
+
+| Action               | Before (REST)                                                  | Now (JMAP, `POST /jmap`)                                                             |
+| -------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Send                 | `POST /chat/channels/{id}/messages`                            | `ChatMessage/set` create `{channelId, id, body, …}`                                  |
+| Image                | `POST /jmap/upload` + `POST /chat/channels/{id}/images` + send | `POST /jmap/upload` + send with `attachments: [{blobId, name}]`                      |
+| Edit                 | `PATCH /chat/messages/{id}`                                    | `ChatMessage/set` update `{body}`                                                    |
+| React                | `POST /chat/messages/{id}/reactions`                           | `ChatMessage/set` update `{toggleReaction: "👍"}`                                    |
+| Delete               | `DELETE /chat/messages/{id}`                                   | `ChatMessage/set` destroy                                                            |
+| Open DM              | `POST /chat/dms`                                               | `ChatChannel/set` create `{kind: "dm", principal}`                                   |
+| Create channel       | `POST /chat/channels`                                          | `ChatChannel/set` create                                                             |
+| Rename, share, topic | `PATCH /chat/channels/{id}`                                    | `ChatChannel/set` update                                                             |
+| Delete channel       | `DELETE /chat/channels/{id}`                                   | `ChatChannel/set` destroy                                                            |
+| Read marker          | `PUT /chat/channels/{id}/read-marker`                          | `ChatChannel/set` update `{readMarker: {lastReadTs, lastReadUid, notificationIds?}}` |
+
+The first write of a page also reads `GET /jmap/session` once.
+
+- **Errors:** a SetError becomes a `MeetChatRequestError` whose `status` is what the
+  REST route answered for the same refusal (`notFound` 404, `forbidden` 403,
+  `invalidProperties` 400, `rateLimit` 429, `serverFail` 500), so the outbox and
+  `isMeetChatGone` classify as before. An unreachable server still throws the
+  transport error, so the write queues.
+- **Images:** the upload is the sender's own blob; the send names it and the server
+  stores it in the channel's image folder in the same call. Until the answer names
+  the node, the sender's bubble shows the image from the file kept in this tab
+  (`lib/chat/pending-chat-images.ts`). A queued send replays its `blobId`; blobs
+  expire after `wgw.jmap.blob_ttl_hours` (24 h), so a send queued longer than that
+  loses its image (`invalidProperties ["blobId"]`).
+- **Reactions** stay a toggle (`toggleReaction`), because the server merges
+  concurrent toggles under a row lock and the outbox cancels toggle pairs.
+- **State and push:** every message write goes through the calendar backend, so the
+  channel token moves exactly as before and `ChatMessage` / `ChatChannel` push rings
+  for every member. A read marker moves no token, as before.
+- **Budget:** a `/set` with several objects costs one `wgw-api` hit per object, as
+  the same writes did as separate REST calls.
+
+The REST writes stay for scripts, team-sim and the k6 load tests, marked deprecated
+(`Deprecation` header, `deprecated: true` in OpenAPI).
 
 ## REST contract assumptions (chunks B/C)
 
 1. `POST /chat/channels/{id}/messages` with an already-used client ULID is
    **idempotent**: returns the existing message (2xx), not a conflict — this is
    what makes outbox send-replay safe.
-2. `GET /chat/channels/{id}/messages` without cursors returns the **newest**
-   window; `before` pages older history; `since` pages newer messages
-   ascending; within one response `list` is ascending `(createdAt, id)`.
-   Responses reflect **current** message state (edits/reactions included).
+2. (REST, kept for scripts) `GET /chat/channels/{id}/messages` without cursors
+   returns the **newest** window; `before` pages older history; `since` pages
+   newer messages ascending. The app reads history with `ChatMessage/query`
+   since #3218.
 3. `DELETE /chat/messages/{id}` is an idempotent tombstone; deleting an
    already-deleted message is not an error (or 404, which the client also
    treats as success).

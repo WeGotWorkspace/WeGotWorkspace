@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from "./helpers/live-test";
 import { CALENDAR_WEEK_DATE, openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { inboxRowsAs } from "./helpers/notifications-jmap";
 
 /**
  * #2714: a notification's time shows in the reader's own time zone, not UTC. The invitee
@@ -39,9 +40,9 @@ test("an invitation in the bell shows its time in the viewer's time zone", async
     let start = "";
     await expect
       .poll(async () => {
-        const res = await api(TEAMMATE, "GET", "/notifications");
-        const items = (res.json as { list?: { title: string; data?: { start?: string } }[] }).list;
-        start = items?.find((i) => i.title.includes(title))?.data?.start ?? "";
+        const items = await inboxRowsAs(api, TEAMMATE);
+        const found = items.find((i) => (i.title ?? "").includes(title));
+        start = typeof found?.data?.start === "string" ? found.data.start : "";
         return start;
       })
       .not.toBe("");

@@ -377,11 +377,15 @@ final class FileVersionsJmapTest extends VersionHistoryTestCase
             ['FileVersion/query', ['filter' => ['nodeId' => 'nope']]],
             ['FileVersion/query', []],
             ['FileVersion/query', ['filter' => ['nodeId' => $id], 'limit' => 0]],
-            ['FileVersion/query', ['filter' => ['nodeId' => $id], 'position' => -1]],
+            ['FileVersion/query', ['filter' => ['nodeId' => $id], 'position' => 'last']],
             ['FileVersion/restore', ['id' => 'not-a-ulid']],
         ] as [$method, $args]) {
             $this->assertSame('invalidArguments', $this->versionArgs($this->token, 'alice', $method, $args)['type'], $method.' '.json_encode($args));
         }
+        // RFC 8620 §5.5: a negative position counts from the end (shared HandlesQueryArguments).
+        $tail = $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id], 'position' => -1]);
+        $this->assertSame(1, count($tail['ids']), json_encode($tail));
+        $this->assertSame($tail['total'] - 1, $tail['position']);
         $this->assertSame('unsupportedSort', $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id], 'sort' => [['property' => 'name']]])['type']);
         $this->assertSame('unsupportedFilter', $this->versionArgs($this->token, 'alice', 'FileVersion/query', ['filter' => ['nodeId' => $id, 'label' => 'x']])['type']);
         $notAUlid = $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['update' => ['not-a-ulid' => ['name' => 'x']]]);

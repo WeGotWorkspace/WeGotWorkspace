@@ -1,22 +1,25 @@
 import { apiErrorText } from "@/lib/api/wgw/error-text";
-import { ApiError } from "@/lib/api/api-error";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
-  ChatChannelChangesResponse,
   ChatChannelCreate,
-  ChatChannelListResponse,
   ChatChannelPatch,
   ChatFileAccessResponse,
   ChatFileRef as WgwChatFileRef,
   ChatFileRefCreate as WgwChatFileCreate,
   ChatMessage as WgwChatMessage,
-  ChatMessageChangesResponse,
   ChatMessageCreate,
-  ChatMessageListResponse,
   ChatMessagePatch,
 } from "@wgw/openapi-types/chat-types";
+import {
+  chatGetChannels,
+  chatSetCreate,
+  chatSetDestroy,
+  chatSetUpdate,
+  MeetChatRequestError,
+} from "@/lib/api/wgw/meet-chat-jmap";
+import { rememberPendingChatImage } from "@/lib/chat/pending-chat-images";
 import { driveJmapSession, uploadJmapBlob } from "@/lib/api/wgw/drive-jmap";
 import type { ChatFileAccessResult, ChatFileRef, ChatSendFile } from "@/lib/models/chat-types";
 import type {
@@ -36,10 +39,23 @@ import {
   chatChannelWakeTargets,
   wakeAfterChatWrite,
 } from "@/lib/offline/meet-chat/meet-chat-wake";
+import { dataUrlToBlob } from "./meet-chat-data-url";
 
 export type { WgwChatChannel, WgwChatMessage };
 
-export class MeetChatRequestError extends ApiError {}
+export { MeetChatRequestError };
+
+/**
+ * An image on a message create: an upload of the sender's own (`blobId`), stored in the
+ * channel's image folder by the create, or an image already stored (`nodeId`).
+ */
+export type ChatAttachmentCreate =
+  { nodeId: string; name?: string } | { blobId: string; name?: string };
+
+/** A `ChatMessage/set` create: the REST create body plus the image uploads. */
+export type ChatMessageSetCreate = Omit<ChatMessageCreate, "attachments"> & {
+  attachments?: ChatAttachmentCreate[];
+};
 
 export function meetChatHttpStatus(error: unknown): number | null {
   const status = (error as { status?: unknown } | undefined)?.status;
@@ -67,7 +83,7 @@ type MeetChatRequestOpts = {
 
 async function requestChatJson(
   path: string,
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  method: "GET" | "POST",
   body?: unknown,
   opts?: MeetChatRequestOpts,
 ): Promise<unknown> {
@@ -221,33 +237,29 @@ export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
 
 // --- channels ------------------------------------------------------------------------------------
 
+/** Every channel the caller can read (`ChatChannel/get` with no ids). */
 export async function listChatChannels(opts?: MeetChatRequestOpts): Promise<WgwChatChannel[]> {
-  const json = (await requestChatJson(
-    "/chat/channels",
-    "GET",
-    undefined,
-    opts,
-  )) as ChatChannelListResponse;
-  return Array.isArray(json?.list) ? json.list : [];
+  return (await chatGetChannels<WgwChatChannel>(null, opts)).list;
 }
 
+/** One channel; a channel the caller cannot read answers 404, as the REST read did. */
 export async function getChatChannel(
   channelId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}`,
-    "GET",
-    undefined,
-    opts,
-  )) as WgwChatChannel;
+  const { list } = await chatGetChannels<WgwChatChannel>([channelId], opts);
+  const channel = list.find((row) => row.id === channelId);
+  if (!channel) {
+    throw new MeetChatRequestError("ChatChannel/get: notFound", 404, "notFound");
+  }
+  return channel;
 }
 
 export async function createChatChannel(
   body: ChatChannelCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  const channel = (await requestChatJson("/chat/channels", "POST", body, opts)) as WgwChatChannel;
+  const channel = await chatSetCreate<WgwChatChannel>("ChatChannel", body, opts);
   wakeAfterWrite(chatChannelWakeTargets(channel));
   return channel;
 }
@@ -257,12 +269,7 @@ export async function patchChatChannel(
   patch: ChatChannelPatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  const channel = (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as WgwChatChannel;
+  const channel = await chatSetUpdate<WgwChatChannel>("ChatChannel", channelId, patch, opts);
   wakeAfterWrite(chatChannelWakeTargets(channel));
   return channel;
 }
@@ -272,12 +279,7 @@ export async function deleteChatChannel(
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
   const targets = cachedChatChannelWakeTargets(channelId);
-  await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}`,
-    "DELETE",
-    undefined,
-    opts,
-  );
+  await chatSetDestroy("ChatChannel", channelId, opts);
   void targets.then(wakeAfterWrite);
 }
 
@@ -290,7 +292,7 @@ export async function openChatDm(
   principal: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson("/chat/dms", "POST", { principal }, opts)) as WgwChatChannel;
+  return chatSetCreate<WgwChatChannel>("ChatChannel", { kind: "dm", principal }, opts);
 }
 
 /** `GET /chat/dm-people`: who the caller may message through a Project (#2841). */
@@ -303,64 +305,25 @@ export async function fetchChatDmPeople(
   return Array.isArray(body.list) ? body.list : [];
 }
 
-export async function listChatChannelChanges(
-  since: string | null,
-  opts?: MeetChatRequestOpts,
-): Promise<ChatChannelChangesResponse> {
-  const query = since ? `?since=${encodeURIComponent(since)}` : "";
-  return (await requestChatJson(
-    `/chat/channels/changes${query}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatChannelChangesResponse;
-}
-
 // --- messages ------------------------------------------------------------------------------------
-
-export type ListChatMessagesOptions = MeetChatRequestOpts & {
-  /** Return messages after this ULID cursor (exclusive), ascending. */
-  since?: string;
-  /** The `nextCursor` of the previous page: return messages before it (exclusive) — history backfill. */
-  cursor?: string;
-  limit?: number;
-};
-
-export async function listChatMessages(
-  channelId: string,
-  opts?: ListChatMessagesOptions,
-): Promise<Pick<ChatMessageListResponse, "list" | "nextCursor">> {
-  const params = new URLSearchParams();
-  if (opts?.since) params.set("since", opts.since);
-  if (opts?.cursor) params.set("cursor", opts.cursor);
-  if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
-  const query = params.size > 0 ? `?${params.toString()}` : "";
-  const json = (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}/messages${query}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatMessageListResponse;
-  return {
-    list: Array.isArray(json?.list) ? json.list : [],
-    nextCursor:
-      typeof json?.nextCursor === "string" && json.nextCursor !== "" ? json.nextCursor : null,
-  };
-}
 
 export async function sendChatMessage(
   channelId: string,
-  body: ChatMessageCreate,
+  body: ChatMessageSetCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  const message = (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}/messages`,
-    "POST",
-    body,
-    opts,
-  )) as WgwChatMessage;
+  const message = await chatSetCreate<WgwChatMessage>("ChatMessage", { ...body, channelId }, opts);
   wakeAfterChatWrite(channelId);
   return message;
+}
+
+/** The send's `attachments`: an upload not stored yet goes by its blob, a stored image by its node. */
+export function chatAttachmentsToWire(
+  attachments: readonly ChatAttachment[],
+): ChatAttachmentCreate[] {
+  return attachments.map(({ nodeId, blobId, name }) =>
+    !nodeId && blobId ? { blobId, name } : { nodeId, name },
+  );
 }
 
 /**
@@ -385,29 +348,33 @@ export async function checkChatFileAccess(
 }
 
 /**
- * Store one image for a message in this channel: the bytes go up as a blob of
- * the caller's own account, then the server copies them into the channel's
- * hidden attachment folder, where every reader of the channel can read them.
+ * Upload one image for a message: the bytes go up as a JMAP blob of the caller's own
+ * account. The message create names the blob, and the server then copies it into the
+ * channel's hidden attachment folder, where every reader of the channel can read it.
+ * Until then the attachment has no `nodeId`; this tab shows it from the file itself.
  */
 export async function uploadChatImage(
-  channelId: string,
   file: File,
   opts?: MeetChatRequestOpts,
 ): Promise<ChatAttachment> {
   const session = await driveJmapSession();
-  const blobId = await uploadJmapBlob(
-    session,
-    file,
-    file.type || "application/octet-stream",
-    opts?.signal,
-  );
-  const row = (await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}/images`,
-    "POST",
-    { blobId, ...(file.name ? { name: file.name } : {}) },
-    opts,
-  )) as WgwChatAttachment;
-  return chatAttachmentFromWire(row);
+  const type = file.type || "application/octet-stream";
+  const blobId = await uploadJmapBlob(session, file, type, opts?.signal);
+  rememberPendingChatImage(blobId, file);
+  return { nodeId: "", blobId, name: file.name, type, size: file.size };
+}
+
+/**
+ * Uploads a queued image again, from the bytes the outbox row kept (`dataUrl`): the first
+ * blob expires a day after the upload when nothing references it. Returns the fresh blob id.
+ */
+export async function reuploadChatImage(
+  dataUrl: string,
+  type: string,
+  opts?: MeetChatRequestOpts,
+): Promise<string> {
+  const bytes = dataUrlToBlob(dataUrl, type);
+  return uploadJmapBlob(await driveJmapSession(), bytes, type, opts?.signal);
 }
 
 export async function patchChatMessage(
@@ -415,12 +382,7 @@ export async function patchChatMessage(
   patch: ChatMessagePatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  const message = (await requestChatJson(
-    `/chat/messages/${encodeURIComponent(messageId)}`,
-    "PATCH",
-    patch,
-    opts,
-  )) as WgwChatMessage;
+  const message = await chatSetUpdate<WgwChatMessage>("ChatMessage", messageId, patch, opts);
   wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
   return message;
 }
@@ -430,12 +392,7 @@ export async function deleteChatMessage(
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
   const channelId = cachedChatMessageChannelId(messageId);
-  await requestChatJson(
-    `/chat/messages/${encodeURIComponent(messageId)}`,
-    "DELETE",
-    undefined,
-    opts,
-  );
+  await chatSetDestroy("ChatMessage", messageId, opts);
   wakeAfterChatWrite(channelId);
 }
 
@@ -444,12 +401,12 @@ export async function toggleChatReaction(
   emoji: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  const message = (await requestChatJson(
-    `/chat/messages/${encodeURIComponent(messageId)}/reactions`,
-    "POST",
-    { emoji },
+  const message = await chatSetUpdate<WgwChatMessage>(
+    "ChatMessage",
+    messageId,
+    { toggleReaction: emoji },
     opts,
-  )) as WgwChatMessage;
+  );
   wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
   return message;
 }
@@ -460,25 +417,6 @@ export async function putChatReadMarker(
   body: { lastReadTs: string; lastReadUid: string; notificationIds?: string[] },
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
-  await requestChatJson(
-    `/chat/channels/${encodeURIComponent(channelId)}/read-marker`,
-    "PUT",
-    body,
-    opts,
-  );
-}
-
-export async function listChatMessageChanges(
-  channelId: string,
-  since: string | null,
-  opts?: MeetChatRequestOpts,
-): Promise<ChatMessageChangesResponse> {
-  const params = new URLSearchParams({ channelId });
-  if (since) params.set("since", since);
-  return (await requestChatJson(
-    `/chat/messages/changes?${params.toString()}`,
-    "GET",
-    undefined,
-    opts,
-  )) as ChatMessageChangesResponse;
+  // A ChatChannel/set update of the caller's own read marker; the inbox rows ride along.
+  await chatSetUpdate<WgwChatChannel>("ChatChannel", channelId, { readMarker: body }, opts);
 }

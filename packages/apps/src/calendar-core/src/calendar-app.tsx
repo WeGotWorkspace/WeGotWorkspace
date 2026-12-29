@@ -30,7 +30,7 @@ import {
 import { createWgwMeetOperations } from "@/lib/api/wgw/meet";
 import { isWireDmChannel, listChatChannels } from "@/lib/api/wgw/meet-chat";
 
-/** Event-form channel picker source: live `/chat/channels` (DMs dropped; picker keeps `#` only). */
+/** Event-form channel picker source: live `ChatChannel/get` (DMs dropped; picker keeps `#` only). */
 async function listCalendarMeetChannels(
   opts?: CalendarMeetRequestOptions,
 ): Promise<CalendarMeetChannelOption[]> {

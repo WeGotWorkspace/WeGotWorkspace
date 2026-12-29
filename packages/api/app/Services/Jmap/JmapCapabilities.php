@@ -98,6 +98,13 @@ final class JmapCapabilities
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
 
     /**
+     * Vendor profile and account settings (#3221): one `UserSettings` object per user (id
+     * `singleton`), with get, changes and set. Replaces `GET /settings/state` and
+     * `PUT /settings/profile`, so the push type `UserSettings` wakes a tab instead of a timer.
+     */
+    public const SETTINGS = 'urn:wgw:jmap:settings';
+
+    /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
      * RFC 8621 Mailbox objects (a subset of their properties). Not
      * urn:ietf:params:jmap:mail until Email, Thread and the counts exist, so a
@@ -123,6 +130,15 @@ final class JmapCapabilities
 
     /** Capabilities only the mail accounts carry. */
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
+
+    /**
+     * Vendor suite-wide notification inbox (the bell): Notification/get,
+     * changes, query, queryChanges and set (read, unread, dismiss), plus
+     * Notification/localAck, which tells the push sweep a visible window
+     * showed rows and changes no state. Not TaskNotification: that standard
+     * type describes task changes only (docs/architecture/notifications.md, "JMAP").
+     */
+    public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
 
     /**
      * Session document version, used as the prefix of the derived session
@@ -265,8 +281,8 @@ final class JmapCapabilities
 
     /**
      * Vendor chat account-level capability. Session-level value is the empty
-     * object. Mutations stay on REST /chat/* (get/changes only — the client
-     * never calls ChatChannel/set or ChatMessage/set).
+     * object. ChatChannel/set and ChatMessage/set carry every chat write; the
+     * REST /chat writes are deprecated.
      *
      * @return array<string, mixed>
      */

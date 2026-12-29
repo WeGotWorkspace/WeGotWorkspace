@@ -158,6 +158,13 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 2_000 },
     tier0: { kind: "none" },
   },
+  // The caller's own profile and settings (#3221). Personal: a save in another tab or device,
+  // an admin's role change or a Team join reaches it through the bell; no peer wakes it.
+  UserSettings: {
+    pushTypes: ["UserSettings"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {
