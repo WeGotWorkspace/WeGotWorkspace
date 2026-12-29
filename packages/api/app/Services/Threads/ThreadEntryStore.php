@@ -220,7 +220,8 @@ final class ThreadEntryStore
     {
         $count = 0;
         foreach (array_chunk($uids, 1000) as $chunk) {
-            $count += CalendarObject::query()->where('calendarid', $poolCalendarId)->whereIn('uid', $chunk)->count();
+            // Distinct UIDs: rawByUid() keys objects by UID, so a duplicate would list once.
+            $count += CalendarObject::query()->where('calendarid', $poolCalendarId)->whereIn('uid', $chunk)->distinct()->count('uid');
         }
 
         return $count;

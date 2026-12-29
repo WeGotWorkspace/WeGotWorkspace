@@ -77,7 +77,9 @@ final class DocsThreadRepository
         if ($rows === []) {
             return 0;
         }
-        // As assembleThreads: only stored objects, and only replies whose root is listed.
+        // As assembleThreads: only stored objects, and only replies whose root is listed. Replies are
+        // grouped by the index column parent_uid, where assembleThreads reads the ICS parentId;
+        // reply() writes both from the same root uid, and this count assumes they agree.
         $stored = array_fill_keys(CalendarObject::query()
             ->where('calendarid', $calendarId)
             ->whereIn('uid', array_map(static fn (DocsThreadIndex $row): string => (string) $row->uid, $rows))
