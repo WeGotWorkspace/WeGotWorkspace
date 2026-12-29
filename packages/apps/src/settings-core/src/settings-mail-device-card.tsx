@@ -98,7 +98,7 @@ export function SettingsMailDeviceCard() {
     <>
       <SettingsPaneCard title={labels.title}>
         {mailboxes.map(({ account, size }) => {
-          const windows = mailWindows(account.id, account.kind, state);
+          const windows = mailWindows(account.id, state);
           const name = account.displayName || account.email;
           return (
             <section key={account.id} className="settings-mail-device__account" aria-label={name}>
