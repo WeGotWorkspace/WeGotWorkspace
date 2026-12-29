@@ -8,10 +8,10 @@
 // nothing as soon as it is replaced or turned off.
 import { expect, test } from "./helpers/live-test";
 import { api, openUser, OWNER, type Tab } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 const TITLE = "E2E secret salary talk";
 const LINK = "/calendars/availability/public-link";
-const SETTINGS = "/calendars/availability";
 
 type PublicLink = { enabled: boolean; httpsUrl?: string };
 
@@ -58,12 +58,12 @@ test.describe("Public availability link", () => {
   test.beforeAll(async () => {
     await api(OWNER, "DELETE", LINK);
     // Sharing on, with the default calendar set to "Title and location" for the Busy only step.
-    const settings = (await api(OWNER, "PUT", SETTINGS, { enabled: true })).json as {
+    const settings = (await saveCalendarSetting("AvailabilitySettings", { enabled: true })) as {
       calendars: { calendarId: string; source: string }[];
     };
     const personal = settings.calendars.find((calendar) => calendar.source === "personal");
     if (personal) {
-      await api(OWNER, "PUT", SETTINGS, {
+      await saveCalendarSetting("AvailabilitySettings", {
         calendars: [{ calendarId: personal.calendarId, include: true, detail: "details" }],
       });
     }
@@ -72,7 +72,7 @@ test.describe("Public availability link", () => {
 
   test.afterAll(async () => {
     await api(OWNER, "DELETE", LINK);
-    await api(OWNER, "PUT", SETTINGS, { enabled: false });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: false });
     if (eventId) {
       await api(OWNER, "POST", "/jmap", {
         using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:calendars"],
@@ -147,10 +147,10 @@ test.describe("Public availability link", () => {
     expect(on.httpsUrl).toBeTruthy();
     expect((await stranger(on.httpsUrl!)).status).toBe(200);
 
-    await api(OWNER, "PUT", SETTINGS, { enabled: false });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: false });
     expect((await stranger(on.httpsUrl!)).status).toBe(404);
     expect((await api(OWNER, "POST", LINK)).status).toBe(409);
-    await api(OWNER, "PUT", SETTINGS, { enabled: true });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true });
     expect((await api(OWNER, "GET", LINK)).json).toEqual({ enabled: false });
   });
 });

@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use App\Models\CalendarSubscription;
+use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Models\SchedulingObject;
+use App\Services\Calendars\CalendarRepository;
+use App\Services\Calendars\CalendarSchedulingInbox;
 use App\Services\Jmap\JmapCapabilities;
 use App\Support\WgwSettings;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\CalendarsTestFixtures;
@@ -160,6 +167,57 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
         $bobRefresh = $this->jmapCall('bob', self::SETTINGS, 'CalendarSubscription/refresh', ['ids' => ['00000000-0000-4000-8000-000000000001']]);
         $this->assertSame('notFound', $bobRefresh['notRefreshed']['00000000-0000-4000-8000-000000000001']['type']);
         $this->assertSame(1, CalendarSubscription::query()->count());
+    }
+
+    public function test_a_spent_api_budget_refuses_the_writes_after_the_first_in_a_request(): void
+    {
+        Http::fake();
+        $this->invite('carol', 'one.ics', 'uid-one');
+        $this->invite('carol', 'two.ics', 'uid-two');
+        $key = md5(WgwApiRateLimiters::API.'user:carol');
+        for ($i = 0; $i < WgwApiRateLimiters::API_REQUESTS_PER_MINUTE - 1; $i++) {
+            RateLimiter::hit($key, 60);
+        }
+
+        $response = $this->jmap('carol', [JmapCapabilities::CORE, JmapCapabilities::CALENDAR_INBOX, JmapCapabilities::CALENDAR_SETTINGS], [
+            ['CalendarSchedulingNotification/respond', ['accountId' => 'carol', 'id' => 'one.ics', 'participationStatus' => 'accepted'], 'a'],
+            ['CalendarSchedulingNotification/respond', ['accountId' => 'carol', 'id' => 'two.ics', 'participationStatus' => 'accepted'], 'b'],
+            ['CalendarSchedulingNotification/set', ['accountId' => 'carol', 'destroy' => ['two.ics']], 'c'],
+            ['CalendarSubscription/set', ['accountId' => 'carol', 'create' => ['n' => ['url' => 'https://example.org/feed.ics']], 'destroy' => ['gone']], 'd'],
+            ['CalendarSubscription/refresh', ['accountId' => 'carol', 'ids' => ['x']], 'e'],
+        ]);
+
+        $this->assertSame('accepted', $response->json('methodResponses.0.1.notification.participationStatus'));
+        $this->assertSame('error', $response->json('methodResponses.1.0'));
+        $this->assertSame('serverUnavailable', $response->json('methodResponses.1.1.type'));
+        $this->assertSame(60, $response->json('methodResponses.1.1.retryAfter'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.2.1.notDestroyed.two\\.ics.type'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.3.1.notCreated.n.type'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.3.1.notDestroyed.gone.type'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.4.1.notRefreshed.x.type'));
+        Http::assertNothingSent();
+        $this->assertSame(0, CalendarSubscription::query()->count());
+    }
+
+    public function test_an_inbox_read_takes_the_state_before_the_list(): void
+    {
+        $this->invite('carol', 'first.ics', 'uid-first');
+        $stateBefore = $inbox->state('carol', app(CalendarRepository::class)->accessibleVeventInstances('carol'));
+
+        $raced = false;
+        DB::listen(function (QueryExecuted $query) use (&$raced): void {
+            if (! $raced && str_starts_with($query->sql, 'select * from') && str_contains($query->sql, (new SchedulingObject)->getTable())) {
+                $raced = true;
+                $this->invite('carol', 'late.ics', 'uid-late');
+            }
+        });
+
+        $read = $inbox->read('carol');
+
+        $this->assertSame($stateBefore, $read['state']);
+        $this->assertTrue($raced);
+        $this->assertCount(1, $read['list']);
+        $this->assertNotSame($read['state'], $inbox->state('carol', app(CalendarRepository::class)->accessibleVeventInstances('carol')));
     }
 
     public function test_subscription_create_checks_the_body_before_fetching(): void

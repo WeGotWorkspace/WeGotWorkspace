@@ -9,6 +9,7 @@ use App\Services\Calendars\CalendarRepository;
 use App\Services\Calendars\CalendarSchedulingInbox;
 use App\Services\Calendars\CalendarSchedulingNotificationService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\Methods\Concerns\ChargesApiObjects;
 use App\Services\Jmap\Methods\Concerns\ServesComputedList;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 
@@ -20,6 +21,7 @@ use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
  */
 final class CalendarSchedulingNotificationSetMethod implements JmapMethodInterface
 {
+    use ChargesApiObjects;
     use ServesComputedList;
     use ValidatesSetArguments;
 
@@ -62,6 +64,11 @@ final class CalendarSchedulingNotificationSetMethod implements JmapMethodInterfa
         $notDestroyed = [];
         foreach ($destroy as $id) {
             if (! is_string($id) || $id === '') {
+                continue;
+            }
+            if (! $this->chargeApiObject($username)) {
+                $notDestroyed[$id] = self::budgetSpent();
+
                 continue;
             }
             try {

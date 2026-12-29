@@ -31,14 +31,17 @@ final class CalendarSchedulingInbox
 
     /**
      * The inbox now, in server order, and its state. Reading it drops cancelled and
-     * duplicate invitations, as the REST list did, so the state is read after.
+     * duplicate invitations, as the REST list did. The state is read first: an
+     * invitation that lands between the two reads is then in the list but not in the
+     * state, so the next push round rings for it. A state gone stale by that cleanup
+     * costs one more, correct `/changes`.
      *
      * @return array{state: string, list: list<array<string, mixed>>}
      */
     public function read(string $username): array
     {
-        $list = array_map(self::present(...), $this->notifications->list($username)['list']);
         $state = $this->state($username, $this->calendars->accessibleVeventInstances($username));
+        $list = array_map(self::present(...), $this->notifications->list($username)['list']);
         JmapSnapshotChanges::remember(self::TYPE, $username, $state, $list);
 
         return ['state' => $state, 'list' => $list];
