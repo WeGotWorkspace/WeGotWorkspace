@@ -92,6 +92,11 @@ export type MailSyncOptions = {
   now?: number;
   /** Fill pages this call may fetch; the next call goes on where this one stopped. */
   maxPages?: number;
+  /**
+   * The folders a call just before this one fetched, so a paced fill does not ask
+   * `Mailbox/get` again for every page (a page would cost three requests instead of two).
+   */
+  mailboxes?: JmapMailboxRecord[];
 };
 
 export type MailSyncResult = {
@@ -99,6 +104,8 @@ export type MailSyncResult = {
   changed: boolean;
   /** Nothing more to do now: the preview window is complete, or the server has to index more first. */
   done: boolean;
+  /** The folders this call worked with, to hand to the next call of the same fill. */
+  mailboxes: JmapMailboxRecord[];
 };
 
 /** Bring one mailbox's folders and previews in step with the server. */
@@ -109,9 +116,12 @@ export async function syncMailAccount(
   options: MailSyncOptions,
 ): Promise<MailSyncResult> {
   const accountId = account.id;
-  const folders = await call([["Mailbox/get", { accountId, ids: null }, "m"]]);
-  const mailboxes = answer<{ list: JmapMailboxRecord[] }>(folders, "m").list;
-  await replaceMailMailboxes(username, accountId, mailboxes);
+  let mailboxes = options.mailboxes;
+  if (!mailboxes) {
+    const folders = await call([["Mailbox/get", { accountId, ids: null }, "m"]]);
+    mailboxes = answer<{ list: JmapMailboxRecord[] }>(folders, "m").list;
+    await replaceMailMailboxes(username, accountId, mailboxes);
+  }
 
   const stored = await readMailAccount(username, accountId);
   const previews = options.windows.previews;
@@ -129,7 +139,7 @@ export async function syncMailAccount(
     const result = await applyChanges(username, accountId, call, state.emailState, cutoff);
     if (result !== null) {
       await writeMailAccount(username, { ...state, emailState: result.state });
-      return { changed: result.changed, done: true };
+      return { changed: result.changed, done: true, mailboxes };
     }
     // The server cannot say what changed since our state: fill again from the start.
     await clearMailEmails(username, accountId);
@@ -169,7 +179,7 @@ export async function syncMailAccount(
         // Every folder is filled.
         state = { account, previews, emailState: result.state, complete: true, fill: null };
         await writeMailAccount(username, state);
-        return { changed, done: true };
+        return { changed, done: true, mailboxes };
       }
       const step = await fillFolderPage(accountId, call, pick, cutoff);
       const kept = await putMailEmails(username, accountId, step.emails, cutoff);
@@ -177,7 +187,7 @@ export async function syncMailAccount(
       state = { ...state, fill: { ...fill, state: result.state, folder: step.folder } };
       await writeMailAccount(username, state);
       // The server did not index more mail and still has some: go on at the next sync.
-      if (step.stalled) return { changed, done: true };
+      if (step.stalled) return { changed, done: true, mailboxes };
       continue;
     }
     const page = await fillPage(accountId, call, fill, cutoff);
@@ -204,7 +214,7 @@ export async function syncMailAccount(
     };
     await writeMailAccount(username, state);
   }
-  return { changed, done: false };
+  return { changed, done: false, mailboxes };
 }
 
 function wider(

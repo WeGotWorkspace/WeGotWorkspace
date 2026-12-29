@@ -127,10 +127,17 @@ export function addMailContacts(
   }
 }
 
-/** One background request, paced browser-wide; a 429 slows every app down. */
-export async function paced<T>(priority: "first" | "bulk", task: () => Promise<T>): Promise<T> {
+/**
+ * Background work paced browser-wide, one slot per request it sends (`requests`); a 429 slows
+ * every app down.
+ */
+export async function paced<T>(
+  priority: "first" | "bulk",
+  task: () => Promise<T>,
+  requests = 1,
+): Promise<T> {
   const pacer = backgroundSyncPacer();
-  await pacer.acquire(undefined, priority);
+  for (let slot = 0; slot < requests; slot += 1) await pacer.acquire(undefined, priority);
   try {
     const out = await task();
     pacer.reportSuccess();

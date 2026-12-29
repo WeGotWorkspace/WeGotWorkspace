@@ -22,6 +22,7 @@ import {
   type MailWindows,
 } from "@/lib/offline/core/storage-policy";
 import { daysAgo, FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
+import type { JmapMailboxRecord } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
   countOutsideMailWindows,
   measureMailStore,
@@ -105,7 +106,7 @@ describe("mail mirror", () => {
     const result = await syncMailAccount(username, server.account, server.call, {
       windows: { previews: "1y", full: "1m" },
     });
-    expect(result).toEqual({ changed: true, done: true });
+    expect(result).toMatchObject({ changed: true, done: true });
     const stored = await readMailEmails(username, server.accountId);
     expect(stored.map((email) => email.id)).toEqual([recent.id]);
     expect(stored[0].keywords).toEqual({ $flagged: true });
@@ -328,6 +329,36 @@ describe("mail mirror", () => {
       expect(queries - before).toBeLessThanOrEqual(1);
     }
     expect(done).toBe(true);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
+  it("asks for the folders once per fill when each page hands them to the next (#3263)", async () => {
+    const server = new FakeMailServer();
+    for (let n = 0; n < MAIL_FILL_PAGE * 2 + 40; n++) server.add(daysAgo(n / 10));
+    server.indexNewest(MAIL_FILL_PAGE);
+    let folderAsks = 0;
+    let requests = 0;
+    const call: typeof server.call = (calls) => {
+      requests += 1;
+      if (calls.some(([name]) => name === "Mailbox/get")) folderAsks += 1;
+      return server.call(calls);
+    };
+    let mailboxes: JmapMailboxRecord[] | undefined;
+    let pages = 0;
+    for (let done = false; !done && pages < 50; pages++) {
+      const before = requests;
+      const result = await syncMailAccount(username, server.account, call, {
+        windows: ALL,
+        maxPages: 1,
+        mailboxes,
+      });
+      // Folders, changes, the page; with the folders known one less.
+      expect(requests - before).toBeLessThanOrEqual(3);
+      mailboxes = result.mailboxes;
+      done = result.done;
+    }
+    expect(folderAsks).toBe(1);
+    expect(pages).toBeGreaterThan(2);
     expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
   });
 

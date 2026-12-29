@@ -308,12 +308,22 @@ export function createMailJmapSource(
     for (const listener of listeners) listener(data);
   };
 
-  const syncAccount = (account: MailSessionAccount, maxPages: number) => {
+  const syncAccount = (
+    account: MailSessionAccount,
+    maxPages: number,
+    fill: { call?: MailJmapCall; mailboxes?: JmapMailboxRecord[] } = {},
+  ) => {
     const name = user();
     const previous = syncing.get(account.id) ?? Promise.resolve();
     const next = previous
       .catch(() => {})
-      .then(() => syncMailAccount(name, account, call, { windows: windowsOf(account), maxPages }));
+      .then(() =>
+        syncMailAccount(name, account, fill.call ?? call, {
+          windows: windowsOf(account),
+          maxPages,
+          mailboxes: fill.mailboxes,
+        }),
+      );
     syncing.set(account.id, next);
     return next;
   };
@@ -402,8 +412,25 @@ export function createMailJmapSource(
       };
       try {
         for (const state of [...accounts.values()]) {
+          // The folders once per run, not once per page: a page is then two requests, three
+          // when changes came in. The pacer counts requests, so each page first pays for what
+          // the page before it sent; one slot per page sent three times the budget (#3263: 80
+          // requests a minute from one idle tab).
+          let mailboxes: JmapMailboxRecord[] | undefined;
+          let sent = 1;
           for (let done = false; !done;) {
-            const result = await paced("first", () => syncAccount(state.account, 1));
+            const owed = sent;
+            sent = 0;
+            const counted: MailJmapCall = (calls) => {
+              sent += 1;
+              return call(calls);
+            };
+            const result = await paced(
+              "first",
+              () => syncAccount(state.account, 1, { call: counted, mailboxes }),
+              owed,
+            );
+            mailboxes = result.mailboxes;
             done = result.done;
             unshown ||= result.changed;
             if (unshown && (done || Date.now() - shownAt >= fillShowEveryMs)) await show();
