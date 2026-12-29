@@ -1,0 +1,1561 @@
+{
+  "pages": 250,
+  "pass": "profile",
+  "importOpen": {
+    "textMs": 20999,
+    "editableMs": 20999,
+    "pagesDoneMs": 49572,
+    "pages": 375,
+    "wallMs": 54756,
+    "longTasks": 15,
+    "longTaskMs": 48782,
+    "maxLongTaskMs": 14216,
+    "firstSaves": [],
+    "cpu": {
+      "busyMs": 49597,
+      "bySource": [
+        [
+          "npm:prosemirror-markdown",
+          20092
+        ],
+        [
+          "npm:tiptap-markdown",
+          8975
+        ],
+        [
+          "(native)",
+          6708
+        ],
+        [
+          "(garbage collector)",
+          4686
+        ],
+        [
+          "npm:prosemirror-view",
+          2721
+        ],
+        [
+          "(program)",
+          1580
+        ],
+        [
+          "npm:tiptap-pagination-plus",
+          695
+        ],
+        [
+          "npm:prosemirror-model",
+          656
+        ],
+        [
+          "text-editor-core/src/use-text-editor-fit-scale.ts",
+          506
+        ],
+        [
+          "npm:react-dom",
+          469
+        ],
+        [
+          "npm:yjs",
+          346
+        ],
+        [
+          "npm:@tiptap/core",
+          342
+        ],
+        [
+          "npm:markdown-it",
+          219
+        ],
+        [
+          "npm:@tiptap/y-tiptap",
+          217
+        ],
+        [
+          "npm:lib0",
+          160
+        ],
+        [
+          "npm:dexie",
+          158
+        ],
+        [
+          "app-sidebar/src/sidebar-status-bar.ts",
+          48
+        ],
+        [
+          "npm:react",
+          35
+        ],
+        [
+          "npm:@tanstack/router-core",
+          31
+        ],
+        [
+          "index-B2nr6JiX.js",
+          30
+        ],
+        [
+          "npm:prosemirror-state",
+          28
+        ],
+        [
+          "npm:tailwind-merge",
+          26
+        ],
+        [
+          "lib/collab/docs-collab-utils.ts",
+          24
+        ],
+        [
+          "npm:@tiptap/extension-table",
+          24
+        ],
+        [
+          "npm:prosemirror-tables",
+          23
+        ],
+        [
+          "npm:linkifyjs",
+          22
+        ],
+        [
+          "text-editor-extensions-DGM374Bh.js",
+          22
+        ],
+        [
+          "lib/api/wgw/send-api-request.ts",
+          21
+        ],
+        [
+          "notifications-core/src/notifications-provider.tsx",
+          19
+        ],
+        [
+          "npm:lucide-react",
+          17
+        ]
+      ],
+      "byFunction": [
+        [
+          "atBlank @ npm:prosemirror-markdown",
+          18998
+        ],
+        [
+          "normalizeInline @ npm:tiptap-markdown",
+          8449
+        ],
+        [
+          "getBoundingClientRect @ (native)",
+          6152
+        ],
+        [
+          "(garbage collector) @ (garbage collector)",
+          4686
+        ],
+        [
+          "from @ npm:prosemirror-view",
+          2402
+        ],
+        [
+          "(program) @ (program)",
+          1580
+        ],
+        [
+          "text @ npm:prosemirror-markdown",
+          738
+        ],
+        [
+          "apply @ text-editor-core/src/use-text-editor-fit-scale.ts",
+          506
+        ],
+        [
+          "refreshPage @ npm:tiptap-pagination-plus",
+          436
+        ],
+        [
+          "escapeHTML @ npm:tiptap-markdown",
+          202
+        ],
+        [
+          "pageBreakDefinition @ npm:tiptap-pagination-plus",
+          122
+        ],
+        [
+          "(anon) @ npm:@tiptap/core",
+          113
+        ],
+        [
+          "esc @ npm:prosemirror-markdown",
+          98
+        ],
+        [
+          "removeChild @ (native)",
+          94
+        ],
+        [
+          "nodesBetween @ npm:prosemirror-model",
+          91
+        ],
+        [
+          "progress @ npm:prosemirror-markdown",
+          91
+        ],
+        [
+          "(anon) @ npm:dexie",
+          83
+        ],
+        [
+          "render @ npm:tiptap-markdown",
+          79
+        ],
+        [
+          "forEach @ npm:prosemirror-model",
+          74
+        ],
+        [
+          "absolutePositionToRelativePosition @ npm:@tiptap/y-tiptap",
+          67
+        ],
+        [
+          "renderWithHooks @ npm:react-dom",
+          65
+        ],
+        [
+          "get nodeSize @ npm:prosemirror-model",
+          58
+        ],
+        [
+          "addTextNode @ npm:prosemirror-model",
+          56
+        ],
+        [
+          "(anon) @ npm:tiptap-markdown",
+          56
+        ],
+        [
+          "renderDescs @ npm:prosemirror-view",
+          54
+        ],
+        [
+          "focusPreventScroll @ npm:prosemirror-view",
+          52
+        ],
+        [
+          "commitBeforeMutationEffects @ npm:react-dom",
+          52
+        ],
+        [
+          "appendChild @ (native)",
+          50
+        ],
+        [
+          "getHeader @ npm:tiptap-pagination-plus",
+          50
+        ],
+        [
+          "renderSpec @ npm:prosemirror-model",
+          49
+        ]
+      ]
+    }
+  },
+  "copy": "/groups/team/Book Spike/run-profile883045-250.md",
+  "cold": {
+    "textMs": 85476,
+    "editorMs": 85476,
+    "editableMs": 85476,
+    "pagesDoneMs": 85476,
+    "pages": 377,
+    "wallMs": 92811,
+    "fcp": 1164,
+    "lcp": 1412,
+    "longTasks": 20,
+    "longTaskMs": 88204,
+    "maxLongTaskMs": 23884,
+    "sidecarReads": [
+      {
+        "bytes": 1090790,
+        "status": 200,
+        "ms": 114
+      },
+      {
+        "bytes": 807759,
+        "status": 200,
+        "ms": 160
+      },
+      {
+        "bytes": 1090790,
+        "status": 200,
+        "ms": 250
+      }
+    ],
+    "cpu": {
+      "busyMs": 89504,
+      "bySource": [
+        [
+          "npm:prosemirror-markdown",
+          37451
+        ],
+        [
+          "npm:tiptap-markdown",
+          15360
+        ],
+        [
+          "(native)",
+          14952
+        ],
+        [
+          "(garbage collector)",
+          9200
+        ],
+        [
+          "npm:prosemirror-view",
+          4233
+        ],
+        [
+          "(program)",
+          1890
+        ],
+        [
+          "npm:prosemirror-model",
+          1205
+        ],
+        [
+          "npm:tiptap-pagination-plus",
+          1077
+        ],
+        [
+          "text-editor-core/src/use-text-editor-fit-scale.ts",
+          759
+        ],
+        [
+          "npm:@tiptap/core",
+          688
+        ],
+        [
+          "npm:react-dom",
+          449
+        ],
+        [
+          "npm:yjs",
+          343
+        ],
+        [
+          "npm:@tiptap/y-tiptap",
+          287
+        ],
+        [
+          "npm:lib0",
+          216
+        ],
+        [
+          "npm:markdown-it",
+          139
+        ],
+        [
+          "npm:dexie",
+          96
+        ],
+        [
+          "npm:lucide-react",
+          57
+        ],
+        [
+          "text-editor-core/src/text-editor-image-node-view.ts",
+          45
+        ],
+        [
+          "npm:react",
+          40
+        ],
+        [
+          "npm:tiptap-track-changes",
+          31
+        ],
+        [
+          "text-editor-core/src/text-editor-comment-commands.ts",
+          30
+        ],
+        [
+          "lib/api/wgw/jwt-exp.ts",
+          30
+        ],
+        [
+          "npm:prosemirror-tables",
+          30
+        ],
+        [
+          "index-B2nr6JiX.js",
+          29
+        ],
+        [
+          "text-editor-core/src/text-editor-image-src.ts",
+          28
+        ]
+      ],
+      "byFunction": [
+        [
+          "atBlank @ npm:prosemirror-markdown",
+          35051
+        ],
+        [
+          "normalizeInline @ npm:tiptap-markdown",
+          14348
+        ],
+        [
+          "getBoundingClientRect @ (native)",
+          13765
+        ],
+        [
+          "(garbage collector) @ (garbage collector)",
+          9200
+        ],
+        [
+          "from @ npm:prosemirror-view",
+          3742
+        ],
+        [
+          "(program) @ (program)",
+          1890
+        ],
+        [
+          "text @ npm:prosemirror-markdown",
+          1435
+        ],
+        [
+          "apply @ text-editor-core/src/use-text-editor-fit-scale.ts",
+          759
+        ],
+        [
+          "refreshPage @ npm:tiptap-pagination-plus",
+          561
+        ],
+        [
+          "escapeHTML @ npm:tiptap-markdown",
+          416
+        ],
+        [
+          "getHTMLFromFragment @ npm:@tiptap/core",
+          305
+        ],
+        [
+          "progress @ npm:prosemirror-markdown",
+          298
+        ],
+        [
+          "esc @ npm:prosemirror-markdown",
+          254
+        ],
+        [
+          "pageBreakDefinition @ npm:tiptap-pagination-plus",
+          245
+        ],
+        [
+          "render @ npm:tiptap-markdown",
+          223
+        ],
+        [
+          "nodesBetween @ npm:prosemirror-model",
+          213
+        ],
+        [
+          "removeChild @ (native)",
+          196
+        ],
+        [
+          "forEach @ npm:prosemirror-model",
+          190
+        ],
+        [
+          "(anon) @ npm:@tiptap/core",
+          183
+        ],
+        [
+          "appendChild @ (native)",
+          155
+        ],
+        [
+          "focusPreventScroll @ npm:prosemirror-view",
+          138
+        ],
+        [
+          "fetch @ (native)",
+          125
+        ],
+        [
+          "(anon) @ npm:tiptap-markdown",
+          124
+        ],
+        [
+          "compareDeep @ npm:prosemirror-model",
+          115
+        ],
+        [
+          "get nodeSize @ npm:prosemirror-model",
+          114
+        ]
+      ]
+    }
+  },
+  "heapAfterOpenMb": 40.7,
+  "serialize": {
+    "getMarkdownMs": [
+      1120,
+      1306,
+      1059
+    ],
+    "markdownChars": 807759,
+    "markdownParseToHtmlMs": 137,
+    "getJsonMs": 13,
+    "docNodes": 792573
+  },
+  "warm": {
+    "textMs": 49814,
+    "editorMs": 49814,
+    "editableMs": 49814,
+    "pagesDoneMs": 70770,
+    "pages": 377,
+    "wallMs": 75378,
+    "fcp": 1688,
+    "lcp": 2720,
+    "longTasks": 17,
+    "longTaskMs": 69234,
+    "maxLongTaskMs": 23947,
+    "sidecarReads": [
+      {
+        "bytes": 807759,
+        "status": 200,
+        "ms": 140
+      },
+      {
+        "bytes": 1096346,
+        "status": 200,
+        "ms": 152
+      }
+    ],
+    "cpu": {
+      "busyMs": 71141,
+      "bySource": [
+        [
+          "npm:prosemirror-markdown",
+          29847
+        ],
+        [
+          "npm:tiptap-markdown",
+          12118
+        ],
+        [
+          "(native)",
+          10162
+        ],
+        [
+          "(garbage collector)",
+          7267
+        ],
+        [
+          "npm:prosemirror-view",
+          3566
+        ],
+        [
+          "(program)",
+          2141
+        ],
+        [
+          "npm:tiptap-pagination-plus",
+          1148
+        ],
+        [
+          "npm:prosemirror-model",
+          918
+        ],
+        [
+          "text-editor-core/src/use-text-editor-fit-scale.ts",
+          570
+        ],
+        [
+          "npm:react-dom",
+          548
+        ],
+        [
+          "npm:@tiptap/core",
+          511
+        ],
+        [
+          "npm:yjs",
+          279
+        ],
+        [
+          "npm:@tiptap/y-tiptap",
+          265
+        ],
+        [
+          "npm:dexie",
+          187
+        ],
+        [
+          "npm:lib0",
+          174
+        ],
+        [
+          "npm:markdown-it",
+          146
+        ],
+        [
+          "npm:react",
+          60
+        ],
+        [
+          "index-B2nr6JiX.js",
+          54
+        ],
+        [
+          "notifications-core/src/notifications-provider.tsx",
+          41
+        ],
+        [
+          "npm:@js-temporal/polyfill",
+          38
+        ],
+        [
+          "text-editor-core/src/text-editor-image-node-view.ts",
+          32
+        ],
+        [
+          "text-editor-core/src/text-editor-page-columns.ts",
+          31
+        ],
+        [
+          "lib/collab/docs-collab-utils.ts",
+          30
+        ],
+        [
+          "lib/api/wgw/jwt-exp.ts",
+          29
+        ],
+        [
+          "text-editor-core/src/text-editor-comment-commands.ts",
+          29
+        ]
+      ],
+      "byFunction": [
+        [
+          "atBlank @ npm:prosemirror-markdown",
+          27946
+        ],
+        [
+          "normalizeInline @ npm:tiptap-markdown",
+          11337
+        ],
+        [
+          "getBoundingClientRect @ (native)",
+          9053
+        ],
+        [
+          "(garbage collector) @ (garbage collector)",
+          7267
+        ],
+        [
+          "from @ npm:prosemirror-view",
+          3220
+        ],
+        [
+          "(program) @ (program)",
+          2141
+        ],
+        [
+          "text @ npm:prosemirror-markdown",
+          1083
+        ],
+        [
+          "refreshPage @ npm:tiptap-pagination-plus",
+          802
+        ],
+        [
+          "apply @ text-editor-core/src/use-text-editor-fit-scale.ts",
+          570
+        ],
+        [
+          "escapeHTML @ npm:tiptap-markdown",
+          336
+        ],
+        [
+          "appendChild @ (native)",
+          243
+        ],
+        [
+          "esc @ npm:prosemirror-markdown",
+          223
+        ],
+        [
+          "getHTMLFromFragment @ npm:@tiptap/core",
+          216
+        ],
+        [
+          "progress @ npm:prosemirror-markdown",
+          213
+        ],
+        [
+          "render @ npm:tiptap-markdown",
+          178
+        ],
+        [
+          "pageBreakDefinition @ npm:tiptap-pagination-plus",
+          172
+        ],
+        [
+          "nodesBetween @ npm:prosemirror-model",
+          163
+        ],
+        [
+          "forEach @ npm:prosemirror-model",
+          151
+        ],
+        [
+          "fetch @ (native)",
+          148
+        ],
+        [
+          "(anon) @ npm:@tiptap/core",
+          127
+        ],
+        [
+          "removeChild @ (native)",
+          125
+        ],
+        [
+          "render @ npm:prosemirror-markdown",
+          109
+        ],
+        [
+          "absolutePositionToRelativePosition @ npm:@tiptap/y-tiptap",
+          104
+        ],
+        [
+          "(anon) @ npm:tiptap-markdown",
+          100
+        ],
+        [
+          "get nodeSize @ npm:prosemirror-model",
+          97
+        ]
+      ]
+    }
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 6,
+      "p50": 16713.4,
+      "p75": 17205.5,
+      "p95": 17799.7,
+      "max": 17799.7,
+      "eventTimingOver16": 18,
+      "longTasks": 20,
+      "longTaskMs": 58300,
+      "maxLongTaskMs": 7082,
+      "cpu": {
+        "busyMs": 55651,
+        "bySource": [
+          [
+            "npm:prosemirror-markdown",
+            31449
+          ],
+          [
+            "npm:tiptap-markdown",
+            12600
+          ],
+          [
+            "(garbage collector)",
+            8017
+          ],
+          [
+            "npm:prosemirror-model",
+            791
+          ],
+          [
+            "(native)",
+            740
+          ],
+          [
+            "(program)",
+            545
+          ],
+          [
+            "npm:yjs",
+            248
+          ],
+          [
+            "npm:@tiptap/core",
+            224
+          ],
+          [
+            "npm:react-dom",
+            166
+          ],
+          [
+            "npm:prosemirror-view",
+            128
+          ],
+          [
+            "npm:markdown-it",
+            116
+          ],
+          [
+            "npm:lib0",
+            101
+          ],
+          [
+            "text-editor-core/src/text-editor-comment-commands.ts",
+            72
+          ],
+          [
+            "npm:@tiptap/y-tiptap",
+            64
+          ],
+          [
+            "docs-core/src/collab/docs-collab-workspace-utils.ts",
+            40
+          ],
+          [
+            "docs-core/src/docs-outline-sidebar.tsx",
+            36
+          ],
+          [
+            "lib/api/wgw/jwt-exp.ts",
+            21
+          ],
+          [
+            "npm:tiptap-track-changes",
+            19
+          ],
+          [
+            "npm:react",
+            16
+          ],
+          [
+            "npm:tiptap-pagination-plus",
+            16
+          ],
+          [
+            "text-editor-core/docs-collab/docs-rtc-session.ts",
+            13
+          ],
+          [
+            "text-editor-core/src/text-editor-image-src.ts",
+            13
+          ],
+          [
+            "text-editor-core/src/text-editor-image-node-view.ts",
+            12
+          ],
+          [
+            "text-editor-core/src/text-editor-image-extension.ts",
+            11
+          ],
+          [
+            "npm:lucide-react",
+            10
+          ],
+          [
+            "npm:y-protocols",
+            9
+          ],
+          [
+            "npm:use-sync-external-store",
+            9
+          ],
+          [
+            "text-editor-core/src/text-editor-track-changes.ts",
+            8
+          ],
+          [
+            "npm:@radix-ui/react-context",
+            8
+          ],
+          [
+            "docs-core/src/collab/docs-collab-review/docs-collab-review-markers.tsx",
+            8
+          ]
+        ],
+        "byFunction": [
+          [
+            "atBlank @ npm:prosemirror-markdown",
+            29506
+          ],
+          [
+            "normalizeInline @ npm:tiptap-markdown",
+            11944
+          ],
+          [
+            "(garbage collector) @ (garbage collector)",
+            8017
+          ],
+          [
+            "text @ npm:prosemirror-markdown",
+            1158
+          ],
+          [
+            "(program) @ (program)",
+            545
+          ],
+          [
+            "nodesBetween @ npm:prosemirror-model",
+            308
+          ],
+          [
+            "escapeHTML @ npm:tiptap-markdown",
+            295
+          ],
+          [
+            "esc @ npm:prosemirror-markdown",
+            255
+          ],
+          [
+            "progress @ npm:prosemirror-markdown",
+            241
+          ],
+          [
+            "createHTMLDocument @ (native)",
+            153
+          ],
+          [
+            "render @ npm:tiptap-markdown",
+            150
+          ],
+          [
+            "forEach @ npm:prosemirror-model",
+            134
+          ],
+          [
+            "appendChild @ (native)",
+            100
+          ],
+          [
+            "getBoundingClientRect @ (native)",
+            86
+          ],
+          [
+            "get nodeSize @ npm:prosemirror-model",
+            86
+          ],
+          [
+            "(anon) @ npm:tiptap-markdown",
+            77
+          ],
+          [
+            "render @ npm:prosemirror-markdown",
+            69
+          ],
+          [
+            "commitBeforeMutationEffects @ npm:react-dom",
+            69
+          ],
+          [
+            "(anon) @ npm:@tiptap/core",
+            68
+          ],
+          [
+            "decode @ (native)",
+            66
+          ],
+          [
+            "(anon) @ text-editor-core/src/text-editor-comment-commands.ts",
+            61
+          ],
+          [
+            "isPunctChar @ npm:markdown-it",
+            55
+          ],
+          [
+            "setAttribute @ (native)",
+            53
+          ],
+          [
+            "(anon) @ npm:prosemirror-markdown",
+            52
+          ],
+          [
+            "renderSpec @ npm:prosemirror-model",
+            49
+          ],
+          [
+            "getHTMLFromFragment @ npm:@tiptap/core",
+            48
+          ],
+          [
+            "close @ npm:prosemirror-markdown",
+            47
+          ],
+          [
+            "createTextNode @ (native)",
+            42
+          ],
+          [
+            "encodeInto @ (native)",
+            41
+          ],
+          [
+            "countWords @ docs-core/src/collab/docs-collab-workspace-utils.ts",
+            40
+          ]
+        ]
+      }
+    },
+    {
+      "where": "middle",
+      "keys": 6,
+      "p50": 14078.9,
+      "p75": 14351.7,
+      "p95": 14502,
+      "max": 14502,
+      "eventTimingOver16": 18,
+      "longTasks": 16,
+      "longTaskMs": 45936,
+      "maxLongTaskMs": 5993,
+      "cpu": {
+        "busyMs": 45704,
+        "bySource": [
+          [
+            "npm:prosemirror-markdown",
+            26569
+          ],
+          [
+            "npm:tiptap-markdown",
+            10788
+          ],
+          [
+            "(garbage collector)",
+            6290
+          ],
+          [
+            "(native)",
+            498
+          ],
+          [
+            "npm:prosemirror-model",
+            470
+          ],
+          [
+            "(program)",
+            343
+          ],
+          [
+            "npm:yjs",
+            147
+          ],
+          [
+            "npm:react-dom",
+            131
+          ],
+          [
+            "npm:@tiptap/core",
+            83
+          ],
+          [
+            "npm:@tiptap/y-tiptap",
+            58
+          ],
+          [
+            "npm:prosemirror-view",
+            53
+          ],
+          [
+            "docs-core/src/collab/docs-collab-workspace-utils.ts",
+            39
+          ],
+          [
+            "npm:markdown-it",
+            36
+          ],
+          [
+            "npm:lib0",
+            36
+          ],
+          [
+            "text-editor-core/src/text-editor-comment-commands.ts",
+            30
+          ],
+          [
+            "text-editor-core/src/text-editor-image-src.ts",
+            13
+          ],
+          [
+            "npm:tiptap-track-changes",
+            12
+          ],
+          [
+            "npm:tiptap-pagination-plus",
+            11
+          ],
+          [
+            "text-editor-core/src/text-editor-image-node-view.ts",
+            9
+          ],
+          [
+            "docs-core/src/docs-outline-sidebar.tsx",
+            5
+          ],
+          [
+            "npm:react",
+            5
+          ],
+          [
+            "docs-core/src/collab/docs-collab-review/docs-collab-review-markers.tsx",
+            5
+          ],
+          [
+            "npm:dexie",
+            5
+          ],
+          [
+            "text-editor-core/src/text-editor-page-columns.ts",
+            4
+          ],
+          [
+            "npm:@radix-ui/react-slot",
+            3
+          ],
+          [
+            "npm:lucide-react",
+            3
+          ],
+          [
+            "npm:linkifyjs",
+            3
+          ],
+          [
+            "docs-core/src/docs-outline.ts",
+            2
+          ],
+          [
+            "text-editor-core/src/text-editor-page-break-fill.ts",
+            2
+          ],
+          [
+            "text-editor-core/src/text-editor-extensions.ts",
+            2
+          ]
+        ],
+        "byFunction": [
+          [
+            "atBlank @ npm:prosemirror-markdown",
+            25279
+          ],
+          [
+            "normalizeInline @ npm:tiptap-markdown",
+            10407
+          ],
+          [
+            "(garbage collector) @ (garbage collector)",
+            6290
+          ],
+          [
+            "text @ npm:prosemirror-markdown",
+            945
+          ],
+          [
+            "(program) @ (program)",
+            343
+          ],
+          [
+            "nodesBetween @ npm:prosemirror-model",
+            195
+          ],
+          [
+            "escapeHTML @ npm:tiptap-markdown",
+            177
+          ],
+          [
+            "createHTMLDocument @ (native)",
+            134
+          ],
+          [
+            "progress @ npm:prosemirror-markdown",
+            131
+          ],
+          [
+            "esc @ npm:prosemirror-markdown",
+            103
+          ],
+          [
+            "getBoundingClientRect @ (native)",
+            77
+          ],
+          [
+            "appendChild @ (native)",
+            71
+          ],
+          [
+            "forEach @ npm:prosemirror-model",
+            61
+          ],
+          [
+            "get nodeSize @ npm:prosemirror-model",
+            58
+          ],
+          [
+            "commitBeforeMutationEffects @ npm:react-dom",
+            55
+          ],
+          [
+            "render @ npm:tiptap-markdown",
+            52
+          ],
+          [
+            "getMarkTags @ npm:tiptap-markdown",
+            50
+          ],
+          [
+            "(anon) @ npm:@tiptap/core",
+            47
+          ],
+          [
+            "countWords @ docs-core/src/collab/docs-collab-workspace-utils.ts",
+            39
+          ],
+          [
+            "(anon) @ npm:tiptap-markdown",
+            37
+          ],
+          [
+            "renderSpec @ npm:prosemirror-model",
+            32
+          ],
+          [
+            "serializeMark @ npm:prosemirror-model",
+            28
+          ],
+          [
+            "render @ npm:prosemirror-markdown",
+            26
+          ],
+          [
+            "(anon) @ text-editor-core/src/text-editor-comment-commands.ts",
+            26
+          ],
+          [
+            "encodeInto @ (native)",
+            26
+          ],
+          [
+            "get isLeaf @ npm:prosemirror-model",
+            25
+          ],
+          [
+            "setAttribute @ (native)",
+            25
+          ],
+          [
+            "isPunctChar @ npm:markdown-it",
+            24
+          ],
+          [
+            "markString @ npm:tiptap-markdown",
+            24
+          ],
+          [
+            "querySelectorAll @ (native)",
+            23
+          ]
+        ]
+      }
+    },
+    {
+      "where": "end",
+      "keys": 6,
+      "p50": 12416.1,
+      "p75": 12472.9,
+      "p95": 12913.1,
+      "max": 12913.1,
+      "eventTimingOver16": 18,
+      "longTasks": 17,
+      "longTaskMs": 40862,
+      "maxLongTaskMs": 5534,
+      "cpu": {
+        "busyMs": 40712,
+        "bySource": [
+          [
+            "npm:prosemirror-markdown",
+            23130
+          ],
+          [
+            "npm:tiptap-markdown",
+            9522
+          ],
+          [
+            "(garbage collector)",
+            5576
+          ],
+          [
+            "npm:prosemirror-model",
+            1198
+          ],
+          [
+            "(native)",
+            398
+          ],
+          [
+            "(program)",
+            328
+          ],
+          [
+            "npm:react-dom",
+            109
+          ],
+          [
+            "npm:@tiptap/core",
+            63
+          ],
+          [
+            "npm:@tiptap/y-tiptap",
+            60
+          ],
+          [
+            "npm:yjs",
+            60
+          ],
+          [
+            "docs-core/src/collab/docs-collab-workspace-utils.ts",
+            41
+          ],
+          [
+            "npm:prosemirror-view",
+            31
+          ],
+          [
+            "text-editor-core/src/text-editor-comment-commands.ts",
+            30
+          ],
+          [
+            "npm:markdown-it",
+            21
+          ],
+          [
+            "npm:lib0",
+            20
+          ],
+          [
+            "text-editor-core/src/text-editor-image-src.ts",
+            12
+          ],
+          [
+            "npm:prosemirror-state",
+            10
+          ],
+          [
+            "npm:tiptap-pagination-plus",
+            7
+          ],
+          [
+            "npm:tiptap-track-changes",
+            6
+          ],
+          [
+            "npm:lucide-react",
+            5
+          ],
+          [
+            "npm:react",
+            5
+          ],
+          [
+            "npm:@radix-ui/react-slot",
+            4
+          ],
+          [
+            "docs-core/src/docs-outline.ts",
+            4
+          ],
+          [
+            "docs-core/src/docs-outline-sidebar.tsx",
+            4
+          ],
+          [
+            "npm:@tiptap/extension-table",
+            4
+          ],
+          [
+            "text-editor-core/src/text-editor-image-node-view.ts",
+            3
+          ],
+          [
+            "npm:@tiptap/extensions",
+            3
+          ],
+          [
+            "lib/use-stable-items.ts",
+            3
+          ],
+          [
+            "text-editor-core/src/text-editor-page-columns.ts",
+            3
+          ],
+          [
+            "lib/api/wgw/jwt-exp.ts",
+            3
+          ]
+        ],
+        "byFunction": [
+          [
+            "atBlank @ npm:prosemirror-markdown",
+            21999
+          ],
+          [
+            "normalizeInline @ npm:tiptap-markdown",
+            9208
+          ],
+          [
+            "(garbage collector) @ (garbage collector)",
+            5576
+          ],
+          [
+            "text @ npm:prosemirror-markdown",
+            856
+          ],
+          [
+            "forEach @ npm:prosemirror-model",
+            773
+          ],
+          [
+            "(program) @ (program)",
+            328
+          ],
+          [
+            "nodesBetween @ npm:prosemirror-model",
+            192
+          ],
+          [
+            "escapeHTML @ npm:tiptap-markdown",
+            160
+          ],
+          [
+            "progress @ npm:prosemirror-markdown",
+            107
+          ],
+          [
+            "createHTMLDocument @ (native)",
+            101
+          ],
+          [
+            "esc @ npm:prosemirror-markdown",
+            89
+          ],
+          [
+            "getBoundingClientRect @ (native)",
+            68
+          ],
+          [
+            "commitBeforeMutationEffects @ npm:react-dom",
+            62
+          ],
+          [
+            "get nodeSize @ npm:prosemirror-model",
+            62
+          ],
+          [
+            "appendChild @ (native)",
+            61
+          ],
+          [
+            "render @ npm:tiptap-markdown",
+            46
+          ],
+          [
+            "serializeMark @ npm:prosemirror-model",
+            42
+          ],
+          [
+            "countWords @ docs-core/src/collab/docs-collab-workspace-utils.ts",
+            41
+          ],
+          [
+            "getMarkTags @ npm:tiptap-markdown",
+            36
+          ],
+          [
+            "(anon) @ npm:@tiptap/core",
+            32
+          ],
+          [
+            "setAttribute @ (native)",
+            32
+          ],
+          [
+            "renderSpec @ npm:prosemirror-model",
+            31
+          ],
+          [
+            "(anon) @ text-editor-core/src/text-editor-comment-commands.ts",
+            28
+          ],
+          [
+            "get isLeaf @ npm:prosemirror-model",
+            28
+          ],
+          [
+            "querySelector @ (native)",
+            24
+          ],
+          [
+            "querySelectorAll @ (native)",
+            22
+          ],
+          [
+            "render @ npm:prosemirror-markdown",
+            21
+          ],
+          [
+            "markString @ npm:tiptap-markdown",
+            21
+          ],
+          [
+            "(anon) @ npm:tiptap-markdown",
+            20
+          ],
+          [
+            "createElement @ (native)",
+            18
+          ]
+        ]
+      }
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 172,
+    "saves": [
+      {
+        "at": 1798563124587,
+        "bytes": 1904214,
+        "documentLen": 807765,
+        "yjsLen": 1096408,
+        "status": 200,
+        "ms": 801
+      },
+      {
+        "at": 1798563179216,
+        "bytes": 1904236,
+        "documentLen": 807771,
+        "yjsLen": 1096424,
+        "status": 200,
+        "ms": 687
+      },
+      {
+        "at": 1798563227414,
+        "bytes": 1904258,
+        "documentLen": 807777,
+        "yjsLen": 1096440,
+        "status": 200,
+        "ms": 642
+      }
+    ],
+    "serverMs": [
+      880,
+      653.7,
+      622.8,
+      579.6,
+      159,
+      535.9
+    ]
+  },
+  "bodySync": true
+}

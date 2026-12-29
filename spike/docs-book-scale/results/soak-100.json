@@ -1,0 +1,84 @@
+{
+  "pages": 100,
+  "soakS": 600,
+  "keys": 774,
+  "saves": 127,
+  "savedMb": 92.9,
+  "samples": [
+    {
+      "s": 0,
+      "heapMb": 25.9,
+      "domNodes": 8166
+    },
+    {
+      "s": 60,
+      "keys": 90,
+      "saves": 17,
+      "heapMb": 32,
+      "domNodes": 13203
+    },
+    {
+      "s": 120,
+      "keys": 162,
+      "saves": 31,
+      "heapMb": 30.1,
+      "domNodes": 8165
+    },
+    {
+      "s": 180,
+      "keys": 252,
+      "saves": 46,
+      "heapMb": 34.3,
+      "domNodes": 13203
+    },
+    {
+      "s": 240,
+      "keys": 330,
+      "saves": 62,
+      "heapMb": 34.6,
+      "domNodes": 13203
+    },
+    {
+      "s": 300,
+      "keys": 408,
+      "saves": 74,
+      "heapMb": 35,
+      "domNodes": 13203
+    },
+    {
+      "s": 360,
+      "keys": 480,
+      "saves": 83,
+      "heapMb": 32.8,
+      "domNodes": 8165
+    },
+    {
+      "s": 420,
+      "keys": 552,
+      "saves": 94,
+      "heapMb": 33.2,
+      "domNodes": 8165
+    },
+    {
+      "s": 480,
+      "keys": 630,
+      "saves": 108,
+      "heapMb": 36.3,
+      "domNodes": 13203
+    },
+    {
+      "s": 540,
+      "keys": 702,
+      "saves": 117,
+      "heapMb": 36.1,
+      "domNodes": 13215
+    },
+    {
+      "s": 600,
+      "keys": 774,
+      "saves": 127,
+      "heapMb": 33.6,
+      "domNodes": 8177
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "pages": 100,
+  "idleAfterOpen20s": {
+    "full": 5,
+    "partial": 0,
+    "editors": 0,
+    "by": {
+      "getTextEditorContent < getAcceptedTextEditorContent": 1,
+      "getTextEditorContent < getAcceptedTextEditorContent < readContentFromYDoc < markdownForSave": 1,
+      "getTextEditorContent < getAcceptedTextEditorContent < Module.readContentFromYDoc < noteSidecarBase": 3
+    }
+  },
+  "caretMoveOnly": {
+    "full": 3,
+    "partial": 0,
+    "by": {
+      "getTextEditorContent < getAcceptedTextEditorContent < Editor.updateFromEditor < Editor.emit": 3
+    }
+  },
+  "keys": 5,
+  "typing": {
+    "full": 47,
+    "partial": 0,
+    "by": {
+      "getTextEditorContent < getAcceptedTextEditorContent < Editor.updateFromEditor < Editor.emit": 15,
+      "getTextEditorContent < getAcceptedTextEditorContent < Editor.onUpdate": 10,
+      "getTextEditorContent < getAcceptedTextEditorContent < current < collabSaveBody": 5,
+      "getTextEditorContent < getAcceptedTextEditorContent < readContentFromYDoc < markdownForSave": 10,
+      "getTextEditorContent < getAcceptedTextEditorContent": 5,
+      "getTextEditorContent < getAcceptedTextEditorContent < Module.readContentFromYDoc < noteSidecarBase": 2
+    }
+  },
+  "perKey": 9.4,
+  "next8sIncludingSave": {
+    "full": 0,
+    "partial": 0,
+    "by": {}
+  }
+}

@@ -1,0 +1,254 @@
+{
+  "peers": 5,
+  "pages": 100,
+  "typeS": 60,
+  "users": [
+    "spike01",
+    "spike02",
+    "spike03",
+    "spike04",
+    "spike05"
+  ],
+  "copy": "/groups/team/Book Spike/run-collab5x823424-100.md",
+  "markers": 9,
+  "perPeer": [
+    {
+      "user": "spike01",
+      "joinEditableMs": 10487,
+      "keys": 50,
+      "keyP50": 47797.2,
+      "keyP95": 52566.8,
+      "keyMax": 52733.7,
+      "remoteSeen": 7,
+      "remoteP50": 47375,
+      "remoteP95": 48672,
+      "remoteMax": 48672,
+      "cpuShare": 0.97,
+      "scriptShare": 0.92,
+      "layoutShare": 0,
+      "heapBeforeMb": 27.3,
+      "heapAfterMb": 31.7
+    },
+    {
+      "user": "spike02",
+      "joinEditableMs": 8557,
+      "keys": 50,
+      "keyP50": 54049.1,
+      "keyP95": 55146.4,
+      "keyMax": 55363.5,
+      "remoteSeen": 7,
+      "remoteP50": 52516,
+      "remoteP95": 53021,
+      "remoteMax": 53021,
+      "cpuShare": 0.97,
+      "scriptShare": 0.93,
+      "layoutShare": 0,
+      "heapBeforeMb": 26,
+      "heapAfterMb": 32.2
+    },
+    {
+      "user": "spike03",
+      "joinEditableMs": 9407,
+      "keys": 50,
+      "keyP50": 47072.7,
+      "keyP95": 51819.1,
+      "keyMax": 52140.3,
+      "remoteSeen": 7,
+      "remoteP50": 45455,
+      "remoteP95": 49977,
+      "remoteMax": 49977,
+      "cpuShare": 0.97,
+      "scriptShare": 0.93,
+      "layoutShare": 0.01,
+      "heapBeforeMb": 25.7,
+      "heapAfterMb": 35.4
+    },
+    {
+      "user": "spike04",
+      "joinEditableMs": 11845,
+      "keys": 43,
+      "keyP50": 61985.5,
+      "keyP95": 69416.2,
+      "keyMax": 69721.3,
+      "remoteSeen": 8,
+      "remoteP50": 65474,
+      "remoteP95": 67156,
+      "remoteMax": 67156,
+      "cpuShare": 0.97,
+      "scriptShare": 0.93,
+      "layoutShare": 0.01,
+      "heapBeforeMb": 25.6,
+      "heapAfterMb": 31.4
+    },
+    {
+      "user": "spike05",
+      "joinEditableMs": 9569,
+      "keys": 50,
+      "keyP50": 58132.7,
+      "keyP95": 66039.1,
+      "keyMax": 66303.1,
+      "remoteSeen": 7,
+      "remoteP50": 56293,
+      "remoteP95": 63850,
+      "remoteMax": 63850,
+      "cpuShare": 0.98,
+      "scriptShare": 0.93,
+      "layoutShare": 0,
+      "heapBeforeMb": 25.4,
+      "heapAfterMb": 31.2
+    }
+  ],
+  "lateJoin": {
+    "user": "spike06",
+    "editableMs": 16154,
+    "heapMb": 26.2
+  },
+  "phases": [
+    {
+      "name": "join:start",
+      "at": 1798565825.025
+    },
+    {
+      "name": "join:all-editable",
+      "at": 1798565876.04
+    },
+    {
+      "name": "settle:end",
+      "at": 1798565906.04
+    },
+    {
+      "name": "type:start",
+      "at": 1798565910.958
+    },
+    {
+      "name": "type:end",
+      "at": 1798565979.098
+    },
+    {
+      "name": "rest:start",
+      "at": 1798566045.716
+    },
+    {
+      "name": "rest:end",
+      "at": 1798566065.719
+    },
+    {
+      "name": "late-join:start",
+      "at": 1798566065.719
+    },
+    {
+      "name": "late-join:editable",
+      "at": 1798566082.222
+    },
+    {
+      "name": "end",
+      "at": 1798566116.646
+    }
+  ],
+  "requests": [
+    {
+      "phase": "join",
+      "minutes": 0.85,
+      "people": 5,
+      "requests": 411,
+      "perPersonPerMin": 96.7,
+      "putsPerMin": 1.2,
+      "put412PerMin": 0,
+      "putBytesPerMin": 901154,
+      "phpSPerMin": 25.1,
+      "byKindPerMin": {
+        "other": 144.7,
+        "presence room": 149.4,
+        "jmap": 67,
+        "push": 50.6,
+        "collab GET": 14.1,
+        "doc room": 56.5,
+        "collab PUT": 1.2
+      }
+    },
+    {
+      "phase": "settle",
+      "minutes": 0.5,
+      "people": 5,
+      "requests": 108,
+      "perPersonPerMin": 43.2,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 7.4,
+      "byKindPerMin": {
+        "presence room": 62,
+        "doc room": 52,
+        "jmap": 4,
+        "other": 4,
+        "push": 94
+      }
+    },
+    {
+      "phase": "typing",
+      "minutes": 1.14,
+      "people": 1,
+      "requests": 1,
+      "perPersonPerMin": 0.9,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 0.1,
+      "byKindPerMin": {
+        "push": 0.9
+      }
+    },
+    {
+      "phase": "rest",
+      "minutes": 0.33,
+      "people": 5,
+      "requests": 133,
+      "perPersonPerMin": 79.8,
+      "putsPerMin": 6,
+      "put412PerMin": 3,
+      "putBytesPerMin": 4601409,
+      "phpSPerMin": 17.2,
+      "byKindPerMin": {
+        "doc room": 93,
+        "jmap": 33,
+        "other": 45,
+        "presence room": 132,
+        "collab PUT": 6,
+        "push": 90
+      }
+    },
+    {
+      "phase": "late join",
+      "minutes": 0.28,
+      "people": 6,
+      "requests": 98,
+      "perPersonPerMin": 59.4,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 19.5,
+      "byKindPerMin": {
+        "collab GET": 14.5,
+        "other": 69.1,
+        "jmap": 21.8,
+        "push": 83.6,
+        "presence room": 141.8,
+        "doc room": 25.4
+      }
+    }
+  ],
+  "server": {
+    "join": {
+      "cpuShare": 0.38,
+      "rssMbMax": 490
+    },
+    "typing": {
+      "cpuShare": 0.02,
+      "rssMbMax": 487
+    },
+    "lateJoin": {
+      "cpuShare": 0.2,
+      "rssMbMax": 487
+    }
+  }
+}

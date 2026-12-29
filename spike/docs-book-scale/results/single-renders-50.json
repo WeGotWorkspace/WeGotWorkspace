@@ -1,0 +1,366 @@
+{
+  "pages": 50,
+  "pass": "renders",
+  "copy": "/groups/team/Book Spike/run-renders700424-50.md",
+  "cold": {
+    "textMs": 4895,
+    "editorMs": 4895,
+    "editableMs": 4895,
+    "pagesDoneMs": 5340,
+    "pages": 76,
+    "wallMs": 8449,
+    "fcp": 912,
+    "lcp": 1112,
+    "longTasks": 12,
+    "longTaskMs": 4341,
+    "maxLongTaskMs": 1502,
+    "sidecarReads": [
+      {
+        "bytes": 162493,
+        "status": 200,
+        "ms": 104
+      },
+      {
+        "bytes": 219063,
+        "status": 200,
+        "ms": 104
+      },
+      {
+        "bytes": 219063,
+        "status": 200,
+        "ms": 177
+      }
+    ]
+  },
+  "heapAfterOpenMb": 22.1,
+  "serialize": {
+    "getMarkdownMs": [
+      62,
+      15,
+      11
+    ],
+    "markdownChars": 162493,
+    "markdownParseToHtmlMs": 25,
+    "getJsonMs": 2,
+    "docNodes": 159259
+  },
+  "warm": {
+    "textMs": 2222,
+    "editorMs": 2222,
+    "editableMs": 2222,
+    "pagesDoneMs": 3296,
+    "pages": 76,
+    "wallMs": 6587,
+    "fcp": 676,
+    "lcp": 2192,
+    "longTasks": 9,
+    "longTaskMs": 2869,
+    "maxLongTaskMs": 974,
+    "sidecarReads": [
+      {
+        "bytes": 220085,
+        "status": 200,
+        "ms": 64
+      },
+      {
+        "bytes": 162493,
+        "status": 200,
+        "ms": 67
+      }
+    ]
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 20,
+      "p50": 93.7,
+      "p75": 96.4,
+      "p95": 116.7,
+      "max": 116.7,
+      "eventTimingOver16": 40,
+      "longTasks": 22,
+      "longTaskMs": 1571,
+      "maxLongTaskMs": 91,
+      "rendersPerKey": 922,
+      "commitsPerKey": 3,
+      "topRendered": [
+        [
+          "?",
+          6216
+        ],
+        [
+          "Presence",
+          1011
+        ],
+        [
+          "Popper",
+          759
+        ],
+        [
+          "PopperProvider",
+          759
+        ],
+        [
+          "PopperAnchor",
+          759
+        ],
+        [
+          "ReviewMarkerDot",
+          610
+        ],
+        [
+          "TooltipProvider",
+          570
+        ],
+        [
+          "Tooltip",
+          528
+        ],
+        [
+          "TooltipTrigger",
+          528
+        ],
+        [
+          "TooltipPortal",
+          528
+        ],
+        [
+          "TooltipPortalProvider",
+          528
+        ],
+        [
+          "IconButton2",
+          462
+        ],
+        [
+          "DropdownMenu",
+          336
+        ],
+        [
+          "MenuProvider",
+          336
+        ],
+        [
+          "FormatBarIconButton",
+          315
+        ]
+      ]
+    },
+    {
+      "where": "middle",
+      "keys": 20,
+      "p50": 110.4,
+      "p75": 119.1,
+      "p95": 128.7,
+      "max": 128.7,
+      "eventTimingOver16": 45,
+      "longTasks": 22,
+      "longTaskMs": 1802,
+      "maxLongTaskMs": 100,
+      "rendersPerKey": 984,
+      "commitsPerKey": 3.1,
+      "topRendered": [
+        [
+          "?",
+          6647
+        ],
+        [
+          "Presence",
+          1084
+        ],
+        [
+          "Popper",
+          814
+        ],
+        [
+          "PopperProvider",
+          814
+        ],
+        [
+          "PopperAnchor",
+          814
+        ],
+        [
+          "ReviewMarkerDot",
+          620
+        ],
+        [
+          "TooltipProvider",
+          616
+        ],
+        [
+          "Tooltip",
+          572
+        ],
+        [
+          "TooltipTrigger",
+          572
+        ],
+        [
+          "TooltipPortal",
+          572
+        ],
+        [
+          "TooltipPortalProvider",
+          572
+        ],
+        [
+          "IconButton2",
+          484
+        ],
+        [
+          "DropdownMenu",
+          352
+        ],
+        [
+          "MenuProvider",
+          352
+        ],
+        [
+          "FormatBarIconButton",
+          330
+        ]
+      ]
+    },
+    {
+      "where": "end",
+      "keys": 20,
+      "p50": 125.1,
+      "p75": 130.3,
+      "p95": 166.5,
+      "max": 166.5,
+      "eventTimingOver16": 44,
+      "longTasks": 22,
+      "longTaskMs": 1975,
+      "maxLongTaskMs": 127,
+      "rendersPerKey": 984,
+      "commitsPerKey": 3.1,
+      "topRendered": [
+        [
+          "?",
+          6647
+        ],
+        [
+          "Presence",
+          1084
+        ],
+        [
+          "Popper",
+          814
+        ],
+        [
+          "PopperProvider",
+          814
+        ],
+        [
+          "PopperAnchor",
+          814
+        ],
+        [
+          "ReviewMarkerDot",
+          620
+        ],
+        [
+          "TooltipProvider",
+          616
+        ],
+        [
+          "Tooltip",
+          572
+        ],
+        [
+          "TooltipTrigger",
+          572
+        ],
+        [
+          "TooltipPortal",
+          572
+        ],
+        [
+          "TooltipPortalProvider",
+          572
+        ],
+        [
+          "IconButton2",
+          484
+        ],
+        [
+          "DropdownMenu",
+          352
+        ],
+        [
+          "MenuProvider",
+          352
+        ],
+        [
+          "FormatBarIconButton",
+          330
+        ]
+      ]
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 24,
+    "saves": [
+      {
+        "at": 1798568721909,
+        "bytes": 382708,
+        "documentLen": 162510,
+        "yjsLen": 220158,
+        "status": 200,
+        "ms": 109
+      },
+      {
+        "at": 1798568724404,
+        "bytes": 382714,
+        "documentLen": 162513,
+        "yjsLen": 220161,
+        "status": 200,
+        "ms": 94
+      },
+      {
+        "at": 1798568727868,
+        "bytes": 382792,
+        "documentLen": 162529,
+        "yjsLen": 220223,
+        "status": 200,
+        "ms": 135
+      },
+      {
+        "at": 1798568730623,
+        "bytes": 382800,
+        "documentLen": 162533,
+        "yjsLen": 220227,
+        "status": 200,
+        "ms": 115
+      },
+      {
+        "at": 1798568734098,
+        "bytes": 382840,
+        "documentLen": 162548,
+        "yjsLen": 220252,
+        "status": 200,
+        "ms": 102
+      },
+      {
+        "at": 1798568737064,
+        "bytes": 382850,
+        "documentLen": 162553,
+        "yjsLen": 220257,
+        "status": 200,
+        "ms": 98
+      }
+    ],
+    "serverMs": [
+      97,
+      76.7,
+      119.4,
+      99.1,
+      97.6,
+      112.9,
+      87.4,
+      122.7,
+      80.3
+    ]
+  }
+}

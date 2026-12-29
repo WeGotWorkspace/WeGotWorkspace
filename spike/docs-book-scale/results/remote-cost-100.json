@@ -1,0 +1,17 @@
+{
+  "pages": 100,
+  "keysTypedByA": 20,
+  "typedMs": 20018,
+  "windowS": 40,
+  "watcher": {
+    "busyS": 12.2,
+    "remoteTransactions": 20,
+    "wholeDocSerialisations": 61,
+    "busyMsPerRemoteTransaction": 611,
+    "busyMsPerKeyOfA": 611
+  },
+  "typist": {
+    "busyS": 19.3,
+    "busyMsPerKey": 965
+  }
+}

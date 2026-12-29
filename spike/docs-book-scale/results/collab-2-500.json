@@ -1,0 +1,200 @@
+{
+  "peers": 2,
+  "pages": 500,
+  "typeS": 30,
+  "users": [
+    "spike01",
+    "spike02"
+  ],
+  "copy": "/groups/team/Book Spike/run-collab2x336055-500.md",
+  "markers": 2,
+  "perPeer": [
+    {
+      "user": "spike01",
+      "joinEditableMs": 188183,
+      "keys": 7,
+      "keyP50": 91006.9,
+      "keyP95": 117446.6,
+      "keyMax": 117446.6,
+      "remoteSeen": 1,
+      "remoteP50": 46742,
+      "remoteP95": 46742,
+      "remoteMax": 46742,
+      "cpuShare": 0.98,
+      "scriptShare": 0.93,
+      "layoutShare": 0,
+      "heapBeforeMb": 49.1,
+      "heapAfterMb": 65.1
+    },
+    {
+      "user": "spike02",
+      "joinEditableMs": 155586,
+      "keys": 7,
+      "keyP50": 85513.4,
+      "keyP95": 107230.6,
+      "keyMax": 107230.6,
+      "remoteSeen": 1,
+      "remoteP50": 18854,
+      "remoteP95": 18854,
+      "remoteMax": 18854,
+      "cpuShare": 0.97,
+      "scriptShare": 0.92,
+      "layoutShare": 0,
+      "heapBeforeMb": 47.4,
+      "heapAfterMb": 63.8
+    }
+  ],
+  "lateJoin": {
+    "user": "spike03",
+    "editableMs": 180885,
+    "heapMb": 46.4
+  },
+  "phases": [
+    {
+      "name": "join:start",
+      "at": 1798569342.647
+    },
+    {
+      "name": "join:all-editable",
+      "at": 1798569687.186
+    },
+    {
+      "name": "settle:end",
+      "at": 1798569717.188
+    },
+    {
+      "name": "type:start",
+      "at": 1798569742.525
+    },
+    {
+      "name": "type:end",
+      "at": 1798569935.073
+    },
+    {
+      "name": "rest:start",
+      "at": 1798569991.311
+    },
+    {
+      "name": "rest:end",
+      "at": 1798570011.311
+    },
+    {
+      "name": "late-join:start",
+      "at": 1798570011.312
+    },
+    {
+      "name": "late-join:editable",
+      "at": 1798570192.538
+    },
+    {
+      "name": "end",
+      "at": 1798570203.558
+    }
+  ],
+  "requests": [
+    {
+      "phase": "join",
+      "minutes": 5.74,
+      "people": 2,
+      "requests": 302,
+      "perPersonPerMin": 26.3,
+      "putsPerMin": 0.2,
+      "put412PerMin": 0,
+      "putBytesPerMin": 662999,
+      "phpSPerMin": 2.7,
+      "byKindPerMin": {
+        "other": 38.3,
+        "presence room": 4.4,
+        "jmap": 3.1,
+        "push": 5.1,
+        "collab GET": 0.7,
+        "doc room": 0.9,
+        "collab PUT": 0.2
+      }
+    },
+    {
+      "phase": "settle",
+      "minutes": 0.5,
+      "people": 2,
+      "requests": 38,
+      "perPersonPerMin": 38,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 2.5,
+      "byKindPerMin": {
+        "doc room": 28,
+        "other": 4,
+        "jmap": 2,
+        "presence room": 26,
+        "push": 16
+      }
+    },
+    {
+      "phase": "typing",
+      "minutes": 3.21,
+      "people": 2,
+      "requests": 2,
+      "perPersonPerMin": 0.3,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 0,
+      "byKindPerMin": {
+        "push": 0.6
+      }
+    },
+    {
+      "phase": "rest",
+      "minutes": 0.33,
+      "people": 2,
+      "requests": 132,
+      "perPersonPerMin": 198,
+      "putsPerMin": 3,
+      "put412PerMin": 0,
+      "putBytesPerMin": 11421945,
+      "phpSPerMin": 24.2,
+      "byKindPerMin": {
+        "other": 219,
+        "jmap": 18,
+        "doc room": 87,
+        "presence room": 45,
+        "push": 24,
+        "collab PUT": 3
+      }
+    },
+    {
+      "phase": "late join",
+      "minutes": 3.02,
+      "people": 3,
+      "requests": 104,
+      "perPersonPerMin": 11.5,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 2.5,
+      "byKindPerMin": {
+        "other": 27.8,
+        "jmap": 2,
+        "presence room": 1.7,
+        "push": 1.3,
+        "collab GET": 1,
+        "doc room": 0.7
+      }
+    }
+  ],
+  "server": {
+    "join": {
+      "cpuShare": 0.03,
+      "rssMbMax": 496
+    },
+    "typing": {
+      "cpuShare": 0,
+      "rssMbMax": 489
+    },
+    "lateJoin": {
+      "cpuShare": 0.02,
+      "rssMbMax": 492
+    }
+  }
+}

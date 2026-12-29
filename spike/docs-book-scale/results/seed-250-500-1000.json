@@ -1,0 +1,52 @@
+{
+  "figures": [
+    "drive:fn-a478f894bd954709a38e577489f3d08c",
+    "drive:fn-ae2ddf84d66648a6afb0e99f9f262c75",
+    "drive:fn-e407d48cdfbb45f9a12ba6d6f96a7f43",
+    "drive:fn-4c3c8d95d772457890ff213054208147"
+  ],
+  "books": [
+    {
+      "pages": 250,
+      "words": 125002,
+      "chapters": 13,
+      "figures": 13,
+      "links": 168,
+      "comments": 50,
+      "markedNodes": 71,
+      "markdownBytes": 802153,
+      "firstOpenMs": 33266,
+      "savePutBytes": 1898590,
+      "sidecarStatus": 200,
+      "sidecarBytes": 1090790
+    },
+    {
+      "pages": 500,
+      "words": 250001,
+      "chapters": 25,
+      "figures": 25,
+      "links": 335,
+      "comments": 100,
+      "markedNodes": 131,
+      "markdownBytes": 1603033,
+      "firstOpenMs": 161802,
+      "savePutBytes": 3796887,
+      "sidecarStatus": 200,
+      "sidecarBytes": 2183468
+    },
+    {
+      "pages": 1000,
+      "words": 500040,
+      "chapters": 50,
+      "figures": 50,
+      "links": 654,
+      "comments": 200,
+      "markedNodes": 259,
+      "markdownBytes": 3205982,
+      "firstOpenMs": 690238,
+      "savePutBytes": 7622179,
+      "sidecarStatus": 200,
+      "sidecarBytes": 4395707
+    }
+  ]
+}

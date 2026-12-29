@@ -1,0 +1,327 @@
+{
+  "pages": 100,
+  "pass": "timing",
+  "importOpen": {
+    "textMs": 6766,
+    "editableMs": 6766,
+    "pagesDoneMs": 8390,
+    "pages": 150,
+    "wallMs": 11445,
+    "longTasks": 9,
+    "longTaskMs": 7497,
+    "maxLongTaskMs": 2283,
+    "firstSaves": []
+  },
+  "copy": "/groups/team/Book Spike/run-timing943302-100.md",
+  "cold": {
+    "textMs": 8568,
+    "editorMs": 8568,
+    "editableMs": 8568,
+    "pagesDoneMs": 10883,
+    "pages": 151,
+    "wallMs": 14051,
+    "fcp": 708,
+    "lcp": 904,
+    "longTasks": 13,
+    "longTaskMs": 10419,
+    "maxLongTaskMs": 2700,
+    "sidecarReads": [
+      {
+        "bytes": 324484,
+        "status": 200,
+        "ms": 56
+      },
+      {
+        "bytes": 439495,
+        "status": 200,
+        "ms": 57
+      },
+      {
+        "bytes": 439495,
+        "status": 200,
+        "ms": 100
+      }
+    ]
+  },
+  "heapAfterOpenMb": 24.7,
+  "serialize": {
+    "getMarkdownMs": [
+      151,
+      147,
+      178
+    ],
+    "markdownChars": 324484,
+    "markdownParseToHtmlMs": 37,
+    "getJsonMs": 5,
+    "docNodes": 317852
+  },
+  "warm": {
+    "textMs": 6536,
+    "editorMs": 6536,
+    "editableMs": 6536,
+    "pagesDoneMs": 8534,
+    "pages": 151,
+    "wallMs": 11630,
+    "fcp": 616,
+    "lcp": 3872,
+    "longTasks": 8,
+    "longTaskMs": 7841,
+    "maxLongTaskMs": 2586,
+    "sidecarReads": [
+      {
+        "bytes": 324484,
+        "status": 200,
+        "ms": 39
+      },
+      {
+        "bytes": 441682,
+        "status": 200,
+        "ms": 55
+      }
+    ]
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 20,
+      "p50": 1432.8,
+      "p75": 1477.2,
+      "p95": 1512.5,
+      "max": 1512.5,
+      "eventTimingOver16": 40,
+      "longTasks": 42,
+      "longTaskMs": 16012,
+      "maxLongTaskMs": 662
+    },
+    {
+      "where": "middle",
+      "keys": 20,
+      "p50": 1478.5,
+      "p75": 1513.3,
+      "p95": 1573.9,
+      "max": 1573.9,
+      "eventTimingOver16": 42,
+      "longTasks": 42,
+      "longTaskMs": 16507,
+      "maxLongTaskMs": 699
+    },
+    {
+      "where": "end",
+      "keys": 20,
+      "p50": 1436.3,
+      "p75": 1467.6,
+      "p95": 1533,
+      "max": 1533,
+      "eventTimingOver16": 40,
+      "longTasks": 42,
+      "longTaskMs": 15381,
+      "maxLongTaskMs": 676
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 60,
+    "saves": [
+      {
+        "at": 1798567989390,
+        "bytes": 766302,
+        "documentLen": 324504,
+        "yjsLen": 441758,
+        "status": 200,
+        "ms": 134
+      },
+      {
+        "at": 1798568008166,
+        "bytes": 766352,
+        "documentLen": 324524,
+        "yjsLen": 441788,
+        "status": 200,
+        "ms": 166
+      },
+      {
+        "at": 1798568025915,
+        "bytes": 766402,
+        "documentLen": 324544,
+        "yjsLen": 441818,
+        "status": 200,
+        "ms": 183
+      }
+    ],
+    "serverMs": [
+      113.6,
+      148.6,
+      157.3
+    ]
+  },
+  "scroll": {
+    "wheel80": {
+      "scrolledPx": 162844,
+      "ms": 4029,
+      "frames": 240,
+      "p50FrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "framesOver50ms": 0,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0
+    },
+    "jumpToEnd": {
+      "ms": 22,
+      "afterPaintMs": 17,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0,
+      "scrollHeight": 163606
+    }
+  },
+  "outlineJump": {
+    "ms": 1110,
+    "afterPaintMs": 4,
+    "longTasks": 3,
+    "longTaskMs": 949,
+    "maxLongTaskMs": 484
+  },
+  "replaceAll": {
+    "hits": 339,
+    "searchMs": 3,
+    "replace": {
+      "ms": 1368,
+      "afterPaintMs": 6,
+      "longTasks": 2,
+      "longTaskMs": 1329,
+      "maxLongTaskMs": 751,
+      "dispatchMs": 730
+    }
+  },
+  "selectAllCopy": {
+    "select": {
+      "ms": 1325,
+      "afterPaintMs": 189,
+      "longTasks": 4,
+      "longTaskMs": 1221,
+      "maxLongTaskMs": 690
+    },
+    "copy": {
+      "ms": 77,
+      "afterPaintMs": 41,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0
+    }
+  },
+  "pasteChapter": {
+    "ms": 1703,
+    "afterPaintMs": 5,
+    "longTasks": 3,
+    "longTaskMs": 1677,
+    "maxLongTaskMs": 1040,
+    "htmlBytes": 64526
+  },
+  "undoRedo": {
+    "undo": {
+      "ms": 1550,
+      "afterPaintMs": 192,
+      "longTasks": 3,
+      "longTaskMs": 1484,
+      "maxLongTaskMs": 802
+    },
+    "redo": {
+      "ms": 2203,
+      "afterPaintMs": 256,
+      "longTasks": 4,
+      "longTaskMs": 2143,
+      "maxLongTaskMs": 1027
+    }
+  },
+  "heapAfterEditsMb": 31.3,
+  "versionHistory": {
+    "open": {
+      "ms": 1168,
+      "afterPaintMs": 1,
+      "longTasks": 3,
+      "longTaskMs": 539,
+      "maxLongTaskMs": 258
+    },
+    "versions": 3,
+    "preview": {
+      "ms": 11694,
+      "afterPaintMs": 7595,
+      "longTasks": 6,
+      "longTaskMs": 11419,
+      "maxLongTaskMs": 5496
+    },
+    "restore": {
+      "ms": 12481,
+      "afterPaintMs": 1477,
+      "longTasks": 11,
+      "longTaskMs": 11504,
+      "maxLongTaskMs": 1825
+    }
+  },
+  "allSaves": [
+    {
+      "at": 1798567989390,
+      "bytes": 766302,
+      "documentLen": 324504,
+      "yjsLen": 441758,
+      "status": 200,
+      "ms": 134
+    },
+    {
+      "at": 1798568008166,
+      "bytes": 766352,
+      "documentLen": 324524,
+      "yjsLen": 441788,
+      "status": 200,
+      "ms": 166
+    },
+    {
+      "at": 1798568025915,
+      "bytes": 766402,
+      "documentLen": 324544,
+      "yjsLen": 441818,
+      "status": 200,
+      "ms": 183
+    },
+    {
+      "at": 1798568039935,
+      "bytes": 792342,
+      "documentLen": 323527,
+      "yjsLen": 468775,
+      "status": 200,
+      "ms": 123
+    },
+    {
+      "at": 1798568048970,
+      "bytes": 930143,
+      "documentLen": 386959,
+      "yjsLen": 543144,
+      "status": 200,
+      "ms": 147
+    },
+    {
+      "at": 1798568054986,
+      "bytes": 866722,
+      "documentLen": 323527,
+      "yjsLen": 543155,
+      "status": 200,
+      "ms": 164
+    },
+    {
+      "at": 1798568057668,
+      "bytes": 1004536,
+      "documentLen": 386959,
+      "yjsLen": 617537,
+      "status": 200,
+      "ms": 143
+    },
+    {
+      "at": 1798568090517,
+      "bytes": 956584,
+      "documentLen": 324524,
+      "yjsLen": 632020,
+      "status": 200,
+      "ms": 243
+    }
+  ],
+  "bodySync": false
+}

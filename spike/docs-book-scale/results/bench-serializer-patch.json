@@ -1,0 +1,22 @@
+[
+  {
+    "pages": 25,
+    "beforeMs": 12,
+    "afterMs": 11,
+    "sameBytes": true,
+    "beforeKeyMs": 15,
+    "afterKeyMs": 14,
+    "sameBytesAfterKey": true,
+    "speedup": 1.1
+  },
+  {
+    "pages": 100,
+    "beforeMs": 198,
+    "afterMs": 209,
+    "sameBytes": true,
+    "beforeKeyMs": 190,
+    "afterKeyMs": 210,
+    "sameBytesAfterKey": true,
+    "speedup": 0.9
+  }
+]

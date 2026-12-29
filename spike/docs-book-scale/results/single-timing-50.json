@@ -1,0 +1,365 @@
+{
+  "pages": 50,
+  "pass": "timing",
+  "importOpen": {
+    "textMs": 2398,
+    "editableMs": 2398,
+    "pagesDoneMs": 3327,
+    "pages": 76,
+    "wallMs": 6545,
+    "longTasks": 8,
+    "longTaskMs": 2520,
+    "maxLongTaskMs": 842,
+    "firstSaves": []
+  },
+  "copy": "/groups/team/Book Spike/run-timing845962-50.md",
+  "cold": {
+    "textMs": 2480,
+    "editorMs": 2480,
+    "editableMs": 2480,
+    "pagesDoneMs": 3371,
+    "pages": 76,
+    "wallMs": 6585,
+    "fcp": 800,
+    "lcp": 980,
+    "longTasks": 10,
+    "longTaskMs": 2724,
+    "maxLongTaskMs": 791,
+    "sidecarReads": [
+      {
+        "bytes": 162493,
+        "status": 200,
+        "ms": 62
+      },
+      {
+        "bytes": 219063,
+        "status": 200,
+        "ms": 70
+      }
+    ]
+  },
+  "heapAfterOpenMb": 21.6,
+  "serialize": {
+    "getMarkdownMs": [
+      37,
+      17,
+      14
+    ],
+    "markdownChars": 162493,
+    "markdownParseToHtmlMs": 21,
+    "getJsonMs": 2,
+    "docNodes": 159259
+  },
+  "warm": {
+    "textMs": 1853,
+    "editorMs": 1853,
+    "editableMs": 1853,
+    "pagesDoneMs": 2703,
+    "pages": 76,
+    "wallMs": 5949,
+    "fcp": 644,
+    "lcp": 1824,
+    "longTasks": 8,
+    "longTaskMs": 2268,
+    "maxLongTaskMs": 769,
+    "sidecarReads": [
+      {
+        "bytes": 162493,
+        "status": 200,
+        "ms": 55
+      },
+      {
+        "bytes": 220085,
+        "status": 200,
+        "ms": 95
+      }
+    ]
+  },
+  "typing": [
+    {
+      "where": "start",
+      "keys": 20,
+      "p50": 101.9,
+      "p75": 108.1,
+      "p95": 155.8,
+      "max": 155.8,
+      "eventTimingOver16": 40,
+      "longTasks": 22,
+      "longTaskMs": 1701,
+      "maxLongTaskMs": 91
+    },
+    {
+      "where": "middle",
+      "keys": 20,
+      "p50": 106.7,
+      "p75": 118.8,
+      "p95": 177.3,
+      "max": 177.3,
+      "eventTimingOver16": 43,
+      "longTasks": 22,
+      "longTaskMs": 1787,
+      "maxLongTaskMs": 96
+    },
+    {
+      "where": "end",
+      "keys": 20,
+      "p50": 108.4,
+      "p75": 111,
+      "p95": 145.3,
+      "max": 145.3,
+      "eventTimingOver16": 40,
+      "longTasks": 23,
+      "longTaskMs": 1892,
+      "maxLongTaskMs": 116
+    }
+  ],
+  "savesWhileTyping": {
+    "durationS": 24,
+    "saves": [
+      {
+        "at": 1798567864808,
+        "bytes": 382706,
+        "documentLen": 162509,
+        "yjsLen": 220157,
+        "status": 200,
+        "ms": 96
+      },
+      {
+        "at": 1798567867477,
+        "bytes": 382714,
+        "documentLen": 162513,
+        "yjsLen": 220161,
+        "status": 200,
+        "ms": 88
+      },
+      {
+        "at": 1798567870938,
+        "bytes": 382792,
+        "documentLen": 162529,
+        "yjsLen": 220223,
+        "status": 200,
+        "ms": 119
+      },
+      {
+        "at": 1798567873711,
+        "bytes": 382800,
+        "documentLen": 162533,
+        "yjsLen": 220227,
+        "status": 200,
+        "ms": 123
+      },
+      {
+        "at": 1798567877176,
+        "bytes": 382842,
+        "documentLen": 162549,
+        "yjsLen": 220253,
+        "status": 200,
+        "ms": 82
+      },
+      {
+        "at": 1798567879885,
+        "bytes": 382850,
+        "documentLen": 162553,
+        "yjsLen": 220257,
+        "status": 200,
+        "ms": 95
+      }
+    ],
+    "serverMs": [
+      84.4,
+      73.7,
+      98.7,
+      99.7,
+      69.8,
+      83.5
+    ]
+  },
+  "scroll": {
+    "wheel80": {
+      "scrolledPx": 81694,
+      "ms": 4035,
+      "frames": 241,
+      "p50FrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "framesOver50ms": 0,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0
+    },
+    "jumpToEnd": {
+      "ms": 20,
+      "afterPaintMs": 15,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0,
+      "scrollHeight": 82456
+    }
+  },
+  "outlineJump": {
+    "ms": 311,
+    "afterPaintMs": 1,
+    "longTasks": 2,
+    "longTaskMs": 140,
+    "maxLongTaskMs": 87
+  },
+  "replaceAll": {
+    "hits": 177,
+    "searchMs": 1,
+    "replace": {
+      "ms": 164,
+      "afterPaintMs": 3,
+      "longTasks": 1,
+      "longTaskMs": 118,
+      "maxLongTaskMs": 118,
+      "dispatchMs": 109
+    }
+  },
+  "selectAllCopy": {
+    "select": {
+      "ms": 276,
+      "afterPaintMs": 39,
+      "longTasks": 2,
+      "longTaskMs": 182,
+      "maxLongTaskMs": 122
+    },
+    "copy": {
+      "ms": 18,
+      "afterPaintMs": 10,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTaskMs": 0
+    }
+  },
+  "pasteChapter": {
+    "ms": 528,
+    "afterPaintMs": 7,
+    "longTasks": 3,
+    "longTaskMs": 496,
+    "maxLongTaskMs": 330,
+    "htmlBytes": 64526
+  },
+  "undoRedo": {
+    "undo": {
+      "ms": 342,
+      "afterPaintMs": 6,
+      "longTasks": 2,
+      "longTaskMs": 292,
+      "maxLongTaskMs": 176
+    },
+    "redo": {
+      "ms": 509,
+      "afterPaintMs": 2,
+      "longTasks": 2,
+      "longTaskMs": 433,
+      "maxLongTaskMs": 316
+    }
+  },
+  "heapAfterEditsMb": 27.3,
+  "versionHistory": {
+    "open": {
+      "ms": 1035,
+      "afterPaintMs": 1,
+      "longTasks": 2,
+      "longTaskMs": 214,
+      "maxLongTaskMs": 115
+    },
+    "versions": 2,
+    "preview": {
+      "ms": 8755,
+      "afterPaintMs": 693,
+      "longTasks": 7,
+      "longTaskMs": 7518,
+      "maxLongTaskMs": 3723
+    },
+    "restore": {
+      "ms": 6328,
+      "afterPaintMs": 2,
+      "longTasks": 14,
+      "longTaskMs": 4039,
+      "maxLongTaskMs": 792
+    }
+  },
+  "allSaves": [
+    {
+      "at": 1798567864808,
+      "bytes": 382706,
+      "documentLen": 162509,
+      "yjsLen": 220157,
+      "status": 200,
+      "ms": 96
+    },
+    {
+      "at": 1798567867477,
+      "bytes": 382714,
+      "documentLen": 162513,
+      "yjsLen": 220161,
+      "status": 200,
+      "ms": 88
+    },
+    {
+      "at": 1798567870938,
+      "bytes": 382792,
+      "documentLen": 162529,
+      "yjsLen": 220223,
+      "status": 200,
+      "ms": 119
+    },
+    {
+      "at": 1798567873711,
+      "bytes": 382800,
+      "documentLen": 162533,
+      "yjsLen": 220227,
+      "status": 200,
+      "ms": 123
+    },
+    {
+      "at": 1798567877176,
+      "bytes": 382842,
+      "documentLen": 162549,
+      "yjsLen": 220253,
+      "status": 200,
+      "ms": 82
+    },
+    {
+      "at": 1798567879885,
+      "bytes": 382850,
+      "documentLen": 162553,
+      "yjsLen": 220257,
+      "status": 200,
+      "ms": 95
+    },
+    {
+      "at": 1798567890210,
+      "bytes": 396157,
+      "documentLen": 162022,
+      "yjsLen": 234095,
+      "status": 200,
+      "ms": 123
+    },
+    {
+      "at": 1798567896493,
+      "bytes": 533887,
+      "documentLen": 225454,
+      "yjsLen": 308393,
+      "status": 200,
+      "ms": 108
+    },
+    {
+      "at": 1798567900931,
+      "bytes": 608248,
+      "documentLen": 225454,
+      "yjsLen": 382754,
+      "status": 200,
+      "ms": 164
+    },
+    {
+      "at": 1798567920696,
+      "bytes": 558975,
+      "documentLen": 162493,
+      "yjsLen": 396442,
+      "status": 200,
+      "ms": 209
+    }
+  ],
+  "bodySync": false
+}

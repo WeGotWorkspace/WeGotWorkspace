@@ -1,0 +1,199 @@
+{
+  "peers": 2,
+  "pages": 100,
+  "typeS": 60,
+  "users": [
+    "spike01",
+    "spike02"
+  ],
+  "copy": "/groups/team/Book Spike/run-collab2x615584-100.md",
+  "markers": 5,
+  "perPeer": [
+    {
+      "user": "spike01",
+      "joinEditableMs": 9087,
+      "keys": 76,
+      "keyP50": 2282.5,
+      "keyP95": 3200.3,
+      "keyMax": 3235.1,
+      "remoteSeen": 2,
+      "remoteP50": 95,
+      "remoteP95": 95,
+      "remoteMax": 95,
+      "cpuShare": 0.89,
+      "scriptShare": 0.85,
+      "layoutShare": 0,
+      "heapBeforeMb": 26.1,
+      "heapAfterMb": 28.3
+    },
+    {
+      "user": "spike02",
+      "joinEditableMs": 8508,
+      "keys": 68,
+      "keyP50": 6913,
+      "keyP95": 9384.2,
+      "keyMax": 9650.5,
+      "remoteSeen": 3,
+      "remoteP50": 4133,
+      "remoteP95": 7406,
+      "remoteMax": 7406,
+      "cpuShare": 0.89,
+      "scriptShare": 0.86,
+      "layoutShare": 0,
+      "heapBeforeMb": 24.6,
+      "heapAfterMb": 27.4
+    }
+  ],
+  "lateJoin": {
+    "user": "spike03",
+    "editableMs": 10809,
+    "heapMb": 25.7
+  },
+  "phases": [
+    {
+      "name": "join:start",
+      "at": 1798565616.972
+    },
+    {
+      "name": "join:all-editable",
+      "at": 1798565634.976
+    },
+    {
+      "name": "settle:end",
+      "at": 1798565664.978
+    },
+    {
+      "name": "type:start",
+      "at": 1798565667.339
+    },
+    {
+      "name": "type:end",
+      "at": 1798565732.083
+    },
+    {
+      "name": "rest:start",
+      "at": 1798565740.303
+    },
+    {
+      "name": "rest:end",
+      "at": 1798565760.305
+    },
+    {
+      "name": "late-join:start",
+      "at": 1798565760.305
+    },
+    {
+      "name": "late-join:editable",
+      "at": 1798565771.353
+    },
+    {
+      "name": "end",
+      "at": 1798565816.365
+    }
+  ],
+  "requests": [
+    {
+      "phase": "join",
+      "minutes": 0.3,
+      "people": 2,
+      "requests": 114,
+      "perPersonPerMin": 190,
+      "putsPerMin": 3.3,
+      "put412PerMin": 0,
+      "putBytesPerMin": 2553453,
+      "phpSPerMin": 17.5,
+      "byKindPerMin": {
+        "other": 200,
+        "presence room": 66.7,
+        "jmap": 53.3,
+        "push": 20,
+        "collab GET": 20,
+        "doc room": 16.7,
+        "collab PUT": 3.3
+      }
+    },
+    {
+      "phase": "settle",
+      "minutes": 0.5,
+      "people": 2,
+      "requests": 46,
+      "perPersonPerMin": 46,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 2.5,
+      "byKindPerMin": {
+        "doc room": 16,
+        "presence room": 34,
+        "jmap": 4,
+        "push": 38
+      }
+    },
+    {
+      "phase": "typing",
+      "minutes": 1.08,
+      "people": 2,
+      "requests": 20,
+      "perPersonPerMin": 9.3,
+      "putsPerMin": 1.9,
+      "put412PerMin": 0.9,
+      "putBytesPerMin": 1421865,
+      "phpSPerMin": 0.8,
+      "byKindPerMin": {
+        "push": 5.6,
+        "doc room": 0.9,
+        "presence room": 0.9,
+        "other": 9.3,
+        "collab PUT": 1.9
+      }
+    },
+    {
+      "phase": "rest",
+      "minutes": 0.33,
+      "people": 2,
+      "requests": 10,
+      "perPersonPerMin": 15,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 0.9,
+      "byKindPerMin": {
+        "push": 24,
+        "jmap": 6
+      }
+    },
+    {
+      "phase": "late join",
+      "minutes": 0.18,
+      "people": 3,
+      "requests": 37,
+      "perPersonPerMin": 67,
+      "putsPerMin": 0,
+      "put412PerMin": 0,
+      "putBytesPerMin": 0,
+      "phpSPerMin": 10.9,
+      "byKindPerMin": {
+        "other": 97.8,
+        "jmap": 32.6,
+        "presence room": 21.7,
+        "push": 21.7,
+        "collab GET": 16.3,
+        "doc room": 10.9
+      }
+    }
+  ],
+  "server": {
+    "join": {
+      "cpuShare": 0.1,
+      "rssMbMax": 489
+    },
+    "typing": {
+      "cpuShare": 0,
+      "rssMbMax": 487
+    },
+    "lateJoin": {
+      "cpuShare": 0.1,
+      "rssMbMax": 488
+    }
+  }
+}

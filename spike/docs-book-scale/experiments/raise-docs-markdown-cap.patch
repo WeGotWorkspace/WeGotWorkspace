@@ -1,0 +1,13 @@
+diff --git a/packages/api/app/Services/Collab/DocCollabDocumentService.php b/packages/api/app/Services/Collab/DocCollabDocumentService.php
+index bdc40828..fdcfe872 100644
+--- a/packages/api/app/Services/Collab/DocCollabDocumentService.php
++++ b/packages/api/app/Services/Collab/DocCollabDocumentService.php
+@@ -35,7 +35,7 @@ final class DocCollabDocumentService
+ {
+     private const DEFAULT_MARKDOWN = '';
+ 
+-    private const MAX_MARKDOWN_BYTES = 2_097_152;
++    private const MAX_MARKDOWN_BYTES = 8_388_608;
+ 
+     /**
+      * Hard stored-base caps (#2446): Docs 8 MiB, Sheets 16 MiB, bytes as
