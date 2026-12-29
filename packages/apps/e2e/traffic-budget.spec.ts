@@ -4,6 +4,7 @@ import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
 import { api, apiToken, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 import {
   cachedAudience,
   meshOpen,
@@ -841,7 +842,7 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     await api(OWNER, "PUT", `/admin/groups/${slug}/members/${user}`);
   }
   for (const user of colleagues)
-    await api(user, "PUT", "/calendars/availability", { enabled: true });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true }, user);
   const write = async (user: string, title: string) => {
     const [[, calendars]] = await jmapAs(
       user,

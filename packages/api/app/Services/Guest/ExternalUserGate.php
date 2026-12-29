@@ -33,6 +33,9 @@ final class ExternalUserGate
         JmapCapabilities::AVAILABILITY,
         JmapCapabilities::TEAMS,
         JmapCapabilities::QUOTA,
+        // Subscriptions, working hours, availability, reply mailbox and the invitee directory
+        // (#3228): the REST routes were `wgw.not-external`. The scheduling inbox stays.
+        JmapCapabilities::CALENDAR_SETTINGS,
     ];
 
     /** @var array<string, bool> */

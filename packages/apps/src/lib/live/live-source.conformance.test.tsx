@@ -176,8 +176,8 @@ describe("the declarations as a whole", () => {
   });
 
   it("lets no two sources claim the same push type", () => {
-    // Two listeners on one type would pull twice per ring; share one source instead.
-    // CalendarEvent is the one declared exception: the event sync and the invitations list read it.
+    // Two listeners on one type would pull twice per ring; share one source instead. The
+    // invitations list read CalendarEvent too until its inbox got its own type (#3228).
     const seen = new Map<string, string>();
     const doubles: string[] = [];
     for (const name of NAMES) {
@@ -186,7 +186,7 @@ describe("the declarations as a whole", () => {
         seen.set(type, name);
       }
     }
-    expect(doubles).toEqual(["CalendarEvent"]);
+    expect(doubles).toEqual([]);
   });
 });
 

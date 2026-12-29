@@ -99,6 +99,22 @@ final class JmapCapabilities
     public const SETTINGS = 'urn:wgw:jmap:settings';
 
     /**
+     * Vendor calendar scheduling inbox (#3228): the iTIP invitations delivered to
+     * the user's RFC 6638 inbox, as `CalendarSchedulingNotification` objects. Close
+     * to the draft's CalendarEventNotification, which reports changes by sharees
+     * instead of iTIP messages, so it keeps its own name. Guests have it.
+     */
+    public const CALENDAR_INBOX = 'urn:wgw:jmap:calendar-inbox';
+
+    /**
+     * Vendor calendar settings of the user (#3228): `CalendarSubscription`,
+     * the singletons `WorkingHours`, `AvailabilitySettings` and
+     * `CalendarReplyMailbox`, and the `CalendarInvitee` directory. Guests do not
+     * have it. Public availability links and feeds stay HTTP.
+     */
+    public const CALENDAR_SETTINGS = 'urn:wgw:jmap:calendar-settings';
+
+    /**
      * Vendor Teams (#3227): `Team` (name and members; get, changes, set) and
      * `TeamCandidate` (the users a team admin may add; query, get). Admin-side
      * Team management (create, rename, delete) is not part of it.
@@ -362,6 +378,32 @@ final class JmapCapabilities
             'maxWeeksPerCall' => 54,
             'maxPersonWeeksPerCall' => 540,
             'pushType' => 'TeamAvailability',
+        ];
+    }
+
+    /**
+     * The scheduling inbox account capability: the push type the server rings
+     * when the inbox may have changed (#3228).
+     *
+     * @return array{pushTypes: list<string>}
+     */
+    public static function calendarInboxAccountCapability(): array
+    {
+        return ['pushTypes' => ['CalendarSchedulingNotification']];
+    }
+
+    /**
+     * The calendar settings account capability (#3228). `singletonId` is the id
+     * of the one `WorkingHours`, `AvailabilitySettings` and
+     * `CalendarReplyMailbox` object.
+     *
+     * @return array{pushTypes: list<string>, singletonId: string}
+     */
+    public static function calendarSettingsAccountCapability(): array
+    {
+        return [
+            'pushTypes' => ['CalendarSubscription', 'WorkingHours', 'AvailabilitySettings', 'CalendarReplyMailbox'],
+            'singletonId' => 'singleton',
         ];
     }
 

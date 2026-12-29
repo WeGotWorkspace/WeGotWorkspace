@@ -29,8 +29,9 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * Ownership matrix for calendars (plan chunk-b-calendars): JMAP Calendar/*
- * and CalendarEvent/*, ICS import, feed publishing, subscriptions, and the
- * scheduling inbox.
+ * and CalendarEvent/*, ICS import, feed publishing, and the calendar extras
+ * over JMAP (#3228): CalendarSubscription/*, CalendarInvitee/get, and the
+ * scheduling inbox CalendarSchedulingNotification/*.
  *
  * Each case seeds one calendar holding one event, owned and shared as the
  * scope describes, through the owner's own JMAP account. Sharees address a
@@ -39,7 +40,9 @@ use Tests\Support\WgwDatabaseTestCase;
  * Event ids do not depend on the calendar, so every scope uses the owner's.
  *
  * Subscriptions and scheduling notifications are per-user records, so they
- * only have own-user and other-user rows. The own-group cells of feed
+ * only have own-user and other-user rows; the other user's id is notFound
+ * (a SetError, a per-id notRefreshed entry, or a method error for /respond),
+ * and another accountId is accountNotFound. The own-group cells of feed
  * publish and revoke belong to plan chunk S.
  */
 final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements OwnershipSuite
@@ -73,23 +76,35 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
 
     private const FEED_DELETE = 'DELETE /calendars/{calendarId}/feed';
 
-    private const SUB_INDEX = 'GET /calendars/subscriptions';
+    private const SETTINGS_USING = [JmapCapabilities::CORE, JmapCapabilities::CALENDARS, JmapCapabilities::CALENDAR_SETTINGS];
 
-    private const SUB_STORE = 'POST /calendars/subscriptions';
+    private const INBOX_USING = [JmapCapabilities::CORE, JmapCapabilities::CALENDARS, JmapCapabilities::CALENDAR_INBOX];
 
-    private const SUB_SHOW = 'GET /calendars/subscriptions/{subscriptionId}';
+    private const SUB_GET = 'JMAP CalendarSubscription/get';
 
-    private const SUB_REFRESH = 'POST /calendars/subscriptions/{subscriptionId}/refresh';
+    private const SUB_CHANGES = 'JMAP CalendarSubscription/changes';
 
-    private const SUB_DELETE = 'DELETE /calendars/subscriptions/{subscriptionId}';
+    private const SUB_SET = 'JMAP CalendarSubscription/set';
 
-    private const SCHED_INVITEES = 'GET /calendars/scheduling/invitees';
+    private const SUB_REFRESH = 'JMAP CalendarSubscription/refresh';
 
-    private const SCHED_INDEX = 'GET /calendars/scheduling/notifications';
+    private const INVITEE_GET = 'JMAP CalendarInvitee/get';
 
-    private const SCHED_RESPOND = 'POST /calendars/scheduling/notifications/{notificationId}/respond';
+    private const SCHED_GET = 'JMAP CalendarSchedulingNotification/get';
 
-    private const SCHED_DELETE = 'DELETE /calendars/scheduling/notifications/{notificationId}';
+    private const SCHED_CHANGES = 'JMAP CalendarSchedulingNotification/changes';
+
+    private const SCHED_QUERY = 'JMAP CalendarSchedulingNotification/query';
+
+    private const SCHED_QUERY_CHANGES = 'JMAP CalendarSchedulingNotification/queryChanges';
+
+    private const SCHED_SET = 'JMAP CalendarSchedulingNotification/set';
+
+    private const SCHED_RESPOND = 'JMAP CalendarSchedulingNotification/respond';
+
+    private const SUB_OPS = [self::SUB_GET, self::SUB_CHANGES, self::SUB_SET, self::SUB_REFRESH];
+
+    private const INBOX_OPS = [self::SCHED_GET, self::SCHED_CHANGES, self::SCHED_QUERY, self::SCHED_QUERY_CHANGES, self::SCHED_SET, self::SCHED_RESPOND];
 
     private const FEED_URL = 'https://feeds.example.test/matrix.ics';
 
@@ -227,22 +242,24 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             $cases[] = OwnershipCase::of(self::CAL_SET, $actor, Scope::OtherGroup, Outcome::Forbidden)->variant('body-target');
 
             // Subscriptions and scheduling notifications belong to one user.
-            foreach ([self::SUB_INDEX, self::SUB_SHOW, self::SUB_REFRESH, self::SUB_DELETE, self::SCHED_INDEX, self::SCHED_RESPOND, self::SCHED_DELETE] as $op) {
+            // Destroy unsubscribes or dismisses.
+            foreach ([self::SUB_GET, self::SUB_CHANGES, self::SUB_REFRESH, self::SUB_SET, ...self::INBOX_OPS] as $op) {
+                $variant = in_array($op, [self::SUB_SET, self::SCHED_SET], true) ? 'destroy' : null;
                 if ($member) {
-                    $cases[] = OwnershipCase::of($op, $actor, Scope::OwnUser, Outcome::Allowed);
+                    $cases[] = self::withVariant(OwnershipCase::of($op, $actor, Scope::OwnUser, Outcome::Allowed), $variant);
                 }
-                $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::NotFound);
+                $cases[] = self::withVariant(OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::NotFound), $variant);
             }
             if ($member) {
-                $cases[] = OwnershipCase::of(self::SUB_STORE, $actor, Scope::OwnUser, Outcome::Allowed);
+                $cases[] = OwnershipCase::of(self::SUB_SET, $actor, Scope::OwnUser, Outcome::Allowed)->variant('create');
             }
             // A Team subscription adds a calendar to the Team: team admins only (#2278).
-            $cases[] = OwnershipCase::of(self::SUB_STORE, $actor, Scope::OwnGroup, Outcome::Forbidden)->withCode('team_admin_only');
+            $cases[] = OwnershipCase::of(self::SUB_SET, $actor, Scope::OwnGroup, Outcome::Forbidden)->withCode('team_admin_only')->variant('create');
             foreach ($member ? [Scope::OtherGroup, Scope::FormerGroup] : [Scope::OtherGroup] as $scope) {
-                $cases[] = OwnershipCase::of(self::SUB_STORE, $actor, $scope, Outcome::Forbidden);
+                $cases[] = OwnershipCase::of(self::SUB_SET, $actor, $scope, Outcome::Forbidden)->variant('create');
             }
             // The invitee picker is an instance directory by design: names and addresses only.
-            $cases[] = OwnershipCase::of(self::SCHED_INVITEES, $actor, Scope::None, Outcome::Allowed);
+            $cases[] = OwnershipCase::of(self::INVITEE_GET, $actor, Scope::None, Outcome::Allowed);
         }
 
         // Group membership is checked per request: leaving `crew` ends the access.
@@ -252,8 +269,12 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         foreach ([self::CAL_GET, self::CAL_CHANGES, self::CAL_SET, self::EVT_GET, self::EVT_CHANGES, self::EVT_QUERY, self::EVT_SET, self::EVT_QUERY_CHANGES] as $op) {
             $cases[] = OwnershipCase::of($op, Actor::Member, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
         }
-        $cases[] = OwnershipCase::of(self::SUB_STORE, Actor::Member, Scope::OtherGroup, Outcome::Forbidden)->variant('unknown-group');
-        // calendarId in an RSVP body names the calendar that receives the copy.
+        // Calendar extras are keyed by the caller's own principal.
+        foreach ([...self::SUB_OPS, self::INVITEE_GET, ...self::INBOX_OPS] as $op) {
+            $cases[] = OwnershipCase::of($op, Actor::Member, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
+        }
+        $cases[] = OwnershipCase::of(self::SUB_SET, Actor::Member, Scope::OtherGroup, Outcome::Forbidden)->variant('create-unknown-group');
+        // calendarId in an RSVP names the calendar that receives the copy.
         $cases[] = OwnershipCase::of(self::SCHED_RESPOND, Actor::Member, Scope::OtherUser, Outcome::NotFound)->variant('body-target');
         // The organizer's calendar is shared with the invited actor. The actor
         // answers its own invite; the organizer's event stays where it is.
@@ -261,11 +282,7 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             $cases[] = OwnershipCase::of(self::SCHED_RESPOND, Actor::Member, $scope, Outcome::Allowed)->variant('shared-organizer-copy');
         }
 
-        foreach ([
-            self::IMPORT, self::FEED_GET, self::FEED_POST, self::FEED_DELETE,
-            self::SUB_INDEX, self::SUB_STORE, self::SUB_SHOW, self::SUB_REFRESH, self::SUB_DELETE,
-            self::SCHED_INVITEES, self::SCHED_INDEX, self::SCHED_RESPOND, self::SCHED_DELETE,
-        ] as $op) {
+        foreach ([self::IMPORT, self::FEED_GET, self::FEED_POST, self::FEED_DELETE, ...self::SUB_OPS, self::INVITEE_GET, ...self::INBOX_OPS] as $op) {
             $cases[] = OwnershipCase::of($op, Actor::Anonymous, Scope::OtherUser, Outcome::Unauthenticated);
         }
 
@@ -300,6 +317,11 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         ];
     }
 
+    private static function withVariant(OwnershipCase $case, ?string $variant): OwnershipCase
+    {
+        return $variant === null ? $case : $case->variant($variant);
+    }
+
     private static function calendarDestroyCase(Actor $actor, Scope $scope, bool $visible, bool $sharee): OwnershipCase
     {
         $case = OwnershipCase::of(self::CAL_SET, $actor, $scope, match (true) {
@@ -323,11 +345,12 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         }
 
         match (true) {
-            $case->operation === self::SCHED_INVITEES => $this->runInvitees($case),
+            $case->variant === 'foreign-account' && in_array($case->operation, [...self::SUB_OPS, self::INVITEE_GET, ...self::INBOX_OPS], true) => $this->runExtrasForeignAccount($case),
+            $case->operation === self::INVITEE_GET => $this->runInvitees($case),
             $case->variant === 'shared-organizer-copy' => $this->runSharedOrganizerRsvp($case),
-            in_array($case->operation, [self::SCHED_INDEX, self::SCHED_RESPOND, self::SCHED_DELETE], true) => $this->runScheduling($case),
-            in_array($case->operation, [self::SUB_INDEX, self::SUB_SHOW, self::SUB_REFRESH, self::SUB_DELETE], true) => $this->runSubscription($case),
-            $case->operation === self::SUB_STORE => $this->runSubscriptionStore($case),
+            in_array($case->operation, self::INBOX_OPS, true) => $this->runScheduling($case),
+            $case->operation === self::SUB_SET && in_array($case->variant, ['create', 'create-unknown-group'], true) => $this->runSubscriptionCreate($case),
+            in_array($case->operation, self::SUB_OPS, true) => $this->runSubscription($case),
             $case->operation === self::CAL_SET && in_array($case->variant, ['create', 'create-unknown-group'], true) => $this->runCalendarCreate($case),
             $case->operation === self::CAL_SET && $case->variant === 'body-target' => $this->runCalendarTransfer($case),
             $case->operation === self::EVT_SET && in_array($case->variant, ['direct-read-copy', 'group-write-direct-read'], true) => $this->runDoubleGrant($case),
@@ -539,10 +562,11 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
 
     /**
      * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $methodCalls
+     * @param  list<string>  $using
      */
-    private function jmapAsUsername(string $username, array $methodCalls): TestResponse
+    private function jmapAsUsername(string $username, array $methodCalls, array $using = self::USING): TestResponse
     {
-        return $this->requestAsUsername($username, 'POST', '/jmap', ['using' => self::USING, 'methodCalls' => $methodCalls])->assertOk();
+        return $this->requestAsUsername($username, 'POST', '/jmap', ['using' => $using, 'methodCalls' => $methodCalls])->assertOk();
     }
 
     /**
@@ -1036,59 +1060,196 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             return;
         }
 
+        if (str_starts_with($case->operation, 'JMAP ')) {
+            $method = substr($case->operation, strlen('JMAP '));
+            $call = [$method, ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null], 'c0'];
+            $this->assertRestOutcome($this->jmapAs($case->actor, [$call], self::usingFor($case->operation)), $case);
+
+            return;
+        }
+
         [$method, $template] = explode(' ', $case->operation, 2);
-        $uri = strtr($template, ['{calendarId}' => 'default', '{subscriptionId}' => 'unknown', '{notificationId}' => 'unknown']);
-        $body = match ($case->operation) {
-            self::SUB_STORE => ['url' => self::FEED_URL],
-            self::SCHED_RESPOND => ['participationStatus' => 'accepted'],
-            default => [],
+        $uri = strtr($template, ['{calendarId}' => 'default']);
+        $this->assertRestOutcome($this->requestAs($case->actor, $method, $uri), $case);
+    }
+
+    /**
+     * Every calendar extra is keyed by the caller's own principal: another
+     * accountId is refused by the dispatcher before the method runs.
+     */
+    private function runExtrasForeignAccount(OwnershipCase $case): void
+    {
+        $carol = OwnershipPrincipals::CAROL;
+        $method = substr($case->operation, strlen('JMAP '));
+        $args = match ($case->operation) {
+            self::SUB_SET => ['create' => ['n' => ['url' => self::FEED_URL, 'name' => 'foreign']]],
+            self::SUB_REFRESH => ['ids' => ['unknown']],
+            self::SCHED_SET => ['destroy' => ['unknown']],
+            self::SCHED_RESPOND => ['id' => 'unknown', 'participationStatus' => 'accepted'],
+            self::SUB_CHANGES, self::SCHED_CHANGES => ['sinceState' => 'unknown'],
+            self::SCHED_QUERY_CHANGES => ['sinceQueryState' => 'unknown'],
+            self::SCHED_QUERY => [],
+            default => ['ids' => null],
         };
-        $this->assertRestOutcome($this->requestAs($case->actor, $method, $uri, $body), $case);
+        $carolSubscriptions = fn (): mixed => $this->jmapAsUsername($carol, [['CalendarSubscription/get', ['accountId' => $carol, 'ids' => null], 'g0']], self::SETTINGS_USING)->json('methodResponses.0.1.list');
+        $response = $this->assertUnchanged(
+            $carolSubscriptions,
+            fn (): TestResponse => $this->jmapAs($case->actor, [[$method, ['accountId' => $carol] + $args, 'c0']], self::usingFor($case->operation)),
+            $case->key(),
+        );
+        $this->assertCaseOutcome($case, fn (OwnershipCase $case) => $this->assertJmapMethodError($response, 'accountNotFound', $case));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function usingFor(string $operation): array
+    {
+        return in_array($operation, self::INBOX_OPS, true) ? self::INBOX_USING : self::SETTINGS_USING;
+    }
+
+    /**
+     * A custom JMAP method (`/refresh`, `/respond`) answers a refusal with a
+     * method error of the outcome's type.
+     */
+    private function assertJmapCallOutcome(TestResponse $response, OwnershipCase $case): void
+    {
+        $this->assertCaseOutcome($case, function (OwnershipCase $case) use ($response): void {
+            if ($case->outcome === Outcome::Allowed) {
+                $response->assertOk();
+                $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($response->json('methodResponses.0')));
+
+                return;
+            }
+            $type = match ($case->outcome) {
+                Outcome::NotFound => 'notFound',
+                Outcome::Forbidden => 'forbidden',
+                Outcome::AccountNotFound => 'accountNotFound',
+                default => throw new LogicException($case->outcome->value.' is not a JMAP method outcome.'),
+            };
+            $this->assertJmapMethodError($response, $type, $case);
+        });
+    }
+
+    /**
+     * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $methodCalls
+     */
+    private function settingsAs(Actor $actor, array $methodCalls): TestResponse
+    {
+        return $this->jmapAs($actor, $methodCalls, self::SETTINGS_USING)->assertOk();
+    }
+
+    /**
+     * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $methodCalls
+     */
+    private function inboxAs(Actor $actor, array $methodCalls): TestResponse
+    {
+        return $this->jmapAs($actor, $methodCalls, self::INBOX_USING)->assertOk();
     }
 
     // ---- Subscriptions ----------------------------------------------------
 
     private function runSubscription(OwnershipCase $case): void
     {
+        $self = $this->accountIdFor($case->actor);
         $owner = $case->scope === Scope::OwnUser ? $this->usernameFor($case->actor) : OwnershipPrincipals::CAROL;
-        $subscriptionId = (string) $this->requestAsUsername($owner, 'POST', '/calendars/subscriptions', ['url' => self::FEED_URL, 'name' => 'subscription of '.$owner])
-            ->assertCreated()->json('id');
+        $sinceState = (string) $this->settingsAs($case->actor, [['CalendarSubscription/get', ['accountId' => $self, 'ids' => []], 'g0']])->json('methodResponses.0.1.state');
+        $subscriptionId = (string) $this->jmapAsUsername($owner, [['CalendarSubscription/set', ['accountId' => $owner, 'create' => [
+            'n' => ['url' => self::FEED_URL, 'name' => 'subscription of '.$owner],
+        ]], 's0']], self::SETTINGS_USING)->json('methodResponses.0.1.created.n.id');
+        $this->assertNotSame('', $subscriptionId, $case->key().': subscription not created.');
         $snapshot = fn (): array => [
-            'show' => $this->requestAsUsername($owner, 'GET', '/calendars/subscriptions/'.$subscriptionId)->json(),
+            'show' => $this->jmapAsUsername($owner, [['CalendarSubscription/get', ['accountId' => $owner, 'ids' => [$subscriptionId]], 'g0']], self::SETTINGS_USING)->json('methodResponses.0.1.list'),
             'calendars' => array_column($this->calendarRows($owner), 'name'),
         ];
 
-        if ($case->operation === self::SUB_INDEX) {
-            $response = $this->requestAs($case->actor, 'GET', '/calendars/subscriptions');
-            $response->assertOk();
-            $ids = self::idsFrom($response->json('list'));
-            $case->outcome === Outcome::Allowed
-                ? $this->assertContains($subscriptionId, $ids, $case->key())
-                : $this->assertIdsAbsent([$subscriptionId], $ids, $case->key());
+        if ($case->operation === self::SUB_GET) {
+            $response = $this->settingsAs($case->actor, [
+                ['CalendarSubscription/get', ['accountId' => $self, 'ids' => [$subscriptionId]], 'c0'],
+                ['CalendarSubscription/get', ['accountId' => $self, 'ids' => null], 'c1'],
+            ]);
+            $this->assertJmapGetOutcome($response, $subscriptionId, $case);
+            $this->assertListOutcome(self::idsFrom($response->json('methodResponses.1.1.list')), $subscriptionId, $case);
+            if ($case->outcome !== Outcome::Allowed) {
+                $this->assertStringNotContainsString(self::FEED_URL, (string) $response->getContent(), $case->key());
+            }
 
             return;
         }
 
-        [$method, $suffix] = match ($case->operation) {
-            self::SUB_SHOW => ['GET', ''],
-            self::SUB_REFRESH => ['POST', '/refresh'],
-            self::SUB_DELETE => ['DELETE', ''],
+        if ($case->operation === self::SUB_CHANGES) {
+            $response = $this->settingsAs($case->actor, [['CalendarSubscription/changes', ['accountId' => $self, 'sinceState' => $sinceState], 'c0']]);
+            $this->assertChangesOutcome($response, $subscriptionId, $case);
+
+            return;
+        }
+
+        $send = match ($case->operation) {
+            self::SUB_REFRESH => fn (): TestResponse => $this->settingsAs($case->actor, [['CalendarSubscription/refresh', ['accountId' => $self, 'ids' => [$subscriptionId]], 'c0']]),
+            self::SUB_SET => fn (): TestResponse => $this->settingsAs($case->actor, [['CalendarSubscription/set', ['accountId' => $self, 'destroy' => [$subscriptionId]], 'c0']]),
             default => throw new LogicException('No subscription runner for '.$case->operation),
         };
-        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, '/calendars/subscriptions/'.$subscriptionId.$suffix);
+        $response = $case->outcome === Outcome::Allowed ? $send() : $this->assertUnchanged($snapshot, $send, $case->key());
 
+        if ($case->operation === self::SUB_SET) {
+            $this->assertJmapSetOutcome($response, 'destroy', $subscriptionId, $case);
+        } else {
+            $this->assertRefreshOutcome($response, $subscriptionId, $case);
+        }
+        if ($case->outcome !== Outcome::Allowed) {
+            $this->assertStringNotContainsString(self::FEED_URL, (string) $response->getContent(), $case->key());
+        }
+    }
+
+    /**
+     * CalendarSubscription/refresh answers per id: `refreshed`, or a SetError in `notRefreshed`.
+     */
+    private function assertRefreshOutcome(TestResponse $response, string $id, OwnershipCase $case): void
+    {
+        $this->assertCaseOutcome($case, function (OwnershipCase $case) use ($response, $id): void {
+            $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($response->json('methodResponses.0')));
+            $args = (array) $response->json('methodResponses.0.1');
+            $refreshed = is_array($args['refreshed'] ?? null) ? $args['refreshed'] : [];
+            $notRefreshed = is_array($args['notRefreshed'] ?? null) ? $args['notRefreshed'] : [];
+            $context = $case->key().': '.json_encode($args);
+            match ($case->outcome) {
+                Outcome::Allowed => $this->assertArrayHasKey($id, $refreshed, $context),
+                Outcome::NotFound => $this->assertSame('notFound', $notRefreshed[$id]['type'] ?? null, $context),
+                default => throw new LogicException($case->outcome->value.' is not a refresh outcome.'),
+            };
+            if ($case->outcome !== Outcome::Allowed) {
+                $this->assertArrayNotHasKey($id, $refreshed, $context);
+            }
+        });
+    }
+
+    /**
+     * @param  list<string>  $ids
+     */
+    private function assertListOutcome(array $ids, string $id, OwnershipCase $case): void
+    {
+        $case->outcome === Outcome::Allowed
+            ? $this->assertContains($id, $ids, $case->key().': id missing from the full list.')
+            : $this->assertIdsAbsent([$id], $ids, $case->key());
+    }
+
+    /**
+     * The owner's new record shows up as created; another user's never shows up at all.
+     */
+    private function assertChangesOutcome(TestResponse $response, string $id, OwnershipCase $case): void
+    {
+        $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($response->json('methodResponses.0')));
+        $args = (array) $response->json('methodResponses.0.1');
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($send(), $case);
+            $this->assertContains($id, (array) ($args['created'] ?? []), $case->key().': '.json_encode($args));
 
             return;
         }
-
-        $response = $this->assertUnchanged($snapshot, $send, $case->key());
-        $this->assertRestOutcome($response, $case);
-        $this->assertStringNotContainsString(self::FEED_URL, (string) $response->getContent(), $case->key());
+        $mentioned = array_merge((array) ($args['created'] ?? []), (array) ($args['updated'] ?? []), (array) ($args['destroyed'] ?? []));
+        $this->assertIdsAbsent([$id], array_map('strval', $mentioned), $case->key());
     }
 
-    private function runSubscriptionStore(OwnershipCase $case): void
+    private function runSubscriptionCreate(OwnershipCase $case): void
     {
         $groupSlug = match ($case->scope) {
             Scope::OwnUser => null,
@@ -1101,15 +1262,19 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             $this->leaveFormerGroup($case->actor);
         }
 
+        $self = $this->accountIdFor($case->actor);
         $name = 'subscribed in '.$case->scope->value;
         $payload = ['url' => self::FEED_URL, 'name' => $name] + ($groupSlug === null ? [] : ['groupSlug' => $groupSlug]);
-        $response = $this->requestAs($case->actor, 'POST', '/calendars/subscriptions', $payload);
-        $this->assertRestOutcome($response, $case);
+        $create = fn (array $draft): TestResponse => $this->settingsAs($case->actor, [['CalendarSubscription/set', ['accountId' => $self, 'create' => ['n' => $draft]], 'c0']]);
+        $response = $create($payload);
+        $this->assertJmapSetOutcome($response, 'create', 'n', $case);
+        if ($case->errorCode !== null) {
+            $this->assertSame($case->errorCode, $response->json('methodResponses.0.1.notCreated.n.wgw:code'), $case->key().': '.json_encode($response->json('methodResponses.0.1')));
+        }
 
-        if ($case->variant === 'unknown-group') {
-            $unknown = $this->requestAs($case->actor, 'POST', '/calendars/subscriptions', ['groupSlug' => 'no-such-group'] + $payload);
-            $this->assertSame($response->getStatusCode(), $unknown->getStatusCode(), $case->key().': existing and unknown groups differ.');
-            $this->assertSame($response->json(), $unknown->json(), $case->key().': existing and unknown groups differ.');
+        if ($case->variant === 'create-unknown-group') {
+            $unknown = $create(['groupSlug' => 'no-such-group'] + $payload);
+            $this->assertSame($response->json('methodResponses.0.1.notCreated'), $unknown->json('methodResponses.0.1.notCreated'), $case->key().': existing and unknown groups differ.');
         }
 
         if ($case->outcome !== Outcome::Allowed) {
@@ -1124,15 +1289,16 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
 
     private function runInvitees(OwnershipCase $case): void
     {
-        $response = $this->requestAs($case->actor, 'GET', '/calendars/scheduling/invitees');
-        $this->assertRestOutcome($response, $case);
-        $rows = (array) $response->json('list');
+        $response = $this->settingsAs($case->actor, [['CalendarInvitee/get', ['accountId' => $this->accountIdFor($case->actor), 'ids' => null], 'c0']]);
+        $this->assertJmapCallOutcome($response, $case);
+        $rows = (array) $response->json('methodResponses.0.1.list');
         $this->assertNotSame([], $rows, $case->key());
         foreach ($rows as $row) {
             $this->assertIsArray($row);
             $keys = array_keys($row);
             sort($keys);
-            $this->assertSame(['email', 'name', 'sharesTeam', 'username'], $keys, $case->key().': invitee rows carry more than a name, an address and the Team flag.');
+            $this->assertSame(['email', 'id', 'name', 'sharesTeam', 'username'], $keys, $case->key().': invitee rows carry more than a name, an address and the Team flag.');
+            $this->assertSame($row['username'], $row['id'], $case->key());
         }
         $this->assertNotContains(OwnershipPrincipals::CREW, array_column($rows, 'username'), $case->key());
     }
@@ -1143,6 +1309,14 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
     private function runScheduling(OwnershipCase $case): void
     {
         $self = $this->usernameFor($case->actor);
+        $accountId = $this->accountIdFor($case->actor);
+        $before = $this->inboxAs($case->actor, [
+            ['CalendarSchedulingNotification/get', ['accountId' => $accountId, 'ids' => []], 'g0'],
+            ['CalendarSchedulingNotification/query', ['accountId' => $accountId], 'q0'],
+        ]);
+        $sinceState = (string) $before->json('methodResponses.0.1.state');
+        $sinceQueryState = (string) $before->json('methodResponses.1.1.queryState');
+
         $attendee = $case->scope === Scope::OwnUser ? $self : OwnershipPrincipals::CAROL;
         $notificationId = $this->seedInvite($attendee);
         $foreignCalendarId = null;
@@ -1151,44 +1325,69 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             [$foreignCalendarId] = $this->createCalendarWithEvent(OwnershipPrincipals::CAROL, 'target-rsvp', 'carol rsvp target', null, null);
         }
         $carolView = fn (): array => [
-            'notifications' => $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/calendars/scheduling/notifications')->json('list'),
+            'notifications' => $this->notificationsOf(OwnershipPrincipals::CAROL),
             'calendars' => $foreignCalendarId === null ? null : $this->jmapAsUsername(OwnershipPrincipals::CAROL, [
                 ['CalendarEvent/query', ['accountId' => OwnershipPrincipals::CAROL, 'filter' => ['inCalendars' => [$foreignCalendarId]]], 'q0'],
             ])->json('methodResponses.0.1.ids'),
         ];
 
-        if ($case->operation === self::SCHED_INDEX) {
-            $response = $this->requestAs($case->actor, 'GET', '/calendars/scheduling/notifications');
-            $response->assertOk();
-            $ids = self::idsFrom($response->json('list'));
-            $case->outcome === Outcome::Allowed
-                ? $this->assertContains($notificationId, $ids, $case->key())
-                : $this->assertIdsAbsent([$notificationId], $ids, $case->key());
+        switch ($case->operation) {
+            case self::SCHED_GET:
+                $response = $this->inboxAs($case->actor, [
+                    ['CalendarSchedulingNotification/get', ['accountId' => $accountId, 'ids' => [$notificationId]], 'c0'],
+                    ['CalendarSchedulingNotification/get', ['accountId' => $accountId, 'ids' => null], 'c1'],
+                ]);
+                $this->assertJmapGetOutcome($response, $notificationId, $case);
+                $this->assertListOutcome(self::idsFrom($response->json('methodResponses.1.1.list')), $notificationId, $case);
 
-            return;
+                return;
+            case self::SCHED_QUERY:
+                $response = $this->inboxAs($case->actor, [['CalendarSchedulingNotification/query', ['accountId' => $accountId], 'c0']]);
+                $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key());
+                $this->assertListOutcome(array_map('strval', (array) $response->json('methodResponses.0.1.ids')), $notificationId, $case);
+
+                return;
+            case self::SCHED_CHANGES:
+                $response = $this->inboxAs($case->actor, [['CalendarSchedulingNotification/changes', ['accountId' => $accountId, 'sinceState' => $sinceState], 'c0']]);
+                $this->assertChangesOutcome($response, $notificationId, $case);
+
+                return;
+            case self::SCHED_QUERY_CHANGES:
+                $response = $this->inboxAs($case->actor, [['CalendarSchedulingNotification/queryChanges', ['accountId' => $accountId, 'sinceQueryState' => $sinceQueryState], 'c0']]);
+                $this->assertNotSame('error', $response->json('methodResponses.0.0'), $case->key().': '.json_encode($response->json('methodResponses.0')));
+                $added = array_map('strval', array_column((array) $response->json('methodResponses.0.1.added'), 'id'));
+                $this->assertListOutcome($added, $notificationId, $case);
+
+                return;
         }
 
-        [$method, $suffix, $body] = match ($case->operation) {
-            self::SCHED_RESPOND => ['POST', '/respond', ['participationStatus' => 'accepted'] + ($foreignCalendarId === null ? [] : ['calendarId' => $foreignCalendarId])],
-            self::SCHED_DELETE => ['DELETE', '', []],
+        $send = match ($case->operation) {
+            self::SCHED_RESPOND => fn (): TestResponse => $this->inboxAs($case->actor, [['CalendarSchedulingNotification/respond', [
+                'accountId' => $accountId,
+                'id' => $notificationId,
+                'participationStatus' => 'accepted',
+            ] + ($foreignCalendarId === null ? [] : ['calendarId' => $foreignCalendarId]), 'c0']]),
+            self::SCHED_SET => fn (): TestResponse => $this->inboxAs($case->actor, [['CalendarSchedulingNotification/set', ['accountId' => $accountId, 'destroy' => [$notificationId]], 'c0']]),
             default => throw new LogicException('No scheduling runner for '.$case->operation),
         };
-        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, '/calendars/scheduling/notifications/'.rawurlencode($notificationId).$suffix, $body);
+        $response = $case->outcome === Outcome::Allowed ? $send() : $this->assertUnchanged($carolView, $send, $case->key());
 
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($send(), $case);
-
-            return;
-        }
-
-        $response = $this->assertUnchanged($carolView, $send, $case->key());
-        $this->assertRestOutcome($response, $case);
+        $case->operation === self::SCHED_SET
+            ? $this->assertJmapSetOutcome($response, 'destroy', $notificationId, $case)
+            : $this->assertJmapCallOutcome($response, $case);
     }
 
     /**
-     * carol organizes an event in a calendar she shares with the actor, and
-     * invites the actor. The actor accepts into its own calendar.
+     * @return list<array<string, mixed>>
      */
+    private function notificationsOf(string $username): array
+    {
+        $list = $this->jmapAsUsername($username, [['CalendarSchedulingNotification/get', ['accountId' => $username, 'ids' => null], 'g0']], self::INBOX_USING)
+            ->json('methodResponses.0.1.list');
+
+        return is_array($list) ? array_values($list) : [];
+    }
+
     /**
      * A local invite needs a shared Team (#1923); outside it the attendee is
      * invited as an external guest and gets no notification.
@@ -1205,6 +1404,10 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         }
     }
 
+    /**
+     * carol organizes an event in a calendar she shares with the actor, and
+     * invites the actor. The actor accepts into its own calendar.
+     */
     private function runSharedOrganizerRsvp(OwnershipCase $case): void
     {
         $self = $this->usernameFor($case->actor);
@@ -1223,8 +1426,8 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             ]]]], 's1'],
         ]);
         $notificationId = null;
-        foreach ((array) $this->requestAs($case->actor, 'GET', '/calendars/scheduling/notifications')->assertOk()->json('list') as $row) {
-            if (is_array($row) && ($row['title'] ?? null) === $title) {
+        foreach ($this->notificationsOf($self) as $row) {
+            if (($row['title'] ?? null) === $title) {
                 $notificationId = (string) $row['id'];
             }
         }
@@ -1235,13 +1438,15 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
         $carolEvent = fn (): mixed => $this->jmapAsUsername($carol, [['CalendarEvent/get', ['accountId' => $carol, 'ids' => (array) $before, 'properties' => ['title', 'calendarIds', 'start', 'participants']], 'g0']])->json('methodResponses.0.1.list');
         $eventBefore = $carolEvent();
 
-        $response = $this->requestAs($case->actor, 'POST', '/calendars/scheduling/notifications/'.rawurlencode($notificationId).'/respond', [
+        $response = $this->inboxAs($case->actor, [['CalendarSchedulingNotification/respond', [
+            'accountId' => $this->accountIdFor($case->actor),
+            'id' => $notificationId,
             'participationStatus' => 'accepted',
             'calendarId' => $ownCalendarId,
-        ]);
-        $this->assertRestOutcome($response, $case);
+        ], 'c0']]);
+        $this->assertJmapCallOutcome($response, $case);
         $this->assertSame($before, $carolIds(), $case->key().': the organizer event left the organizer calendar.');
-        if (! $response->isSuccessful()) {
+        if ($response->json('methodResponses.0.0') === 'error') {
             $this->assertSame($eventBefore, $carolEvent(), $case->key().': organizer event changed after a refused answer.');
         }
     }
@@ -1277,9 +1482,9 @@ final class CalendarsOwnershipTest extends WgwDatabaseTestCase implements Owners
             ],
         ]]], 's0']])->assertJsonPath('methodResponses.0.0', 'CalendarEvent/set');
 
-        $list = $this->requestAsUsername($attendee, 'GET', '/calendars/scheduling/notifications')->assertOk()->json('list');
-        foreach ((array) $list as $row) {
-            if (is_array($row) && ($row['title'] ?? null) === 'invite for '.$attendee) {
+        $list = $this->notificationsOf($attendee);
+        foreach ($list as $row) {
+            if (($row['title'] ?? null) === 'invite for '.$attendee) {
                 return (string) $row['id'];
             }
         }

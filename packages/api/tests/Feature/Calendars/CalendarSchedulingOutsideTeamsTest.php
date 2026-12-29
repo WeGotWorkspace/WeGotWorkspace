@@ -21,6 +21,7 @@ use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
 use Sabre\VObject\Reader;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -37,6 +38,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarSchedulingOutsideTeamsTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const UNKNOWN = 'nobody@unknown.test';
@@ -119,12 +121,12 @@ final class CalendarSchedulingOutsideTeamsTest extends WgwDatabaseTestCase
         $this->assertCount(1, $this->inboxRows('carol'));
         $this->assertSame([], $this->imipRecipients('REQUEST'));
 
-        $notificationId = (string) $this->as('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $notificationId = (string) $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list.0.id');
-        $this->as('carol')->postJson('/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond', [
+        $this->calendarExtrasAs('carol')->respond($notificationId, [
             'participationStatus' => 'accepted',
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $this->assertSame([], $this->imipRecipients('REPLY'));
         $this->assertContains('accepted', $this->partstatsOf('alice', $eventId, 'carol@example.test'));

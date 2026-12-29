@@ -9,6 +9,7 @@ use App\Services\Calendars\HostIpResolver;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\FakeHostIpResolver;
 use Tests\Support\WgwDatabaseTestCase;
@@ -21,6 +22,7 @@ use Tests\Support\WgwTestDisks;
  */
 final class JmapCalendarOversizedRecurrenceTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const AFTER = '2026-10-05T00:00:00Z';
@@ -199,12 +201,12 @@ final class JmapCalendarOversizedRecurrenceTest extends WgwDatabaseTestCase
             ),
         ]);
 
-        $created = $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->calendarExtrasAs('bob')
+            ->subscribe([
                 'url' => 'https://feeds.example.test/mixed.ics',
                 'name' => 'Mixed feed',
             ])
-            ->assertCreated()
+            ->assertSucceeded()
             ->json();
 
         $events = $this->jmap([
