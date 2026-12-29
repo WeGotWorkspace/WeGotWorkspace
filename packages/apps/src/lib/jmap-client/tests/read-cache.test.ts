@@ -179,6 +179,38 @@ describe("JmapReadCache", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("drops a kept page when another page of the same query has moved on", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const page = (position: number, filter = {}): JmapInvocation[] => [
+      ["Note/query", { accountId: "alice", filter, position, limit: 2 }, "q"],
+    ];
+    const queried = (queryState: string): JmapResponse => ({
+      methodResponses: [["Note/query", { accountId: "alice", queryState, ids: [] }, "q"]],
+      sessionState: "x",
+    });
+    const send = vi.fn(async () => queried("q1"));
+    await cache.read(USING, page(0), send);
+    await cache.read(USING, page(0, { notebookId: "b" }), send);
+    await cache.read(USING, page(2), async () => queried("q2"));
+    await cache.read(USING, page(0), send);
+    await cache.read(USING, page(0, { notebookId: "b" }), send);
+    // Page 0 is asked again; the other query's page is not touched.
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("drops a kept /get when a newer answer holds another state of its type", async () => {
+    const cache = new JmapReadCache({ keepMs: 3_000 });
+    const send = vi.fn(async () => answer("c0", "s1"));
+    await cache.read(USING, calendarGet("c0"), send);
+    await cache.read(
+      USING,
+      [["Calendar/get", { accountId: "alice", ids: ["one"] }, "c1"]],
+      async () => answer("c1", "s2"),
+    );
+    await cache.read(USING, calendarGet("c0"), send);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores a push for another account or type", async () => {
     const cache = new JmapReadCache({ keepMs: 3_000 });
     const send = vi.fn(async () => answer("c0", "s1"));

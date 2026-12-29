@@ -133,6 +133,7 @@ export class JmapReadCache {
 
   /** The answer arrived: keep it if no write dropped it and it is current for every push heard. */
   #settle(key: string, entry: Entry): void {
+    this.#dropDisagreeing(key, entry);
     if (this.#entries.get(key) !== entry) return;
     const keep =
       this.#options.keepMs > 0 &&
@@ -140,6 +141,28 @@ export class JmapReadCache {
       entry.pushes.every((pushed) => isCurrentFor(entry, pushed));
     if (keep) entry.at = this.#now();
     else this.#entries.delete(key);
+  }
+
+  /**
+   * A new answer that disagrees with a kept one shows one of them is stale:
+   * the kept one goes, so asking again asks the server. They disagree on a
+   * type's `/get` state in an account, or on the `queryState` of the same
+   * query (another page of it). A listing that restarts because its pages
+   * moved needs this to get a fresh first page.
+   */
+  #dropDisagreeing(key: string, entry: Entry): void {
+    const states = stateMarks(entry);
+    if (states.size === 0) return;
+    for (const [otherKey, other] of this.#entries) {
+      if (otherKey === key || !other.response) continue;
+      for (const [mark, state] of stateMarks(other)) {
+        const seen = states.get(mark);
+        if (seen !== undefined && seen !== state) {
+          this.#entries.delete(otherKey);
+          break;
+        }
+      }
+    }
   }
 
   /**
@@ -173,6 +196,28 @@ export class JmapReadCache {
       if (readsPushedType(entry, changed)) entry.pushes.push(changed);
     }
   }
+}
+
+/** Fields of a `/query` that pick a page; without them two pages are the same query. */
+const PAGE_ARGS = new Set(["position", "anchor", "anchorOffset", "limit", "calculateTotal"]);
+
+/** The states an answer holds: per account and type (`/get`), per query (`/query`, any page). */
+function stateMarks(entry: Entry): Map<string, string> {
+  const marks = new Map<string, string>();
+  if (!entry.response) return marks;
+  const asked = new Map(entry.methodCalls.map(([, args, id]) => [id, args]));
+  for (const [name, args, id] of entry.response.methodResponses) {
+    const accountId = args.accountId ?? asked.get(id)?.accountId;
+    if (typeof accountId !== "string") continue;
+    if (name.endsWith("/get") && typeof args.state === "string") {
+      marks.set(JSON.stringify(["get", accountId, typeOf(name)]), args.state);
+    } else if (name.endsWith("/query") && typeof args.queryState === "string") {
+      const query = Object.entries(asked.get(id) ?? {}).filter(([arg]) => !PAGE_ARGS.has(arg));
+      query.sort(([a], [b]) => a.localeCompare(b));
+      marks.set(JSON.stringify(["query", typeOf(name), query]), args.queryState);
+    }
+  }
+  return marks;
 }
 
 function pushedStateFor(
