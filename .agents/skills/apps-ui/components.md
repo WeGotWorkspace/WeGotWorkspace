@@ -55,7 +55,7 @@ const saveProfile = form.handleSubmit(async (values) => {
 
 // ❌ avoid — pane imports API
 function SettingsProfilePane() {
-  await wgwFetch("/settings/profile", …);
+  await wgwFetch("/jmap", …); // UserSettings/set
 }
 ```
 

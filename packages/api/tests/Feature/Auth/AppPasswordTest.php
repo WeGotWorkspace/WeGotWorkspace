@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ConfiguresMcp;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 
@@ -32,6 +33,7 @@ use Tests\Support\WgwInstallFixture;
 final class AppPasswordTest extends WgwDatabaseTestCase
 {
     use ConfiguresMcp;
+    use SettingsOverJmap;
 
     /** @var list<string|null> */
     private array $rememberedIn = [];
@@ -126,10 +128,12 @@ final class AppPasswordTest extends WgwDatabaseTestCase
             'currentPassword' => $plain,
         ])->assertForbidden()->assertJsonPath('code', 'current_password_invalid');
 
-        $this->withBearer($token)->putJson('/api/v1/settings/profile', [
+        $error = $this->settingsSetError($this->updateUserSettings($token, 'bob', [
             'password' => 'a-new-password',
             'currentPassword' => $plain,
-        ])->assertForbidden()->assertJsonPath('code', 'current_password_invalid');
+        ]));
+        $this->assertSame('forbidden', $error['type']);
+        $this->assertSame('current_password_invalid', $error['code']);
     }
 
     public function test_create_shares_the_sign_in_rate_limit(): void

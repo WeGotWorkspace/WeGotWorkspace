@@ -235,7 +235,7 @@ curl -X PROPFIND "${BASE_URL}/calendars/${DAV_USER}/" -H "Depth: 0" \
 | `DELETE /api/v1/settings/totp` | `code` | `{ ok: true }`, two-factor off; 409 `mfa_not_enabled` |
 | `POST /api/v1/settings/totp/recovery-codes` | `code` | ten new `recovery_codes`; the old set stops working |
 
-`GET /api/v1/me` and `GET /api/v1/settings/state` carry `mfa: { enabled, recoveryCodesRemaining }`; the admin user list carries `mfaEnabled`.
+The JMAP `UserSettings` object (`UserSettings/get`) and the deprecated `GET /api/v1/me` carry `mfa: { enabled, recoveryCodesRemaining }`; the admin user list carries `mfaEnabled`.
 
 ### Reset (lost phone)
 
