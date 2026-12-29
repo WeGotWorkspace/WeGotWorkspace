@@ -54,7 +54,18 @@ final class ChatMessageCreateRequest extends FormRequest
      */
     public function payload(): array
     {
-        $validated = $this->validated();
+        return $this->payloadFrom($this->validated());
+    }
+
+    /**
+     * The repository payload from input that passed rules(); ChatMessage/set
+     * runs the same rules and builds its payload here too.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{id: string, body: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name?: string}>, files?: list<array{nodeId: string, grants?: list<array<string, mixed>>}>, previewIds?: list<string>}
+     */
+    public function payloadFrom(array $validated): array
+    {
         $payload = [
             'id' => $this->requiredString($validated['id'] ?? null),
             'body' => $this->nullableString($validated['body'] ?? null) ?? '',
