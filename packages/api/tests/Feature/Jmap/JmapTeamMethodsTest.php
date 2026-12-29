@@ -9,6 +9,7 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamRoles;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\Teams\TeamsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
@@ -19,6 +20,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class JmapTeamMethodsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use TeamsOverJmap;
 
@@ -85,7 +87,8 @@ final class JmapTeamMethodsTest extends WgwDatabaseTestCase
     public function test_a_deleted_team_asks_for_a_fresh_read_and_a_bad_state_is_refused(): void
     {
         $start = $this->state('dave');
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t2')->assertOk();
+        // The organization admin deletes T2 over JMAP (#3230): `AdminTeam/set` destroy.
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->tokens['alice'] ??= $this->issueBearerTokenFor('alice'), 'alice', 't2'));
         $this->assertSame('cannotCalculateChanges', $this->changesError('dave', $start));
         $this->assertSame('cannotCalculateChanges', $this->changesError('dave', 'not-a-state'));
         $this->assertSame(['t1'], array_column($this->teamsJmap('dave', [['Team/get', ['ids' => null], 'c0']])->json('methodResponses.0.1.list'), 'id'));
