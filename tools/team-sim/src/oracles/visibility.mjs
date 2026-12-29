@@ -61,7 +61,7 @@ export function createVisibilityProbes({ client }) {
   return {
     async lists(p) {
       const [inv, princ, chans, lists, books] = await Promise.all([
-        c(p).request("GET", "/api/v1/calendars/scheduling/invitees"),
+        jmap1(c(p), USING.calendarSettings, "CalendarInvitee/get", { accountId: p, ids: null }),
         c(p).request("GET", "/api/v1/files/shares/principals?query="),
         c(p).request("GET", "/api/v1/chat/channels"),
         jmap1(c(p), USING.tasks, "TaskList/get", { accountId: p, ids: null, properties: ["id", "wgw:groupSlug"] }),
@@ -77,7 +77,7 @@ export function createVisibilityProbes({ client }) {
       } catch {
         teamMembers = [];
       }
-      const invList = inv.json?.list ?? [];
+      const invList = inv.list ?? [];
       return {
         invitees: invList.map((u) => u.username),
         inviteesShared: invList.filter((u) => u.sharesTeam && u.username !== p).map((u) => u.username),
