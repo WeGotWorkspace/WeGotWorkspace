@@ -141,7 +141,7 @@ final class FileNodeStars
     }
 
     /**
-     * The visible live nodes `$username` starred, newest star first. A star on a path the
+     * The visible live nodes `$username` starred. A star on a path the
      * user can no longer see, or on a hidden or archived path, stays hidden.
      *
      * @param  list<string>  $roots
