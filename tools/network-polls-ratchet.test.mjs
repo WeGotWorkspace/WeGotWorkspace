@@ -246,31 +246,15 @@ const ALLOWED = {
     "no-network",
     "no network: reads the local outbox",
   ],
-  "calendar-core/src/use-calendar-pending-sync.ts::setInterval": [
+  "lib/offline/core/use-polled-pending-ids.ts::setInterval": [
     "no-network",
     "no network: reads the local outbox",
   ],
-  "contacts-core/src/use-contacts-pending-sync.ts::setInterval": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "tasks-core/src/use-tasks-pending-sync.ts::setInterval": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "calendar-core/src/use-calendar-pending-sync.ts::POLL_INTERVAL_MS": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "contacts-core/src/use-contacts-pending-sync.ts::POLL_INTERVAL_MS": [
+  "lib/offline/core/use-polled-pending-ids.ts::PENDING_IDS_POLL_INTERVAL_MS": [
     "no-network",
     "no network: reads the local outbox",
   ],
   "hooks/use-failed-outbox-count.ts::POLL_INTERVAL_MS": [
-    "no-network",
-    "no network: reads the local outbox",
-  ],
-  "tasks-core/src/use-tasks-pending-sync.ts::POLL_INTERVAL_MS": [
     "no-network",
     "no network: reads the local outbox",
   ],
