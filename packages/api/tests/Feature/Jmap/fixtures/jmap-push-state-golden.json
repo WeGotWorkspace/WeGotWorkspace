@@ -76,6 +76,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -154,6 +158,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -232,6 +240,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -312,6 +324,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -390,6 +406,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -468,6 +488,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -548,6 +572,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -626,6 +654,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -704,6 +736,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -784,6 +820,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -862,6 +902,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -940,6 +984,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -1020,6 +1068,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -1098,6 +1150,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -1176,6 +1232,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -1256,6 +1316,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -1334,6 +1398,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -1412,6 +1480,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -1492,6 +1564,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -1570,6 +1646,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -1648,6 +1728,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -1728,6 +1812,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -1806,6 +1894,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -1884,6 +1976,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -1964,6 +2060,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -2042,6 +2142,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -2120,6 +2224,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -2200,6 +2308,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -2278,6 +2390,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -2356,6 +2472,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -2436,6 +2556,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -2514,6 +2638,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -2592,6 +2720,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -2672,6 +2804,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -2750,6 +2886,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -2828,6 +2968,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -2908,6 +3052,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -2986,6 +3134,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -3064,6 +3216,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -3144,6 +3300,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -3222,6 +3382,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -3300,6 +3464,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -3380,6 +3548,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f2772bcca6bedd8e",
+                "hash": "119e56f5689616ba4c07c788fdc72177"
             }
         },
         "alice": {
@@ -3458,6 +3630,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "af87496d183a179a",
+                "hash": "a5603d0d872f2ccb27f5cbe6671822d8"
             }
         },
         "carol": {
@@ -3536,6 +3712,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "f0706af5dfc3f692",
+                "hash": "f89a19d289dd949f84902fecb96e6dc4"
             }
         }
     },
@@ -3616,6 +3796,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -3694,6 +3878,10 @@
             "FileShare": {
                 "state": "fs1-883621ae78316dfbda694824c7a29ecf",
                 "hash": "14a4bce3a2473deeb2dd4c204ccd749b"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -3772,6 +3960,10 @@
             "FileShare": {
                 "state": "fs1-55a0a22bd3b35877e8dff9501be92acc",
                 "hash": "cd108567dad853eb6f939493ec0155f4"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     },
@@ -3852,6 +4044,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -3930,6 +4126,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -4008,6 +4208,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     },
@@ -4080,6 +4284,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -4150,6 +4358,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -4220,6 +4432,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     },
@@ -4284,6 +4500,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -4346,6 +4566,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -4408,6 +4632,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     },
@@ -4472,6 +4700,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -4534,6 +4766,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -4596,6 +4832,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     },
@@ -4668,6 +4908,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "abb3e45be98d84c3",
+                "hash": "5b585d53c3f23af7607f4e7aa00a0983"
             }
         },
         "alice": {
@@ -4738,6 +4982,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "53b5c556b5457b10",
+                "hash": "1c6a47a5e2899b2f68a2f53171a6539d"
             }
         },
         "carol": {
@@ -4808,6 +5056,10 @@
             "FileShare": {
                 "state": "fs1-4f53cda18c2baa0c0354bb5f9a3ecbe5",
                 "hash": "8c83332e4aaff6d4f0d69e56966b4a4c"
+            },
+            "UserSettings": {
+                "state": "e5f2364b27c56ecd",
+                "hash": "d6a579b18ca9fab4cd0979201afc56b5"
             }
         }
     }

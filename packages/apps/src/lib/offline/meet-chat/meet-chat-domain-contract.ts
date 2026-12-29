@@ -55,8 +55,8 @@ async function writeMeetChatBootstrapToCache(
 
 /**
  * Meet chat persistence wired to {@link OfflineDomainStore}. The entity is a
- * message; a token scope is one channel (each channel pulls its own messages),
- * plus one for the channel list (`MEET_CHAT_CHANNELS_TOKEN_SCOPE`).
+ * message; the token scopes are the account cursor's two JMAP states
+ * (`MEET_CHAT_JMAP_STATE_SCOPES`), one cursor for every channel (#3218).
  * Channel rows, DM ids and outbox payloads stay on `meet-chat-offline-store.ts`.
  */
 export const meetChatOfflineDomainStore = {

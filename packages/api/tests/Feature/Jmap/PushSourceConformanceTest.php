@@ -10,6 +10,7 @@ use App\Events\WorkspaceEvent;
 use App\Models\MailAccount;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Mail\Index\MailChangeLog;
@@ -57,7 +58,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'fileshares',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'fileshares', 'settings',
     ];
 
     protected function setUp(): void
@@ -192,6 +193,13 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                     'shareWith' => ['alice' => ['access' => 'view']],
                 ], ['Authorization' => 'Bearer '.$bob()])->assertCreated();
             }, ['bob', 'alice']],
+            // Only the user reads their own settings: a Team mate's state stays put.
+            'settings' => [function () use ($alice) {
+                $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                    'using' => [JmapCapabilities::CORE, JmapCapabilities::SETTINGS],
+                    'methodCalls' => [['UserSettings/set', ['accountId' => 'alice', 'update' => ['singleton' => ['displayName' => 'Alice Writer']]], 'c1']],
+                ])->assertOk()->assertJsonPath('methodResponses.0.1.updated.singleton', null);
+            }, ['alice']],
         ];
     }
 

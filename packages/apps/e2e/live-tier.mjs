@@ -112,6 +112,7 @@ export const liveTierSpecs = [
   "meet-chat-jmap-writes",
   "meet-chat-link-preview",
   "meet-chat-push",
+  "meet-chat-read-requests",
   "meet-chat-windowed",
   "meet-connect-time-measure",
   "meet-frames-worker-measure",

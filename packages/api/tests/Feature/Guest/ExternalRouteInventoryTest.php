@@ -39,8 +39,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET rooms/{roomId}/configuration' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
         'POST rooms/{roomId}/messages' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
         'POST rooms/{roomId}/relay' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
-        'GET workspace/state' => 'own home state; lists only what grants reach',
-        'GET settings/state' => 'own settings; nothing personal is created by reading it',
         'GET dav/capabilities' => 'static capability flags; DAV itself refuses guests (chunk A)',
         // Notifications and push for the guest's own account.
         'GET notifications' => 'own notifications',
