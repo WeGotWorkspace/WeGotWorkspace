@@ -350,4 +350,20 @@ describe("CalendarMeetChannelPicker (event-form Meet menu)", () => {
     expect(names).toHaveLength(total);
     expect(names[0]).toBe("Administrators");
   });
+
+  it("shows a channel once when the next page repeats it", async () => {
+    const [a, b, c] = MIXED_CHANNELS.filter((row) => row.kind === "channel");
+    const listChannels = vi
+      .fn()
+      .mockResolvedValueOnce({ channels: [a!, b!], total: 3 })
+      // A channel created before `a` shifted the listing: `b` comes again.
+      .mockResolvedValueOnce({ channels: [b!, c!], total: 4 });
+    renderCard({ meetOperations: stubMeet({ listChannels }) });
+    const menu = openMeetMenu();
+
+    fireEvent.click(await within(menu).findByRole("menuitem", { name: L.eventMeetChannelsMore }));
+
+    await waitFor(() => expect(within(menu).getByRole("menuitem", { name: c!.name })).toBeTruthy());
+    expect(within(menu).getAllByRole("menuitem", { name: b!.name })).toHaveLength(1);
+  });
 });

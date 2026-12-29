@@ -98,7 +98,12 @@ export function CalendarMeetChannelPicker({
       .then((page) =>
         setState({
           phase: "ready",
-          channels: calendarMeetPickerChannels([...channels, ...page.channels]),
+          // Offset paging: a channel added between pages shifts the next one, so a row
+          // can come twice. Keep the first copy (React keys stay unique).
+          channels: calendarMeetPickerChannels([
+            ...channels,
+            ...page.channels.filter((row) => !channels.some((known) => known.id === row.id)),
+          ]),
           // An empty page ends the list even if the total said otherwise.
           listed: listed + page.channels.length,
           total: page.channels.length === 0 ? listed : page.total,

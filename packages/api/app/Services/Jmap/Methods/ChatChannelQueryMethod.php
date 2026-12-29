@@ -73,7 +73,8 @@ final class ChatChannelQueryMethod implements JmapMethodInterface
             }
             $rows[] = ['id' => (string) $channel['id'], 'name' => mb_strtolower((string) ($channel['name'] ?? ''))];
         }
-        usort($rows, static fn (array $a, array $b): int => [$a['name'], $a['id']] <=> [$b['name'], $b['id']]);
+        // Byte order (strcmp): `<=>` would compare numeric names such as "9" and "10" as numbers.
+        usort($rows, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
         $ids = array_column($rows, 'id');
 
         return $this->queryResponse($username, self::queryState($ids), $ids, $position, $limit);

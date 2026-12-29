@@ -156,12 +156,16 @@ async function unconfirmedByChannel(username: string): Promise<Map<string, strin
  */
 export async function pullMeetChatChanges(
   username: string,
-  options: { reset?: boolean } = {},
+  options: {
+    reset?: boolean;
+    /** A snapshot calls this after each stored channel page that more pages follow. */
+    onChannelPage?: () => Promise<void>;
+  } = {},
 ): Promise<MeetChatPullResult> {
   const jmap = await meetChatJmap();
   const { client, accountId } = jmap;
   const stored = options.reset ? null : await readAccountCursor(username);
-  if (!stored) return snapshot(username, jmap);
+  if (!stored) return snapshot(username, jmap, options.onChannelPage);
 
   // Taken before the request: a pull that started before a mesh preview never drops it.
   const startedAt = Date.now();
@@ -186,7 +190,7 @@ export async function pullMeetChatChanges(
   } catch (error) {
     for (const type of TYPES) client.setState(accountId, type, stored[type]);
     if (error instanceof JmapMethodError && error.errorType === "cannotCalculateChanges") {
-      return snapshot(username, jmap);
+      return snapshot(username, jmap, options.onChannelPage);
     }
     throw error;
   }
@@ -263,7 +267,11 @@ export async function pullMeetChatChanges(
  * state, before any history, so a message posted while the histories load comes with
  * the next pull. A channel no page listed is gone.
  */
-async function snapshot(username: string, jmap: MeetChatJmap): Promise<MeetChatPullResult> {
+async function snapshot(
+  username: string,
+  jmap: MeetChatJmap,
+  onChannelPage?: () => Promise<void>,
+): Promise<MeetChatPullResult> {
   const { client, accountId } = jmap;
   const messagesCall = client.nextCallId();
   const remoteIds = new Set<string>();
@@ -278,6 +286,10 @@ async function snapshot(username: string, jmap: MeetChatJmap): Promise<MeetChatP
         await ingestRemoteChatChannel(username, row);
         // Changes before this state were never read: the history is listed again.
         await clearChatChannelBackfilled(username, row.id);
+      }
+      // The sidebar shows this page while the next loads; after the last, the caller does.
+      if (page.position + page.ids.length < page.total) {
+        await onChannelPage?.().catch(() => undefined);
       }
     },
     [["ChatMessage/get", { accountId, ids: [] }, messagesCall]],

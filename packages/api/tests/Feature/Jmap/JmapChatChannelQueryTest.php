@@ -31,11 +31,12 @@ final class JmapChatChannelQueryTest extends WgwDatabaseTestCase
 
     public function test_pages_every_channel_in_name_order_with_the_total(): void
     {
-        foreach (['delta', 'Alpha', 'charlie', 'Bravo', 'echo'] as $name) {
+        foreach (['delta', 'Alpha', 'charlie', 'Bravo', 'echo', '9', '10'] as $name) {
             $this->createChannel('alice', $name);
         }
         $all = $this->ok('alice', 'ChatChannel/get', ['ids' => null])['list'];
-        usort($all, static fn (array $a, array $b): int => [mb_strtolower($a['name']), $a['id']] <=> [mb_strtolower($b['name']), $b['id']]);
+        // Text order, not numeric: "10" before "9".
+        usort($all, static fn (array $a, array $b): int => strcmp(mb_strtolower($a['name']), mb_strtolower($b['name'])) ?: strcmp($a['id'], $b['id']));
         $expected = array_column($all, 'id');
         $this->assertGreaterThanOrEqual(5, count($expected));
 
@@ -53,6 +54,8 @@ final class JmapChatChannelQueryTest extends WgwDatabaseTestCase
             array_push($listed, ...$page['ids']);
         }
         $this->assertSame($expected, $listed);
+        $names = array_column($all, 'name');
+        $this->assertLessThan(array_search('9', $names, true), array_search('10', $names, true));
 
         $past = $this->ok('alice', 'ChatChannel/query', ['position' => count($expected) + 3, 'limit' => 2]);
         $this->assertSame([[], count($expected)], [$past['ids'], $past['total']]);

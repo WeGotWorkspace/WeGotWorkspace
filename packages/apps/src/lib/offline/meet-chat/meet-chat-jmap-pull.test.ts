@@ -486,6 +486,20 @@ describe("chat inbound over JMAP (#3218)", () => {
       });
     });
 
+    it("the sidebar hears about each page before the next one is read", async () => {
+      seedChannels(250, 0);
+      const seen: number[] = [];
+
+      await syncMeetChatInbound(username, {
+        onChannels: async () => {
+          seen.push((await listCachedChatChannels(username)).length);
+        },
+      });
+
+      // After page 1, after page 2, then once with the whole list before any history.
+      expect(seen).toEqual([100, 200, 250]);
+    });
+
     it("up to one page of channels costs no extra request", async () => {
       seedChannels(100, 1);
 

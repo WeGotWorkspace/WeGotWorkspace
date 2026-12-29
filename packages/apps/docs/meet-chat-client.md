@@ -84,7 +84,10 @@ request, whatever the number of channels.
 | Receive one message (push) | 1 JMAP round                                                                                                                      | 1 (the same round, now also the one the open uses)                        |
 
 Measured by `e2e/meet-chat-read-requests.spec.ts`; `GET /chat/dm-people` is
-counted apart (see below).
+counted apart (see below). The first-visit 2 holds up to 100 channels: above
+that the snapshot takes one request per page of 100 channels, and the history
+windows one request per `maxCallsInRequest / 2` channels. Open and receive stay
+1 whatever the number of channels.
 
 - **Account cursor:** `pullMeetChatChanges` resumes from the stored
   `ChatChannel` and `ChatMessage` states: changes for both types plus `/get`
@@ -96,9 +99,9 @@ counted apart (see below).
   `cannotCalculateChanges` → the channel list one page at a time (paging rule
   #3134): `ChatChannel/query { position, limit: 100 }` + `ChatChannel/get` by
   back-reference per request, the first request also carrying
-  `ChatMessage/get []` (the state). Each page is stored as it arrives, so the
-  sidebar fills from the first page; up to 100 channels it is one request, as
-  before. A `queryState` that moves between pages (a channel added, removed or
+  `ChatMessage/get []` (the state). Each page is stored as it arrives, and
+  `onChannels` runs after every page that more pages follow, so the sidebar
+  fills from the first page; up to 100 channels it is one request, as before. A `queryState` that moves between pages (a channel added, removed or
   renamed) lists again from the first page. A cached channel no page listed is
   gone. The cursor is the first page's state, stored **before** any history is
   read, so a message posted during the history read comes with the next round.
