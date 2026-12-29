@@ -7,7 +7,14 @@ export type MeetControlMessage =
   | { kind: "end"; by: string }
   | { kind: "mute"; peerId: string }
   | { kind: "unmute"; peerId: string }
-  | { kind: "media"; mic: boolean; camera: boolean; screen?: boolean };
+  | {
+      kind: "media";
+      mic: boolean;
+      camera: boolean;
+      screen?: boolean;
+      /** The share is paused: the sharer's page is in the background (#2938). */
+      screenPaused?: boolean;
+    };
 
 export const MEET_KNOCK_NAME_PREFIX = "__wgw_knock__:";
 const MEET_CONTROL_PREFIX = "__wgw_meet_control__:";
@@ -92,6 +99,7 @@ export function parseMeetControlMessage(text: string): MeetControlMessage | null
         mic: parsed.mic,
         camera: parsed.camera,
         ...(typeof parsed.screen === "boolean" ? { screen: parsed.screen } : {}),
+        ...(parsed.screenPaused === true ? { screenPaused: true } : {}),
       };
     default:
       return null;

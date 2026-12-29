@@ -1,12 +1,16 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useMeetStoppedCamera } from "@/meet-core/src/use-meet-stopped-camera";
+import {
+  applyMeetVideoLimits,
+  useMeetStoppedCamera,
+} from "@/meet-core/src/use-meet-stopped-camera";
 
 function room() {
   return {
     cameraStoppedRef: { current: false },
     setCameraStopped: vi.fn(),
     micOnRef: { current: true },
+    videoOnRef: { current: true },
   };
 }
 
@@ -31,5 +35,28 @@ describe("useMeetStoppedCamera (#2959)", () => {
     result.current.onStopped();
     expect(r.setCameraStopped).toHaveBeenCalledWith(true);
     expect(announce).toHaveBeenCalledWith(true, false);
+  });
+
+  it("closes the gate and turns the camera off under the audio ceiling", () => {
+    const blocked = { current: false };
+    const disabled = vi.fn();
+    const setVideoOn = vi.fn();
+    applyMeetVideoLimits({ maxVideoProfile: "audio" } as never, blocked, disabled, setVideoOn);
+    expect(blocked.current).toBe(true);
+    expect(disabled).toHaveBeenCalledWith(true);
+    expect(setVideoOn).toHaveBeenCalledWith(false);
+    applyMeetVideoLimits({ maxVideoProfile: "p720" } as never, blocked, disabled, setVideoOn);
+    expect(blocked.current).toBe(false);
+    expect(setVideoOn).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces our current media now, through the latest announce", () => {
+    const r = room();
+    const { result } = renderHook(() => useMeetStoppedCamera(r, { current: false }));
+    const announce = vi.fn().mockResolvedValue(undefined);
+    result.current.announceNow();
+    result.current.announceRef.current = announce;
+    result.current.announceNow();
+    expect(announce).toHaveBeenCalledWith(true, true);
   });
 });
