@@ -42,11 +42,9 @@ import {
   renameFileNode,
   uploadFileNodes,
 } from "@/lib/api/wgw/drive-jmap";
-import {
-  listStarredFileNodeEntries,
-  searchFileNodeEntries,
-  setFileNodeStar,
-} from "@/lib/api/wgw/drive-jmap-stars";
+
+/** Stars and search load on first use, which keeps them out of the entry bundle. */
+const loadStars = () => import("@/lib/api/wgw/drive-jmap-stars");
 
 function pathQuery(path: string): string {
   return `path=${encodeURIComponent(normalizePath(path))}`;
@@ -367,32 +365,20 @@ function createGuestWgwDriveOperations(initialCwd: string): DriveAPIOperations {
   };
 }
 
-/** How long the entries of a stars query answer a by-path read of the same items. */
-const STARRED_ENTRIES_FRESH_MS = 5_000;
-
 function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperations {
   let cwd = normalizePath(initialCwd);
   // The Drive context comes with the JMAP Session (#3222): no request of its own.
   const driveUser = (): Promise<WgwDriveUserData> => fetchDriveUser();
-  // The starred view lists the stars, then asks for those entries by path: the
-  // stars query already returned them, so a fresh answer serves that second call.
-  let starred: { at: number; byPath: Map<string, WgwDriveDirectoryEntry> } | null = null;
 
   return {
     async search(query, opts) {
-      return searchFileNodeEntries(query, opts?.limit ?? 100, opts);
+      return (await loadStars()).searchFileNodeEntries(query, opts?.limit ?? 100, opts);
     },
     async listStars(opts) {
-      const entries = await listStarredFileNodeEntries(opts);
-      starred = {
-        at: Date.now(),
-        byPath: new Map(entries.map((entry) => [normalizePath(entry.path), entry])),
-      };
-      return entries.map((entry) => normalizePath(entry.path));
+      return (await loadStars()).listStarredPaths(opts);
     },
     async setStar(input, opts) {
-      starred = null;
-      await setFileNodeStar(normalizePath(input.path), input.starred, opts);
+      await (await loadStars()).setFileNodeStar(normalizePath(input.path), input.starred, opts);
     },
     async listAllFiles(input, opts) {
       return listAllDriveFiles(input, opts);
@@ -493,12 +479,10 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
       await driveJmapSession();
     },
     async listEntriesByPaths(paths, opts) {
-      const fresh = starred && Date.now() - starred.at < STARRED_ENTRIES_FRESH_MS ? starred : null;
-      const normalized = paths.map((path) => normalizePath(path));
-      if (fresh && normalized.every((path) => fresh.byPath.has(path))) {
-        return normalized.flatMap((path) => fresh.byPath.get(path) ?? []);
-      }
-      return listFileNodeEntriesByPaths(paths, opts);
+      const recent = (await loadStars()).recentStarredEntries(
+        paths.map((path) => normalizePath(path)),
+      );
+      return recent ?? listFileNodeEntriesByPaths(paths, opts);
     },
     async uploadFiles(input, opts) {
       const at = normalizePath(input.cwd);

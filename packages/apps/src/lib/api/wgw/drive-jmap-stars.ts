@@ -6,6 +6,7 @@ import {
   type DriveJmapSession,
 } from "@/lib/api/wgw/drive-jmap";
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
+import { normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
 import type { JmapFileNode, JmapFileNodeFilter } from "@/lib/jmap-client";
 
 /** A path with a dot segment (`.Trash`, `.notes`, app data) never shows in Drive lists. */
@@ -41,12 +42,38 @@ export async function listStarredFileNodeEntries(opts?: {
   return queryEntries(session, { isStarred: true }, { signal: opts?.signal });
 }
 
+/** How long the entries of a stars query answer a by-path read of the same items. */
+const STARRED_ENTRIES_FRESH_MS = 5_000;
+
+// The starred view lists the stars, then asks for those entries by path: the stars
+// query already returned them, so a fresh answer serves that second call.
+let lastStarred: { at: number; byPath: Map<string, WgwDriveDirectoryEntry> } | null = null;
+
+/** The starred paths, remembering their entries for {@link recentStarredEntries}. */
+export async function listStarredPaths(opts?: { signal?: AbortSignal }): Promise<string[]> {
+  const entries = await listStarredFileNodeEntries(opts);
+  lastStarred = {
+    at: Date.now(),
+    byPath: new Map(entries.map((entry) => [normalizePath(entry.path), entry])),
+  };
+  return [...lastStarred.byPath.keys()];
+}
+
+/** The entries of the last stars query when it is fresh and holds every path; else null. */
+export function recentStarredEntries(paths: string[]): WgwDriveDirectoryEntry[] | null {
+  const fresh =
+    lastStarred && Date.now() - lastStarred.at < STARRED_ENTRIES_FRESH_MS ? lastStarred : null;
+  if (!fresh || !paths.every((path) => fresh.byPath.has(path))) return null;
+  return paths.flatMap((path) => fresh.byPath.get(path) ?? []);
+}
+
 /** Stars or unstars one item for the caller (#3222): `FileNode/set` on `isStarred`. */
 export async function setFileNodeStar(
   path: string,
   starred: boolean,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
+  lastStarred = null;
   const session = await driveJmapSession();
   const nodeId = await resolveFileNodeId(session, path, session.driveUser.username, opts?.signal);
   await session.fileNodes.setFileNodes(
