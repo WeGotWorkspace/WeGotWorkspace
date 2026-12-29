@@ -99,7 +99,7 @@ trait AdminOverJmap
     }
 
     /**
-     * An AdminJob (`update` or `searchReindex`).
+     * An AdminJob (`update` or `search_reindex`).
      *
      * @param  list<string>|null  $properties
      * @return array<string, mixed>

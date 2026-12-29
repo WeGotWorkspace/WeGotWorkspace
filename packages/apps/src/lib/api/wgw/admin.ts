@@ -207,13 +207,13 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       return fetchAdminUpdateState(opts);
     },
     startSearchReindex: async (opts) =>
-      searchJob(await startAdminJob({ kind: "searchReindex" }, opts)),
+      searchJob(await startAdminJob({ kind: "search_reindex" }, opts)),
     refreshSearchReindexState: async (opts) =>
-      searchJob(await fetchAdminJob("searchReindex", opts)),
+      searchJob(await fetchAdminJob("search_reindex", opts)),
     fetchStorage: async (opts) =>
       mapWgwStorageToUI(await fetchAdminSingleton<WgwAdminStorageResponse>("AdminStorage", opts)),
     cancelSearchReindex: async (opts) =>
-      searchJob(await updateAdminJob("searchReindex", { cancelRequested: true }, opts)),
+      searchJob(await updateAdminJob("search_reindex", { cancelRequested: true }, opts)),
     refreshUpdateLog: async (opts) =>
       updateJobLogLines(await fetchAdminJob("update", { ...opts, properties: ["id", "logLines"] })),
     clearUpdateLog: async (opts) => {

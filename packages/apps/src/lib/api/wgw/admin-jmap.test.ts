@@ -73,7 +73,7 @@ describe("admin JMAP client", () => {
     answer = ([name]) => {
       if (name === "AdminSettings/get") return [name, { list: [{ id: "singleton", appUrl: "" }] }];
       if (name === "AdminJob/get")
-        return [name, { list: [{ id: "update", logLines: [] }, { id: "searchReindex" }] }];
+        return [name, { list: [{ id: "update", logLines: [] }, { id: "search_reindex" }] }];
       if (name === "AdminBackup/query") return [name, { ids: ["a.zip"], total: 1 }];
       return [name, { list: [{ id: "a.zip", name: "a.zip" }] }];
     };
@@ -92,7 +92,7 @@ describe("admin JMAP client", () => {
     });
     expect(page.accountId).toBe("alice");
     expect(page.update.id).toBe("update");
-    expect(page.searchReindex.id).toBe("searchReindex");
+    expect(page.searchReindex.id).toBe("search_reindex");
     expect(page.backups).toHaveLength(1);
   });
 
@@ -106,7 +106,7 @@ describe("admin JMAP client", () => {
       ids: ["update"],
       properties: expect.arrayContaining(["inProgress"]),
     });
-    expect(search?.[1]).toMatchObject({ ids: ["searchReindex"] });
+    expect(search?.[1]).toMatchObject({ ids: ["search_reindex"] });
     expect(search?.[1]).not.toHaveProperty("properties");
   });
 

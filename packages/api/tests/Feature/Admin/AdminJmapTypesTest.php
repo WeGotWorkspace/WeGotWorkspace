@@ -121,7 +121,7 @@ final class AdminJmapTypesTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->adminJob($token, 'update')['logLines']);
         $changes = $this->adminOk($token, 'AdminJob/changes', ['sinceState' => $state]);
         $this->assertSame(['update'], $changes['updated']);
-        $this->assertSame('invalidProperties', $this->updateAdminJob($token, 'searchReindex', ['logLines' => []])['type']);
+        $this->assertSame('invalidProperties', $this->updateAdminJob($token, 'search_reindex', ['logLines' => []])['type']);
         $this->assertSame('forbidden', $this->adminOk($token, 'AdminJob/set', ['destroy' => ['update']])['notDestroyed']['update']['type']);
     }
 

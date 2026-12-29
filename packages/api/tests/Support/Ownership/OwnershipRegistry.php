@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\Ownership;
 
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\Methods\JmapMethodInterface;
 use Tests\Support\OpenApiContract;
@@ -304,10 +305,19 @@ final class OwnershipRegistry
      */
     private static function adminTargetOperations(): array
     {
-        return array_values(array_filter(
+        $rest = array_filter(
             OpenApiContract::documentedApiOperations(),
             static fn (string $operation): bool => str_contains($operation, ' /admin/'),
-        ));
+        );
+        // The JMAP methods of urn:wgw:jmap:admin (#3231): only an admin's Session has them.
+        $jmap = [];
+        foreach (JmapMethodDispatcher::METHODS as $class) {
+            if ($class::capability() === JmapCapabilities::ADMIN) {
+                $jmap[] = 'JMAP '.$class::name();
+            }
+        }
+
+        return [...array_values($rest), ...$jmap];
     }
 
     /**

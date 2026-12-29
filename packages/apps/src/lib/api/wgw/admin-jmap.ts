@@ -26,7 +26,7 @@ export const ADMIN_PUSH_TYPES = {
   backups: "AdminBackup",
 } as const;
 
-export type AdminJobId = "update" | "searchReindex";
+export type AdminJobId = "update" | "search_reindex";
 
 /** `update` properties served without the environment checks (the old progress poll). */
 export const ADMIN_UPDATE_PROGRESS_PROPERTIES = [
@@ -275,7 +275,7 @@ export async function fetchAdminPage(opts?: { signal?: AbortSignal }): Promise<{
     "AdminSettings/get",
     (account) => [
       ["AdminSettings/get", { accountId: account, ids: ["singleton"] }, "s"],
-      ["AdminJob/get", { accountId: account, ids: ["update", "searchReindex"] }, "j"],
+      ["AdminJob/get", { accountId: account, ids: ["update", "search_reindex"] }, "j"],
       ...backupCalls(account, "b"),
     ],
     opts,
@@ -290,7 +290,7 @@ export async function fetchAdminPage(opts?: { signal?: AbortSignal }): Promise<{
     accountId,
     settings: firstOf(responses[0]?.list),
     update: job("update"),
-    searchReindex: job("searchReindex"),
+    searchReindex: job("search_reindex"),
     backups: listOf(responses[3]),
   };
 }
@@ -307,7 +307,7 @@ export async function fetchAdminJobProgress(opts?: {
         { accountId, ids: ["update"], properties: ADMIN_UPDATE_PROGRESS_PROPERTIES },
         "u",
       ],
-      ["AdminJob/get", { accountId, ids: ["searchReindex"] }, "s"],
+      ["AdminJob/get", { accountId, ids: ["search_reindex"] }, "s"],
     ],
     opts,
   );

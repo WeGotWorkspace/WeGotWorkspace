@@ -26,7 +26,7 @@ pnpm seed:calendars                           # sample calendar events only
 pnpm seed:contacts                            # 1000 vCard contacts (wgw:contacts:seed-dev --profile=large or --count=; --force recreates)
 ```
 
-Dev seeders write into the CalDAV store for the admin user and refuse production / Docker-channel / ZIP extracts. Contacts land in the personal book only (group books are not seeded) and are not added to the search index; reindex from Admin → Search, or with the JMAP call `AdminJob/set` `create: { job: { kind: "searchReindex" } }` (`urn:wgw:jmap:admin`). See [`docs/dev-layout.md`](../../docs/dev-layout.md).
+Dev seeders write into the CalDAV store for the admin user and refuse production / Docker-channel / ZIP extracts. Contacts land in the personal book only (group books are not seeded) and are not added to the search index; reindex from Admin → Search, or with the JMAP call `AdminJob/set` `create: { job: { kind: "search_reindex" } }` (`urn:wgw:jmap:admin`). See [`docs/dev-layout.md`](../../docs/dev-layout.md).
 
 **PHP:** `^8.3` (CI uses 8.3). PHP 8.5 is fine locally; API responses suppress deprecation display so `/api/v1/*` stays clean JSON.
 

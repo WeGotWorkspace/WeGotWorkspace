@@ -39,7 +39,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
         $this->assertReindexCompleted($token);
 
-        $job = $this->adminJob($token, 'searchReindex');
+        $job = $this->adminJob($token, 'search_reindex');
         $this->assertFalse($job['inProgress']);
         $this->assertTrue($job['lastResult']['ok']);
     }
@@ -106,7 +106,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
     public function test_cancel_search_reindex_when_idle_returns_bad_request(): void
     {
-        $error = $this->updateAdminJob($this->adminBearerToken(), 'searchReindex', ['cancelRequested' => true]);
+        $error = $this->updateAdminJob($this->adminBearerToken(), 'search_reindex', ['cancelRequested' => true]);
         $this->assertSame(400, $error['status'] ?? null);
         $this->assertSame('No search reindex is currently running.', $error['description'] ?? null);
     }
@@ -117,15 +117,15 @@ final class AdminSearchTest extends WgwDatabaseTestCase
         $store->ensureDirs();
         $store->write(['phase' => 'indexing_file_nodes', 'phase_updated_at' => date('c')]);
 
-        $this->assertNull($this->updateAdminJob($this->adminBearerToken(), 'searchReindex', ['cancelRequested' => true]));
+        $this->assertNull($this->updateAdminJob($this->adminBearerToken(), 'search_reindex', ['cancelRequested' => true]));
 
         $this->assertTrue($store->read()['cancel_requested'] ?? false);
     }
 
     public function test_non_admin_cannot_run_search_reindex(): void
     {
-        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminJob/set', ['create' => ['j' => ['kind' => 'searchReindex']]]);
-        $this->assertAdminCapabilityRefused($this->carolBearerToken(), 'AdminJob/set', ['update' => ['searchReindex' => ['cancelRequested' => true]]], 'carol');
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminJob/set', ['create' => ['j' => ['kind' => 'search_reindex']]]);
+        $this->assertAdminCapabilityRefused($this->carolBearerToken(), 'AdminJob/set', ['update' => ['search_reindex' => ['cancelRequested' => true]]], 'carol');
         $this->assertNull(app(SearchReindexStateStore::class)->read()['last_result'] ?? null);
     }
 
@@ -148,8 +148,8 @@ final class AdminSearchTest extends WgwDatabaseTestCase
      */
     private function assertReindexCompleted(string $token): void
     {
-        $this->assertNull($this->startAdminJob($token, ['kind' => 'searchReindex']));
-        $result = $this->adminJob($token, 'searchReindex')['lastResult'];
+        $this->assertNull($this->startAdminJob($token, ['kind' => 'search_reindex']));
+        $result = $this->adminJob($token, 'search_reindex')['lastResult'];
         $this->assertTrue($result['ok']);
         $this->assertSame('Search reindex completed.', $result['message']);
     }

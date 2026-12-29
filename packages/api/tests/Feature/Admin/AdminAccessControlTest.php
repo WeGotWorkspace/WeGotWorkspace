@@ -62,7 +62,7 @@ final class AdminAccessControlTest extends WgwDatabaseTestCase
                 ['AdminMailDelivery/test', []],
                 ['AdminJob/get', ['ids' => ['update']]],
                 ['AdminJob/get', ['ids' => ['update'], 'properties' => ['id', 'inProgress']]],
-                ['AdminJob/set', ['create' => ['j' => ['kind' => 'searchReindex']]]],
+                ['AdminJob/set', ['create' => ['j' => ['kind' => 'search_reindex']]]],
                 ['AdminJob/set', ['create' => ['j' => ['kind' => 'update', 'action' => 'check']]]],
                 ['AdminBackup/query', []],
                 ['AdminBackup/set', ['destroy' => ['example.zip']]],

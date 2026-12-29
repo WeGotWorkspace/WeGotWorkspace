@@ -10,7 +10,7 @@ use App\Services\Jmap\Methods\JmapMethodInterface;
 
 /**
  * AdminJob/get (urn:wgw:jmap:admin, #3231): the update and search-reindex jobs, ids `update`
- * and `searchReindex`. Replaces `GET /admin/updates/state`, `/admin/updates/progress`,
+ * and `search_reindex`. Replaces `GET /admin/updates/state`, `/admin/updates/progress`,
  * `/admin/updates/log` and `/admin/search/jobs/current`. Asking `update` for progress
  * properties only ({@see AdminJobs::UPDATE_PROGRESS_PROPERTIES}) skips the environment checks.
  */

@@ -17,7 +17,7 @@ use App\Services\Update\UpdateStateStore;
  * `DELETE /admin/updates/log` and `POST/DELETE /admin/search/jobs`.
  *
  * - create `{ kind: "update", action: "check" }`, `{ kind: "update", action: "apply",
- *   version }` or `{ kind: "searchReindex" }` starts a run of that kind. The job ids are the
+ *   version }` or `{ kind: "search_reindex" }` starts a run of that kind. The job ids are the
  *   kinds, so the created id is the kind. A check or a reindex runs inside the request, as
  *   the REST job did; progress shows on the job's state, which rings the `AdminJob` push type.
  * - update `{ cancelRequested: true }` asks the running job to stop; `{ logLines: [] }` on
@@ -129,7 +129,7 @@ final class AdminJobSetMethod implements JmapMethodInterface
                 return null;
             }
 
-            return AdminSetErrors::invalid('kind must be update or searchReindex.');
+            return AdminSetErrors::invalid('kind must be update or search_reindex.');
         } catch (ApiHttpException $e) {
             return AdminSetErrors::fromApi($e);
         } catch (\InvalidArgumentException $e) {

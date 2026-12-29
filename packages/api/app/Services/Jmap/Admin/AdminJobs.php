@@ -10,7 +10,7 @@ use App\Services\Update\UpdateStateStore;
 
 /**
  * The `AdminJob` objects (#3231): one per kind of long admin job, with the kind as id.
- * `update` is the updater (check, apply, progress, log); `searchReindex` the search index
+ * `update` is the updater (check, apply, progress, log); `search_reindex` the search index
  * rebuild. Both run from their state files, so a job started in another tab or by the CLI
  * shows here too.
  *
@@ -22,7 +22,7 @@ final class AdminJobs
 {
     public const UPDATE = 'update';
 
-    public const SEARCH_REINDEX = 'searchReindex';
+    public const SEARCH_REINDEX = 'search_reindex';
 
     public const IDS = [self::UPDATE, self::SEARCH_REINDEX];
 
