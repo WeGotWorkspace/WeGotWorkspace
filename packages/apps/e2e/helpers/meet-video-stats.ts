@@ -2,6 +2,7 @@
 // signed-in call tab that keeps its peer connections, and per-link WebRTC stats
 // matched across tabs by ICE ufrag.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { adminAddTeamMember, adminCreateTeam, adminCreateUser, ensureAdmin } from "./admin-jmap";
 import { api, openUser, OWNER, passwordFor } from "./live-matrix";
 import { setTeamAdmin } from "./teams-jmap";
 
@@ -18,14 +19,15 @@ export async function hintUsers(count: number): Promise<string[]> {
   const users: string[] = [];
   for (let i = 1; i <= count; i += 1) {
     const username = `e2e-hint-${i}`;
-    ensureCreated(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username,
         password: passwordFor(username),
         displayName: `Hint ${i}`,
         email: `${username}@example.test`,
       }),
       `create ${username}`,
+      { allowExisting: true },
     );
     users.push(username);
   }
@@ -34,15 +36,11 @@ export async function hintUsers(count: number): Promise<string[]> {
 
 /** A fresh Team of `members` (owner included) with one channel. */
 export async function teamChannel(group: string, members: readonly string[]): Promise<string> {
-  ensureCreated(
-    await api(OWNER, "POST", "/admin/groups", { slug: group, displayName: group }),
-    "create group",
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, group, group), "create group", {
+    allowExisting: true,
+  });
   for (const member of new Set([OWNER, ...members])) {
-    ensureCreated(
-      await api(OWNER, "PUT", `/admin/groups/${group}/members/${member}`),
-      `add ${member}`,
-    );
+    ensureAdmin(await adminAddTeamMember(OWNER, group, member), `add ${member}`);
   }
   ensureCreated(await setTeamAdmin(OWNER, group, OWNER, true), "team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {

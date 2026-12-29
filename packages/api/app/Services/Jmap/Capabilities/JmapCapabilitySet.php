@@ -57,6 +57,7 @@ final class JmapCapabilitySet
         NativeClientCapabilityProvider::class,
         AccountSecurityCapabilityProvider::class,
         SettingsCapabilityProvider::class,
+        AdminCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

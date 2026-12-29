@@ -320,23 +320,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create admin group */
-        post: operations["createAdminGroup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/search/jobs": {
         parameters: {
             query?: never;
@@ -420,41 +403,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/admin/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create user account */
-        post: operations["createAdminUser"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/users/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete user account */
-        delete: operations["deleteAdminUser"];
-        options?: never;
-        head?: never;
-        /** Update user account */
-        patch: operations["updateAdminUser"];
         trace?: never;
     };
     "/files": {
@@ -2177,26 +2125,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/users/{username}/mfa-resets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reset a user's two-factor sign-in
-         * @description Deletes the user's authenticator, recovery codes and open challenges without reading the secret, then ends every session of the user. The password alone signs in again. Same as `php artisan wgw:mfa:reset {username}`.
-         */
-        post: operations["resetAdminUserMfa"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/settings/totp": {
         parameters: {
             query?: never;
@@ -2804,24 +2732,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/groups/{groupSlug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete admin group */
-        delete: operations["deleteAdminGroup"];
-        options?: never;
-        head?: never;
-        /** Update admin group */
-        patch: operations["updateAdminGroup"];
-        trace?: never;
-    };
     "/admin/federation/partners/{partnerId}/approve": {
         parameters: {
             query?: never;
@@ -3017,24 +2927,6 @@ export interface paths {
          */
         post: operations["unblockAdminFederationIdentity"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/groups/{groupSlug}/members/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Add user to admin group */
-        put: operations["addAdminGroupMember"];
-        post?: never;
-        /** Remove user from admin group */
-        delete: operations["removeAdminGroupMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8483,12 +8375,94 @@ export interface components {
             /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
             gapAfter: boolean;
         };
+        FileVersionList: {
+            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
+            versions: components["schemas"]["FileVersion"][];
+            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
+            nextBefore: string | null;
+        };
+        FileVersionListResponse: {
+            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
+            list: components["schemas"]["FileVersion"][];
+            /**
+             * @deprecated
+             * @description Old name of `nextCursor`, kept one release (#3141). Opaque cursor for the next (older) page, to pass as `before`. Null on the last page.
+             */
+            nextBefore: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: versions and nextBefore, sent for one release (#3120). Read the top-level fields.
+             */
+            data?: components["schemas"]["FileVersionList"];
+            /** @description Opaque cursor for the next (older) page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
+        };
+        FileVersionDataResponse: {
+            /** @description Public version id (ULID, 26 characters). */
+            versionId: string;
+            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
+            parentVersionIds: string[];
+            /**
+             * Format: date-time
+             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
+             */
+            effectiveTime: string;
+            /**
+             * Format: date-time
+             * @description When the version was sealed. Null for the open head.
+             */
+            sealedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
+             */
+            clientTime: string | null;
+            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
+            savedBy: string[];
+            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
+            editedBy: string[];
+            /** @description User-given name. A named version is never thinned. */
+            name: string | null;
+            label: components["schemas"]["FileVersionLabel"] | null;
+            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
+            restoredFrom: string | null;
+            /** @description Size of the full content in bytes. */
+            sizeBytes: number;
+            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
+            gapAfter: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersion"];
+        };
+        /** @description Save a named version: seals the head under this name. */
+        FileVersionCreateRequest: {
+            /** @description FileNode id of the document. */
+            nodeId: string;
+            name: string;
+        };
+        FileVersionUpdateRequest: {
+            /** @description The new name, or null to clear it. */
+            name: string | null;
+        };
         /** @description The answer of FileVersion/restore, besides `accountId`, `oldState` and `newState`. */
         FileVersionRestoreResult: {
             /** @description The new version with label `restored_from`. */
             restored: components["schemas"]["FileVersion"];
             /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
             beforeRestoreVersionId: string | null;
+        };
+        FileVersionRestoreResponse: {
+            /** @description The new version with label `restored_from`. */
+            restored: components["schemas"]["FileVersion"];
+            /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
+            beforeRestoreVersionId: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionRestoreResult"];
         };
         /** @description One op of an edit script: `["k", n]` keeps n base lines, `["d", n]` deletes n base lines, `["i", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF. */
         FileVersionEditOp: [
@@ -8525,6 +8499,23 @@ export interface components {
             /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
             versionIds: string[];
         };
+        FileVersionCheckpointUploadResponse: {
+            /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
+            versionIds: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: components["schemas"]["FileVersionCheckpointUploadResult"];
+        };
+        /** @description 409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once. */
+        FileVersionBaseMissingError: {
+            error: string;
+            /** @constant */
+            code: "base_missing";
+            /** @description The current sealed head of the document. */
+            headVersionId: string;
+        };
         /** @description A checkpoint sent as a script from the previous checkpoint (the base version for the first). */
         FileVersionScriptCheckpoint: {
             /** @description ULID made by the device. A checkpoint id already stored for this node returns that version unchanged, so retries are safe. */
@@ -8551,6 +8542,13 @@ export interface components {
             sha256: string;
             /** @description Blob from the chunked upload (`jmap/upload`) holding the full text. */
             blobId: string;
+        };
+        /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
+        FileVersionRebaseError: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "base_missing" | "base_changed";
+            /** @description The current sealed head of the document. */
+            headVersionId: string;
         };
         /** @description Body of a successful `PUT /files/collaboration`. */
         FileVersionCollabSaveResponse: {
@@ -10303,44 +10301,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    createAdminGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Group created */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            500: components["responses"]["ServerError"];
-        };
-    };
     createAdminSearchJob: {
         parameters: {
             query?: never;
@@ -10458,131 +10418,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    createAdminUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description User created */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteAdminUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description User deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateAdminUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description User updated */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
         };
     };
     listFiles: {
@@ -12496,7 +12331,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, FileVersion, UserSettings, CalendarSchedulingNotification, CalendarSubscription, WorkingHours, AvailabilitySettings, CalendarReplyMailbox, Team, AdminUser, AdminTeam. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -15357,45 +15192,6 @@ export interface operations {
             404: components["responses"]["JmapNotFound"];
         };
     };
-    resetAdminUserMfa: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Reset */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description User not found (`not_found`) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     createSettingsTotp: {
         parameters: {
             query?: never;
@@ -16935,98 +16731,6 @@ export interface operations {
             };
         };
     };
-    deleteAdminGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Group deleted, with every Project of the Team (live or archived). */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        deletedProjects: number;
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    updateAdminGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Group updated */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     approveAdminFederationPartner: {
         parameters: {
             query?: never;
@@ -17615,53 +17319,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-        };
-    };
-    addAdminGroupMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Membership added */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    removeAdminGroupMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupSlug: string;
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Membership removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     verifyAuthMfaChallenge: {

@@ -42,6 +42,8 @@ final class JmapCliHints
         'Device' => ['name' => 'settings devices', 'columns' => ['label', 'lastUsedAt', 'current', 'id']],
         'McpGrant' => ['name' => 'settings mcp-grants', 'columns' => ['clientName', 'clientOrigin', 'lastUsedAt', 'id']],
         'FileVersion' => ['name' => 'files versions', 'columns' => ['effectiveTime', 'name', 'label', 'savedBy', 'id']],
+        'AdminUser' => ['name' => 'admin users', 'columns' => ['username', 'displayName', 'email', 'enabled', 'isAdmin']],
+        'AdminTeam' => ['name' => 'admin teams', 'columns' => ['name', 'displayName', 'projectCount']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

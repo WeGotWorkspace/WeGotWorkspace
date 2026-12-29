@@ -47,8 +47,9 @@ final class JmapSessionTest extends WgwDatabaseTestCase
         }
 
         $this->assertSame('bob', $session['username']);
-        // Derived session state: document version + enabled-capability digest.
-        $this->assertSame(app(JmapCapabilitySet::class)->sessionState(), $session['state']);
+        // Derived session state: document version + the digest of bob's capabilities (a member
+        // has no urn:wgw:jmap:admin, so it differs from the digest of every capability).
+        $this->assertSame(app(JmapCapabilitySet::class)->without([JmapCapabilities::ADMIN])->sessionState(), $session['state']);
         $this->assertStringStartsWith(JmapCapabilities::SESSION_STATE.';', $session['state']);
     }
 

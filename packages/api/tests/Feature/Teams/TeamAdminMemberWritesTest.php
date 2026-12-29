@@ -10,6 +10,8 @@ use App\Services\Settings\GroupDirectoryService;
 use App\Services\Settings\UserSettingsReader;
 use App\Services\Teams\TeamMemberDirectory;
 use App\Services\Teams\TeamRoles;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\SettingsOverJmap;
 use Tests\Support\Teams\TeamsOverJmap;
@@ -24,6 +26,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use SettingsOverJmap;
     use TeamsOverJmap;
@@ -264,7 +267,7 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertFalse($roles->isTeamAdmin('dave', 't1'));
 
         // Removed by the organization admin's member list.
-        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['members' => ['dave']])->assertNoContent();
+        $this->assertAdminSetOk($this->adminUpdateTeam($this->tokenFor('alice'), 'alice', 't1', ['memberIds' => ['dave' => true]]));
         $this->assertSame([], $roles->teamAdminsOf('t1'));
         $this->assertFalse(TeamAdmin::query()->where('username', 'bob')->exists());
     }
@@ -285,10 +288,10 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
     {
         app(TeamRoles::class)->appoint('t1', 'dave');
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/users/dave')->assertNoContent();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->tokenFor('alice'), 'alice', 'dave'));
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->tokenFor('alice'), 'alice', 't1'));
         $this->assertSame(0, TeamAdmin::query()->count());
     }
 
@@ -309,12 +312,13 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertFalse($roles->mayManageTeamCollections('alice', 't2'));
     }
 
-    public function test_organization_admin_routes_are_unchanged(): void
+    public function test_organization_admin_team_writes_are_unchanged(): void
     {
-        $this->asUser('alice')->putJson('/api/v1/admin/groups/t1/members/erin')->assertNoContent();
+        $alice = $this->tokenFor('alice');
+        $this->assertAdminSetOk($this->adminSetTeamMember($alice, 'alice', 't1', 'erin', true));
         $this->assertSame(['bob', 'dave', 'erin'], $this->memberUsernames('t1'));
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1/members/erin')->assertNoContent();
-        $this->asUser('alice')->patchJson('/api/v1/admin/groups/t1', ['displayName' => 'Team One'])->assertNoContent();
+        $this->assertAdminSetOk($this->adminSetTeamMember($alice, 'alice', 't1', 'erin', false));
+        $this->assertAdminSetOk($this->adminUpdateTeam($alice, 'alice', 't1', ['displayName' => 'Team One']));
         $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
         // A rename or a member add leaves the team admins alone.
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
@@ -324,8 +328,11 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertSame(['bob'], $groups['t1']['teamAdmins']);
         $this->assertSame([], $groups['t2']['teamAdmins']);
 
-        // The admin prefix stays closed to a team admin.
-        $this->asUser('bob')->putJson('/api/v1/admin/groups/t1/members/erin')->assertStatus(403);
+        // The admin capability stays closed to a team admin.
+        $this->adminJmap($this->tokenFor('bob'), [['AdminTeam/set', ['accountId' => 'bob', 'update' => ['t1' => ['memberIds/erin' => true]]], 'c']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
     }
 
     public function test_candidates_match_name_username_and_email_and_flag_members(): void
@@ -390,9 +397,12 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
 
     private function asUser(string $username): static
     {
-        $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
+        return $this->withBearer($this->tokenFor($username));
+    }
 
-        return $this->withBearer($this->tokens[$username]);
+    private function tokenFor(string $username): string
+    {
+        return $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
     }
 
     private function principal(string $username): Principal

@@ -3,20 +3,21 @@
 // answer must copy it to the device before every tab moves to the durable backend.
 import { expect, test } from "./helpers/live-test";
 import type { BrowserContext, Page } from "./helpers/live-test";
-import { api, OWNER, passwordFor } from "./helpers/live-matrix";
+import { OWNER, passwordFor } from "./helpers/live-matrix";
 import { appendToActiveNoteBody, NOTE_EDITOR, noteTokenOnServer } from "./helpers/notes-live";
+import { adminCreateUser, ensureAdmin } from "./helpers/admin-jmap";
 
 const ASK = "wgw.dev.askDeviceProfile";
 
 async function makeUser(prefix: string): Promise<string> {
   const username = `${prefix}-${Date.now().toString(36)}`;
-  const { status, json } = await api(OWNER, "POST", "/admin/users", {
+  const created = await adminCreateUser(OWNER, {
     username,
     password: passwordFor(username),
     displayName: username,
     email: `${username}@example.test`,
   });
-  if (status >= 300) throw new Error(`create user ${status} ${JSON.stringify(json)}`);
+  ensureAdmin(created, "create user");
   return username;
 }
 

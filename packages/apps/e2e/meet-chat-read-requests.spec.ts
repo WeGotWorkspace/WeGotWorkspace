@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Request } from "./helpers/live-test";
+import { adminCreateTeam, adminCreateUser, describeAdmin } from "./helpers/admin-jmap";
 import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
 import { setTeamAdmin } from "./helpers/teams-jmap";
 
@@ -60,24 +61,18 @@ test(`chat reads: open Meet and receive one message (${CHANNELS} channels)`, asy
   const reader = `e2e-rr-reader-${run}`;
   const writer = `e2e-rr-writer-${run}`;
   for (const user of [reader, writer]) {
-    const res = await api(OWNER, "POST", "/admin/users", {
+    const res = await adminCreateUser(OWNER, {
       username: user,
       password: passwordFor(user),
       displayName: `Reads ${user.slice(-12)}`,
       email: `${user}@example.test`,
     });
-    expect([200, 201, 204]).toContain(res.status);
+    expect(res.ok, describeAdmin(res)).toBe(true);
   }
   // The reader is in the writer's Team and so in its channels.
   const team = `e2e-rr-${run}`;
-  expect([200, 201, 204]).toContain(
-    (await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: `Reads ${run}` })).status,
-  );
-  for (const user of [reader, writer]) {
-    expect([200, 201, 204]).toContain(
-      (await api(OWNER, "PUT", `/admin/groups/${team}/members/${user}`)).status,
-    );
-  }
+  const created = await adminCreateTeam(OWNER, team, `Reads ${run}`, [reader, writer]);
+  expect(created.ok, describeAdmin(created)).toBe(true);
   // Team channels are added by a team admin.
   expect([200, 201, 204]).toContain((await setTeamAdmin(OWNER, team, writer, true)).status);
   const channelIds: string[] = [];

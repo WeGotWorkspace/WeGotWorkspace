@@ -1,5 +1,6 @@
 import { expect, test, type Request, type Route } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
+import { adminCreateTeam, ensureAdmin } from "./helpers/admin-jmap";
 import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
@@ -15,13 +16,7 @@ test("a join tapped while the leave request is running gets back into the call",
 }) => {
   test.setTimeout(120_000);
   const group = `e2e-rejoin-${Date.now().toString(36)}`;
-  for (const [method, path, body] of [
-    ["POST", "/admin/groups", { slug: group, displayName: group }],
-    ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
-  ] as const) {
-    const res = await api(OWNER, method, path, body);
-    if (res.status >= 300) throw new Error(`${method} ${path} ${res.status}`);
-  }
+  ensureAdmin(await adminCreateTeam(OWNER, group, group, [OWNER]), "create Team");
   // A named Team channel is added by a team admin of that Team (Team/set, #3227).
   const appointed = await setTeamAdmin(OWNER, group, OWNER, true);
   if (appointed.status >= 300) throw new Error(`Team/set ${group} ${appointed.status}`);

@@ -55,12 +55,12 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $stream = $this->parseEventStream((string) $response->getContent());
         $this->assertSame('state', $stream['event']);
         $this->assertSame(3000, $stream['retry']);
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
 
         $this->assertIsString($stream['id']);
         $this->assertStringStartsWith('v1;', $stream['id']);
         $hashes = $this->eventIdHashes($stream['id']);
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($hashes));
+        $this->assertSame($this->memberTypes(), array_keys($hashes));
         foreach ($hashes as $type => $hash) {
             $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $hash, $type);
         }
@@ -199,7 +199,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $before = $this->eventIdHashes($first['id']);
         $after = $this->eventIdHashes($second['id']);
-        foreach (app(PushSourceRegistry::class)->types() as $type) {
+        foreach ($this->memberTypes() as $type) {
             if (in_array($type, $changedTypes, true)) {
                 $this->assertNotSame($before[$type], $after[$type], $type);
             } else {
@@ -243,7 +243,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
     {
         $stream = $this->readEventSource($this->userBearerToken(), '*', $id);
 
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->memberTypes(), array_keys($this->changedStates($stream, 'bob')));
     }
 
     public function test_unknown_types_in_a_well_formed_id_are_ignored(): void
@@ -268,7 +268,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         // With that id, `*` sends every type except the two already confirmed.
         $all = $this->readEventSource($token, '*', $some['id']);
         $this->assertSame(
-            array_values(array_diff(app(PushSourceRegistry::class)->types(), ['Note', 'FileNode'])),
+            array_values(array_diff($this->memberTypes(), ['Note', 'FileNode'])),
             array_keys($this->changedStates($all, 'bob')),
         );
 
@@ -352,5 +352,22 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
                 $sql,
             );
         }
+    }
+
+    /**
+     * Every push type bob (a member) is sent: all but the admin-only types (urn:wgw:jmap:admin).
+     *
+     * @return list<string>
+     */
+    private function memberTypes(): array
+    {
+        $types = [];
+        foreach (app(PushSourceRegistry::class)->sources() as $source) {
+            if ($source->capability() !== JmapCapabilities::ADMIN) {
+                $types = [...$types, ...$source->types()];
+            }
+        }
+
+        return array_values(array_intersect(app(PushSourceRegistry::class)->types(), $types));
     }
 }

@@ -33,6 +33,8 @@ use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\JmapRequestContext;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Jmap\Push\PushStateSource;
+use App\Services\Jmap\Push\Sources\AdminTeamsPushSource;
+use App\Services\Jmap\Push\Sources\AdminUsersPushSource;
 use App\Services\Jmap\Push\Sources\AppPasswordsPushSource;
 use App\Services\Jmap\Push\Sources\CalendarInboxPushSource;
 use App\Services\Jmap\Push\Sources\CalendarSettingsPushSource;
@@ -115,6 +117,8 @@ final class WgwServiceProvider extends ServiceProvider
         CalendarSubscriptionsPushSource::class,
         CalendarSettingsPushSource::class,
         TeamsPushSource::class,
+        AdminUsersPushSource::class,
+        AdminTeamsPushSource::class,
     ];
 
     public function register(): void

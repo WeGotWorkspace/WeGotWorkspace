@@ -28,6 +28,8 @@ export const TEAMS_CAPABILITY = "urn:wgw:jmap:teams";
 export const MAIL_CAPABILITY = "urn:wgw:jmap:mail";
 /** Vendor suite-wide notification inbox (the bell). */
 export const NOTIFICATIONS_CAPABILITY = "urn:wgw:jmap:notifications";
+/** Vendor organization-admin capability: AdminUser and AdminTeam (#3230). Admins only. */
+export const ADMIN_CAPABILITY = "urn:wgw:jmap:admin";
 /** RFC 9404 Blob/upload and Blob/get. */
 export const BLOB_CAPABILITY = "urn:ietf:params:jmap:blob";
 /** WGW extension (#1500): assemble one blob from parts in bounded steps. */

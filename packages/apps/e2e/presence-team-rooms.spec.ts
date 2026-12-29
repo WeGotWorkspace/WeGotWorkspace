@@ -1,7 +1,14 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor, setTabOffline, TEAMMATE } from "./helpers/live-matrix";
+import { openUser, OWNER, passwordFor, setTabOffline, TEAMMATE } from "./helpers/live-matrix";
 import type { Tab } from "./helpers/live-matrix";
 import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminRemoveTeamMember,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * Presence is one room per own Team (#1921).
@@ -31,22 +38,24 @@ test("users in different Teams do not see each other's presence", async ({ brows
     [userA, nameA],
     [userB, nameB],
   ]) {
-    await ensureOk(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username,
         password: passwordFor(username),
         displayName,
         email: `${username}@example.test`,
       }),
+      "Setup",
+      { allowExisting: true },
     );
   }
   for (const [slug, members] of [
     [teamA, [userA, TEAMMATE]],
     [teamB, [userB]],
   ] as const) {
-    await ensureOk(await api(OWNER, "POST", "/admin/groups", { slug, displayName: slug }));
+    ensureAdmin(await adminCreateTeam(OWNER, slug, slug), "Setup", { allowExisting: true });
     for (const member of members) {
-      await ensureOk(await api(OWNER, "PUT", `/admin/groups/${slug}/members/${member}`));
+      ensureAdmin(await adminAddTeamMember(OWNER, slug, member), "Setup", { allowExisting: true });
     }
   }
 
@@ -95,11 +104,13 @@ test("users in different Teams do not see each other's presence", async ({ brows
     expect(refused.b, "B joined a room of A's Team").toEqual([]);
 
     // A new shared Team is followed without a reload.
-    await ensureOk(
-      await api(OWNER, "POST", "/admin/groups", { slug: teamShared, displayName: teamShared }),
-    );
+    ensureAdmin(await adminCreateTeam(OWNER, teamShared, teamShared), "Setup", {
+      allowExisting: true,
+    });
     for (const member of [userA, userB]) {
-      await ensureOk(await api(OWNER, "PUT", `/admin/groups/${teamShared}/members/${member}`));
+      ensureAdmin(await adminAddTeamMember(OWNER, teamShared, member), "Setup", {
+        allowExisting: true,
+      });
     }
     await recheck(tabA);
     await recheck(tabB);
@@ -113,7 +124,7 @@ test("users in different Teams do not see each other's presence", async ({ brows
     await expect(dotOn(tabB, nameA)).toBeVisible({ timeout: 90_000 });
 
     // B leaves it again: B's row stays until the list is read again, but its dot goes away.
-    await ensureOk(await api(OWNER, "DELETE", `/admin/groups/${teamShared}/members/${userB}`));
+    ensureAdmin(await adminRemoveTeamMember(OWNER, teamShared, userB), `remove ${userB}`);
     await recheck(tabA);
     await recheck(tabB);
     await expect(dotOn(tabA, nameB)).toHaveCount(0, { timeout: 90_000 });
@@ -139,12 +150,4 @@ async function recheck(tab: Tab): Promise<void> {
   await tab.waitForTimeout(10_500);
   await setTabOffline(tab, true);
   await setTabOffline(tab, false);
-}
-
-/** 200/201, or 400 "already …" for an account a previous run created. */
-async function ensureOk(res: { status: number; json: unknown }): Promise<void> {
-  if (res.status >= 200 && res.status < 300) return;
-  const error = (res.json as { error?: string } | null)?.error ?? "";
-  if (res.status === 400 && /already/i.test(error)) return;
-  throw new Error(`Setup ${res.status}: ${JSON.stringify(res.json)}`);
 }

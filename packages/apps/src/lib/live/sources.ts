@@ -182,6 +182,12 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: "team" },
   },
+  // Admin Users and Teams (#3230): only admins get these types; other admin tabs re-read the lists.
+  AdminDirectory: {
+    pushTypes: ["AdminUser", "AdminTeam"],
+    coalesce: { minGapMs: 1_000 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

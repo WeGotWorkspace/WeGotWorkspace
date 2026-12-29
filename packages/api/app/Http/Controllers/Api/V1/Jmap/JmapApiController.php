@@ -6,7 +6,7 @@ namespace App\Http\Controllers\Api\V1\Jmap;
 
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Support\JmapProblem;
-use App\Services\Guest\ExternalUserGate;
+use App\Services\Jmap\Admin\AdminJmapGate;
 use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\Guest\GuestJmapGateway;
@@ -36,7 +36,7 @@ final class JmapApiController
         private readonly JmapCapabilitySet $capabilities,
         private readonly GuestJmapGateway $guest,
         private readonly GuestUploadGate $guestGate,
-        private readonly ExternalUserGate $external,
+        private readonly AdminJmapGate $gate,
         private readonly MailSessionAccounts $mail,
     ) {}
 
@@ -45,8 +45,9 @@ final class JmapApiController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
         $username = (string) $principal['username'];
-        // An external user's Session has no Mail, Contacts or Availability (Epic #2840).
-        $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
+        // An external user's Session has no Mail, Contacts or Availability (Epic #2840), and only
+        // an admin's has the admin capability (#3230).
+        $capabilities = $this->capabilities->without($this->gate->excludedJmapCapabilities($username));
 
         return $this->run($request, $this->dispatcher, $capabilities, $username, $this->mail->sessionState($capabilities, $username));
     }

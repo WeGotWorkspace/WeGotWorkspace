@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { adminCreateTeam, ensureAdmin } from "./helpers/admin-jmap";
 import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
@@ -61,15 +62,7 @@ test("a muted participant sends audio at a DTX rate and the peer still receives 
 
 /** A fresh Team of owner + teammate, and a channel in it. */
 async function setUp(group: string): Promise<string> {
-  const steps = [
-    ["POST", "/admin/groups", { slug: group, displayName: group }],
-    ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
-    ["PUT", `/admin/groups/${group}/members/${TEAMMATE}`, undefined],
-  ] as const;
-  for (const [method, path, body] of steps) {
-    const res = await api(OWNER, method, path, body);
-    if (res.status >= 300) throw new Error(`${method} ${path} ${res.status}`);
-  }
+  ensureAdmin(await adminCreateTeam(OWNER, group, group, [OWNER, TEAMMATE]), "create Team");
   // A named Team channel is added by a team admin of that Team (Team/set, #3227).
   const appointed = await setTeamAdmin(OWNER, group, OWNER, true);
   if (appointed.status >= 300) throw new Error(`Team/set ${group} ${appointed.status}`);

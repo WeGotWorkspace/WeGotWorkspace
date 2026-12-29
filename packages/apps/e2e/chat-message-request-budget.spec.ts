@@ -4,6 +4,13 @@ import { chromium, expect, test, type Browser, type Page, type Request } from ".
 import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
 import { setTeamAdmin } from "./helpers/teams-jmap";
 import { inboxRowsAs, jmapCalls } from "./helpers/notifications-jmap";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminRemoveTeamMember,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * Requests one chat message costs its readers (#2986). P Team members (default
@@ -157,27 +164,27 @@ test(`one chat message: requests per member (${P} members, ${M} messages)`, asyn
 
 async function teamWith(users: string[]): Promise<void> {
   for (const user of users) {
-    ok(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username: user,
         password: passwordFor(user),
         displayName: `Chat ${user.slice(-6)}`,
         email: `${user}@example.test`,
       }),
       `create ${user}`,
+      { allowExisting: true },
     );
   }
-  ok(
-    await api(OWNER, "POST", "/admin/groups", { slug: TEAM, displayName: "Chat requests" }),
-    "Team",
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, TEAM, "Chat requests"), "Team", { allowExisting: true });
   for (const user of users) {
-    ok(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${user}`), `add ${user}`);
+    ensureAdmin(await adminAddTeamMember(OWNER, TEAM, user), `add ${user}`, {
+      allowExisting: true,
+    });
   }
 }
 
 async function teamChannel(name: string): Promise<string> {
-  ok(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${OWNER}`), "admin in");
+  ensureAdmin(await adminAddTeamMember(OWNER, TEAM, OWNER), "admin in", { allowExisting: true });
   ok(await setTeamAdmin(OWNER, TEAM, OWNER, true), "Team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name,
@@ -185,7 +192,7 @@ async function teamChannel(name: string): Promise<string> {
     groupSlug: TEAM,
   });
   if (created.status !== 201) throw new Error(`channel ${created.status}`);
-  await api(OWNER, "DELETE", `/admin/groups/${TEAM}/members/${OWNER}`);
+  await adminRemoveTeamMember(OWNER, TEAM, OWNER);
   return (created.json as { id: string }).id;
 }
 
