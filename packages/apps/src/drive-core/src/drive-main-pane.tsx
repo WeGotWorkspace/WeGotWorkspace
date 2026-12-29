@@ -1,5 +1,5 @@
 import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
-import { useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { Cloud, CloudAlert, CloudOff, Download, FolderX } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -123,24 +123,28 @@ export function DriveMainPane({
   const uploadQueue = useDriveUploadQueueContext();
   const dismissUploadNotices = operations?.dismissUploadNotices;
 
-  const handleDownload = (file: DriveFile) => {
-    // Still uploading: this device's copy, without waiting for the server.
-    if (file.upload && operations?.downloadQueuedUpload) {
-      void operations
-        .downloadQueuedUpload(file.upload.id)
-        .then((saved) => {
-          if (saved) show("Download started", { icon: <Download className="size-4" /> });
-          else showError(`"${file.title}" just finished uploading. Download it again.`);
-        })
-        .catch((error: unknown) => {
-          showError(error instanceof Error ? error.message : String(error));
-        });
-      return;
-    }
-    startDriveItemDownload(operations, file, showError, () =>
-      show("Download started", { icon: <Download className="size-4" /> }),
-    );
-  };
+  // The list's handlers stay the same between renders, so its memoised rows skip a sync tick.
+  const downloadQueuedUpload = operations?.downloadQueuedUpload;
+  const handleDownload = useCallback(
+    (file: DriveFile) => {
+      // Still uploading: this device's copy, without waiting for the server.
+      if (file.upload && downloadQueuedUpload) {
+        void downloadQueuedUpload(file.upload.id)
+          .then((saved) => {
+            if (saved) show("Download started", { icon: <Download className="size-4" /> });
+            else showError(`"${file.title}" just finished uploading. Download it again.`);
+          })
+          .catch((error: unknown) => {
+            showError(error instanceof Error ? error.message : String(error));
+          });
+        return;
+      }
+      startDriveItemDownload(operations, file, showError, () =>
+        show("Download started", { icon: <Download className="size-4" /> }),
+      );
+    },
+    [downloadQueuedUpload, operations, show, showError],
+  );
 
   const searchActive = Boolean(searchQuery.trim());
 
@@ -149,19 +153,30 @@ export function DriveMainPane({
     () => new Set(visibleItems.filter((file) => file.upload).map((file) => file.id)),
     [visibleItems],
   );
-  const selectUnlessPlaceholder = (id: string, event: React.MouseEvent) => {
-    if (!placeholderIds.has(id)) handleSelect(id, event);
-  };
-  const longPressUnlessPlaceholder = (id: string) => {
-    if (!placeholderIds.has(id)) enterSelectionFor(id);
-  };
-  const dragUnlessPlaceholder = (id: string) =>
-    placeholderIds.has(id) ? NO_PLACEHOLDER_DRAG : itemDragHandlers(id);
+  const selectUnlessPlaceholder = useCallback(
+    (id: string, event: React.MouseEvent) => {
+      if (!placeholderIds.has(id)) handleSelect(id, event);
+    },
+    [handleSelect, placeholderIds],
+  );
+  const longPressUnlessPlaceholder = useCallback(
+    (id: string) => {
+      if (!placeholderIds.has(id)) enterSelectionFor(id);
+    },
+    [enterSelectionFor, placeholderIds],
+  );
+  const dragUnlessPlaceholder = useCallback(
+    (id: string) => (placeholderIds.has(id) ? NO_PLACEHOLDER_DRAG : itemDragHandlers(id)),
+    [itemDragHandlers, placeholderIds],
+  );
 
-  const handleShare = (file: DriveFile) => {
-    if (!file.apiPath || !onOpenShare) return;
-    onOpenShare(file.apiPath, file.title);
-  };
+  const handleShare = useCallback(
+    (file: DriveFile) => {
+      if (!file.apiPath || !onOpenShare) return;
+      onOpenShare(file.apiPath, file.title);
+    },
+    [onOpenShare],
+  );
 
   const projectFolders = useProjectFolders();
 
@@ -180,6 +195,14 @@ export function DriveMainPane({
       isActive: file.id === active?.id,
       activeMayManageStructure,
     });
+
+  const offlineBadgeLabels = useMemo(
+    () => ({
+      offlineAvailable: labels.offlineAvailable,
+      offlinePendingSync: labels.offlinePendingSync,
+    }),
+    [labels.offlineAvailable, labels.offlinePendingSync],
+  );
 
   const sharedBrowserProps = {
     items: visibleItems,
@@ -216,10 +239,7 @@ export function DriveMainPane({
     canPinOffline: online,
     pinLoadingId,
     extraFileActions,
-    offlineBadgeLabels: {
-      offlineAvailable: labels.offlineAvailable,
-      offlinePendingSync: labels.offlinePendingSync,
-    },
+    offlineBadgeLabels,
   };
 
   const gridFilePreviews = useMemo(() => {
