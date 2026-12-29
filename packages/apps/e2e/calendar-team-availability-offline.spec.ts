@@ -6,6 +6,7 @@ import {
   openCalendarWeek,
 } from "./helpers/calendar-live";
 import { api, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
@@ -92,8 +93,7 @@ test.describe("Calendar team availability offline (live app)", () => {
     for (const user of [OWNER, TEAMMATE]) {
       await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
     }
-    const sharing = await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: true });
-    expect(sharing.status).toBe(200);
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true }, TEAMMATE);
     const eventId = await createTeammateEvent(title);
 
     try {
@@ -136,7 +136,7 @@ test.describe("Calendar team availability offline (live app)", () => {
       await expect(page.getByText("teammates' availability")).toHaveCount(0, { timeout: 15_000 });
     } finally {
       await destroyTeammateEvent(eventId);
-      await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: false });
+      await saveCalendarSetting("AvailabilitySettings", { enabled: false }, TEAMMATE);
       await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
     }
   });

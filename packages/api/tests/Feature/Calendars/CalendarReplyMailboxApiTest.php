@@ -13,17 +13,22 @@ use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapTransport;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Testing\TestResponse;
+use Tests\Support\Calendars\CalendarExtrasJmapClient;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
+use Tests\Support\Calendars\CalendarJmapResult;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\FakeImapServer;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * `GET|PUT|DELETE /api/v1/calendars/reply-mailbox` and `POST .../test` (#1589), and
+ * The reply mailbox (#1589): the `CalendarReplyMailbox` singleton and
+ * `CalendarReplyMailbox/test` (JMAP since #3228, formerly
+ * `GET|PUT|DELETE /api/v1/calendars/reply-mailbox` and `POST .../test`), and
  * Mailbox/get (vendor urn:wgw:jmap:mail) over the same stored mailbox.
  */
 final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private string $token = '';
@@ -49,8 +54,8 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
 
     public function test_nothing_connected_by_default(): void
     {
-        $this->withBearer($this->token)->getJson('/api/v1/calendars/reply-mailbox')
-            ->assertOk()
+        $this->mailbox()->setting('CalendarReplyMailbox')
+            ->assertSucceeded()
             ->assertExactJson(['mailbox' => null]);
     }
 
@@ -58,7 +63,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     {
         $this->allowAnyHost();
 
-        $response = $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $response = $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
         $response->assertJsonPath('mailbox.host', 'imap.example.test')
             ->assertJsonPath('mailbox.port', 993)
@@ -69,13 +74,13 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
             ->assertJsonPath('mailbox.senderCheck', 'receiving_server')
             ->assertJsonPath('mailbox.active', true)
             ->assertJsonPath('mailbox.lastError', null);
-        $this->assertStringNotContainsString('mailbox-pass', (string) $response->getContent());
+        $this->assertStringNotContainsString('mailbox-pass', (string) json_encode($response->jmap()));
         $row = CalendarReplyMailbox::query()->find('bob');
         $this->assertSame(1, $row?->uidvalidity, 'reading starts at the connection, not at the first poll');
         $this->assertSame(1, $row?->last_uid);
         $this->assertStringNotContainsString(
             'mailbox-pass',
-            (string) $this->withBearer($this->token)->getJson('/api/v1/calendars/reply-mailbox')->getContent(),
+            (string) json_encode($this->mailbox()->setting('CalendarReplyMailbox')->assertSucceeded()->jmap()),
         );
     }
 
@@ -84,7 +89,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
         $this->allowAnyHost();
         $this->server->messages[1]['headers'] = "From: a@example.test\r\n\r\n";
 
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk()
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded()
             ->assertJsonPath('mailbox.trustedServer', null)
             ->assertJsonPath('mailbox.senderCheck', 'dkim')
             ->assertJsonPath('mailbox.lastError', null);
@@ -94,34 +99,34 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     {
         $this->allowAnyHost();
 
-        $this->putMailbox([])->assertStatus(400);
+        $this->putMailbox([])->assertSetError('invalidProperties');
         $this->assertSame(0, CalendarReplyMailbox::query()->count());
     }
 
-    public function test_wrong_password_is_422_and_nothing_is_stored(): void
+    public function test_wrong_password_is_refused_and_nothing_is_stored(): void
     {
         $this->allowAnyHost();
 
-        $this->putMailbox(['password' => 'wrong'])->assertStatus(422)->assertJsonPath('code', 'auth_failed');
+        $this->assertInvalid($this->putMailbox(['password' => 'wrong']), 'auth_failed');
         $this->assertSame(0, CalendarReplyMailbox::query()->count());
     }
 
     public function test_saving_without_a_password_keeps_the_stored_one(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
-        $this->putMailbox(['folder' => 'INBOX'])->assertOk()->assertJsonPath('mailbox.passwordSet', true);
+        $this->putMailbox(['folder' => 'INBOX'])->assertSucceeded()->assertJsonPath('mailbox.passwordSet', true);
     }
 
     public function test_changing_the_host_needs_a_new_password(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
         $opens = $this->server->opens;
 
-        $this->putMailbox(['host' => 'imap.attacker.example'])->assertStatus(400);
-        $this->putMailbox(['port' => 1993])->assertStatus(400);
+        $this->putMailbox(['host' => 'imap.attacker.example'])->assertSetError('invalidProperties');
+        $this->putMailbox(['port' => 1993])->assertSetError('invalidProperties');
 
         $this->assertSame($opens, $this->server->opens);
     }
@@ -130,23 +135,19 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     {
         config(['wgw.imip_allow_private_hosts' => false]);
 
-        $this->putMailbox(['host' => '127.0.0.1', 'password' => 'mailbox-pass'])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'host_not_allowed');
-        $this->putMailbox(['host' => '10.1.2.3', 'password' => 'mailbox-pass'])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'host_not_allowed');
+        $this->assertInvalid($this->putMailbox(['host' => '127.0.0.1', 'password' => 'mailbox-pass']), 'host_not_allowed');
+        $this->assertInvalid($this->putMailbox(['host' => '10.1.2.3', 'password' => 'mailbox-pass']), 'host_not_allowed');
         $this->assertSame(0, $this->server->opens);
     }
 
-    public function test_invalid_fields_are_400(): void
+    public function test_invalid_fields_are_invalid_properties(): void
     {
         $this->allowAnyHost();
 
-        $this->putMailbox(['security' => 'none', 'password' => 'x'])->assertStatus(400);
-        $this->putMailbox(['port' => 70000, 'password' => 'x'])->assertStatus(400);
-        $this->putMailbox(['host' => 'imap example', 'password' => 'x'])->assertStatus(400);
-        $this->putMailbox(['username' => "a\r\nb", 'password' => 'x'])->assertStatus(400);
+        $this->putMailbox(['security' => 'none', 'password' => 'x'])->assertSetError('invalidProperties');
+        $this->putMailbox(['port' => 70000, 'password' => 'x'])->assertSetError('invalidProperties');
+        $this->putMailbox(['host' => 'imap example', 'password' => 'x'])->assertSetError('invalidProperties');
+        $this->putMailbox(['username' => "a\r\nb", 'password' => 'x'])->assertSetError('invalidProperties');
         $this->assertSame(0, $this->server->opens);
     }
 
@@ -155,22 +156,23 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
         $this->allowAnyHost();
 
         for ($i = 0; $i < 10; $i++) {
-            $this->putMailbox(['password' => 'wrong'])->assertStatus(422);
+            $this->assertInvalid($this->putMailbox(['password' => 'wrong']));
         }
 
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertStatus(429)->assertHeader('Retry-After');
+        $limited = $this->putMailbox(['password' => 'mailbox-pass'])->assertSetError('rateLimit');
+        $this->assertGreaterThan(0, $limited->error()['retryAfter'] ?? 0);
     }
 
-    public function test_test_route_needs_a_mailbox_and_refreshes_it(): void
+    public function test_test_method_needs_a_mailbox_and_refreshes_it(): void
     {
         $this->allowAnyHost();
-        $this->withBearer($this->token)->postJson('/api/v1/calendars/reply-mailbox/test')->assertNotFound();
+        $this->mailbox()->testReplyMailbox()->assertSetError('notFound');
 
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
         CalendarReplyMailbox::query()->update(['enabled' => false, 'last_error_code' => 'auth_failed']);
 
-        $this->withBearer($this->token)->postJson('/api/v1/calendars/reply-mailbox/test')
-            ->assertOk()
+        $this->mailbox()->testReplyMailbox()
+            ->assertSucceeded()
             ->assertJsonPath('mailbox.active', true)
             ->assertJsonPath('mailbox.lastError', null);
     }
@@ -188,7 +190,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
         $this->assertSame([], $none[1]['list'], 'no mailbox connected: no Mailboxes');
 
         $this->server->list = ['(\\HasChildren) "/" "INBOX"', '(\\HasNoChildren) "/" "INBOX/Replies"', '(\\Sent) "/" "Sent"'];
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
         $all = $this->mailboxGet(['ids' => null, 'properties' => ['name', 'parentId', 'role']]);
         $this->assertSame('Mailbox/get', $all[0]);
@@ -209,7 +211,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_mailbox_get_is_only_the_callers_own_account(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
         $response = $this->withBearer($this->issueBearerTokenFor('alice'))->postJson('/api/v1/jmap', [
             'using' => [JmapCapabilities::CORE, JmapCapabilities::MAIL],
@@ -224,7 +226,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_mailbox_get_counts_as_a_mailbox_login(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
         for ($i = 0; $i < 9; $i++) {
             $this->assertSame('Mailbox/get', $this->mailboxGet(['ids' => null])[0]);
         }
@@ -238,7 +240,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_mailbox_get_says_why_the_mailbox_cannot_be_opened(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
         $this->server->password = 'changed-elsewhere';
 
         $failed = $this->mailboxGet(['ids' => null]);
@@ -250,18 +252,18 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_a_folder_is_chosen_by_mailbox_id(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk()
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded()
             ->assertJsonPath('mailbox.folderId', ImipMailboxObjects::id('INBOX'));
 
         $this->server->list = ['(\\HasNoChildren) "/" "INBOX"', '(\\HasNoChildren) "/" "Calendar replies"'];
         $this->server->folder = 'Calendar replies';
         $this->putMailbox(['folderId' => ImipMailboxObjects::id('Calendar replies')])
-            ->assertOk()
+            ->assertSucceeded()
             ->assertJsonPath('mailbox.folder', 'Calendar replies')
             ->assertJsonPath('mailbox.folderId', ImipMailboxObjects::id('Calendar replies'));
 
-        $this->putMailbox(['folderId' => 'Mgone'])->assertStatus(422)->assertJsonPath('code', 'folder_missing');
-        $this->putMailbox(['folderId' => 'not an id'])->assertStatus(400);
+        $this->assertInvalid($this->putMailbox(['folderId' => 'Mgone']), 'folder_missing');
+        $this->putMailbox(['folderId' => 'not an id'])->assertSetError('invalidProperties');
         $this->assertSame('Calendar replies', CalendarReplyMailbox::query()->find('bob')?->folder);
     }
 
@@ -280,9 +282,9 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_disconnect_removes_the_mailbox(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
-        $this->withBearer($this->token)->deleteJson('/api/v1/calendars/reply-mailbox')->assertNoContent();
+        $this->mailbox()->updateSetting('CalendarReplyMailbox', ['mailbox' => null])->assertSucceeded();
 
         $this->assertSame(0, CalendarReplyMailbox::query()->count());
     }
@@ -290,7 +292,7 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     public function test_a_users_mailbox_goes_with_the_user(): void
     {
         $this->allowAnyHost();
-        $this->putMailbox(['password' => 'mailbox-pass'])->assertOk();
+        $this->putMailbox(['password' => 'mailbox-pass'])->assertSucceeded();
 
         $this->app->make(AdminUserProvisionerService::class)->delete('bob');
 
@@ -298,15 +300,31 @@ final class CalendarReplyMailboxApiTest extends WgwDatabaseTestCase
     }
 
     /**
+     * Connect or change the mailbox: the old REST `PUT` body under `mailbox`.
+     *
      * @param  array<string, mixed>  $overrides
      */
-    private function putMailbox(array $overrides): TestResponse
+    private function putMailbox(array $overrides): CalendarJmapResult
     {
-        return $this->withBearer($this->token)->putJson('/api/v1/calendars/reply-mailbox', $overrides + [
+        return $this->mailbox()->updateSetting('CalendarReplyMailbox', ['mailbox' => $overrides + [
             'host' => 'imap.example.test',
             'security' => 'ssl',
             'username' => 'bob@example.test',
-        ]);
+        ]]);
+    }
+
+    private function mailbox(): CalendarExtrasJmapClient
+    {
+        return $this->calendarExtrasAs('bob', $this->token);
+    }
+
+    /** REST 400/422: `invalidProperties`, with the REST error code when one is given. */
+    private function assertInvalid(CalendarJmapResult $result, ?string $code = null): void
+    {
+        $result->assertSetError('invalidProperties');
+        if ($code !== null) {
+            $this->assertSame($code, $result->error()['wgw:code'] ?? null);
+        }
     }
 
     private function allowAnyHost(): void

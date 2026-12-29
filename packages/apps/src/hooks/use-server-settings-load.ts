@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
+import type { LiveSourceName } from "@/lib/live/sources";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 /**
  * Reads a server-side settings resource for a pane or dialog: once on mount, then again when the
  * connection returns, the window comes back to front, or (with `savedTopic`) another tab saved.
  * Those re-reads are quiet: a ready view refreshes in place and is skipped while `isDirty` says
  * the user has unsaved edits or an action in flight. A newer read wins over an older one.
+ * A resource with a push type (`liveSource`) also re-reads when another device changed it.
  */
 export function useServerSettingsLoad<T>({
   read,
@@ -14,6 +17,7 @@ export function useServerSettingsLoad<T>({
   isDirty,
   isOffline,
   savedTopic,
+  liveSource,
 }: {
   read: () => Promise<T>;
   /** Called with every value read; the hook sets the phase to ready after it. */
@@ -22,6 +26,8 @@ export function useServerSettingsLoad<T>({
   isOffline: (error: unknown) => boolean;
   /** A cross-tab topic another tab publishes to after it saved. */
   savedTopic?: { subscribe: (listener: () => void) => () => void };
+  /** The live source whose ring means "changed elsewhere, read again" (#3228). */
+  liveSource?: LiveSourceName;
 }): {
   phase: ServerSettingsPhase;
   setPhase: (phase: ServerSettingsPhase) => void;
@@ -70,7 +76,12 @@ export function useServerSettingsLoad<T>({
 
   useOnReconnect(refresh);
 
-  // Settings have no push: re-read when another tab saved, or when this one comes back to front.
+  // A hook is always called: without a liveSource the name is only a placeholder and the pull is off.
+  useLivePull(liveSource ?? "CalendarSettings", () => refresh(), {
+    enabled: liveSource !== undefined,
+  });
+
+  // Re-read when another tab saved, or when this one comes back to front.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();

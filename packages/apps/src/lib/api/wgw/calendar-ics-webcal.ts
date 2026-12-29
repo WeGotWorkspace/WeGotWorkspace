@@ -1,4 +1,10 @@
+import {
+  CALENDAR_SETTINGS_CAPABILITY,
+  calendarExtrasCall,
+  setErrorToRequestError,
+} from "@/lib/api/wgw/calendar-extras-jmap";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import type { JmapSetError } from "@/lib/jmap-client/core/types";
 import {
   parseApiErrorJson,
   wgwErrorMessageFromBody,
@@ -9,7 +15,6 @@ import type {
   CalendarFeed,
   CalendarSubscription,
   CalendarSubscriptionCreateRequest,
-  CalendarSubscriptionListResponse,
 } from "@wgw/openapi-types/calendars-types";
 
 /** Refresh remote ICS when last fetch is older than one hour (owner Calendar load). */
@@ -33,41 +38,58 @@ async function readOkJson<T>(res: Response, method: string, path: string): Promi
   return (await wgwReadJson(res)) as T;
 }
 
+/** Subscriptions are JMAP `CalendarSubscription` objects (#3228). */
+const SUBSCRIPTION = "CalendarSubscription";
+
+function refused(map: unknown, id: string, fallback: string): WgwRequestError | null {
+  const setError = (map as Record<string, JmapSetError> | null | undefined)?.[id];
+  return setError ? setErrorToRequestError(setError, fallback) : null;
+}
+
 export async function listCalendarSubscriptionsLive(): Promise<CalendarSubscription[]> {
-  const path = "/calendars/subscriptions";
-  const res = await wgwFetch(path);
-  const body = await readOkJson<CalendarSubscriptionListResponse>(res, "GET", path);
-  return Array.isArray(body.list) ? body.list : [];
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/get`, {
+    ids: null,
+  });
+  return Array.isArray(response.list) ? (response.list as CalendarSubscription[]) : [];
 }
 
 export async function createCalendarSubscriptionLive(
   draft: CalendarSubscriptionCreateRequest,
 ): Promise<CalendarSubscription> {
-  const path = "/calendars/subscriptions";
-  const res = await wgwFetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
+    create: { new: draft },
   });
-  return readOkJson<CalendarSubscription>(res, "POST", path);
+  const failure = refused(response.notCreated, "new", "Could not subscribe to the calendar");
+  if (failure) throw failure;
+  return (response.created as Record<string, CalendarSubscription>).new as CalendarSubscription;
 }
 
 export async function getCalendarSubscriptionLive(id: string): Promise<CalendarSubscription> {
-  const path = `/calendars/subscriptions/${encodeURIComponent(id)}`;
-  const res = await wgwFetch(path);
-  return readOkJson<CalendarSubscription>(res, "GET", path);
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/get`, {
+    ids: [id],
+  });
+  const found = Array.isArray(response.list) ? (response.list[0] as CalendarSubscription) : null;
+  if (!found) throw new WgwRequestError("Subscription not found.", 404, "notFound");
+  return found;
 }
 
 export async function deleteCalendarSubscriptionLive(id: string): Promise<void> {
-  const path = `/calendars/subscriptions/${encodeURIComponent(id)}`;
-  const res = await wgwFetch(path, { method: "DELETE" });
-  await throwUnlessOk(res, "DELETE", path);
+  const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${SUBSCRIPTION}/set`, {
+    destroy: [id],
+  });
+  const failure = refused(response.notDestroyed, id, "Could not remove the subscription");
+  if (failure) throw failure;
 }
 
 export async function refreshCalendarSubscriptionLive(id: string): Promise<CalendarSubscription> {
-  const path = `/calendars/subscriptions/${encodeURIComponent(id)}/refresh`;
-  const res = await wgwFetch(path, { method: "POST" });
-  return readOkJson<CalendarSubscription>(res, "POST", path);
+  const response = await calendarExtrasCall(
+    CALENDAR_SETTINGS_CAPABILITY,
+    `${SUBSCRIPTION}/refresh`,
+    { ids: [id] },
+  );
+  const failure = refused(response.notRefreshed, id, "Could not refresh the subscription");
+  if (failure) throw failure;
+  return (response.refreshed as Record<string, CalendarSubscription>)[id] as CalendarSubscription;
 }
 
 export async function getCalendarFeedLive(calendarId: string): Promise<CalendarFeed | null> {
@@ -106,14 +128,27 @@ export function subscriptionIsStale(
   return !Number.isFinite(fetched) || now - fetched >= CALENDAR_SUBSCRIPTION_STALE_MS;
 }
 
+/** The server refreshes at most this many feeds in one call. */
+const REFRESH_IDS_PER_CALL = 20;
+
+/** Refresh every stale subscription: one `CalendarSubscription/refresh` per 20 of them. */
 export async function refreshStaleCalendarSubscriptionsLive(
   list?: CalendarSubscription[],
 ): Promise<boolean> {
-  let refreshed = false;
-  for (const subscription of list ?? (await listCalendarSubscriptionsLive())) {
-    if (!subscriptionIsStale(subscription.lastFetchedAt)) continue;
-    await refreshCalendarSubscriptionLive(subscription.id);
-    refreshed = true;
+  const stale = (list ?? (await listCalendarSubscriptionsLive()))
+    .filter((subscription) => subscriptionIsStale(subscription.lastFetchedAt))
+    .map((subscription) => subscription.id);
+  for (let start = 0; start < stale.length; start += REFRESH_IDS_PER_CALL) {
+    const ids = stale.slice(start, start + REFRESH_IDS_PER_CALL);
+    const response = await calendarExtrasCall(
+      CALENDAR_SETTINGS_CAPABILITY,
+      `${SUBSCRIPTION}/refresh`,
+      { ids },
+    );
+    for (const id of ids) {
+      const failure = refused(response.notRefreshed, id, "Could not refresh the subscription");
+      if (failure) throw failure;
+    }
   }
-  return refreshed;
+  return stale.length > 0;
 }
