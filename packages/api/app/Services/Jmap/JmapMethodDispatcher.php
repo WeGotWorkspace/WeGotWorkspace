@@ -25,10 +25,12 @@ use App\Services\Jmap\Methods\CalendarGetMethod;
 use App\Services\Jmap\Methods\CalendarSetMethod;
 use App\Services\Jmap\Methods\ChatChannelChangesMethod;
 use App\Services\Jmap\Methods\ChatChannelGetMethod;
+use App\Services\Jmap\Methods\ChatChannelSetMethod;
 use App\Services\Jmap\Methods\ChatMessageChangesMethod;
 use App\Services\Jmap\Methods\ChatMessageGetMethod;
 use App\Services\Jmap\Methods\ChatMessageQueryChangesMethod;
 use App\Services\Jmap\Methods\ChatMessageQueryMethod;
+use App\Services\Jmap\Methods\ChatMessageSetMethod;
 use App\Services\Jmap\Methods\ContactCardChangesMethod;
 use App\Services\Jmap\Methods\ContactCardGetMethod;
 use App\Services\Jmap\Methods\ContactCardQueryChangesMethod;
@@ -175,12 +177,14 @@ final class JmapMethodDispatcher
         NoteSetMethod::class,
         NoteQueryMethod::class,
         NoteQueryChangesMethod::class,
-        // urn:wgw:jmap:chat (vendor Meet chat envelope; mutations stay REST,
-        // so there are no /set methods — meet-chat-client.md)
+        // urn:wgw:jmap:chat (vendor Meet chat envelope; the app writes chat
+        // here too, the REST /chat writes are deprecated — meet-chat-client.md)
         ChatChannelGetMethod::class,
         ChatChannelChangesMethod::class,
+        ChatChannelSetMethod::class,
         ChatMessageGetMethod::class,
         ChatMessageChangesMethod::class,
+        ChatMessageSetMethod::class,
         ChatMessageQueryMethod::class,
         ChatMessageQueryChangesMethod::class,
         // urn:wgw:jmap:projects (vendor Projects and their collaborators, #3226)

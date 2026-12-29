@@ -74,8 +74,12 @@ export type MeetChatSendOutboxPayload = {
   parentId: string | null;
   /** Absent on rows queued before mentions were sent. */
   mentions?: ChatMention[];
-  /** Images already stored on the server (upload needs the network). */
-  attachments?: ChatAttachment[];
+  /**
+   * Images already uploaded (upload needs the network). `dataUrl` keeps the bytes of an
+   * image that only has a blob, which expires a day after the upload: a flush the server
+   * refuses for it uploads the image again.
+   */
+  attachments?: (ChatAttachment & { dataUrl?: string })[];
   /**
    * Server-issued outside-link preview ids (#2492). They expire an hour after
    * the paste; a send that flushes later lands without its card.
