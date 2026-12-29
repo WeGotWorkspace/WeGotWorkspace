@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { calendarEventsToEngineMap } from "@/calendar-core/src/calendar-event-model";
 import {
   detailsPopoverAnchorOrigin,

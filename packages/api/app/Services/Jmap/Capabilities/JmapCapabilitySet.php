@@ -36,6 +36,7 @@ final class JmapCapabilitySet
         TasksCapabilityProvider::class,
         FilesCapabilityProvider::class,
         NotesCapabilityProvider::class,
+        ProjectsCapabilityProvider::class,
         ChatCapabilityProvider::class,
         AvailabilityCapabilityProvider::class,
         MailCapabilityProvider::class,
@@ -50,6 +51,7 @@ final class JmapCapabilitySet
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
+        SettingsCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

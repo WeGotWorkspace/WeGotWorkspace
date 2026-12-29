@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
+import { isNoteUpdate } from "./notes-jmap";
 
 /**
  * The live note body. While the collab session joins, a read-only stand-in shows
@@ -113,17 +114,26 @@ export async function blockReachabilityAndApi(page: Page): Promise<void> {
       get: () => true,
     });
   });
-  await page.route("**/*", (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() === "HEAD" && url.pathname === "/") {
-      return route.abort("failed");
-    }
-    if (url.pathname.includes("/api/v1/")) {
-      return route.abort("failed");
-    }
-    return route.continue();
-  });
+  await page.route("**/*", blockApiRoute);
+  // The service worker sends some API reads itself (`/jmap/session` is coalesced
+  // there, push and `/changes` are paced), and a page route never sees those.
+  await page.context().route("**/api/v1/**", blockWorkerApiRoute);
+}
+
+function blockApiRoute(route: Route) {
+  const request = route.request();
+  const url = new URL(request.url());
+  if (request.method() === "HEAD" && url.pathname === "/") {
+    return route.abort("failed");
+  }
+  if (url.pathname.includes("/api/v1/")) {
+    return route.abort("failed");
+  }
+  return route.continue();
+}
+
+function blockWorkerApiRoute(route: Route) {
+  return route.request().serviceWorker() ? route.abort("failed") : route.fallback();
 }
 
 export async function reloadNotesOffline(page: Page): Promise<void> {
@@ -132,7 +142,8 @@ export async function reloadNotesOffline(page: Page): Promise<void> {
 }
 
 export async function restoreNetwork(page: Page): Promise<void> {
-  await page.unroute("**/*");
+  await page.unroute("**/*", blockApiRoute);
+  await page.context().unroute("**/api/v1/**", blockWorkerApiRoute);
   await page.evaluate(() => {
     window.dispatchEvent(new Event("focus"));
   });
@@ -223,10 +234,7 @@ function noteHasToken(note: ServerNoteRow, token: string): boolean {
 
 export async function archiveActiveNote(page: Page): Promise<void> {
   const archiveResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/v1/notes/items") &&
-      response.request().method() === "PATCH" &&
-      response.ok(),
+    (response) => isNoteUpdate(response.request()) && response.ok(),
     { timeout: 35_000 },
   );
 

@@ -39,7 +39,7 @@ function record(body: unknown): Record<string, unknown> {
   return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
 }
 
-/** `mfa` from `GET /me`: `{ enabled, recoveryCodesRemaining }`. */
+/** `mfa` from `UserSettings`: `{ enabled, recoveryCodesRemaining }`. */
 export function twoFactorStateFromMe(body: unknown): TwoFactorState {
   const mfa = record(record(body).mfa);
   const remaining = mfa.recoveryCodesRemaining;
@@ -70,7 +70,7 @@ export function createWgwTwoFactorOperations(): TwoFactorOperations {
     // Always the server's answer (the screen shows what a write just changed); the shared copy is refreshed too.
     state: async () => {
       const read = await wgwMeRead.readFresh();
-      if (!read.ok) throw new WgwRequestError(`GET /me failed (${read.status})`, read.status);
+      if (!read.ok) throw new WgwRequestError(`UserSettings failed (${read.status})`, read.status);
       return twoFactorStateFromMe(read.json);
     },
     start: async (currentPassword) => {

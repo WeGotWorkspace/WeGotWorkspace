@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { describe, expect, it } from "vitest";
 import type { CalendarEvent, CalendarEventsMap } from "@/lib/calendar-engine";
 import type { Task, TaskList } from "@/lib/models/tasks-types";

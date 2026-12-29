@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
 import type { CalendarBackdrop } from "@/lib/calendar-elements/types/TimeLine";
 import type { JmapClient } from "@/lib/jmap-client";

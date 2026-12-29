@@ -4,6 +4,7 @@
 import type { Browser, BrowserContext } from "@playwright/test";
 import { api, openUser, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
 import { NOTE_EDITOR } from "./notes-live";
+import { createNoteJmap, deleteNoteJmap, notesJmap, readNoteJmap } from "./notes-jmap";
 
 export { api, openUser, OWNER, setTabOffline, sleep, TEAMMATE, type Tab } from "./live-matrix";
 
@@ -19,8 +20,11 @@ export async function ensureTeamNotebook(): Promise<void> {
   await api(OWNER, "POST", "/admin/groups", { slug: TEAM_SLUG, displayName: TEAM_NOTEBOOK_NAME });
   await api(OWNER, "PUT", `/admin/groups/${TEAM_SLUG}/members/${OWNER}`);
   await api(OWNER, "PUT", `/admin/groups/${TEAM_SLUG}/members/${TEAMMATE}`);
-  const res = await api(TEAMMATE, "GET", "/notes/notebooks");
-  const list = ((res.json as { list?: Array<{ id: string }> })?.list ?? []).map((n) => n.id);
+  const [[, got]] = await notesJmap(
+    [["Notebook/get", { accountId: TEAMMATE, ids: null }, "g"]],
+    TEAMMATE,
+  );
+  const list = ((got!.list as Array<{ id: string }>) ?? []).map((n) => n.id);
   if (!list.includes(TEAM_NOTEBOOK)) {
     throw new Error(`${TEAMMATE} does not see ${TEAM_NOTEBOOK} (has: ${list.join(", ")})`);
   }
@@ -44,18 +48,8 @@ export function notebookKey(id: string | undefined): string {
 
 /** The note as `user` may see it on the server, or null when they cannot (or it is gone). */
 export async function serverNote(user: string, uid: string): Promise<ServerNote | null> {
-  const res = await api(user, "GET", `/notes/items/${uid}`);
-  if (res.status === 404 || res.status === 403) return null;
-  if (res.status !== 200) throw new Error(`GET note ${uid} as ${user}: ${res.status}`);
-  const note = res.json as {
-    id: string;
-    title?: string | null;
-    body?: string | null;
-    categories?: string[];
-    notebookId?: string;
-    status?: string | null;
-    starred?: boolean;
-  };
+  const note = await readNoteJmap(uid, user);
+  if (!note) return null;
   return {
     id: note.id,
     title: note.title ?? "",
@@ -116,12 +110,7 @@ export async function moveOpenNote(tab: Tab, from: string, notebook: string): Pr
 export async function warmUpApp(browser: Browser): Promise<void> {
   const uid = crypto.randomUUID();
   const title = `M warm-up ${uid.slice(0, 8)}`;
-  await api(OWNER, "POST", "/notes/items", {
-    uid,
-    notebookId: PRIVATE_NOTEBOOK,
-    title,
-    body: "warm-up",
-  });
+  await createNoteJmap({ uid, notebookId: PRIVATE_NOTEBOOK, title, body: "warm-up" });
   const context = await openUser(browser, OWNER);
   try {
     const tab = await openNotesTab(context, OWNER, "warm-up", []);
@@ -134,7 +123,7 @@ export async function warmUpApp(browser: Browser): Promise<void> {
     await tab.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
   } finally {
     await context.close().catch(() => undefined);
-    await api(OWNER, "DELETE", `/notes/items/${uid}`);
+    await deleteNoteJmap(uid);
   }
 }
 

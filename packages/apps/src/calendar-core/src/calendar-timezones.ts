@@ -4,7 +4,7 @@
  * New timed events default to {@link defaultTimedEventTimeZone} (device IANA), not floating.
  */
 
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   COMMON_EVENT_TIME_ZONES,
   formatTimeZoneLabel,

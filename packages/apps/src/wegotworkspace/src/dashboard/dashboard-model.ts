@@ -1,6 +1,6 @@
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { occurrencesInRange } from "@/calendar-core/src/calendar-event-model";
 import type { JmapCalendarEvent } from "@/lib/jmap-client/calendars/types";
 import type { Task, TaskList } from "@/lib/models/tasks-types";

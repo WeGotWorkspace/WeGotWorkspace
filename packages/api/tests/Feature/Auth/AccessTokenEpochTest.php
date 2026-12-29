@@ -13,6 +13,7 @@ use App\Services\Auth\JwtTokenService;
 use App\Services\Auth\PasswordRecoveryService;
 use App\Services\Auth\UserSessionRevoker;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwRoleFixtures;
 
@@ -22,6 +23,7 @@ use Tests\Support\WgwRoleFixtures;
  */
 final class AccessTokenEpochTest extends WgwDatabaseTestCase
 {
+    use SettingsOverJmap;
     use WgwRoleFixtures;
 
     private ?string $previousThrottleEnv = null;
@@ -50,10 +52,10 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
         $changer = $this->userBearerToken();
         $otherDevice = $this->userBearerToken();
 
-        $this->withBearer($changer)->putJson('/api/v1/settings/profile', [
+        $this->assertSettingsUpdated($this->updateUserSettings($changer, 'bob', [
             'password' => 'newpassword12',
             'currentPassword' => 'secret',
-        ])->assertOk();
+        ]));
 
         $this->assertRefused($otherDevice);
         $this->assertRefused($changer);

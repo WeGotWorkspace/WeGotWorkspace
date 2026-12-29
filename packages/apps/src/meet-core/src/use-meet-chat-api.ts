@@ -7,7 +7,7 @@ import {
   getMeetChatSyncRunner,
   meetChatBootstrapFromCached,
 } from "@/lib/offline/meet-chat/meet-chat-hybrid-operations";
-import { syncMeetChatInboundFromRest } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
+import { syncMeetChatInbound } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import {
   notifyMeetChatCacheChanged,
   subscribeMeetChatCacheChanged,
@@ -145,7 +145,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     if (!offlineUsername) return;
     try {
       // Show the channels as soon as they are known; history follows per channel.
-      const { changed } = await syncMeetChatInboundFromRest(offlineUsername, {
+      const { changed } = await syncMeetChatInbound(offlineUsername, {
         onChannels: patchFromCache,
         opened: openedChannel,
         onChannel: async (_channelId, channelChanged) => {
