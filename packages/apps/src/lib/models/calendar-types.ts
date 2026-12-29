@@ -61,7 +61,7 @@ export type CalendarInfo = {
    * Distinct from JMAP `isSubscribed` (visibility).
    */
   subscriptionId?: string | null;
-  /** Normalized source URL from GET /calendars/subscriptions/{id}; UI-only cache. */
+  /** Normalized source URL from `CalendarSubscription/get` (#3228); UI-only cache. */
   subscriptionUrl?: string;
   /** The public ICS/webcal feed's mode while published (writers only); omitted when unpublished. */
   publicFeed?: CalendarFeedMode | null;

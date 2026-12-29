@@ -14,12 +14,14 @@ use Illuminate\Support\Str;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
 use Sabre\VObject\Reader;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\FakeHostIpResolver;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class CalendarsIcsWebcalPublishTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     protected function setUp(): void
@@ -111,9 +113,9 @@ final class CalendarsIcsWebcalPublishTest extends WgwDatabaseTestCase
             'https://feeds.example.test/holidays.ics' => Http::response($this->sampleIcs(), 200),
         ]);
 
-        $subscription = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $subscription = $this->calendarExtrasAs('bob', $this->userBearerToken())->subscribe([
             'url' => 'https://feeds.example.test/holidays.ics',
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->asBob()->postJson('/api/v1/calendars/'.$subscription['calendarId'].'/feed')
             ->assertForbidden();

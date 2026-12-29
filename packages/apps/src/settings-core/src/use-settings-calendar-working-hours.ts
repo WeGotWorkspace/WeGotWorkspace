@@ -40,5 +40,6 @@ export function useSettingsCalendarWorkingHours(
     savedTopic: calendarWorkingHoursSavedTopic,
     savedMessage: { type: "calendar-working-hours-saved" },
     labels,
+    liveSource: "CalendarSettings",
   });
 }

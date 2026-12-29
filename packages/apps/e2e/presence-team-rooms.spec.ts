@@ -136,7 +136,8 @@ test("users in different Teams do not see each other's presence", async ({ brows
 /** Reloads, waits for the fresh people list to reach the cache, then reloads again. */
 async function reloadTwice(tab: Tab): Promise<void> {
   const refreshed = tab.waitForResponse(
-    (response) => response.url().includes("/calendars/scheduling/invitees") && response.ok(),
+    (response) =>
+      response.request().postData()?.includes("CalendarInvitee/get") === true && response.ok(),
   );
   await tab.reload();
   await refreshed;

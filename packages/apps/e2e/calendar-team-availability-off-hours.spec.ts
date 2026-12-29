@@ -6,7 +6,8 @@
 // owner's own. Unticking takes the hatch away again.
 import { expect, test, type Page } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
-import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { readCalendarSetting, saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 import {
   adminAddTeamMember,
   adminCreateTeam,
@@ -57,27 +58,25 @@ test("a teammate's evenings and weekend are shaded while they are ticked", async
   for (const user of [OWNER, teammate]) {
     await adminAddTeamMember(OWNER, TEAM.slug, user);
   }
-  expect((await api(teammate, "PUT", "/calendars/availability", { enabled: true })).status).toBe(
-    200,
-  );
+  await saveCalendarSetting("AvailabilitySettings", { enabled: true }, teammate);
   const hours = {
     enabled: true,
     timeZone: "UTC",
     days: [1, 2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" })),
   };
-  expect((await api(teammate, "PUT", "/calendars/working-hours", hours)).status).toBe(200);
+  await saveCalendarSetting("WorkingHours", hours, teammate);
   // The owner shares too (their own row only exists while they do) with evening-only hours, so
   // their hatch, if drawn, would differ from the teammate's on every day.
   const ownerBefore = {
-    availability: (await api(OWNER, "GET", "/calendars/availability")).json,
-    hours: (await api(OWNER, "GET", "/calendars/working-hours")).json,
+    availability: await readCalendarSetting("AvailabilitySettings"),
+    hours: await readCalendarSetting("WorkingHours"),
   };
-  expect((await api(OWNER, "PUT", "/calendars/availability", { enabled: true })).status).toBe(200);
+  await saveCalendarSetting("AvailabilitySettings", { enabled: true });
   const ownerHours = {
     ...hours,
     days: [1, 2, 3, 4, 5].map((day) => ({ day, start: "18:00", end: "20:00" })),
   };
-  expect((await api(OWNER, "PUT", "/calendars/working-hours", ownerHours)).status).toBe(200);
+  await saveCalendarSetting("WorkingHours", ownerHours);
 
   const context = await openUser(browser, OWNER);
   try {
@@ -106,8 +105,8 @@ test("a teammate's evenings and weekend are shaded while they are ticked", async
     await page.getByRole("checkbox", { name: `Hide ${teammate}'s availability` }).click();
     await expect.poll(() => slicesPerDay(page).then((days) => days.flat().length)).toBe(0);
   } finally {
-    await api(OWNER, "PUT", "/calendars/working-hours", ownerBefore.hours);
-    await api(OWNER, "PUT", "/calendars/availability", ownerBefore.availability);
+    await saveCalendarSetting("WorkingHours", ownerBefore.hours);
+    await saveCalendarSetting("AvailabilitySettings", ownerBefore.availability);
     await adminDeleteTeam(OWNER, TEAM.slug);
     await adminDeleteUser(OWNER, teammate);
     await context.close();

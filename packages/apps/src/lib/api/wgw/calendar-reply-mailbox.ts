@@ -1,25 +1,30 @@
 import {
-  parseApiErrorJson,
-  wgwErrorMessageFromBody,
-  wgwFetch,
-  wgwReadJson,
-} from "@/lib/api/wgw/http";
+  CALENDAR_SETTINGS_CAPABILITY,
+  calendarExtrasCall,
+  jmapErrorOf,
+  retryAfterOf,
+  setErrorToRequestError,
+} from "@/lib/api/wgw/calendar-extras-jmap";
+import { loadCalendarSetting, saveCalendarSetting } from "@/lib/api/wgw/calendar-settings-jmap";
+import { parseApiErrorJson, wgwErrorMessageFromBody, wgwFetch } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapMethodError } from "@/lib/jmap-client/core/errors";
 import { JmapMailClient, type JmapMailbox } from "@/lib/jmap-client/mail/JmapMailClient";
+import type { JmapSetError } from "@/lib/jmap-client/core/types";
 import type {
   CalendarReplyMailboxState,
   CalendarReplyMailboxUpdate,
 } from "@wgw/openapi-types/calendars-types";
 
 /**
- * The IMAP mailbox the owner's invitation replies are read from (#1589). One REST resource, read
- * fresh when the settings pane opens. Saving and testing log in to the mailbox, so the server
- * answers 422 with a `code` when that fails. Errors carry the HTTP status and the code.
+ * The IMAP mailbox the owner's invitation replies are read from (#1589): the JMAP singleton
+ * `CalendarReplyMailbox` (#3228), read when the settings pane opens. Saving and testing log in
+ * to the mailbox, so a failed login is refused with its IMAP `code` (status 422, as the REST
+ * route answered). Errors carry the HTTP status and the code.
  */
-const PATH = "/calendars/reply-mailbox";
+const TYPE = "CalendarReplyMailbox";
 
 /** One folder to pick, from JMAP Mailbox/get: its path reads "Parent / Child". */
 export type MailboxFolder = { id: string; label: string; role: string | null };
@@ -48,6 +53,17 @@ export class MailboxLoginsLimitedError extends WgwRequestError {
 
 const DEFAULT_RETRY_AFTER_SECONDS = 60;
 
+/** A refused save or test as the error the panes explain; a spent login budget says when to retry. */
+function mailboxFailure(setError: JmapSetError): WgwRequestError {
+  const failure = setErrorToRequestError(setError, "The mailbox could not be saved");
+  if (failure.status !== 429) return failure;
+  return new MailboxLoginsLimitedError(
+    failure.message,
+    retryAfterOf(setError) ?? DEFAULT_RETRY_AFTER_SECONDS,
+    failure.code,
+  );
+}
+
 /** A failed mailbox request as an error with its status and `code` (429 says when to retry). */
 export async function mailboxRequestFailure(
   res: Response,
@@ -70,32 +86,23 @@ export async function mailboxRequestFailure(
   return new WgwRequestError(message, res.status, parsedCode);
 }
 
-async function readState(
-  res: Response,
-  method: string,
-  path = PATH,
-): Promise<CalendarReplyMailboxState> {
-  if (!res.ok) throw await mailboxRequestFailure(res, method, path);
-  return (await wgwReadJson(res)) as CalendarReplyMailboxState;
-}
-
 export function createWgwCalendarReplyMailboxOperations(): CalendarReplyMailboxOperations {
   return {
-    load: async () => readState(await wgwFetch(PATH), "GET"),
-    save: async (update) =>
-      readState(
-        await wgwFetch(PATH, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(update),
-        }),
-        "PUT",
-      ),
-    test: async () =>
-      readState(await wgwFetch(`${PATH}/test`, { method: "POST" }), "POST", `${PATH}/test`),
+    load: () => loadCalendarSetting<CalendarReplyMailboxState>(TYPE),
+    save: (update) =>
+      saveCalendarSetting<CalendarReplyMailboxState>(TYPE, { mailbox: update }, mailboxFailure),
+    test: async () => {
+      try {
+        const response = await calendarExtrasCall(CALENDAR_SETTINGS_CAPABILITY, `${TYPE}/test`, {});
+        const { id: _id, ...state } = response.mailbox as Record<string, unknown>;
+        return state as CalendarReplyMailboxState;
+      } catch (error) {
+        const jmapError = jmapErrorOf(error);
+        throw jmapError ? mailboxFailure(jmapError) : error;
+      }
+    },
     disconnect: async () => {
-      const res = await wgwFetch(PATH, { method: "DELETE" });
-      if (!res.ok) throw await mailboxRequestFailure(res, "DELETE", PATH);
+      await saveCalendarSetting<CalendarReplyMailboxState>(TYPE, { mailbox: null });
     },
     folders: async () => {
       const mail = new JmapMailClient(createMailJmapClient());
