@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 652641,
-    "brotli": 540229,
-    "reason": "Mail (#401) lands from integration/401-mail (#3060): shared helpers Mail also uses moved into chunks this app loads, so Rollup regrouped them. Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
+    "gzip": 660588,
+    "brotli": 546642,
+    "reason": "Tasks paints the opened list before the other lists have loaded (#3271): the Tasks JMAP client and hybrid bootstrap sit in the entry because the home dashboard loads tasks, and the progressive snapshot adds +1,549 B gzip. Main already read 659,039 B in CI and locally (identical), 128 B under the 1% margin. Loading Tasks on demand from the dashboard would move the client into route:tasks, which the home page would then fetch whole, so it stays. 2026-12-29."
   },
   "route:admin": {
     "gzip": 33437,
