@@ -1,6 +1,10 @@
 import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
-import { CAMERA_MAX_FRAMERATE, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
+import {
+  CAMERA_MAX_FRAMERATE,
+  capHintEncoding,
+  hintEncodingForView,
+} from "@/meet-core/src/meet-video-hints";
 import {
   clampVideoProfile,
   normalizeVideoProfile,
@@ -146,6 +150,8 @@ export type SenderApply = {
   upliftBps?: number;
   /** Direct send budget (#2839): a share on this link never sends above this many bps. */
   shareCapBps?: number;
+  /** Encode governor (#3023): a hinted camera link stays within this height and frame rate. */
+  encodeCap?: { height: number; fps: number } | null;
 };
 
 export { selectedPairIsRelay } from "@/lib/rtc/stats";
@@ -187,8 +193,9 @@ function applyCameraEncoding(
   apply: SenderApply,
 ): boolean {
   if (apply.view) {
-    const hinted = hintEncodingForView(apply.view, apply.profile);
-    if (hinted === "paused") return false;
+    const viewed = hintEncodingForView(apply.view, apply.profile);
+    if (viewed === "paused") return false;
+    const hinted = capHintEncoding(viewed, apply.encodeCap);
     encoding.maxBitrate = apply.upliftBps ?? hinted.maxBitrate;
     encoding.maxFramerate = hinted.maxFramerate;
     encoding.scaleResolutionDownBy = downscale(screenCaptureHeight(track), hinted.height);

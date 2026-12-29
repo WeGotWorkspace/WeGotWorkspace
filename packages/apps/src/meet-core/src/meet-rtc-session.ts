@@ -1,3 +1,4 @@
+import { meetCameraEncodeLinks } from "@/meet-core/src/meet-encode-governor";
 import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
 import { MeetSendStateLog, MeetViewLog, meetViewSummary } from "@/meet-core/src/meet-view-log";
 import { isRtcDebugEnabled } from "@/lib/rtc/debug";
@@ -666,6 +667,12 @@ export class MeetRtcSession {
       micOn: () => this.micLive(),
       fixedBudgetBps: () => devBudget,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
+      encodeLinks: () =>
+        meetCameraEncodeLinks(
+          this.sendLinks(),
+          this.options.getLocalStream(),
+          this.encoding.screenTrackId,
+        ),
     });
     this.meshBudget.start();
     // Development builds expose it for the e2e.

@@ -64,6 +64,11 @@ export type MeetSendTree = {
    * full and small, by that rung's bitrate. Absent: none.
    */
   steps?: ReadonlyMap<string, number>;
+  /**
+   * The encode governor's cap (#3023): every hinted camera link stays within
+   * this height and frame rate while the encoder cannot keep up. Absent: none.
+   */
+  encodeCap?: { height: number; fps: number } | null;
 };
 
 /**
@@ -176,6 +181,7 @@ export async function applyMeetSendEncodings(
         cameraBlocked,
         view,
         upliftBps,
+        encodeCap: upliftBps === undefined ? tree?.encodeCap : undefined,
         shareCapBps:
           upliftBps !== undefined || !view?.on
             ? undefined
