@@ -23,8 +23,8 @@ final class AdminBackups
     public function all(): array
     {
         return array_map(static function (array $row): array {
-            $name = (string) $row['name'];
-            $blobId = ($row['downloadable'] ?? false) === true ? self::BLOB_PREFIX.$name : null;
+            $name = $row['name'];
+            $blobId = $row['downloadable'] ? self::BLOB_PREFIX.$name : null;
 
             return ['id' => $name] + $row + ['blobId' => $blobId];
         }, $this->archive->listBackups());

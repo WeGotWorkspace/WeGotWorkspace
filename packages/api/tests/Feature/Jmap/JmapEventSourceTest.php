@@ -8,7 +8,7 @@ use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushEventId;
-use App\Services\Jmap\Push\PushSourceRegistry;
+use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Support\WgwSettings;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -55,12 +55,12 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $stream = $this->parseEventStream((string) $response->getContent());
         $this->assertSame('state', $stream['event']);
         $this->assertSame(3000, $stream['retry']);
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->bobTypes(), array_keys($this->changedStates($stream, 'bob')));
 
         $this->assertIsString($stream['id']);
         $this->assertStringStartsWith('v1;', $stream['id']);
         $hashes = $this->eventIdHashes($stream['id']);
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($hashes));
+        $this->assertSame($this->bobTypes(), array_keys($hashes));
         foreach ($hashes as $type => $hash) {
             $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $hash, $type);
         }
@@ -197,7 +197,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $before = $this->eventIdHashes($first['id']);
         $after = $this->eventIdHashes($second['id']);
-        foreach (app(PushSourceRegistry::class)->types() as $type) {
+        foreach ($this->bobTypes() as $type) {
             if (in_array($type, ['CalendarEvent', 'Calendar'], true)) {
                 $this->assertNotSame($before[$type], $after[$type], $type);
             } else {
@@ -241,7 +241,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
     {
         $stream = $this->readEventSource($this->userBearerToken(), '*', $id);
 
-        $this->assertSame(app(PushSourceRegistry::class)->types(), array_keys($this->changedStates($stream, 'bob')));
+        $this->assertSame($this->bobTypes(), array_keys($this->changedStates($stream, 'bob')));
     }
 
     public function test_unknown_types_in_a_well_formed_id_are_ignored(): void
@@ -266,7 +266,7 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         // With that id, `*` sends every type except the two already confirmed.
         $all = $this->readEventSource($token, '*', $some['id']);
         $this->assertSame(
-            array_values(array_diff(app(PushSourceRegistry::class)->types(), ['Note', 'FileNode'])),
+            array_values(array_diff($this->bobTypes(), ['Note', 'FileNode'])),
             array_keys($this->changedStates($all, 'bob')),
         );
 
@@ -349,5 +349,15 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
                 $sql,
             );
         }
+    }
+
+    /**
+     * The push types bob's stream carries: every registered type but the admin ones (#3231).
+     *
+     * @return list<string>
+     */
+    private function bobTypes(): array
+    {
+        return app(JmapPushStateResolver::class)->enabledTypes(null, 'bob');
     }
 }

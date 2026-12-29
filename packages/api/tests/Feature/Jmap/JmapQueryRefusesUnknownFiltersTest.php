@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\User;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Support\WgwSettings;
@@ -48,6 +49,10 @@ final class JmapQueryRefusesUnknownFiltersTest extends WgwDatabaseTestCase
     public function test_an_unknown_filter_condition_is_refused(string $class): void
     {
         $using = array_values(array_unique([JmapCapabilities::CORE, JmapCapabilities::FILENODE, $class::capability()]));
+        if ($class::capability() === JmapCapabilities::ADMIN) {
+            // Only an admin's Session has the admin capability (#3231).
+            User::query()->where('username', 'bob')->update(['is_admin' => true]);
+        }
 
         $response = $this->withBearer($this->userBearerToken())->postJson('/api/v1/jmap', [
             'using' => $using,
