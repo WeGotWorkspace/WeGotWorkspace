@@ -106,11 +106,14 @@ export type ShellFillDeps = {
   pace?: Partial<ShellFillPace>;
 };
 
-/** A response that may be stored under a precache key. */
+/**
+ * A response that may be stored under a precache key: a whole same-origin file.
+ * A 206 (a `Range` request for the notification sound) is only part of one.
+ */
 export function isStorableResponse(response: Response): boolean {
   // `default` is a constructed response (tests); a fetch never returns one.
   const sameOrigin = response.type === "basic" || response.type === "default";
-  return response.ok && sameOrigin && !response.redirected;
+  return response.status === 200 && sameOrigin && !response.redirected;
 }
 
 /** Classify a fill response: store it, give up on it, or stop for now. */

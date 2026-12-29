@@ -252,6 +252,7 @@ describe("responses", () => {
   it("stores only good same-origin answers", () => {
     expect(isStorableResponse(new Response("x"))).toBe(true);
     expect(isStorableResponse(new Response("x", { status: 404 }))).toBe(false);
+    expect(isStorableResponse(new Response("x", { status: 206 }))).toBe(false);
     expect(isStorableResponse(redirected(new Response("x")))).toBe(false);
     expect(isStorableResponse(Response.error())).toBe(false);
   });
@@ -259,6 +260,7 @@ describe("responses", () => {
   it("classifies a fill answer", () => {
     expect(fillResultFor(new Response("x"))).toBe("store");
     expect(fillResultFor(new Response("x", { status: 404 }))).toBe("missing");
+    expect(fillResultFor(new Response("x", { status: 206 }))).toBe("missing");
     expect(fillResultFor(new Response("x", { status: 429 }))).toBe("busy");
     expect(fillResultFor(new Response("x", { status: 503 }))).toBe("busy");
     expect(fillResultFor(Response.error())).toBe("busy");
