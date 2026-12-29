@@ -64,7 +64,7 @@ import type {
 } from "@/presence-core/src/presence-types";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
 
-/** Every id sent to `POST /notifications/local-ack`, across batches. */
+/** Every id sent to `Notification/localAck`, across batches. */
 const ackedIds = () => vi.mocked(ackLocalNotifications).mock.calls.flatMap(([ids]) => [...ids]);
 
 class FakeSession implements PresenceMeshSession {

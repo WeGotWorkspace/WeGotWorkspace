@@ -117,6 +117,15 @@ final class JmapCapabilities
     public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
 
     /**
+     * Vendor suite-wide notification inbox (the bell): Notification/get,
+     * changes, query, queryChanges and set (read, unread, dismiss), plus
+     * Notification/localAck, which tells the push sweep a visible window
+     * showed rows and changes no state. Not TaskNotification: that standard
+     * type describes task changes only (docs/architecture/notifications.md, "JMAP").
+     */
+    public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature
