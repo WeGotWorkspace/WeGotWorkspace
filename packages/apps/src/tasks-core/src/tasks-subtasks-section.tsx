@@ -188,24 +188,38 @@ export function TasksParentSelect({
   const typeahead = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (open || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
     const buffer = typed.current;
+    const now = Date.now();
+    // Radix clears its search buffer 1000 ms after the last key.
+    if (now - buffer.at > 1000) buffer.text = "";
     if (event.key === " " && buffer.text === "") return;
     event.preventDefault();
-    const now = Date.now();
-    buffer.text = (now - buffer.at > 700 ? "" : buffer.text) + event.key.toLowerCase();
+    buffer.text += event.key.toLowerCase();
     buffer.at = now;
-    const starts = (text: string) => text.toLowerCase().startsWith(buffer.text);
-    const hit = options.find((task) => task.uid && starts(taskListTitle(task, L.untitledTask)));
-    const next = hit ? hit.uid! : starts(L.noParentTask) ? NO_PARENT : null;
-    if (next === null || next === value) return;
-    onChange(next === NO_PARENT ? null : next);
+    // Same rules as Radix's findNextItem, over the menu order without mounting items.
+    const items = [
+      { value: NO_PARENT, text: L.noParentTask },
+      ...options.flatMap((task) =>
+        task.uid ? [{ value: task.uid, text: taskListTitle(task, L.untitledTask) }] : [],
+      ),
+    ];
+    const isRepeated =
+      buffer.text.length > 1 && [...buffer.text].every((c) => c === buffer.text[0]);
+    const search = isRepeated ? buffer.text[0]! : buffer.text;
+    const start = Math.max(
+      items.findIndex((item) => item.value === value),
+      0,
+    );
+    let wrapped = items.map((_, i) => items[(start + i) % items.length]!);
+    if (search.length === 1) wrapped = wrapped.filter((item) => item.value !== value);
+    const hit = wrapped.find((item) => item.text.toLowerCase().startsWith(search));
+    if (!hit || hit.value === value) return;
+    onChange(hit.value === NO_PARENT ? null : hit.value);
   };
   const select = (
     <Select
       value={value}
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-      }}
+      onOpenChange={setOpen}
       onValueChange={(next) => {
         if (next === value) return;
         onChange(next === NO_PARENT ? null : next);

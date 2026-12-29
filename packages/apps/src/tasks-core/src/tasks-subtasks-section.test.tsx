@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
 import type { Task } from "@/lib/models/tasks-types";
 import {
@@ -225,6 +225,7 @@ describe("TasksParentSelect", () => {
   it("renders no other task's option while closed, focused or not (#3267)", () => {
     const { options, reads } = countedOptions(["Alpha", "Beta", "Zeta"]);
     render(<TasksParentSelect L={L} options={options} parentUid="beta" onChange={vi.fn()} />);
+    fireEvent.focus(screen.getByRole("combobox", { name: "Subtask of" }));
     expect(reads.get("Alpha")).toBeUndefined();
     expect(reads.get("Zeta")).toBeUndefined();
     expect(reads.get("Beta")).toBeGreaterThan(0);
@@ -242,11 +243,64 @@ describe("TasksParentSelect", () => {
     expect(screen.queryAllByRole("option")).toEqual([]);
   });
 
+  it("opens with Space again once the typeahead buffer has timed out", () => {
+    vi.useFakeTimers();
+    try {
+      const { options } = countedOptions(["Alpha", "Zeta"]);
+      render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={vi.fn()} />);
+      const trigger = screen.getByRole("combobox", { name: "Subtask of" });
+      fireEvent.focus(trigger);
+      fireEvent.keyDown(trigger, { key: "z" });
+      vi.advanceTimersByTime(5000);
+      fireEvent.keyDown(trigger, { key: " " });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cycles through tasks sharing a letter on a repeated key, like Radix", () => {
+    const { options } = countedOptions(["Alpha", "Apple", "Avocado"]);
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <TasksParentSelect L={L} options={options} parentUid={null} onChange={onChange} />,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Subtask of" });
+    const press = (parentUid: string | null) => {
+      fireEvent.keyDown(trigger, { key: "a" });
+      rerender(
+        <TasksParentSelect L={L} options={options} parentUid={parentUid} onChange={onChange} />,
+      );
+    };
+    press("alpha");
+    expect(onChange).toHaveBeenLastCalledWith("alpha");
+    press("apple");
+    expect(onChange).toHaveBeenLastCalledWith("apple");
+    press("avocado");
+    expect(onChange).toHaveBeenLastCalledWith("avocado");
+    // wraps around from the last match
+    fireEvent.keyDown(trigger, { key: "a" });
+    expect(onChange).toHaveBeenLastCalledWith("alpha");
+  });
+
+  it("skips the current parent on a single letter and wraps", () => {
+    const { options } = countedOptions(["Alpha", "Apple"]);
+    const onChange = vi.fn();
+    render(<TasksParentSelect L={L} options={options} parentUid="alpha" onChange={onChange} />);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Subtask of" }), { key: "a" });
+    expect(onChange).toHaveBeenCalledWith("apple");
+  });
+
   it("lists every candidate when opened with the mouse", () => {
     const { options } = countedOptions(["Alpha", "Beta", "Zeta"]);
     render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={vi.fn()} />);
     // jsdom has no pointer capture; Radix reads it on a pointer press.
-    HTMLElement.prototype.hasPointerCapture ??= () => false;
+    const had = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hasPointerCapture");
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    onTestFinished(() => {
+      if (had) Object.defineProperty(HTMLElement.prototype, "hasPointerCapture", had);
+      else delete (HTMLElement.prototype as { hasPointerCapture?: unknown }).hasPointerCapture;
+    });
     fireEvent.pointerDown(screen.getByRole("combobox", { name: "Subtask of" }), {
       button: 0,
       ctrlKey: false,
