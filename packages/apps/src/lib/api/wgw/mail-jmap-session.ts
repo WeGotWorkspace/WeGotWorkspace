@@ -26,6 +26,12 @@ import {
   type MailSendPayload,
   type PendingMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
+import type { MailWindows } from "@/lib/offline/core/storage-policy";
+import {
+  prefetchMailBodies,
+  type MailBodyBatch,
+  type MailJmapCall,
+} from "@/lib/offline/mail/mail-sync";
 
 export {
   MAIL_ACCOUNT_CAPABILITY,
@@ -145,6 +151,41 @@ export async function paced<T>(
   } catch (error) {
     if (isRateLimitedError(error)) pacer.reportRateLimited(retryAfterMsFromError(error));
     throw error;
+  }
+}
+
+/**
+ * Pacing for a run of background pages whose request count varies: each page first takes one
+ * pacer slot per request the page before it sent. One slot per page sent three times the
+ * budget (#3263: 80 requests a minute from one idle Mail tab).
+ */
+export function pacedByRequests(call: MailJmapCall, priority: "first" | "bulk") {
+  let sent = 1;
+  return <T>(task: (counted: MailJmapCall) => Promise<T>): Promise<T> => {
+    const owed = sent;
+    sent = 0;
+    const counted: MailJmapCall = (calls) => {
+      sent += 1;
+      return call(calls);
+    };
+    return paced(priority, () => task(counted), owed);
+  };
+}
+
+/** Bodies inside the full window, one paced batch at a time, each below the one before. */
+export async function prefetchAllMailBodies(
+  username: string,
+  accountId: string,
+  call: MailJmapCall,
+  windows: MailWindows,
+): Promise<void> {
+  for (let before: string | null = null; ;) {
+    const from: string | null = before;
+    const batch: MailBodyBatch = await paced("bulk", () =>
+      prefetchMailBodies(username, accountId, call, windows, from),
+    );
+    if (batch.fetched === 0) return;
+    before = batch.next;
   }
 }
 
