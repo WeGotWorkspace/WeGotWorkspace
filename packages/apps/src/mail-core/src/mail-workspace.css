@@ -429,6 +429,8 @@
   @apply relative overflow-hidden rounded-lg bg-white;
   width: var(--mail-html-width);
   margin-inline: calc((100% - var(--mail-html-width)) / 2);
+  /* A little more air above the sheet than between the lines of the header. */
+  margin-block-start: 0.5rem;
   min-height: 120px;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
@@ -476,7 +478,7 @@
 /* Remote images held back: one quiet line, a mark, "Images are hidden", and at its end Load
  * images as a split button (its menu holds Always from this sender), joined like Send. */
 .mail-html__notice {
-  @apply mb-3 flex items-center gap-2.5 text-sm;
+  @apply mb-5 flex items-center gap-2.5 text-sm;
   color: var(--mail-quiet-text);
 }
 
