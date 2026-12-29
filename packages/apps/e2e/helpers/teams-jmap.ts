@@ -44,6 +44,21 @@ export async function teamMembers(
   return { status: 200, json: { list } };
 }
 
+/** Adds a member to a Team, or removes them (`Team/set`); 204 when applied. */
+export async function setTeamMember(
+  user: string,
+  team: string,
+  username: string,
+  member: boolean,
+): Promise<{ status: number; json: unknown }> {
+  const { status, answer } = await teamsCall(user, "Team/set", {
+    update: { [team]: { [`members/${username}`]: member ? {} : null } },
+  });
+  if (status !== 200 || !answer) return { status, json: answer };
+  const refused = (answer.notUpdated as Record<string, { type: string }> | undefined)?.[team];
+  return refused ? { status: 400, json: refused } : { status: 204, json: null };
+}
+
 /** Appoints or dismisses a team admin (`Team/set`); 204 when applied. */
 export async function setTeamAdmin(
   user: string,
