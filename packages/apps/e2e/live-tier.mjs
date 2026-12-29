@@ -248,6 +248,7 @@ export const liveTierSpecs = [
   "tasks-subtasks-live",
   "tasks-tags-offline",
   "tasks-thread-live",
+  "teams-members-push",
   "traffic-hidden-tab-recovery",
   "two-factor",
   "two-factor-policy",

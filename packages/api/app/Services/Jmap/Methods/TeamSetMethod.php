@@ -12,6 +12,7 @@ use App\Services\Teams\TeamMemberDirectory;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamObjects;
 use App\Services\Teams\TeamRoles;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Team/set (#3227): member writes by a team admin of the Team or an organization admin, as a
@@ -25,8 +26,12 @@ use App\Services\Teams\TeamRoles;
  * One update is checked whole before anything is written: a Team the caller may not manage is
  * `notFound` (like an unknown Team), an unknown user or a team admin who is not a member is
  * `invalidProperties`, and leaving a Team without its last team admin is `forbidden`. Then it is
- * applied in a fixed order (adds, appointments, dismissals, removals) through
- * {@see TeamMemberDirectory}, which checks the same rules again under its own locks.
+ * applied in one transaction, so a refusal while writing leaves the Team as it was, in a fixed
+ * order (adds, appointments, dismissals, removals) through {@see TeamMemberDirectory}, which
+ * checks the same rules again under its own locks. Each write checks again that the caller may
+ * manage the Team, so the caller's own dismissal or removal comes last: written earlier, it would
+ * take away the right the next write needs. Removing the caller also ends their team-admin role,
+ * so a patch that does both only removes.
  *
  * Creating, renaming and deleting Teams is the organization admin's (#3230): create and destroy
  * are `forbidden` here, and every other property is read-only.
@@ -116,18 +121,31 @@ final class TeamSetMethod implements JmapMethodInterface
         $ops = $this->parse($patch);
         $this->check($slug, $ops);
 
-        foreach ($ops['add'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, true));
-        }
-        foreach ($ops['appoint'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, true));
-        }
-        foreach ($ops['dismiss'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, false));
-        }
-        foreach ($ops['remove'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, false));
-        }
+        $self = TeamMembershipReader::normalise($viewer);
+        $selfRemoval = $ops['remove'][$self] ?? null;
+        $selfDismissal = $selfRemoval === null ? ($ops['dismiss'][$self] ?? null) : null;
+        unset($ops['remove'][$self], $ops['dismiss'][$self]);
+
+        DB::connection('wgw')->transaction(function () use ($viewer, $slug, $ops, $self, $selfRemoval, $selfDismissal): void {
+            foreach ($ops['add'] as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, true));
+            }
+            foreach ($ops['appoint'] as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, true));
+            }
+            foreach ($ops['dismiss'] as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, false));
+            }
+            foreach ($ops['remove'] as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, false));
+            }
+            if ($selfDismissal !== null) {
+                $this->apply($selfDismissal, fn () => $this->directory->setTeamAdmin($viewer, $slug, $self, false));
+            }
+            if ($selfRemoval !== null) {
+                $this->apply($selfRemoval, fn () => $this->directory->setMembership($viewer, $slug, $self, false));
+            }
+        });
     }
 
     /**

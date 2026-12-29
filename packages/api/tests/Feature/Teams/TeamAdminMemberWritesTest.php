@@ -160,6 +160,48 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertSame(['bob'], $this->memberUsernames('t1'));
     }
 
+    public function test_a_team_admin_can_dismiss_or_remove_themself_in_the_same_update_as_other_changes(): void
+    {
+        // dave and bob are both team admins of T1; erin is added so there is someone else to remove.
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => true, 'members/erin' => (object) []]));
+
+        // The dismissal would take away dave's right to manage T1, so it is written last: erin's
+        // removal still goes through, and both land.
+        $this->assertNull($this->updateTeamAs('dave', 't1', ['members/dave/isTeamAdmin' => false, 'members/erin' => null]));
+        $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+        $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
+
+        // The same for leaving the Team next to another removal.
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => true, 'members/erin' => (object) []]));
+        $this->assertNull($this->updateTeamAs('dave', 't1', ['members/dave' => null, 'members/erin' => null]));
+        $this->assertSame(['bob'], $this->memberUsernames('t1'));
+        $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+
+        // Dismissing and removing oneself in one update: the removal ends the role too.
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave' => ['isTeamAdmin' => true]]));
+        $this->assertNull($this->updateTeamAs('dave', 't1', ['members/dave/isTeamAdmin' => false, 'members/dave' => null]));
+        $this->assertSame(['bob'], $this->memberUsernames('t1'));
+        $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+    }
+
+    public function test_an_update_that_fails_while_writing_leaves_the_team_as_it_was(): void
+    {
+        // The add is written first; the appointment after it fails.
+        TeamAdmin::creating(static function (): never {
+            throw new \RuntimeException('Storage refused the write.');
+        });
+        try {
+            $refused = $this->updateTeamAs('bob', 't1', ['members/erin' => (object) [], 'members/dave/isTeamAdmin' => true]);
+        } finally {
+            TeamAdmin::flushEventListeners();
+        }
+
+        $this->assertSame('serverFail', $refused['type'] ?? null);
+        $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'), 'The add is rolled back with the failed appointment.');
+        $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+        $this->assertSame(['bob', 'dave'], array_keys($this->teamAs('bob', 't1')['members'] ?? []));
+    }
+
     public function test_only_a_member_can_be_team_admin_and_only_a_real_user_can_be_added(): void
     {
         $refused = [

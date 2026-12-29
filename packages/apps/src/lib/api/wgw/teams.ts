@@ -28,8 +28,13 @@ export type TeamMemberCandidate = {
   isMember: boolean;
 };
 
+/** A Team's members and the `Team` push state they were read at (null when the source has none). */
+export type TeamRoster = { members: TeamMember[]; state: string | null };
+
 export type TeamMembersOperations = {
   listMembers: (teamSlug: string) => Promise<TeamMember[]>;
+  /** {@link listMembers} with the `Team` state of the read, so a later push ring can be compared. */
+  readRoster: (teamSlug: string) => Promise<TeamRoster>;
   /** Users whose name, username or email contains `query` (two characters or more). */
   searchCandidates: (teamSlug: string, query: string) => Promise<TeamMemberCandidate[]>;
   addMember: (teamSlug: string, username: string) => Promise<void>;
@@ -115,13 +120,19 @@ export function teamMembersOf(team: JmapTeam): TeamMember[] {
     .map(([username, member]) => ({ username, ...member }));
 }
 
-/** Reads one Team; 404 when it is unknown or the caller may not read it. */
-export function readTeam(teamSlug: string): Promise<JmapTeam> {
+/** Reads one Team and the `Team` state of the read; 404 when it is unknown or the caller may not read it. */
+function readTeamAt(teamSlug: string): Promise<{ team: JmapTeam; state: string }> {
   return withTeams(async (teams) => {
-    const team = (await teams.getTeams([teamSlug])).list[0];
+    const response = await teams.getTeams([teamSlug]);
+    const team = response.list[0];
     if (!team) throw new WgwRequestError("Team not found.", 404, "notFound", "Team not found.");
-    return team;
+    return { team, state: response.state };
   });
+}
+
+/** Reads one Team; 404 when it is unknown or the caller may not read it. */
+export async function readTeam(teamSlug: string): Promise<JmapTeam> {
+  return (await readTeamAt(teamSlug)).team;
 }
 
 async function patchTeam(teamSlug: string, patch: JmapTeamPatch): Promise<void> {
@@ -154,6 +165,10 @@ export async function setTeamAdmins(
 export function createWgwTeamMembersOperations(): TeamMembersOperations {
   return {
     listMembers: async (teamSlug) => teamMembersOf(await readTeam(teamSlug)),
+    readRoster: async (teamSlug) => {
+      const { team, state } = await readTeamAt(teamSlug);
+      return { members: teamMembersOf(team), state };
+    },
     searchCandidates: (teamSlug, query) =>
       withTeams(async (teams) =>
         (await teams.searchCandidates(teamSlug, query)).list.map(

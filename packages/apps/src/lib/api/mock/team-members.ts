@@ -54,16 +54,20 @@ export function createMockTeamMembersOperations(
     return found;
   };
 
+  const listMembers = async (slug: string): Promise<TeamMember[]> => {
+    const { members, teamAdmins } = team(slug);
+    return directory
+      .filter((entry) => members.includes(entry.username))
+      .map((entry): TeamMember => ({
+        ...entry,
+        isTeamAdmin: teamAdmins.includes(entry.username),
+      }));
+  };
+
   return {
-    listMembers: async (slug) => {
-      const { members, teamAdmins } = team(slug);
-      return directory
-        .filter((entry) => members.includes(entry.username))
-        .map((entry): TeamMember => ({
-          ...entry,
-          isTeamAdmin: teamAdmins.includes(entry.username),
-        }));
-    },
+    listMembers,
+    // The mock has no push stream: no state to compare a ring with.
+    readRoster: async (slug) => ({ members: await listMembers(slug), state: null }),
     searchCandidates: async (slug, query) => {
       const { members } = team(slug);
       const needle = query.trim().toLowerCase();

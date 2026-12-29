@@ -6,50 +6,70 @@ import { defaultTeamMembersOperations } from "@/lib/teams/team-members-source";
 /** One member of a Team as every member may read it: name and username. */
 export type TeamMemberSummary = { username: string; displayName: string };
 
-const cache = new Map<string, Promise<TeamMemberSummary[]>>();
-/** The `Team` state of the last ring this page took in; null before the first. */
-let seenTeamState: string | null = null;
-/** Moves each time the cached rosters are dropped; every mounted header then reads again. */
+/** A cached roster: its members, and the `Team` state they were read at once the read is done. */
+type CachedRoster = { members: Promise<TeamMemberSummary[]>; state?: string | null };
+
+const cache = new Map<string, CachedRoster>();
+/** The `Team` state of the last ring this page heard; null before the first. */
+let ringState: string | null = null;
+/** Moves each time a cached roster is dropped; every mounted header then reads again. */
 let rosterGeneration = 0;
 
 /**
- * The Team's members, read once per Team and kept until the `Team` push type rings (#3227):
- * a header shows them on every folder and document, which must not cost a request each time.
+ * The Team's members, read once per Team and kept while the `Team` push state stays the one they
+ * were read at (#3227): a header shows them on every folder and document, which must not cost a
+ * request each time. A read that comes back older than a ring heard meanwhile is read once more.
  */
 function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
   const hit = cache.get(teamSlug);
-  if (hit) return hit;
-  const members = defaultTeamMembersOperations()
-    .listMembers(teamSlug)
-    .then((list) =>
-      list.map((member) => ({ username: member.username, displayName: member.displayName })),
-    );
-  cache.set(teamSlug, members);
+  if (hit) return hit.members;
+  const entry: CachedRoster = { members: Promise.resolve([]) };
+  const read = (retry: boolean): Promise<TeamMemberSummary[]> =>
+    defaultTeamMembersOperations()
+      .readRoster(teamSlug)
+      .then(({ members, state }) => {
+        entry.state = state;
+        if (retry && ringState !== null && state !== null && state !== ringState)
+          return read(false);
+        return members.map((member) => ({
+          username: member.username,
+          displayName: member.displayName,
+        }));
+      });
+  entry.members = read(true);
+  cache.set(teamSlug, entry);
   // A failed read is not kept: the next header tries again.
-  members.catch(() => cache.delete(teamSlug));
-  return members;
+  entry.members.catch(() => {
+    if (cache.get(teamSlug) === entry) cache.delete(teamSlug);
+  });
+  return entry.members;
 }
 
 /**
- * Drops the cached rosters when the `Team` state moved, and returns the roster generation. The
- * first ring of the page only records the state, so opening the app costs no second read.
+ * Drops every cached roster read at another `Team` state than the ring's, and returns the roster
+ * generation. The first ring a header hears counts too: the push stream does not replay a state
+ * to a late subscriber, so it may already be a change. A roster still being read is left alone;
+ * its read compares itself with the ring when it lands.
  */
 function takeTeamRing({ states }: LiveRing): number {
   const state = states.Team;
-  if (state === undefined || state === seenTeamState) return rosterGeneration;
-  const first = seenTeamState === null;
-  seenTeamState = state;
-  if (!first) {
-    cache.clear();
-    rosterGeneration += 1;
+  if (state === undefined) return rosterGeneration;
+  ringState = state;
+  let dropped = false;
+  for (const [slug, entry] of cache) {
+    if (entry.state !== undefined && entry.state !== state) {
+      cache.delete(slug);
+      dropped = true;
+    }
   }
+  if (dropped) rosterGeneration += 1;
   return rosterGeneration;
 }
 
 /** Test-only: forget the cached rosters and the last `Team` state. */
 export function resetTeamMembersCacheForTests(): void {
   cache.clear();
-  seenTeamState = null;
+  ringState = null;
   rosterGeneration = 0;
 }
 
