@@ -35,9 +35,10 @@ trait AppliesChargedSetEntries
      * @template T
      *
      * @param  callable(): T  $write
+     * @param  (callable(ApiHttpException): array<string, mixed>)|null  $toSetError  the SetError of a refusal; the generic map when null
      * @return array{0: T|null, 1: array<string, mixed>|null} the write's value, or the SetError
      */
-    private function applyCharged(string $username, callable $write): array
+    private function applyCharged(string $username, callable $write, ?callable $toSetError = null): array
     {
         if ($this->nextChargedEntry() > 0 && ! WgwApiRateLimiters::consumeApiObject($username)) {
             return [null, ['type' => 'rateLimit', 'description' => 'Too many requests.']];
@@ -45,7 +46,7 @@ trait AppliesChargedSetEntries
         try {
             return [$write(), null];
         } catch (ApiHttpException $e) {
-            return [null, JmapSetErrors::fromApiException($e)];
+            return [null, $toSetError !== null ? $toSetError($e) : JmapSetErrors::fromApiException($e)];
         } catch (\Throwable $e) {
             return [null, JmapSetErrors::serverFail($e)];
         }

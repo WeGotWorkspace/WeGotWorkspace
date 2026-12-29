@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Methods\Concerns;
 
-use App\Exceptions\ApiHttpException;
-use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Services\Jmap\FileShares\FileShareState;
-use App\Services\Jmap\JmapSetErrors;
 use App\Services\Jmap\Methods\FileShareSetMethod;
 
 /**
  * The shared /set loop of FileShare/set and FileShareInvite/set (#3223): ifInState against the
  * FileShare state, one entry at a time, the share SetError map, and the old and new state
  * remembered so FileShare/changes can answer from either.
+ *
+ * Every entry after the first in the whole request costs one more `wgw-api` hit, as it did
+ * when each share write, invitation and resend was its own REST call; a spent budget is a
+ * `rateLimit` SetError for that entry, and its write (and any invitation mail) does not run.
  *
  * @property-read FileShareState $state
  */
@@ -87,17 +88,9 @@ trait RunsFileShareSet
      */
     private function attemptFileShareEntry(string $username, string $id, callable $entry, array &$failures): void
     {
-        if ($this->nextChargedEntry() > 0 && ! WgwApiRateLimiters::consumeApiObject($username)) {
-            $failures[$id] = ['type' => 'rateLimit', 'description' => 'Too many requests.'];
-
-            return;
-        }
-        try {
-            $entry();
-        } catch (ApiHttpException $e) {
-            $failures[$id] = FileShareSetMethod::setError($e);
-        } catch (\Throwable $e) {
-            $failures[$id] = JmapSetErrors::serverFail($e);
+        [, $error] = $this->applyCharged($username, $entry, FileShareSetMethod::setError(...));
+        if ($error !== null) {
+            $failures[$id] = $error;
         }
     }
 }

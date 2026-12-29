@@ -15,17 +15,21 @@ import {
 } from "./helpers/file-shares-jmap";
 
 /**
- * #3223: a share the owner makes in their own tab reaches the teammate's open Shared with
- * me on push (the FileShare type over JMAP), and a revoke takes it away again
- * (on the fallback poll for a member, whose list is the FileNode tree).
+ * #3223: a share the owner makes in their own tab (FileShare/set) reaches the teammate's open
+ * Shared with me on push, and a revoke takes it away again.
  *
- * Bound: 8 s, well inside the fallback poll, which runs every 60 s while push is connected.
- * The share is made only after the teammate's tab has connected its push stream and loaded
- * the list, so a pass proves the push path.
+ * The teammate is a member, so their Shared with me is read from the FileNode tree, not from
+ * FileShare/query: a grant added or revoked changes their FileNode state, the push wakes the
+ * tab, and FileNode/changes brings the share in or out.
+ *
+ * Bound: 15 s, well inside the fallback poll, which runs every 60 s while push is connected.
+ * Against Vite dev and the PHP built-in server a share showed in about 3 s and a revoke in
+ * about 8 s: the revoke's FileNode/changes answers cannotCalculateChanges, so the tab takes a
+ * second pass over the tree on the next push. The share is made only after the teammate's
+ * first sync is done, so a pass proves the push path.
  */
 
-const PUSH_BOUND_MS = 8_000;
-const FALLBACK_POLL_MS = 75_000;
+const PUSH_BOUND_MS = 15_000;
 const RUN = `share-push-${Date.now().toString(36)}`;
 const FILE = `${RUN}.md`;
 const FILE_PATH = `/users/${OWNER}/${FILE}`;
@@ -51,10 +55,10 @@ test("a share made in one tab appears in the other user's Shared with me on push
     const teammate = await openUser(browser, TEAMMATE);
     contexts.push(teammate);
     const connected = pushConnected(teammate);
-    const loaded = treeLoaded(teammate);
+    const synced = firstSyncDone(teammate);
     const tab = await teammate.newPage();
     await tab.goto("/drive?view=shared");
-    await Promise.all([connected, loaded]);
+    await Promise.all([connected, synced]);
     await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0);
 
     let sentAt = Date.now();
@@ -66,11 +70,7 @@ test("a share made in one tab appears in the other user's Shared with me on push
 
     sentAt = Date.now();
     await revokeFromTab(ownerTab, shareId);
-    // A member's Shared with me is the FileNode tree: a revoke reaches it on the fallback
-    // poll, not on FileShare push, so only the share itself has the push bound.
-    await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0, {
-      timeout: FALLBACK_POLL_MS,
-    });
+    await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0, { timeout: left(sentAt) });
     const revokeMs = Date.now() - sentAt;
 
     test.info().annotations.push({
@@ -93,14 +93,22 @@ function pushConnected(context: BrowserContext): Promise<unknown> {
   });
 }
 
-/** The member's first FileNode tree read: Shared with me is built from the tree, not FileShare/query. */
-function treeLoaded(context: BrowserContext): Promise<unknown> {
+/**
+ * The member's first sync is done: the tree, where Shared with me comes from, has been read
+ * and the tab has moved on to deltas (its first `FileNode/changes`).
+ */
+async function firstSyncDone(context: BrowserContext): Promise<void> {
+  await jmapResponse(context, "FileNode/query");
+  await jmapResponse(context, "FileNode/changes");
+}
+
+function jmapResponse(context: BrowserContext, method: string): Promise<unknown> {
   return context.waitForEvent("response", {
     predicate: (response) => {
       if (!response.url().endsWith("/api/v1/jmap") || !response.ok()) return false;
       const calls = (response.request().postDataJSON() as { methodCalls?: unknown[][] } | null)
         ?.methodCalls;
-      return Boolean(calls?.some(([name]) => String(name).startsWith("FileNode/")));
+      return Boolean(calls?.some(([name]) => name === method));
     },
     timeout: 60_000,
   });

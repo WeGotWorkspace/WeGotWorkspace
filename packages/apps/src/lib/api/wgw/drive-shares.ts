@@ -33,9 +33,6 @@ import type { DriveShareMutationOpts, DriveShareOperations } from "@/lib/files/d
  * `WgwRequestError` (status and code) the REST route threw.
  */
 
-/** One FileShare/query page; below the server's maxObjectsInGet. */
-const SHARES_PAGE_SIZE = 200;
-
 /** A FileShare as FileShare/get returns it. */
 export type JmapFileShare = DriveShare & {
   isOwner: boolean;
@@ -54,6 +51,7 @@ type SetResult = {
   notDestroyed?: Record<string, JmapSetError> | null;
 };
 
+// Not imported from drive-jmap: that module imports this one.
 function toApiRelativePath(input: string): string {
   const base = wgwApiBaseUrl();
   const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
@@ -184,34 +182,39 @@ function sharedWithMeRow(share: JmapFileShare): DriveSharedWithMeEntry {
   return row;
 }
 
-/** FileShare/query, then FileShare/get of the same page (back-referenced), a page at a time. */
+/** Shares per FileShare/query page; under the server's maxObjectsInGet (500). */
+export const FILE_SHARE_PAGE_SIZE = 200;
+
+/**
+ * Every FileShare matching the filter, one page at a time: each request is FileShare/query
+ * with `position`/`limit` and a FileShare/get of that page's ids, until `total` is reached.
+ */
 export async function fetchFileShares(
   filter: { isOwner?: boolean; path?: string },
   opts?: { signal?: AbortSignal },
 ): Promise<JmapFileShare[]> {
-  const out: JmapFileShare[] = [];
+  const byId = new Map<string, JmapFileShare>();
   let position = 0;
   for (;;) {
     const at = position;
     const [query, got] = await shareRequest(
       "FileShare/query",
       (accountId) => [
-        ["FileShare/query", { accountId, filter, position: at, limit: SHARES_PAGE_SIZE }, "q"],
+        ["FileShare/query", { accountId, filter, position: at, limit: FILE_SHARE_PAGE_SIZE }, "q"],
         [
           "FileShare/get",
-          {
-            accountId,
-            "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" },
-          },
+          { accountId, "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" } },
           "g",
         ],
       ],
       opts?.signal,
     );
     const { ids, total } = query as { ids: string[]; total: number };
-    out.push(...(got as { list: JmapFileShare[] }).list);
+    // A share that moved between pages may come twice: the id keeps one copy.
+    for (const share of (got as { list: JmapFileShare[] }).list) byId.set(share.id, share);
     position += ids.length;
-    if (ids.length === 0 || position >= total) return out;
+    // A short page is the last one, whatever `total` says.
+    if (ids.length < FILE_SHARE_PAGE_SIZE || position >= total) return [...byId.values()];
   }
 }
 

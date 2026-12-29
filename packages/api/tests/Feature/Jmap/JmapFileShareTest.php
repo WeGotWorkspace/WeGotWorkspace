@@ -7,8 +7,12 @@ namespace Tests\Feature\Jmap;
 use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Models\DriveShare;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\MailDelivery\MailDeliveryConfig;
+use App\Services\MailDelivery\OutboundMessageMail;
+use App\Services\Settings\SettingKeys;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -76,37 +80,37 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
         $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => false]])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
         $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => true]])->assertJsonPath('methodResponses.0.1.ids', []);
         $this->fs('bob', 'FileShare/query', ['filter' => ['path' => 'users/bob/report.md/']])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
-        $window = $this->fs('bob', 'FileShare/query', ['position' => 0, 'limit' => 1]);
-        $window->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
-        $window->assertJsonPath('methodResponses.0.1.total', 1);
-        $beyond = $this->fs('bob', 'FileShare/query', ['position' => 1, 'limit' => 1]);
-        $beyond->assertJsonPath('methodResponses.0.1.ids', []);
-        $beyond->assertJsonPath('methodResponses.0.1.total', 1);
         $this->fs('bob', 'FileShare/queryChanges', ['sinceQueryState' => 'x'])->assertJsonPath('methodResponses.0.0', 'error')
             ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
     }
 
-    public function test_every_invitation_after_the_first_costs_one_rest_request(): void
+    public function test_query_pages_with_position_and_limit_and_answers_total(): void
     {
-        $shareId = $this->shareBobsFileWithAlice();
-        $key = md5(WgwApiRateLimiters::API.'user:bob');
-        RateLimiter::clear($key);
-        // The request itself spends the last hit; its first object rides on it.
-        for ($i = 1; $i < WgwApiRateLimiters::API_REQUESTS_PER_MINUTE; $i++) {
-            RateLimiter::hit($key, 60);
+        $ids = [];
+        foreach (['a.md', 'b.md', 'c.md'] as $name) {
+            $this->seedPrivateFile('bob', $name);
+            $ids[] = (string) $this->fs('bob', 'FileShare/set', ['create' => ['s' => [
+                'path' => '/users/bob/'.$name, 'kind' => 'member', 'defaultAccess' => 'view',
+                'shareWith' => ['alice' => ['access' => 'view']],
+            ]]])->json('methodResponses.0.1.created.s.id');
         }
 
-        $set = $this->fs('bob', 'FileShareInvite/set', ['create' => [
-            'first' => ['shareId' => $shareId, 'email' => 'gina@outside.example', 'access' => 'view'],
-            'second' => ['shareId' => $shareId, 'email' => 'hugo@outside.example', 'access' => 'view'],
-        ]]);
-        $set->assertJsonPath('methodResponses.0.1.notCreated.second.type', 'rateLimit');
-        $this->assertNotNull($set->json('methodResponses.0.1.created.first.id'));
-        $this->assertNull($set->json('methodResponses.0.1.created.second'));
-        RateLimiter::clear($key);
+        $all = $this->fs('bob', 'FileShare/query', [])->json('methodResponses.0.1');
+        $this->assertSame(3, $all['total']);
+        $this->assertEqualsCanonicalizing($ids, $all['ids']);
 
-        $invites = $this->fs('bob', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0.invites');
-        $this->assertCount(1, $invites);
+        $first = $this->fs('bob', 'FileShare/query', ['position' => 0, 'limit' => 2])->json('methodResponses.0.1');
+        $second = $this->fs('bob', 'FileShare/query', ['position' => 2, 'limit' => 2])->json('methodResponses.0.1');
+        $this->assertSame([3, 3], [$first['total'], $second['total']]);
+        $this->assertSame([0, 2], [$first['position'], $second['position']]);
+        $this->assertSame(2, $first['limit']);
+        $this->assertSame($all['ids'], [...$first['ids'], ...$second['ids']]);
+
+        $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => false], 'position' => 1, 'limit' => 1])
+            ->assertJsonPath('methodResponses.0.1.total', 3)
+            ->assertJsonCount(1, 'methodResponses.0.1.ids');
+        $this->fs('bob', 'FileShare/query', ['limit' => 0])
+            ->assertJsonPath('methodResponses.0.1.type', 'invalidArguments');
     }
 
     public function test_a_sharee_may_not_change_revoke_or_invite_on_the_share(): void
@@ -179,6 +183,49 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
         $this->fs('bob', 'FileShareInvite/set', ['destroy' => [$inviteId]])
             ->assertJsonPath('methodResponses.0.1.destroyed', [$inviteId]);
         $this->assertSame([], $this->fs('bob', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0.invites'));
+    }
+
+    public function test_every_invitation_after_the_first_spends_one_more_rest_request(): void
+    {
+        $shareId = $this->shareBobsFileWithAlice();
+        $this->setAppSettings([
+            SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+            SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+        ]);
+        config(['app.url' => 'https://wgw.example.test']);
+        Mail::fake();
+        $key = $this->spendApiBudgetDownToOneHit('bob');
+
+        $set = $this->fs('bob', 'FileShareInvite/set', ['create' => [
+            'first' => ['shareId' => $shareId, 'email' => 'gina@outside.example', 'access' => 'view'],
+            'second' => ['shareId' => $shareId, 'email' => 'hank@outside.example', 'access' => 'view'],
+        ]])->json('methodResponses.0.1');
+        RateLimiter::clear($key);
+
+        $this->assertTrue($set['created']['first']['mailed']);
+        $this->assertSame('rateLimit', $set['notCreated']['second']['type']);
+        Mail::assertSent(OutboundMessageMail::class, 1);
+        Mail::assertSent(OutboundMessageMail::class, fn (OutboundMessageMail $mail): bool => $mail->outbound->to === ['gina@outside.example']);
+    }
+
+    public function test_the_share_write_budget_runs_across_the_set_calls_of_one_request(): void
+    {
+        $this->seedPrivateFile('bob', 'a.md');
+        $this->seedPrivateFile('bob', 'b.md');
+        $key = $this->spendApiBudgetDownToOneHit('bob');
+
+        $create = fn (string $call, string $path): array => ['FileShare/set', ['accountId' => 'bob', 'create' => [
+            $call => ['path' => $path, 'kind' => 'member', 'defaultAccess' => 'view', 'shareWith' => ['alice' => ['access' => 'view']]],
+        ]], $call];
+        $response = $this->withBearer($this->issueBearerTokenFor('bob'))->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::FILESHARE],
+            'methodCalls' => [$create('a', '/users/bob/a.md'), $create('b', '/users/bob/b.md')],
+        ])->assertOk();
+        RateLimiter::clear($key);
+
+        $this->assertArrayHasKey('a', $response->json('methodResponses.0.1.created'));
+        $this->assertSame('rateLimit', $response->json('methodResponses.1.1.notCreated.b.type'));
+        $this->assertSame(1, DriveShare::query()->count(), 'a refused entry must not write');
     }
 
     public function test_a_stale_updated_at_is_a_state_mismatch(): void
@@ -302,6 +349,18 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
         ]]])->assertOk()->json('methodResponses.0.1.created.s.id');
+    }
+
+    /** Leaves one hit in the user's `wgw-api` bucket: the request spends it, and its first entry rides on it. */
+    private function spendApiBudgetDownToOneHit(string $user): string
+    {
+        $key = md5(WgwApiRateLimiters::API.'user:'.$user);
+        RateLimiter::clear($key);
+        for ($i = 1; $i < WgwApiRateLimiters::API_REQUESTS_PER_MINUTE; $i++) {
+            RateLimiter::hit($key, 60);
+        }
+
+        return $key;
     }
 
     private function state(string $user): string

@@ -4,6 +4,7 @@ import {
   createDriveShareInvite,
   deleteDriveShare,
   deleteDriveShareInvite,
+  FILE_SHARE_PAGE_SIZE,
   fetchDriveShareAtPath,
   fetchDriveShareByPrincipal,
   fetchDriveSharedWithMe,
@@ -115,7 +116,7 @@ describe("drive-shares client over JMAP", () => {
     resetDriveSharesJmapClientForTests();
   });
 
-  it("shared-with-me is one FileShare query with a back-referenced get", async () => {
+  it("shared-with-me is one FileShare query page with a back-referenced get", async () => {
     const entry = {
       path: "/a",
       name: "a",
@@ -149,7 +150,12 @@ describe("drive-shares client over JMAP", () => {
     expect(calls(requests)).toEqual([
       [
         "FileShare/query",
-        { accountId: ACCOUNT, filter: { isOwner: false }, position: 0, limit: 200 },
+        {
+          accountId: ACCOUNT,
+          filter: { isOwner: false },
+          position: 0,
+          limit: FILE_SHARE_PAGE_SIZE,
+        },
       ],
       [
         "FileShare/get",
@@ -168,41 +174,59 @@ describe("drive-shares client over JMAP", () => {
     expect(row?.entry?.time).toBe(1_791_201_600);
   });
 
-  it("shared-with-me asks for the next page while total is larger", async () => {
-    const all = Array.from({ length: 250 }, (_, i) => `s${i}`);
+  it("asks for the next page until total is reached", async () => {
+    const all = Array.from({ length: FILE_SHARE_PAGE_SIZE + 3 }, (_, i) => `s${i}`);
     const requests = serve({
       "FileShare/query": (args) => {
         const position = args.position as number;
         const limit = args.limit as number;
         return [
           "FileShare/query",
-          { ids: all.slice(position, position + limit), total: all.length, queryState: "fs1-a" },
+          { ids: all.slice(position, position + limit), position, total: all.length },
         ];
       },
-      "FileShare/get": () => ["FileShare/get", { state: "fs1-a", notFound: [], list: [] }],
+      // The fake has no result references: each get answers its query's page.
+      "FileShare/get": () => {
+        const page = calls(requests).filter(([name]) => name === "FileShare/query").length - 1;
+        const ids = all.slice(page * FILE_SHARE_PAGE_SIZE, (page + 1) * FILE_SHARE_PAGE_SIZE);
+        return [
+          "FileShare/get",
+          {
+            notFound: [],
+            list: ids.map((id) => ({ ...ownerShare({ id }), isOwner: false })),
+          },
+        ];
+      },
     });
 
-    await fetchDriveSharedWithMe();
+    const rows = await fetchDriveSharedWithMe();
 
-    const queries = calls(requests).filter(([name]) => name === "FileShare/query");
-    expect(queries.map(([, args]) => [(args as any).position, (args as any).limit])).toEqual([
-      [0, 200],
-      [200, 200],
+    expect(requests).toHaveLength(2);
+    expect(
+      calls(requests)
+        .filter(([name]) => name === "FileShare/query")
+        .map(([, args]) => {
+          const window = args as { position?: number; limit?: number };
+          return [window.position, window.limit];
+        }),
+    ).toEqual([
+      [0, FILE_SHARE_PAGE_SIZE],
+      [FILE_SHARE_PAGE_SIZE, FILE_SHARE_PAGE_SIZE],
     ]);
+    expect(rows.map((row) => row.share.id)).toEqual(all);
   });
 
-  it("a rateLimit refusal is a 429", async () => {
+  it("a spent write budget is a 429 rate_limited", async () => {
     serve({
       "FileShareInvite/set": () => [
         "FileShareInvite/set",
-        { notCreated: { i: { type: "rateLimit" } } },
+        { newState: "fs1-a", notCreated: { i: { type: "rateLimit" } } },
       ],
     });
 
-    await expect(createDriveShareInvite("s1", { email: "a@b.c" } as never)).rejects.toMatchObject({
-      status: 429,
-      code: "rate_limited",
-    });
+    await expect(
+      createDriveShareInvite("share-1", { email: "gina@outside.example", access: "view" }),
+    ).rejects.toMatchObject({ status: 429, code: "rate_limited" });
   });
 
   it("at-path asks FileSharePath/get for the normalized path", async () => {
