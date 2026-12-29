@@ -33,6 +33,8 @@ const steps = [
   { label: "UI ↔ OpenAPI contract (Vitest)", cmd: turbo("test:contract") },
   { label: "Vitest (unit)", cmd: turbo("test:unit"), ciOnly: true },
   { label: "Vitest (jsdom)", cmd: turbo("test:jsdom"), ciOnly: true },
+  // Chromium-only unit tests, e.g. built-in Temporal vs the polyfill (#3264).
+  { label: "Vitest (browser)", cmd: turbo("test:browser") },
   {
     label: "Storybook Vitest (every play function; a11y gate on vitest-ci)",
     cmd: turbo("test:storybook:ci"),

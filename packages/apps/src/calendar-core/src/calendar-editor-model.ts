@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { resolveEventEnd, type CalendarEvent as EngineCalendarEvent } from "@/lib/calendar-engine";
 import {
   internalRecurrenceRuleToJs,

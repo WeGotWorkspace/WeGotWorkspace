@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { describe, expect, it, vi } from "vitest";
 import type { JmapCalendarEvent } from "../calendars/types.js";
 import {

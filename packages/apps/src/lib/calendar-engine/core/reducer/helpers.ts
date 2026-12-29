@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent } from "../../types/event.js";
 import { shiftDateValue, toPlainDateTime } from "../../utils/recurrence.js";
 import type {
