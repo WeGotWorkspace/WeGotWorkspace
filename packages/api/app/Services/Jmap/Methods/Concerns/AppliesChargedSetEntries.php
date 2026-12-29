@@ -19,8 +19,9 @@ trait AppliesChargedSetEntries
     private const CHARGED_ENTRIES_ATTRIBUTE = 'jmap.chargedSetEntries';
 
     /**
-     * The count of chat writes so far in this HTTP request, across every
-     * /set call of it: the first rides on the request's own `wgw-api` hit.
+     * The count of charged /set entries (chat writes, Drive shares and
+     * invitations) so far in this HTTP request, across every /set call of it:
+     * the first rides on the request's own `wgw-api` hit.
      */
     private function nextChargedEntry(): int
     {

@@ -20,12 +20,22 @@ export async function createShare(client, accountId, share) {
 
 /** Everything shared with `accountId` (the "Shared with me" view); each share carries `path` and `entry`. */
 export async function sharedWithMe(client, accountId) {
-  const responses = await jmap(client, USING.fileshare, [
-    ["FileShare/query", { accountId, filter: { isOwner: false } }, "q"],
-    ["FileShare/get", { accountId, "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" } }, "g"],
-  ]);
-  return responses.find(([, , id]) => id === "g")?.[1]?.list ?? [];
+  const shares = new Map();
+  for (let position = 0; ; ) {
+    const responses = await jmap(client, USING.fileshare, [
+      ["FileShare/query", { accountId, filter: { isOwner: false }, position, limit: SHARES_PAGE_SIZE }, "q"],
+      ["FileShare/get", { accountId, "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" } }, "g"],
+    ]);
+    const query = responses.find(([, , id]) => id === "q")?.[1] ?? {};
+    for (const share of responses.find(([, , id]) => id === "g")?.[1]?.list ?? []) shares.set(share.id, share);
+    const ids = query.ids ?? [];
+    position += ids.length;
+    if (ids.length < SHARES_PAGE_SIZE || position >= (query.total ?? 0)) return [...shares.values()];
+  }
 }
+
+/** Shares read per `FileShare/query` page, as the web app does. */
+const SHARES_PAGE_SIZE = 200;
 
 /** The share dialog's view of a path, or null when the persona may not see it. */
 export async function sharePath(client, accountId, path) {

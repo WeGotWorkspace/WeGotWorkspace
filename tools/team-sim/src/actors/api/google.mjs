@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roomCode, ulid, uuid } from "../../client/ids.mjs";
-import { USING, jmap1 } from "../../client/jmap.mjs";
+import { USING, inboxRows, jmap1 } from "../../client/jmap.mjs";
 import { createShare, sharedWithMe, tryCreateShare } from "../../client/file-shares.mjs";
 import { calendarExecutors, createEvent } from "./calendar.mjs";
 import { need, postMessage } from "./collab.mjs";
@@ -126,8 +126,8 @@ const HABITS = {
     const mc = ctx.client(a.params.mention, "oracle");
     let heard = false;
     for (let i = 0; i < 10 && !heard; i += 1) {
-      const res = await mc.request("GET", "/api/v1/notifications");
-      heard = (res.json?.list ?? res.json?.data ?? []).some((n) => n.createdAt >= since && n.domain === "docs");
+      const rows = await inboxRows(mc, a.params.mention).catch(() => []);
+      heard = rows.some((n) => n.createdAt >= since && n.domain === "docs");
       if (!heard) await new Promise((r) => setTimeout(r, 2000));
     }
     if (!heard) habitFriction(ctx, a, "A @mention in a doc comment does not reach the colleague", "posted it in the project chat");

@@ -98,8 +98,11 @@ function pushConnected(context: BrowserContext): Promise<unknown> {
  * and the tab has moved on to deltas (its first `FileNode/changes`).
  */
 async function firstSyncDone(context: BrowserContext): Promise<void> {
+  // Both listeners start now: a `FileNode/changes` sent before the query's response event
+  // reaches the test must not be missed.
+  const changes = jmapResponse(context, "FileNode/changes");
   await jmapResponse(context, "FileNode/query");
-  await jmapResponse(context, "FileNode/changes");
+  await changes;
 }
 
 function jmapResponse(context: BrowserContext, method: string): Promise<unknown> {

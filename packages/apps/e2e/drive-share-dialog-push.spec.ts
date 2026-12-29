@@ -46,11 +46,12 @@ test("a sharee added in another tab shows in the open share dialog on push", asy
     const connected = pushConnected(owner);
     const dialogTab = await owner.newPage();
     await dialogTab.goto("/drive?view=folder&path=My%20Drive");
-    const atPathRead = jmapResponse(owner, "FileSharePath/get");
     const tile = dialogTab
       .getByText(FILE, { exact: true })
       .locator("xpath=ancestor::*[.//button[@aria-label='More actions']][1]");
     await tile.getByRole("button", { name: "More actions" }).click({ timeout: 30_000 });
+    // Listen from the Share click on, so the read waited for is the dialog's own.
+    const atPathRead = jmapResponse(owner, "FileSharePath/get");
     await dialogTab.getByRole("menuitem", { name: "Share", exact: true }).click();
     const dialog = dialogTab.getByRole("dialog", { name: new RegExp(`Share ${FILE}`) });
     await expect(dialog).toBeVisible();
