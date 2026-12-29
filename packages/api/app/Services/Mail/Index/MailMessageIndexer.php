@@ -69,14 +69,6 @@ class MailMessageIndexer
     }
 
     /**
-     * A newsletter's first bytes can be all `<head>` (meta tags and CSS): no text to show. Those
-     * few messages are read again further in, so their row gets a line instead of nothing.
-     *
-     * @param  array<int, ImapMessageMeta>  $metas
-     * @param  array<int, string>  $heads
-     * @return array<int, string>
-     */
-    /**
      * The first bytes of each message's body, for its preview.
      *
      * @param  array<int, ImapMessageMeta>  $metas  by UID, with at least the Content-Type header
@@ -91,6 +83,14 @@ class MailMessageIndexer
         return $this->longerHeadsWhereEmpty($client, $metas, $client->textHeads(array_keys($metas), self::PREVIEW_BYTES));
     }
 
+    /**
+     * A newsletter's first bytes can be all `<head>` (meta tags and CSS): no text to show. Those
+     * few messages are read again further in, so their row gets a line instead of nothing.
+     *
+     * @param  array<int, ImapMessageMeta>  $metas
+     * @param  array<int, string>  $heads
+     * @return array<int, string>
+     */
     private function longerHeadsWhereEmpty(ImapClient $client, array $metas, array $heads): array
     {
         $empty = [];
@@ -160,12 +160,6 @@ class MailMessageIndexer
     }
 
     /**
-     * Preview text and has-attachment guess from the Content-Type and the
-     * first bytes of the body.
-     *
-     * @return array{string, bool}
-     */
-    /**
      * The preview of a message from its fetched headers and the first bytes of its body.
      *
      * @return array{string, bool}
@@ -179,6 +173,12 @@ class MailMessageIndexer
         );
     }
 
+    /**
+     * Preview text and has-attachment guess from the Content-Type (and Content-Transfer-Encoding)
+     * and the first bytes of the body.
+     *
+     * @return array{string, bool}
+     */
     public static function preview(string $contentType, string $head, string $transferEncoding = ''): array
     {
         $type = strtolower(trim(explode(';', $contentType, 2)[0]));

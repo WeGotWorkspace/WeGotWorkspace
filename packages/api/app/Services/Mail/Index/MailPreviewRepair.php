@@ -63,7 +63,7 @@ final class MailPreviewRepair
             ->distinct()
             ->pluck('mailbox_id');
         foreach ($mailboxIds as $mailboxId) {
-            $mailbox = MailMailbox::query()->find($mailboxId);
+            $mailbox = MailMailbox::query()->whereKey($mailboxId)->first();
             if ($mailbox === null) {
                 continue;
             }
