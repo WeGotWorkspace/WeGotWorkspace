@@ -15,6 +15,7 @@ import {
 } from "@/calendar-core/src/use-calendar-birthdays";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
+import { createSharedStore } from "@/lib/offline/core/shared-store";
 
 function card(id: string, name: string, book: string): ContactCard {
   return {
@@ -52,11 +53,14 @@ const range = {
   end: Temporal.PlainDate.from("2026-12-14"),
 };
 
+const contactsOf = (list: ContactCard[], books: AddressBook[] = addressBooks) =>
+  createSharedStore({ cards: list, addressBooks: books, cacheComplete: false });
+
 function names(args: Partial<CalendarBirthdaysArgs> = {}) {
+  const contacts = contactsOf(cards);
   const { result } = renderHook(() =>
     useCalendarBirthdays({
-      cards,
-      addressBooks,
+      contacts,
       hidden: false,
       range,
       online: true,
@@ -88,20 +92,53 @@ describe("useCalendarBirthdays", () => {
     expect(names()).toEqual(["Dirk"]);
   });
 
+  it("keeps the overlay, and renders nothing, for a sync page without a birthday in view (#3270)", () => {
+    const contacts = contactsOf(cards);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      });
+    });
+    const before = result.current;
+    const rendersBefore = renders;
+    const june = card("ju", "June", "default");
+    (june.anniversaries!.b as { date: { month: number } }).date.month = 6;
+    act(() => contacts.set({ cards: [...cards, june], addressBooks, cacheComplete: true }));
+    expect(result.current).toBe(before);
+    expect(renders).toBe(rendersBefore);
+
+    act(() =>
+      contacts.set({
+        cards: [...cards, june, card("de2", "Dana", "default")],
+        addressBooks,
+        cacheComplete: true,
+      }),
+    );
+    expect(result.current.markers.map((marker) => marker.occurrence.birthday.name)).toContain(
+      "Dana",
+    );
+  });
+
   it("paints nothing while hidden", () => {
     expect(names({ hidden: true })).toEqual([]);
   });
 
   it("asks for the shared Contacts download until the cache is finished, only when shown and online", () => {
     const start = vi.fn();
-    names({ cards: [], startContactsDownload: start, hidden: true });
-    names({ cards: [], startContactsDownload: start, online: false });
+    names({ contacts: contactsOf([]), startContactsDownload: start, hidden: true });
+    names({ contacts: contactsOf([]), startContactsDownload: start, online: false });
     names({ startContactsDownload: start, contactsCacheComplete: true });
     expect(start).not.toHaveBeenCalled();
+    const empty = contactsOf([], []);
     const { rerender } = renderHook(() =>
       useCalendarBirthdays({
-        cards: [],
-        addressBooks: [],
+        contacts: empty,
         hidden: false,
         range,
         online: true,
