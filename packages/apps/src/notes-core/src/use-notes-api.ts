@@ -13,7 +13,7 @@ import {
   notifyNotesBootstrapUpdated,
   subscribeNotesBootstrapUpdated,
 } from "@/lib/offline/notes/notes-bootstrap-sync";
-import { syncNotesInboundFromRest } from "@/lib/offline/notes/notes-inbound-sync";
+import { syncNotesInbound } from "@/lib/offline/notes/notes-inbound-sync";
 import { readNotesBootstrapFromCache } from "@/lib/offline/notes/notes-offline-store";
 import {
   readOfflineNotesUsername,
@@ -92,15 +92,14 @@ export function useNotesAPI(source?: NotesApiSource, options?: UseNotesAPIOption
 
   const applyInboundRefresh = useCallback(async () => {
     if (!offlineUsername) return;
-    const notebookIds = (data?.data.notebookCollections ?? []).map((item) => item.id);
     try {
-      await syncNotesInboundFromRest(offlineUsername, notebookIds);
+      await syncNotesInbound(offlineUsername);
     } finally {
       // Another tab may have written the shared cache (an archive, a create).
       // Show it even when this tab cannot reach the server to sync.
       await patchFromCache();
     }
-  }, [data?.data.notebookCollections, offlineUsername, patchFromCache]);
+  }, [offlineUsername, patchFromCache]);
 
   const refreshList = useCallback(() => {
     if (listRefreshing) return;

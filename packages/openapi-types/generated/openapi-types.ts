@@ -172,12 +172,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List notes */
+        /**
+         * List notes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesItems"];
         put?: never;
         /**
          * Create a note
-         * @description Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.
+         * @deprecated
+         * @description Deprecated: The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it. Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.
          */
         post: operations["createNotesItem"];
         delete?: never;
@@ -193,10 +198,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List notebooks */
+        /**
+         * List notebooks
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesNotebooks"];
         put?: never;
-        /** Create a notebook */
+        /**
+         * Create a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         post: operations["createNotesNotebook"];
         delete?: never;
         options?: never;
@@ -1306,7 +1319,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Notebook collection changes */
+        /**
+         * Notebook collection changes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesNotebooksChanges"];
         put?: never;
         post?: never;
@@ -1323,15 +1340,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fetch a notebook */
+        /**
+         * Fetch a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["getNotesNotebook"];
         put?: never;
         post?: never;
-        /** Delete a notebook */
+        /**
+         * Delete a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesNotebook"];
         options?: never;
         head?: never;
-        /** Update a notebook */
+        /**
+         * Update a notebook
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         patch: operations["updateNotesNotebook"];
         trace?: never;
     };
@@ -1342,7 +1371,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Note item changes */
+        /**
+         * Note item changes
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         get: operations["listNotesItemsChanges"];
         put?: never;
         post?: never;
@@ -1367,11 +1400,19 @@ export interface paths {
          */
         put: operations["replaceNotesItem"];
         post?: never;
-        /** Delete a note */
+        /**
+         * Delete a note
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesItem"];
         options?: never;
         head?: never;
-        /** Patch a note (If-Match required) */
+        /**
+         * Patch a note (If-Match required)
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         patch: operations["updateNotesItem"];
         trace?: never;
     };
@@ -1384,9 +1425,17 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Star a note for the current user */
+        /**
+         * Star a note for the current user
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         post: operations["createNotesItemStar"];
-        /** Unstar a note */
+        /**
+         * Unstar a note
+         * @deprecated
+         * @description The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.
+         */
         delete: operations["deleteNotesItemStar"];
         options?: never;
         head?: never;

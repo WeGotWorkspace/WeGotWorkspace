@@ -1,13 +1,15 @@
 import {
   getNote,
-  getNotebook,
+  getNotebooks,
   isNotesCannotCalculateChanges,
-  isNotesNotFound,
-  listNoteChanges,
   listNotebookChanges,
-  listNotebooks,
+  listNotebooksWithState,
   listNotes,
+  NotesVjournalRequestError,
   noteFromVjournal,
+  noteState,
+  pullNoteChanges,
+  type NotesVjournalNote,
 } from "@/lib/api/wgw/notes-vjournal";
 import {
   ingestRemoteNote,
@@ -28,7 +30,7 @@ import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { NOTES_DOMAIN } from "@/lib/offline/notes/notes-schema";
 
-type NoteRow = Awaited<ReturnType<typeof getNote>>;
+type NoteRow = NotesVjournalNote;
 type CachedNote = { id: string; scope: string | undefined; createPending: boolean };
 
 function parseTimeMs(value: string | undefined): number | null {
@@ -38,22 +40,29 @@ function parseTimeMs(value: string | undefined): number | null {
 
 export const NOTES_NOTEBOOKS_TOKEN_KEY = "__notebooks__";
 
+/**
+ * The token of the account-wide `Note/changes` state. Before JMAP each notebook
+ * had its own REST token; those keys are no longer read, so the first pull
+ * after the switch lists every note once.
+ */
+export const NOTES_ITEMS_TOKEN_KEY = "__notes__";
+
 export type NotesInboundSyncResult = {
   changed: boolean;
   usedFullResync: boolean;
 };
 
-async function syncNotebooks(username: string): Promise<{
-  notebookIds: string[];
-  changed: boolean;
-  usedFullResync: boolean;
-}> {
+async function syncNotebooks(
+  username: string,
+): Promise<{ changed: boolean; usedFullResync: boolean }> {
   const since = await readSyncToken(username, NOTES_NOTEBOOKS_TOKEN_KEY);
   try {
+    if (since === null)
+      throw new NotesVjournalRequestError("No notebook state yet", 400, "cannotCalculateChanges");
     const delta = await listNotebookChanges(since);
     let changed = false;
-    for (const id of [...delta.created, ...delta.updated]) {
-      const notebook = await getNotebook(id);
+    const changedIds = [...delta.created, ...delta.updated];
+    for (const notebook of changedIds.length ? await getNotebooks(changedIds) : []) {
       await ingestRemoteNotebook(username, notebook);
       changed = true;
     }
@@ -62,67 +71,62 @@ async function syncNotebooks(username: string): Promise<{
       changed = true;
     }
     await writeSyncToken(username, NOTES_NOTEBOOKS_TOKEN_KEY, delta.newState);
-    const cached = await readNotesBootstrapFromCache(username);
-    const notebookIds = (cached?.data.notebookCollections ?? []).map((item) => item.id);
-    return { notebookIds, changed, usedFullResync: false };
+    return { changed, usedFullResync: false };
   } catch (error) {
     if (!isNotesCannotCalculateChanges(error)) throw error;
-    const notebooks = await listNotebooks();
+    // One Notebook/get: the list and the state it was read at.
+    const { notebooks, state } = await listNotebooksWithState();
     for (const notebook of notebooks) {
       await ingestRemoteNotebook(username, notebook);
     }
-    const delta = await listNotebookChanges(null);
-    await writeSyncToken(username, NOTES_NOTEBOOKS_TOKEN_KEY, delta.newState);
-    return {
-      notebookIds: notebooks.map((item) => item.id),
-      changed: true,
-      usedFullResync: true,
-    };
+    await writeSyncToken(username, NOTES_NOTEBOOKS_TOKEN_KEY, state);
+    return { changed: true, usedFullResync: true };
   }
 }
 
 /**
- * REST `/changes` inbound (reconnect / manual refresh / mock-tier fallback).
- * Live poll uses `POST /jmap` via `JmapNotesAdapter`. Notebooks first, then
- * per-visible-notebook items through the shared inbound engine. Full list with
- * no token or on `cannotCalculateChanges`.
+ * Inbound pull for reconnect and manual refresh, over JMAP like the live
+ * poll (`JmapNotesAdapter`): `Notebook/changes` first, then the account-wide
+ * `Note/changes` with the changed notes in the same request, through the
+ * shared inbound engine. A full list with no token or on
+ * `cannotCalculateChanges`.
  */
-export async function syncNotesInboundFromRest(
-  username: string,
-  visibleNotebookIds?: readonly string[],
-): Promise<NotesInboundSyncResult> {
+export async function syncNotesInbound(username: string): Promise<NotesInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
-  return withInboundSyncLock(NOTES_DOMAIN, username, () =>
-    pullNotesInbound(username, visibleNotebookIds),
-  );
+  return withInboundSyncLock(NOTES_DOMAIN, username, () => pullNotesInbound(username));
 }
 
-async function pullNotesInbound(
-  username: string,
-  visibleNotebookIds?: readonly string[],
-): Promise<NotesInboundSyncResult> {
+async function pullNotesInbound(username: string): Promise<NotesInboundSyncResult> {
   const notebooks = await syncNotebooks(username);
-  const remaining = notebooks.notebookIds;
-  const ids =
-    remaining.length > 0
-      ? remaining
-      : visibleNotebookIds && visibleNotebookIds.length > 0
-        ? [...visibleNotebookIds]
-        : [];
+  // Rows a `/changes` pull already brought, so `fetch` asks the server only for the rest.
+  const pulled = new Map<string, NoteRow>();
 
-  const notes = await runScopedInbound<NoteRow, CachedNote>(ids, {
-    readToken: (notebookId) => readSyncToken(username, notebookId),
-    writeToken: (notebookId, token) => writeSyncToken(username, notebookId, token),
-    changes: (notebookId, since) => listNoteChanges(notebookId, since),
+  const notes = await runScopedInbound<NoteRow, CachedNote>([NOTES_ITEMS_TOKEN_KEY], {
+    readToken: (scope) => readSyncToken(username, scope),
+    writeToken: (scope, token) => writeSyncToken(username, scope, token),
+    changes: async (_scope, since) => {
+      const { delta, notes: rows } = await pullNoteChanges(since);
+      for (const row of rows) pulled.set(row.id, row);
+      return delta;
+    },
     isCannotCalculateChanges: isNotesCannotCalculateChanges,
-    // A full list is the whole notebook: what the cache has there and the list
-    // lacks was deleted elsewhere. Its rows are ingested as they are (no GET each).
-    list: (notebookId) => listNotes({ notebookId }),
-    currentState: async (notebookId) => (await listNoteChanges(notebookId, null)).newState,
-    // A note saved while the notebook is listed must not fall behind the token.
+    // A full list is every note: what the cache has and the list lacks was
+    // deleted elsewhere. Its rows are ingested as they are (no get each).
+    list: () => listNotes(),
+    currentState: () => noteState(),
+    // A note saved while the notes are listed must not fall behind the token.
     readStateBeforeList: true,
     rowId: (row) => row.id,
-    fetch: (id) => getNote(id),
+    fetch: async (id) => {
+      const row = pulled.get(id);
+      if (row) return row;
+      try {
+        return await getNote(id);
+      } catch (error) {
+        if ((error as { status?: number } | undefined)?.status === 404) return null;
+        throw error;
+      }
+    },
     readCached: async () => {
       const cachedBefore = await readNotesBootstrapFromCache(username);
       // Still in the outbox is "not sent yet", not "deleted": leave those alone.
@@ -130,15 +134,11 @@ async function pullNotesInbound(
       return {
         items: (cachedBefore?.data.notes ?? []).map((note) => ({
           id: note.id,
-          scope: note.notebookId,
+          scope: NOTES_ITEMS_TOKEN_KEY,
           createPending: Boolean(note.createPending),
         })),
         keep: (note) => note.createPending || queuedIds.has(note.id),
       };
-    },
-    scopeGone: {
-      matches: isNotesNotFound,
-      apply: (notebookId) => ingestRemoteNotebookDestroyed(username, notebookId).then(() => {}),
     },
     createApplier: async () => {
       const cached = await readNotesBootstrapFromCache(username);

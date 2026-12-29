@@ -25,7 +25,13 @@ type MeetPeerTileProps = {
   /** Inbound RTP heuristics; null = omit override. */
   remoteMedia?: { camera: boolean; mic: boolean } | null;
   /** Peer's announced mic/camera (control chat); when set, overrides track/stats for UI. */
-  disclosedMedia?: { camera: boolean; mic: boolean; screen?: boolean } | null;
+  disclosedMedia?: {
+    camera: boolean;
+    mic: boolean;
+    screen?: boolean;
+    /** The share is paused while the sharer's page is in the background (#2938). */
+    screenPaused?: boolean;
+  } | null;
   /** Self tile: mirrors dock mic. When set with onToggleMic, mute toggles local mic. */
   micOn?: boolean;
   onToggleMic?: () => void;
@@ -155,7 +161,11 @@ export function MeetPeerTile({
   // avatar already and its sender pauses on purpose.
   const watchesStall = !self && showRemoteVideo && framed && !away && !disclosedMedia?.screen;
   const frozen = watchesStall && stalled;
-  const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame || frozen;
+  // The sharer's page is in the background (#2938): the share stops or crawls
+  // at 1 fps, so the tile says why instead of holding the last frame.
+  const sharePaused = !self && !!disclosedMedia?.screen && !!disclosedMedia.screenPaused;
+  const showAvatarFill =
+    !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame || frozen || sharePaused;
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   // A layout fact, not a media fact: report the tile while it mounts playback,
   // whether or not frames arrive, so a paused link can always resume. A

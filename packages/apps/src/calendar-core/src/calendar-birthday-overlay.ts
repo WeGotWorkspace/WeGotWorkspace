@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent, CalendarEventsMap } from "@/lib/calendar-engine";
 import { BIRTHDAY_OVERLAY_KIND, birthdayOverlayKey } from "@/lib/calendar/calendar-render-overlay";
 import {

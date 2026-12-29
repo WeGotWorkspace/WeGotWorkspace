@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import type { JSCalendarLocalDateTime, JSCalendarWeekday } from "@/lib/jmap-client";
 import {

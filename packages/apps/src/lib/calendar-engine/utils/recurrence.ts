@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventData } from "../types/event.js";
 import type { CalendarEvent, CalendarEventsMap, CalendarEventTimeSpan } from "../types/event.js";
 

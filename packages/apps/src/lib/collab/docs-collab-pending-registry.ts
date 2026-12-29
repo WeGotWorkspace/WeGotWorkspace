@@ -68,6 +68,35 @@ export function setCollabRoomPendingServerSave(room: string, pending: boolean): 
   writeState(state);
 }
 
+/** One room for {@link setCollabRoomsPendingServerSave}. */
+export interface CollabRoomPendingUpdate {
+  room: string;
+  pending: boolean;
+  /** Apply only while the room's revision still equals this; a changed one means someone wrote the room since. */
+  ifRevision?: number;
+}
+
+/**
+ * The batch form of {@link setCollabRoomPendingServerSave}: one read and one write of
+ * the shared record for any number of rooms. Each applied room counts one revision,
+ * exactly as one set call would.
+ */
+export function setCollabRoomsPendingServerSave(updates: Iterable<CollabRoomPendingUpdate>): void {
+  if (typeof window === "undefined") return;
+  const state = readState();
+  let changed = false;
+  for (const { room, pending, ifRevision } of updates) {
+    if (!room) continue;
+    const revision = state.revisions[room] ?? 0;
+    if (ifRevision !== undefined && revision !== ifRevision) continue;
+    state.revisions[room] = revision + 1;
+    if (pending) state.rooms.add(room);
+    else state.rooms.delete(room);
+    changed = true;
+  }
+  if (changed) writeState(state);
+}
+
 export function isCollabRoomPendingServerSave(room: string): boolean {
   if (!room || typeof window === "undefined") return false;
   return readState(false).rooms.has(room);
@@ -79,7 +108,8 @@ export function readCollabPendingRooms(): ReadonlySet<string> {
   return readState(false).rooms;
 }
 
-export function getCollabRoomPendingRevision(room: string): number {
-  if (!room || typeof window === "undefined") return 0;
-  return readState().revisions[room] ?? 0;
+/** One read of every room's revision, for callers that compare many rooms later. */
+export function readCollabPendingRevisions(): Readonly<Record<string, number>> {
+  if (typeof window === "undefined") return {};
+  return { ...readState().revisions };
 }

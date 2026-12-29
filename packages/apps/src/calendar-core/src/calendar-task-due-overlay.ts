@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent, CalendarEventsMap } from "@/lib/calendar-engine";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
 import { TASK_DUE_OVERLAY_KIND, taskDueOverlayKey } from "@/lib/calendar/calendar-render-overlay";
