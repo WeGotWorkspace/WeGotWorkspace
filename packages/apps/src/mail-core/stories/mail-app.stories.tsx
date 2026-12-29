@@ -66,8 +66,9 @@ export const ComposeAndSend: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
+    // The form is a lazy chunk behind Suspense: wait for the field, not just the dialog.
     await userEvent.type(
-      within(dialog).getByRole("combobox", { name: "To" }),
+      await within(dialog).findByRole("combobox", { name: "To" }),
       "sam@example.org{Enter}",
     );
     // A known address becomes a chip with the contact's name.
