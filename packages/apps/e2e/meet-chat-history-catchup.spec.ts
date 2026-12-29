@@ -212,7 +212,7 @@ test.describe("meet chat history on a fresh device", () => {
     }
   });
 
-  test("every channel's history comes in one request, the opened channel first", async ({
+  test("every channel's history comes in one walk, the opened channel first", async ({
     browser,
   }) => {
     const run = `first${Date.now().toString(36)}`;
@@ -238,7 +238,12 @@ test.describe("meet chat history on a fresh device", () => {
       expect(first[0], "the opened channel is the first call of the first history read").toBe(
         target,
       );
-      expect(first, "the other channels ride along in the same request").toEqual(
+      // A request carries a fixed number of channels and the rest follow in id
+      // order, so on a stack with many older channels A and B can land in a later
+      // request of the same walk. meet-chat-read-requests asserts the request count.
+      const again = reads.findIndex((r, i) => i > 0 && r.includes(target));
+      const walk = again === -1 ? reads : reads.slice(0, again);
+      expect(walk.flat(), "the other channels are read in the same walk").toEqual(
         expect.arrayContaining([channelA, channelB]),
       );
     } finally {
