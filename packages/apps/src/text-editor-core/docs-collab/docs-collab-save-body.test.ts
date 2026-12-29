@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { markCollabShapeDoc, type CollabDocumentShape } from "@/lib/collab/collab-document-shape";
+import { onServerSaveLanded } from "@/lib/collab/collab-server-base";
 import { collabSaveBody } from "./docs-collab-save-body";
 import { TEXT_FIELDS_TITLE, seedTextFields } from "./docs-collab-text-fields";
 
@@ -21,6 +22,44 @@ describe("collabSaveBody, text-fields", () => {
     expect(body.editedSince("Buy milk", null)).toBe(false);
     doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
     expect(body.editedSince("Buy milk", null)).toBe(true);
+  });
+
+  it("notes the state after the recorded base as held, so peers match its tag (#3215)", async () => {
+    const doc = new Y.Doc();
+    seedTextFields(doc, { title: "Groceries", description: "Buy milk" }, null);
+    const body = collabSaveBody(doc, {
+      getMarkdownRef: { current: null },
+      markdownOverrideRef: { current: null },
+    });
+    if (!body) throw new Error("expected a body");
+    const held: Y.Snapshot[] = [];
+    const stop = onServerSaveLanded(doc, (snapshot) => held.push(snapshot));
+
+    await body.startSave().landed("Buy milk");
+    stop();
+
+    expect(held).toHaveLength(1);
+    expect(Y.equalSnapshots(held[0]!, Y.snapshot(doc))).toBe(true);
+  });
+
+  it("keeps the sent state as held when a peer edit arrived meanwhile", async () => {
+    const doc = new Y.Doc();
+    seedTextFields(doc, { title: "Groceries", description: "Buy milk" }, null);
+    const body = collabSaveBody(doc, {
+      getMarkdownRef: { current: null },
+      markdownOverrideRef: { current: null },
+    });
+    if (!body) throw new Error("expected a body");
+    const held: Y.Snapshot[] = [];
+    const stop = onServerSaveLanded(doc, (snapshot) => held.push(snapshot));
+
+    const save = body.startSave();
+    const sent = Y.snapshot(doc);
+    doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
+    await save.landed("Buy milk");
+    stop();
+
+    expect(Y.equalSnapshots(held[0]!, sent)).toBe(true);
   });
 });
 

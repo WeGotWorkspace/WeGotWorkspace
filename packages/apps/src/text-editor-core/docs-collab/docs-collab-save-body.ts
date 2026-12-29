@@ -78,8 +78,11 @@ export function collabSaveBody(
       const textFieldsBase = textFields ? textFieldsSaveBase(ydoc) : null;
       return {
         landed: async (saved) => {
-          noteServerSaveLanded(ydoc, sent);
-          await textFieldsBase?.landed(saved);
+          const write = await textFieldsBase?.landed(saved);
+          // The `base` write is part of what this save recorded: when nothing else
+          // changed since the send, peers then match the tag of the state after it.
+          const held = write && Y.equalSnapshots(write.before, sent) ? write.after : sent;
+          noteServerSaveLanded(ydoc, held);
         },
       };
     },
@@ -105,9 +108,12 @@ export function markdownForSave(ydoc: Y.Doc, editorMarkdown: string): string {
 /**
  * What a text-fields save records as `base` once it lands: the text and
  * vector as encoded now, written only if `text-fields-meta` did not change
- * meanwhile (a replacement or a peer's newer `base` wins).
+ * meanwhile (a replacement or a peer's newer `base` wins). Returns the doc
+ * snapshots just before and after that write.
  */
-function textFieldsSaveBase(ydoc: Y.Doc): { landed: (savedDescription: string) => Promise<void> } {
+function textFieldsSaveBase(ydoc: Y.Doc): {
+  landed: (savedDescription: string) => Promise<{ before: Y.Snapshot; after: Y.Snapshot }>;
+} {
   const token = textFieldsMetaToken(ydoc);
   const { title } = readTextFields(ydoc);
   const vector: Record<string, number> = {};
@@ -117,7 +123,9 @@ function textFieldsSaveBase(ydoc: Y.Doc): { landed: (savedDescription: string) =
   return {
     landed: async (description) => {
       const contentTag = await textFieldsContentTag({ title, description });
+      const before = Y.snapshot(ydoc);
       writeTextFieldsBaseIfUnchanged(ydoc, token, { contentTag, title, description, vector });
+      return { before, after: Y.snapshot(ydoc) };
     },
   };
 }
