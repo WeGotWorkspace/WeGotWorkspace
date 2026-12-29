@@ -158,7 +158,7 @@ describe("useAdminStateRefresh", () => {
       }),
     );
 
-    const source = livePulls.findLast((entry) => entry.name === "AdminDirectory");
+    const source = livePulls.filter((entry) => entry.name === "AdminDirectory").pop();
     expect(source?.enabled).toBe(true);
     await act(async () => {
       await source?.pull();
