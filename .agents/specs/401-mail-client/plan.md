@@ -56,7 +56,7 @@ Considered: PR #792 (closed, 2026-10-26) — not reopened; it is built on `ext-i
 
 ## Dependencies
 
-1. Chunk A (spike) first. Its results decide MOVE, CONDSTORE and Sent-copy handling in E and F.
+1. Chunk A (spike) first. Its results decide MOVE, CONDSTORE and Sent-copy handling in E and F. The Greenhost run is enough to start E (see chunk A).
 2. B (shared IMAP client) and D (CI IMAP server) in parallel after A. U (UI port to main, Storybook only) can run in parallel with everything from the start.
 3. C (accounts) after B.
 4. E (JMAP read) after B, C and D.
@@ -87,7 +87,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 - **id:** `mail-spike-providers`
 - **Skill:** testing
 - **Inputs:** the socket client can log in, EXAMINE and fetch. `path: packages/api/app/Services/Calendars/Imip/ImapClient.php:39`
-- **Done when:** a scratch script (not merged) runs against real accounts at Gmail (app password), Outlook.com, Fastmail, and one Dutch shared host. A `RESULTS.md` in this folder lists per provider: CAPABILITY (CONDSTORE, QRESYNC, MOVE, UIDPLUS, SPECIAL-USE, THREAD), whether UIDVALIDITY stays stable across a session and a day, what a move does to UIDs, whether SMTP submission puts a copy in Sent, which threading headers are present, which sign-in works (password, app password, OAuth only), and request counts and timings for a first fill of 1,000 messages. No passwords in the file.
+- **Done when:** a scratch script (not merged) probes Gmail, Outlook.com, Fastmail, iCloud and Dutch hosts before sign-in, and runs signed in against one Dutch shared host (decided with the product lead: Greenhost is enough for v1; Gmail and Fastmail signed-in runs are a later check and do not gate E; Outlook.com cannot sign in without OAuth, so it has no signed-in row). A `RESULTS.md` in this folder lists per provider: CAPABILITY (CONDSTORE, QRESYNC, MOVE, UIDPLUS, SPECIAL-USE, THREAD), whether UIDVALIDITY stays stable across a session and a day, what a move does to UIDs, whether SMTP submission puts a copy in Sent, which threading headers are present, which sign-in works (password, app password, OAuth only), and request counts and timings for a first fill of 1,000 messages. No passwords in the file.
 - **Verify with:** `RESULTS.md` reviewed; each row names the command used.
 - **Parallel with:** U
 
@@ -96,7 +96,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 - **id:** `mail-imap-client`
 - **Skill:** api
 - **Inputs:** client lives under Calendars. `path: packages/api/app/Services/Calendars/Imip/ImapClient.php:12`
-- **Done when:** the client moves to `app/Services/Imap/` and iMIP uses it from there. It gains CAPABILITY, SELECT (with CONDSTORE), UID FETCH of flags and envelopes with `CHANGEDSINCE`, UID STORE, UID MOVE with a COPY plus EXPUNGE fallback, APPEND, CREATE, RENAME, DELETE, and SPECIAL-USE in LIST. Parsers stay bounded by max bytes. Each new command has a unit test against `FakeImapServer`. iMIP invariants green.
+- **Done when:** the client moves to `app/Services/Imap/` and iMIP uses it from there. It gains CAPABILITY, SELECT (with CONDSTORE), UID FETCH of flags and envelopes with `CHANGEDSINCE`, UID STORE, UID MOVE with a COPY plus EXPUNGE fallback, APPEND, CREATE, RENAME, DELETE, and SPECIAL-USE in LIST, plus NAMESPACE. Capabilities are read after login; a `LOGINDISABLED` listed after a login that worked is not a password refusal; CREATE goes under the personal namespace prefix (RESULTS.md, Greenhost). Parsers stay bounded by max bytes. Each new command has a unit test against `FakeImapServer`. iMIP invariants green.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** D, U
 
@@ -105,7 +105,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 - **id:** `mail-accounts`
 - **Skill:** api, security
 - **Inputs:** reply-mailbox credential storage. `path: packages/api/app/Services/Calendars/Imip/ImipMailboxSettings.php:41`
-- **Done when:** table `mail_accounts` with a unique owner (a user or a Team), display name, email, IMAP endpoint and login, SMTP endpoint and login, encrypted secrets, status). REST settings endpoints in OpenAPI: create, read (no secrets), update (omit password keeps it), delete (removes index rows), test connection (IMAP login and SMTP EHLO plus AUTH). Private-host and TLS rules as for iMIP. Rate limit on test. At most one account per user and one per Team, enforced by a unique key. Only a Team admin may write the Team account; members get it in their JMAP session and lose it when they leave the Team. Password or app password only.
+- **Done when:** table `mail_accounts` with a unique owner (a user or a Team), display name, email, IMAP endpoint and login, SMTP endpoint and login, encrypted secrets, status. REST settings endpoints in OpenAPI: create, read (no secrets), update (omit password keeps it), delete (removes index rows), test connection (IMAP login and SMTP EHLO plus AUTH). Private-host and TLS rules as for iMIP. Rate limit on test. At most one account per user and one per Team, enforced by a unique key. Only a Team admin may write the Team account; members get it in their JMAP session and lose it when they leave the Team. Password or app password only.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** none
 
@@ -123,7 +123,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 - **id:** `mail-jmap-read`
 - **Skill:** api
 - **Inputs:** vendor `Mailbox/get` must stay. `path: packages/api/app/Services/Jmap/Methods/MailboxGetMethod.php:18`
-- **Done when:** index migrations; `urn:ietf:params:jmap:mail` with `Mailbox/get|changes`, `Email/query|get|changes`, `Thread/get`; `mb-` download resolver streaming from IMAP; `cannotCalculateChanges` on UIDVALIDITY change; old ids answer `notFound`. Lifecycle contract test against the CI IMAP server: list, sync, flag elsewhere, move elsewhere, UIDVALIDITY bump. Mixed-domain batch test.
+- **Done when:** index migrations; `urn:ietf:params:jmap:mail` with `Mailbox/get|changes`, `Email/query|get|changes`, `Thread/get`; `mb-` download resolver streaming from IMAP; `cannotCalculateChanges` on UIDVALIDITY change; old ids answer `notFound`; `Email/query` `text` uses the index plus the provider's `SEARCH TEXT`, and the spec says it can miss the newest mail on a provider whose search index trails delivery. Lifecycle contract test against the CI IMAP server: list, sync, flag elsewhere, move elsewhere, UIDVALIDITY bump. Mixed-domain batch test.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** none
 
@@ -132,7 +132,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 - **id:** `mail-jmap-write`
 - **Skill:** api
 - **Inputs:** SMTP transport normalization. `path: packages/api/app/Services/MailDelivery/MailDeliverySmtpTransport.php:16`
-- **Done when:** `Email/set` (keywords, mailboxIds move, destroy, draft create from uploaded blob), `Mailbox/set`, `Identity/get` (list), `EmailSubmission/set` with `urn:ietf:params:jmap:submission`; Sent copy per spike result; write-then-sync takes the incremental `/changes` path. Contract tests against the CI IMAP server and Mailhog.
+- **Done when:** `Email/set` (keywords, mailboxIds move, destroy, draft create from uploaded blob), `Mailbox/set`, `Identity/get` (list), `EmailSubmission/set` with `urn:ietf:params:jmap:submission`; Sent copy learned per account (spec.md, Sending); write-then-sync takes the incremental `/changes` path. Contract tests against the CI IMAP server and Mailhog.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** G
 
@@ -192,7 +192,7 @@ Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal ma
 
 ## Test plan
 
-- [ ] Spike results per provider before E starts.
+- [ ] Spike results for the Greenhost run before E starts; other providers later.
 - [ ] API: OpenAPI first, failing feature test, then code, then the done gate, for B, C, E, F and G.
 - [ ] Lifecycle contract tests against the CI IMAP server (E, F).
 - [ ] UI: mock-tier stories (U), Vitest for the offline store and budget (H), Playwright in the real app (I).
