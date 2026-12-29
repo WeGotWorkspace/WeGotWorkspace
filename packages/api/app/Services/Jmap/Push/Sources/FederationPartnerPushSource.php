@@ -20,6 +20,11 @@ final class FederationPartnerPushSource extends AdminPushSource
         return 'federationpartners';
     }
 
+    public function types(): array
+    {
+        return ['FederationPartner'];
+    }
+
     public function stateSource(): string
     {
         return 'a digest of the trusted workspaces';

@@ -20,6 +20,11 @@ final class FederationClientPushSource extends AdminPushSource
         return 'federationclients';
     }
 
+    public function types(): array
+    {
+        return ['FederationClient'];
+    }
+
     public function stateSource(): string
     {
         return 'a digest of the manually registered clients';

@@ -20,6 +20,11 @@ final class FederationInvitationPushSource extends AdminPushSource
         return 'federationinvitations';
     }
 
+    public function types(): array
+    {
+        return ['FederationInvitation'];
+    }
+
     public function stateSource(): string
     {
         return 'a digest of the open invitations, without their links';

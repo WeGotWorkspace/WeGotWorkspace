@@ -13,7 +13,8 @@ use App\Services\Jmap\Push\PushStateContext;
 /**
  * One admin type (Epic #3216): its state is the digest the type's `/get` hands out, read
  * without keeping it. Served only where the Session has urn:wgw:jmap:admin, so only to an
- * organization admin; every admin gets the same state.
+ * organization admin; every admin gets the same state. Each source spells its type out in
+ * `types()`, so tools/live-source-callers.test.mjs sees it.
  */
 abstract class AdminPushSource extends AbstractPushSource
 {
@@ -25,11 +26,6 @@ abstract class AdminPushSource extends AbstractPushSource
     public function capability(): string
     {
         return JmapCapabilities::ADMIN;
-    }
-
-    public function types(): array
-    {
-        return [$this->type->name()];
     }
 
     public function state(PushStateContext $context): PushState

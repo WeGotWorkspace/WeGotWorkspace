@@ -20,6 +20,11 @@ final class FederationProviderPushSource extends AdminPushSource
         return 'federationprovider';
     }
 
+    public function types(): array
+    {
+        return ['FederationProvider'];
+    }
+
     public function stateSource(): string
     {
         return 'a digest of the provider switch, its allowed origins and the issuer';

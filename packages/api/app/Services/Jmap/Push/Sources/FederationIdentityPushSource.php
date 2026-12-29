@@ -20,6 +20,11 @@ final class FederationIdentityPushSource extends AdminPushSource
         return 'federationidentities';
     }
 
+    public function types(): array
+    {
+        return ['FederationIdentity'];
+    }
+
     public function stateSource(): string
     {
         return 'a digest of the people from trusted workspaces';
