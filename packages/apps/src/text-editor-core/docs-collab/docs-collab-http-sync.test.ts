@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnCredentials } from "@/lib/rtc/types";
 import * as Y from "yjs";
 import type { DocsCollabAccess } from "./docs-collab-access";
-import { DocsCollabHttpSync, type DocsCollabHttpSyncPorts } from "./docs-collab-http-sync";
-import { encodeYjsHttpPayload } from "./docs-collab-http-wire";
+import { httpFallbackPollDelayMs, YJS_HTTP_SLOW_POLL_MS } from "./docs-collab-http-poll-cadence";
+import {
+  DocsCollabHttpSync,
+  type DocsCollabHttpSyncPorts,
+  type DocsHttpMailboxMessage,
+} from "./docs-collab-http-sync";
+import { encodeYjsHttpPayload, type YjsHttpPollMode } from "./docs-collab-http-wire";
 
 function harness(access: DocsCollabAccess, doc: Y.Doc) {
   const sent: Array<{ to: string; type: "yjs" | "yjs_sv" }> = [];
@@ -279,5 +284,146 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     sync.stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(sent).toEqual([]);
+  });
+});
+
+/**
+ * A pair that never links (#3259): the peer stays on the roster, advertises the
+ * HTTP path and its data channel never opens. The poller stands in for the mesh
+ * poll loop: it polls at the delay the fallback asks for, and at once when the
+ * fallback turns fast (the session kicks a poll then).
+ */
+function neverLinkingPair(delayFor: (mode: Exclude<YjsHttpPollMode, "off">) => number) {
+  const doc = new Y.Doc();
+  const sent: Array<{ at: number; type: string }> = [];
+  const pollsAt: number[] = [];
+  const deliveredAt: number[] = [];
+  const mailbox: DocsHttpMailboxMessage[] = [];
+  let mode: YjsHttpPollMode = "off";
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const arm = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (mode === "off") return;
+    timer = setTimeout(poll, delayFor(mode));
+  };
+  const poll = (): void => {
+    pollsAt.push(Date.now());
+    const messages = mailbox.splice(0);
+    if (messages.length > 0) deliveredAt.push(Date.now());
+    sync.ingest(messages);
+    sync.evaluate();
+    arm();
+  };
+  const sync = new DocsCollabHttpSync({
+    now: () => Date.now(),
+    peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }],
+    webrtcUnavailable: () => false,
+    send: (_to, type) => {
+      sent.push({ at: Date.now(), type });
+    },
+    sendStateVectorOnChannel: () => {},
+    requestRelay: async () => ({ outcome: "relay_unavailable" }),
+    onRelay: () => {},
+    setPollMode: (next) => {
+      mode = next;
+      if (next === "fast") poll();
+      else arm();
+    },
+    getYDoc: () => doc,
+    trust: () => ({ access: "write", user: "editor" }),
+    myAccess: () => "write",
+  });
+  const pollsInMinute = (minute: number): number =>
+    pollsAt.filter((at) => at >= (minute - 1) * 60_000 && at < minute * 60_000).length;
+  const remoteEdit = (text: string): void => {
+    const remote = new Y.Doc();
+    remote.getText("t").insert(0, text);
+    mailbox.push({
+      from: "peer-b",
+      type: "yjs",
+      payload: encodeYjsHttpPayload(Y.encodeStateAsUpdate(remote), 1),
+    });
+  };
+  return { sync, sent, deliveredAt, pollsInMinute, remoteEdit, mode: () => mode };
+}
+
+describe("DocsCollabHttpSync with a pair that never links (#3259)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("backs the idle poll off to 6 a minute, from 30 a minute without the backoff", async () => {
+    const pair = neverLinkingPair(httpFallbackPollDelayMs);
+    // The cadence before #3259: 2 s for as long as the pair stays unlinked and quiet.
+    const before = neverLinkingPair((mode) =>
+      httpFallbackPollDelayMs(mode === "fast" ? "fast" : "idle"),
+    );
+    pair.sync.start();
+    before.sync.start();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    // The pair joins the HTTP path after 5 s: fast for 30 s, idle until quiet for 2 minutes.
+    expect(pair.pollsInMinute(1)).toBe(42);
+    expect(pair.pollsInMinute(2)).toBe(30);
+    expect(pair.pollsInMinute(3)).toBe(7);
+    expect(pair.mode()).toBe("slow");
+    for (const minute of [4, 5, 6, 7, 8, 9, 10]) {
+      expect(pair.pollsInMinute(minute), `minute ${minute}`).toBe(6);
+      expect(before.pollsInMinute(minute), `minute ${minute} before`).toBe(30);
+    }
+    expect(before.pollsInMinute(1)).toBe(42);
+    expect(before.pollsInMinute(3)).toBe(29);
+
+    pair.sync.stop();
+    before.sync.stop();
+  });
+
+  it("delivers a remote edit within the slow delay and polls fast again", async () => {
+    const pair = neverLinkingPair(httpFallbackPollDelayMs);
+    pair.sync.start();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(pair.mode()).toBe("slow");
+
+    // Worst case: the edit lands in the mailbox right after a poll.
+    await vi.advanceTimersByTimeAsync(1);
+    const postedAt = Date.now();
+    pair.remoteEdit("hi");
+    await vi.advanceTimersByTimeAsync(YJS_HTTP_SLOW_POLL_MS);
+    expect(pair.deliveredAt).toHaveLength(1);
+    expect(pair.deliveredAt[0]! - postedAt).toBeLessThanOrEqual(YJS_HTTP_SLOW_POLL_MS);
+    expect(pair.mode()).toBe("fast");
+
+    // The next edit arrives at the fast cadence.
+    await vi.advanceTimersByTimeAsync(1);
+    const nextAt = Date.now();
+    pair.remoteEdit("there");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pair.deliveredAt[1]! - nextAt).toBeLessThanOrEqual(1_000);
+
+    pair.sync.stop();
+  });
+
+  it("sends a local edit at once while the poll is backed off", async () => {
+    const pair = neverLinkingPair(httpFallbackPollDelayMs);
+    pair.sync.start();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(pair.mode()).toBe("slow");
+
+    const local = new Y.Doc();
+    local.getText("t").insert(0, "mine");
+    const typedAt = Date.now();
+    pair.sync.noteLocalUpdate(Y.encodeStateAsUpdate(local));
+    expect(pair.mode()).toBe("fast");
+    await vi.advanceTimersByTimeAsync(300);
+    const update = pair.sent.find((row) => row.type === "yjs" && row.at >= typedAt);
+    expect(update?.at).toBe(typedAt + 300);
+
+    pair.sync.stop();
   });
 });
