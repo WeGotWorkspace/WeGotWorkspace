@@ -1,0 +1,404 @@
+{
+  "calendar": {
+    "route": "/calendar",
+    "cold": {
+      "readyMs": 10453,
+      "fcp": 552,
+      "lcp": 776,
+      "cls": 0,
+      "nav": {
+        "dcl": 208,
+        "load": 210
+      },
+      "longTasks": 14,
+      "longTaskMs": 2480,
+      "maxLongTask": 1119,
+      "tbt": 1780,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": [],
+      "requests": {
+        "total": 395,
+        "api": 54,
+        "assets": 341,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "5x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "28x POST /api/v1/jmap",
+          "4x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 36,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/get",
+            14
+          ],
+          [
+            "GET /jmap/session",
+            5
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            5
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            4
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "POST /jmap Calendar/get",
+            2
+          ],
+          [
+            "POST /jmap TaskList/get+Task/query+Task/get",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/query+CalendarEvent/get",
+            2
+          ],
+          [
+            "GET page calendar",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /calendars/{id}",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "next period x3": {
+        "wallMs": 3446,
+        "longTasks": 4,
+        "longTaskMs": 1109,
+        "maxLongTask": 457,
+        "tbt": 909,
+        "interactions": 3,
+        "worstEvent": 488,
+        "p75Event": 488,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get",
+              1
+            ]
+          ]
+        }
+      },
+      "switch to list view": {
+        "wallMs": 2299,
+        "longTasks": 2,
+        "longTaskMs": 252,
+        "maxLongTask": 192,
+        "tbt": 152,
+        "interactions": 1,
+        "worstEvent": 216,
+        "p75Event": 216,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "POST /jmap ContactCard/get",
+              2
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 2549,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "back to calendar view": {
+        "wallMs": 3227,
+        "longTasks": 3,
+        "longTaskMs": 799,
+        "maxLongTask": 659,
+        "tbt": 649,
+        "interactions": 1,
+        "worstEvent": 688,
+        "p75Event": 688,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 5,
+          "api": 5,
+          "assets": 0,
+          "duplicates": [
+            "3x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 2,
+          "groups": [
+            [
+              "POST /jmap ContactCard/get",
+              2
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /jmap/session",
+              1
+            ],
+            [
+              "POST /jmap AddressBook/get",
+              1
+            ]
+          ]
+        }
+      },
+      "open event": {
+        "wallMs": 2067,
+        "longTasks": 2,
+        "longTaskMs": 139,
+        "maxLongTask": 72,
+        "tbt": 39,
+        "interactions": 1,
+        "worstEvent": 16,
+        "p75Event": 16,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [
+            "3x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 2,
+          "groups": [
+            [
+              "POST /jmap ContactCard/changes",
+              2
+            ],
+            [
+              "POST /jmap AddressBook/changes",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 1,
+      "requests": {
+        "total": 40,
+        "api": 40,
+        "assets": 0,
+        "duplicates": [
+          "20x GET /api/v1/jmap/events/*/state/0",
+          "20x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 38,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            20
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            20
+          ]
+        ]
+      },
+      "longTasks": 57,
+      "longTaskMs": 4059,
+      "maxLongTask": 105,
+      "tbt": 1209,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": []
+    },
+    "warm": {
+      "readyMs": 1973,
+      "fcp": 336,
+      "lcp": 580,
+      "cls": 0.011,
+      "nav": {
+        "dcl": 118,
+        "load": 119
+      },
+      "longTasks": 10,
+      "longTaskMs": 2425,
+      "maxLongTask": 890,
+      "tbt": 1925,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": [],
+      "requests": {
+        "total": 32,
+        "api": 32,
+        "assets": 0,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "4x GET /api/v1/jmap/session",
+          "3x GET /api/v1/calendars/scheduling/notifications",
+          "2x GET /api/v1/notifications?unread=1",
+          "10x POST /api/v1/jmap",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 17,
+        "groups": [
+          [
+            "GET /jmap/session",
+            4
+          ],
+          [
+            "GET /calendars/{id}/notifications",
+            3
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "POST /jmap Calendar/get",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/get",
+            2
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /calendars/{id}/invitees",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /calendars/{id}",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  }
+}

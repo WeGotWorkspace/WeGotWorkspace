@@ -1,0 +1,23 @@
+import { test } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { openUser, OWNER } from "../../packages/apps/e2e/helpers/live-matrix";
+test("dbg", async ({ browser }) => {
+  const c = await openUser(browser, OWNER, { baseURL: "http://127.0.0.1:4174" });
+  const p = await c.newPage();
+  await p.goto("/mail");
+  await p.getByText(/Quarterly plan|Big thread/).first().waitFor({ timeout: 45000 });
+  await p.waitForTimeout(5000);
+  await p.screenshot({ path: process.env.O + "/m1.png" });
+  writeFileSync(process.env.O + "/m1.yml", await p.locator("body").ariaSnapshot());
+  await p.getByRole("complementary").getByRole("button", { name: "All sent", exact: true }).click({ timeout: 5000 }).catch((e) => console.log("SENT", String(e).slice(0, 1500)));
+  await p.waitForTimeout(1200);
+  await p.getByRole("complementary").getByRole("button", { name: "All inboxes", exact: true }).click({ timeout: 5000 }).catch((e) => console.log("INBOXES", String(e).slice(0, 1500)));
+  await p.waitForTimeout(1200);
+  await p.getByRole("button", { name: /Quarterly plan/ }).first().click();
+  await p.waitForTimeout(1500);
+  await p.getByRole("button", { name: /Plain and HTML/ }).first().click({ timeout: 5000 }).catch((e) => console.log("PLAIN", String(e).slice(0, 1500)));
+  await p.waitForTimeout(2000);
+  await p.screenshot({ path: process.env.O + "/m2.png" });
+  writeFileSync(process.env.O + "/m2.yml", await p.locator("body").ariaSnapshot());
+  await c.close();
+});

@@ -1,0 +1,21 @@
+diff --git a/packages/apps/src/calendar-core/src/use-calendar-pending-sync.ts b/packages/apps/src/calendar-core/src/use-calendar-pending-sync.ts
+index 95b43c64..ae434961 100644
+--- a/packages/apps/src/calendar-core/src/use-calendar-pending-sync.ts
++++ b/packages/apps/src/calendar-core/src/use-calendar-pending-sync.ts
+@@ -17,12 +17,14 @@ export function useCalendarPendingSync(
+ 
+   const refresh = useCallback(async () => {
+     if (!username) {
+-      setPendingIds(new Set<string>());
++      setPendingIds((prev) => (prev.size === 0 ? prev : new Set<string>()));
+       return;
+     }
+     try {
+       const ids = await listPendingCalendarEventIds(username);
+-      setPendingIds(new Set(ids));
++      setPendingIds((prev) =>
++        prev.size === ids.length && ids.every((id) => prev.has(id)) ? prev : new Set(ids),
++      );
+     } catch {
+       // Keep the last known state if the offline store read fails.
+     }

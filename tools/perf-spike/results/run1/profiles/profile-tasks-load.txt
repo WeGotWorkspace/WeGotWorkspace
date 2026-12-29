@@ -1,0 +1,60 @@
+# tasks-load
+
+## self time by function
+15235 ms  (idle)
+231 ms  (program)
+62 ms  (anon) @ npm:dexie
+36 ms  (garbage collector)
+34 ms  E @ segmented-control/src/segmented-control.tsx
+22 ms  PO @ npm:react-dom
+20 ms  xKe @ notifications-core/src/notifications-provider.tsx
+18 ms  appendChild @ (native)
+16 ms  RH @ npm:react-dom
+13 ms  pPe @ npm:@js-temporal/polyfill
+13 ms  is @ npm:react-dom
+12 ms  (anon) @ index-uMDEeU92.js
+11 ms  Q @ workspace-list/src/use-workspace-list-scroll.ts
+11 ms  _qe @ notifications-core/src/ensure-push-subscription.ts
+10 ms  F0e @ lib/api/wgw/jwt-exp.ts
+9 ms  (anon) @ npm:@radix-ui/react-select
+8 ms  (anon) @ (native)
+7 ms  N @ workspace-list/src/use-workspace-list-scroll.ts
+7 ms  (anon) @ npm:lucide-react
+7 ms  fetch @ (native)
+6 ms  v0 @ npm:react-dom
+6 ms  KI @ lib/jmap-client/tasks/JmapTasksAdapter.ts
+6 ms  K5 @ npm:react-dom
+6 ms  Kwe @ npm:react-dom
+5 ms  sr @ npm:react-dom
+5 ms  query @ (native)
+5 ms  aH @ npm:react-dom
+4 ms  _q @ npm:sonner
+4 ms  lastEventId @ lib/jmap-client/push/jmap-push-hub.ts
+4 ms  xFe @ npm:lucide-react
+
+## self time by source file
+165 ms  npm:react-dom
+76 ms  npm:dexie
+61 ms  (native)
+34 ms  segmented-control/src/segmented-control.tsx
+21 ms  notifications-core/src/notifications-provider.tsx
+19 ms  workspace-list/src/use-workspace-list-scroll.ts
+15 ms  npm:@js-temporal/polyfill
+14 ms  npm:react
+13 ms  npm:@tanstack/router-core
+13 ms  index-uMDEeU92.js
+13 ms  npm:lucide-react
+11 ms  notifications-core/src/ensure-push-subscription.ts
+11 ms  lib/api/wgw/jwt-exp.ts
+10 ms  npm:tailwind-merge
+9 ms  npm:@radix-ui/react-select
+9 ms  lib/jmap-client/tasks/JmapTasksAdapter.ts
+7 ms  lib/jmap-client/push/jmap-push-hub.ts
+6 ms  npm:zod
+6 ms  lib/models/task-subtasks.ts
+6 ms  tasks-core/src/tasks-task-utils.ts
+5 ms  npm:@radix-ui/react-slot
+5 ms  npm:sonner
+4 ms  presence-core/src/presence-rtc-session.ts
+4 ms  lib/offline/tasks/tasks-offline-store.ts
+4 ms  lib/jmap-client/push/event-source-transport.ts
