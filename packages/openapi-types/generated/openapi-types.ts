@@ -1790,7 +1790,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List inbox notifications */
+        /**
+         * List inbox notifications
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/query + Notification/get on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         get: operations["listNotifications"];
         put?: never;
         post?: never;
@@ -1955,7 +1959,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored. */
+        /**
+         * Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored.
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotificationsLocally"];
         delete?: never;
         options?: never;
@@ -2184,7 +2192,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored. */
+        /**
+         * Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored.
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotifications"];
         delete?: never;
         options?: never;
@@ -3704,7 +3716,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a notification as read */
+        /**
+         * Mark a notification as read
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotification"];
         delete?: never;
         options?: never;
@@ -3721,7 +3737,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push) */
+        /**
+         * Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push)
+         * @deprecated
+         * @description Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).
+         */
         post: operations["ackNotificationLocally"];
         delete?: never;
         options?: never;

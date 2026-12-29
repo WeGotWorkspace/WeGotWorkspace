@@ -3,6 +3,7 @@ import path from "node:path";
 import { chromium, expect, test, type Browser, type Page, type Request } from "./helpers/live-test";
 import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
 import { setTeamAdmin } from "./helpers/teams-jmap";
+import { inboxRowsAs, jmapCalls } from "./helpers/notifications-jmap";
 
 /**
  * Requests one chat message costs its readers (#2986). P Team members (default
@@ -14,7 +15,9 @@ import { setTeamAdmin } from "./helpers/teams-jmap";
  * member per message after the doorbell read: the sync round (4 JMAP), the
  * read marker (1.75), the inbox read (1.4), `notifications/ack` (0.75) and
  * `notifications/local-ack` (0.75). #2986 makes the round one request and lets
- * the read marker carry the inbox rows.
+ * the read marker carry the inbox rows. The inbox moved to JMAP since
+ * (urn:wgw:jmap:notifications): its requests count as `JMAP Notification/…`,
+ * apart from the sync round's `POST /jmap`.
  *
  * Manual measurement: `WGW_CHAT_REQUEST_BUDGET=1`, on a production preview
  * build, with `playwright.traffic.config.mjs` (it also reports the service
@@ -44,9 +47,9 @@ const FOLLOW_UP = [
   "POST /jmap",
   // Kept so a run against an older server still counts its read-marker post.
   "POST /chat/channels/:id/read-marker",
-  "GET /notifications",
-  "POST /notifications/ack",
-  "POST /notifications/local-ack",
+  "JMAP Notification/query",
+  "JMAP Notification/set",
+  "JMAP Notification/localAck",
 ] as const;
 
 function routeOf(request: Request): string | null {
@@ -57,6 +60,9 @@ function routeOf(request: Request): string | null {
     .slice(at + "/api/v1".length)
     .replace(/\/chat\/channels\/[^/]+/, "/chat/channels/:id")
     .replace(/\/notifications\/[0-9A-Za-z]{20,}/, "/notifications/:id");
+  // The inbox shares the JMAP endpoint with the sync round: name it by its method.
+  const inbox = jmapCalls(request)?.[0]?.[0];
+  if (inbox?.startsWith("Notification/")) return `JMAP ${inbox}`;
   return `${request.method()} ${route}`;
 }
 
@@ -117,9 +123,8 @@ test(`one chat message: requests per member (${P} members, ${M} messages)`, asyn
 
     // The open channel's rows are read on the server, whichever request did it.
     for (const member of members) {
-      const inbox = await api(member, "GET", "/notifications?unread=1");
-      const rows = (inbox.json as { list: { navigate: string }[] }).list.filter((row) =>
-        row.navigate.includes(channelId),
+      const rows = (await inboxRowsAs(api, member, { unread: true })).filter((row) =>
+        String((row as { navigate?: string }).navigate ?? "").includes(channelId),
       );
       expect(rows, `${member} unread rows for the open channel`).toEqual([]);
     }

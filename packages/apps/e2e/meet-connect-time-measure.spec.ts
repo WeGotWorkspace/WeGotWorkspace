@@ -52,8 +52,8 @@ const TEAM = "e2e-connect-time";
 const SIGNAL_TYPES = new Set(["offer", "answer", "ice", "relay"]);
 /**
  * Other suite traffic of the governor's background class per minute (what Mail,
- * Calendar or Drive polls add in a real browser), as `GET /notifications` from
- * each member's page. 0 = none.
+ * Calendar or Drive polls add in a real browser), as a background-marked inbox
+ * read (`Notification/query` over JMAP) from each member's page. 0 = none.
  */
 const BUSY_PER_MIN = Number(process.env.WGW_MCT_BUSY_PER_MIN ?? 0);
 /** At least this many Team channels exist before a run: Meet pulls each one's history on open. */
@@ -495,9 +495,30 @@ function tapPage({ oddCase, busyPerMin }: { oddCase: string | null; busyPerMin: 
     setInterval(() => {
       const token = localStorage.getItem("wgw.api.access_token");
       if (!token) return;
-      void fetch("/api/v1/notifications", { headers: { Authorization: `Bearer ${token}` } }).catch(
-        () => undefined,
-      );
+      const auth = { Authorization: `Bearer ${token}` };
+      void fetch("/api/v1/jmap/session", { headers: auth })
+        .then((res) => res.json() as Promise<{ primaryAccounts: Record<string, string> }>)
+        .then((session) =>
+          fetch("/api/v1/jmap", {
+            method: "POST",
+            headers: { ...auth, "Content-Type": "application/json", "X-WGW-Traffic": "background" },
+            body: JSON.stringify({
+              using: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
+              methodCalls: [
+                [
+                  "Notification/query",
+                  {
+                    accountId: session.primaryAccounts["urn:wgw:jmap:notifications"],
+                    filter: { isUnread: true },
+                    limit: 100,
+                  },
+                  "q",
+                ],
+              ],
+            }),
+          }),
+        )
+        .catch(() => undefined);
     }, 60_000 / busyPerMin);
   }
   const info = console.info.bind(console);

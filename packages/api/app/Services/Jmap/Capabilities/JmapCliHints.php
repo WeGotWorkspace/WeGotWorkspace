@@ -33,6 +33,7 @@ final class JmapCliHints
         // TeamCandidate/get answers only what a query in the same request found (#3227).
         'TeamCandidate' => ['name' => 'teams candidates', 'columns' => ['username', 'displayName', 'email', 'isMember']],
         'Mailbox' => ['name' => 'mail mailboxes'],
+        'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],

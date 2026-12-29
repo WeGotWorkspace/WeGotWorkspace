@@ -8,6 +8,7 @@
 // server as its own user sees it.
 import { test, type BrowserContext, type Page } from "@playwright/test";
 import { api, OWNER, sleep, TEAMMATE, type Tab } from "./live-matrix";
+import { inboxRowsAs, markReadAs } from "./notifications-jmap";
 import {
   readTask,
   taskListsOf,
@@ -245,12 +246,13 @@ export async function serverState(caseId: string, user = OWNER): Promise<ServerS
 export async function readAllNotifications(user: string): Promise<void> {
   // The inbox lists at most 100 at a time.
   for (let page = 0; page < 20; page += 1) {
-    const res = await api(user, "GET", "/notifications?unread=1");
-    const list = (res.json as { list?: Array<{ id: string }> } | null)?.list ?? [];
+    const list = await inboxRowsAs(api, user, { unread: true });
     if (list.length === 0) return;
-    for (const item of list) {
-      await api(user, "POST", `/notifications/${encodeURIComponent(item.id)}/ack`);
-    }
+    await markReadAs(
+      api,
+      user,
+      list.map((item) => item.id),
+    );
   }
 }
 

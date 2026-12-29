@@ -33,7 +33,7 @@ import {
   useNotificationsInbox,
 } from "@/notifications-core/src/notifications-provider";
 
-/** Every id sent to `POST /notifications/local-ack`, across batches. */
+/** Every id sent to `Notification/localAck`, across batches. */
 const ackedIds = () => vi.mocked(ackLocalNotifications).mock.calls.flatMap(([ids]) => [...ids]);
 
 const unreadItem = {
