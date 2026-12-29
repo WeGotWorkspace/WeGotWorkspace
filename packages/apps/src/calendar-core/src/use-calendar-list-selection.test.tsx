@@ -192,6 +192,7 @@ describe("useCalendarListSelection", () => {
   });
 
   it("opens the first or last row when the open event is not in the list", () => {
+    const openEvent = vi.fn();
     const render = () =>
       renderHook(() =>
         useCalendarListSelection({
@@ -207,7 +208,6 @@ describe("useCalendarListSelection", () => {
           moveEvents: vi.fn(),
         }),
       );
-    const openEvent = vi.fn();
     const down = render();
     act(() => down.result.current.navigateListByKeyboard(1, false));
     expect(openEvent).toHaveBeenLastCalledWith("a");
