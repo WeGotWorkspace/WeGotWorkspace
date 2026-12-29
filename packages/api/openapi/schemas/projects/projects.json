@@ -52,7 +52,7 @@
   },
   "Project": {
     "type": "object",
-    "description": "A Project of one of the caller's Teams: a calendar, task list, notebook, chat channel and Drive folder. Access is Team membership.",
+    "description": "The JMAP `Project` object (urn:wgw:jmap:projects, #3226): a Project of one of the caller's Teams, or one they collaborate on from outside (#2841), bundling a calendar, task list, notebook, chat channel and Drive folder. Read with Project/get and Project/query; changed with Project/set (`archived` archives and unarchives, destroy purges an archived Project). Access is Team membership; writes need the team-admin role.",
     "properties": {
       "id": {
         "type": "string",
@@ -115,24 +115,6 @@
       "resources"
     ]
   },
-  "ProjectListResponse": {
-    "type": "object",
-    "properties": {
-      "state": {
-        "type": "string",
-        "description": "The Project push state this list was read for; absent for the archived list."
-      },
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/Project"
-        }
-      }
-    },
-    "required": [
-      "list"
-    ]
-  },
   "ProjectCreateRequest": {
     "type": "object",
     "properties": {
@@ -156,7 +138,7 @@
   },
   "ProjectPatchRequest": {
     "type": "object",
-    "description": "Name and color are written through to the Project's calendar, task list, notebook and channel. Slugs, uris and ids stay.",
+    "description": "A Project/set update. Name and color are written through to the Project's calendar, task list, notebook and channel; slugs, uris and ids stay. `archived` archives or unarchives the Project.",
     "properties": {
       "name": {
         "type": "string",
@@ -165,13 +147,23 @@
       },
       "color": {
         "type": "string"
+      },
+      "archived": {
+        "type": "boolean"
       }
     }
   },
   "ProjectCollaborator": {
     "type": "object",
-    "description": "A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name.",
+    "description": "The JMAP `ProjectCollaborator` object (#3226): a person from outside the organization who works on one Project (#2841). Members of the Project's Team read it (ProjectCollaborator/get, /query by `projectId`); its team admins add and remove it (ProjectCollaborator/set). The app shows the external marker on this name.",
     "properties": {
+      "id": {
+        "type": "string",
+        "description": "`c` and the grant row id. A removed and re-added collaborator gets a new id."
+      },
+      "projectId": {
+        "type": "string"
+      },
       "username": {
         "type": "string",
         "description": "The `gst-` or `fed-` username."
@@ -214,6 +206,8 @@
       }
     },
     "required": [
+      "id",
+      "projectId",
       "username",
       "displayName",
       "origin",
@@ -226,6 +220,10 @@
   "ProjectPerson": {
     "type": "object",
     "properties": {
+      "id": {
+        "type": "string",
+        "description": "The username, like TeamMember/get."
+      },
       "username": {
         "type": "string"
       },
@@ -252,40 +250,16 @@
       "displayName",
       "email",
       "origin"
-    ]
-  },
-  "ProjectPeopleList": {
-    "type": "object",
-    "properties": {
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/ProjectPerson"
-        }
-      }
-    },
-    "required": [
-      "list"
-    ]
-  },
-  "ProjectCollaboratorList": {
-    "type": "object",
-    "properties": {
-      "list": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/ProjectCollaborator"
-        }
-      }
-    },
-    "required": [
-      "list"
-    ]
+    ],
+    "description": "The JMAP `ProjectPerson` object (#3226): someone a picker inside one Project's items offers, a member of its Team or one of its collaborators. Read with ProjectPerson/get and the argument `projectId`."
   },
   "ProjectCollaboratorAddRequest": {
     "type": "object",
-    "description": "Exactly one of `email` and `username`.",
+    "description": "A ProjectCollaborator/set create: `projectId` and exactly one of `email` and `username`. The created object also carries `invitationMailed`.",
     "properties": {
+      "projectId": {
+        "type": "string"
+      },
       "email": {
         "type": "string",
         "format": "email",
@@ -300,22 +274,9 @@
         "type": "string",
         "description": "An existing guest (`gst-`) or federated user (`fed-`)."
       }
-    }
-  },
-  "ProjectCollaboratorAdded": {
-    "type": "object",
-    "properties": {
-      "collaborator": {
-        "$ref": "#/components/schemas/ProjectCollaborator"
-      },
-      "invitationMailed": {
-        "type": "boolean",
-        "description": "True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail."
-      }
     },
     "required": [
-      "collaborator",
-      "invitationMailed"
+      "projectId"
     ]
   }
 }
