@@ -29,6 +29,12 @@ on:
 # drop, so a drop never reaches main. Pull requests skip coverage unless
 # labeled run-full-ci or run-apps-coverage (see coverage-scope).
 #
+# In the merge queue the first failed job cancels the whole run (the
+# stop-on-failure job): the entry is dead then, and waiting for the slowest job
+# only keeps the PR out of the queue longer. build still runs after that cancel
+# and fails, so the queue drops the entry at once. Pull requests run every job
+# to the end, so one round shows all failures.
+#
 # Any other label starts a run that does nothing. Its own group keeps it from
 # cancelling the PR's CI. The label names match review-loop-ci-gate.yml.
 concurrency:
@@ -149,6 +155,7 @@ jobs:
           WGW_TEST_IMAP_HOST: 127.0.0.1
           WGW_TEST_IMAP_PORT: 1993
           WGW_TEST_IMAP_STARTTLS_PORT: 1143
+          WGW_TEST_SMTP_PORT: 1465
           WGW_TEST_IMAP_REQUIRED: "1"
         run: pnpm run ci:quality:api
 
@@ -356,6 +363,46 @@ jobs:
           path: packages/apps/test-results
           if-no-files-found: ignore
 
+  # Merge queue only: polls this run's jobs and cancels the run as soon as one
+  # failed, timed out or did not start, so the queue does not wait for the slowest job of an
+  # entry that is already dead. Its own job, so actions: write never reaches a
+  # job that installs dependencies or runs test code, and every job of this
+  # workflow is covered, a timed-out one and one whose checkout failed included.
+  # It ends when build is done. mcp-server is left out: it is neither a need
+  # of build nor a required check, so its failure does not block the queue.
+  stop-on-failure:
+    needs: gate
+    if: github.event_name == 'merge_group' && needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run at the first failed job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          while true; do
+            jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name != "stop-on-failure" and .name != "mcp-server") | "\(.status)|\(.conclusion)|\(.name)"') || { sleep 30; continue; }
+            failed=$(grep -E '^completed\|(failure|timed_out|startup_failure)\|' <<<"$jobs" | cut -d'|' -f3 | head -1 || true)
+            if [ -n "$failed" ]; then
+              echo "::notice::$failed failed; cancelling the rest of run $RUN_ID."
+              gh run cancel "$RUN_ID" -R "$REPO"
+              exit 0
+            fi
+            if grep -qE '^completed\|[a-z_]*\|build$' <<<"$jobs"; then
+              echo "build is done; nothing to stop."
+              exit 0
+            fi
+            # 45 s: about 80 API calls an hour per queue entry, so five entries
+            # stay well inside the GITHUB_TOKEN budget other workflows share.
+            sleep 45
+          done
+
   # build is a required check, so it also carries the heavy tier: the merge
   # queue only waits for required checks. It needs api-mysql, upgrade-e2e and
   # install-zip-sqlite, and fails when any job it needs failed or was
@@ -363,12 +410,17 @@ jobs:
   # or upgrade-e2e and install-zip-sqlite on a push to main).
   # !cancelled() instead of the default success(): with success() a failed
   # need would skip build, and a skipped build reports under its unevaluated
-  # name, so the required check would wait forever instead of failing.
+  # name, so the required check would wait forever instead of failing. In the
+  # merge queue build runs even after stop-on-failure cancelled the run, for the
+  # same reason: it then fails on the cancelled needs and the queue drops the
+  # entry. After that cancel coverage-ratchet is skipped rather than failed, so
+  # with coverage in scope build also fails unless coverage-ratchet passed.
+  # Elsewhere a cancelled run (a newer push) skips build.
   build:
     name: build${{ needs.gate.outputs.run != 'true' && ' (waits for the review loop)' || '' }}
     needs: [gate, api-quality, apps-quality, api-mysql, upgrade-e2e, install-zip-sqlite, coverage-scope, coverage-ratchet]
     if: >-
-      !cancelled() &&
+      (github.event_name == 'merge_group' && always() || !cancelled()) &&
       needs.gate.outputs.run == 'true' &&
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
@@ -378,12 +430,20 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          COVERAGE_IN_SCOPE: ${{ needs.coverage-scope.outputs.api == 'true' || needs.coverage-scope.outputs.apps == 'true' }}
+          RATCHET: ${{ needs.coverage-ratchet.result }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # On main the coverage jobs report through coverage-ratchet's own
           # issue, as before #1629; build blocks on them everywhere else.
           if echo "$NEEDS" | jq -e --arg event "$EVENT" 'to_entries | any(.[]; ($event != "push" or (.key | startswith("coverage-") | not)) and (.value.result == "failure" or .value.result == "cancelled"))' > /dev/null; then
             echo "::error::A job that build needs failed or was cancelled (see the list above). In the merge queue this includes api-mysql, upgrade-e2e, install-zip-sqlite and coverage-ratchet."
+            exit 1
+          fi
+          # After stop-on-failure cancels a queue run, coverage-ratchet is
+          # skipped, not failed; with coverage in scope that must still fail.
+          if [[ "$EVENT" != push && "$COVERAGE_IN_SCOPE" == true && "$RATCHET" != success ]]; then
+            echo "::error::coverage-ratchet did not pass (result: $RATCHET)."
             exit 1
           fi
 

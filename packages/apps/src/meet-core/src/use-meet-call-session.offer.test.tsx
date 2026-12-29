@@ -88,6 +88,7 @@ function createRoom(signalingRoster: Map<string, string>): MeetRoomState {
     micOnRef: { current: true },
     videoOnRef: { current: false },
     screenOnRef: { current: false },
+    cameraStoppedRef: { current: false },
     roomCodeRef: { current: "room-1" },
     displayNameRef: { current: "Alex" },
     setPeers: vi.fn(),
@@ -168,6 +169,9 @@ describe("useMeetCallSession media state on the call data channel (#2542)", () =
     expect(rtcOptions?.mediaState?.()).toEqual({ mic: true, camera: false, screen: false });
     room.videoOnRef.current = true;
     expect(rtcOptions?.mediaState?.()).toEqual({ mic: true, camera: true, screen: false });
+    // A camera that stopped mid-call is off for a newcomer too (#2959).
+    room.cameraStoppedRef.current = true;
+    expect(rtcOptions?.mediaState?.()).toEqual({ mic: true, camera: false, screen: false });
     room.statusRef.current = "waiting";
     expect(rtcOptions?.mediaState?.()).toBeNull();
   });

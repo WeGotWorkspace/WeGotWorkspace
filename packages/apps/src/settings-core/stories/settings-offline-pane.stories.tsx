@@ -8,6 +8,9 @@ import {
 } from "@/lib/offline/core/unsaved-in-memory";
 import { AutosaveStatusProvider, AutosaveStatusTag } from "@/ui/autosave-status";
 import { SettingsStoryScope } from "./settings-story-scope";
+import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
+import { writeMailAccount } from "@/lib/offline/mail/mail-offline-store";
+import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 
 /** Sets the device policy before the pane renders. Mock tier: nothing here touches the API. */
 function withPolicy(setup: () => void): Decorator {
@@ -111,5 +114,41 @@ export const SwitchToOwnAsksFirst: Story = {
     await expect(dialog.textContent).toMatch(/downloaded and stored here/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
+  },
+};
+
+const STORY_USER = "story-offline-mail";
+
+/** Two mailboxes stored on this device, as Mail leaves them after its first open. */
+async function storeTwoMailboxes() {
+  // Only an own device keeps mail: set that before writing (the decorator runs after loaders).
+  window.localStorage.removeItem(STORAGE_POLICY_KEY);
+  setDeviceProfile("own");
+  rememberOfflineUsername(MAIL_DOMAIN, STORY_USER);
+  const accounts = [
+    { id: "a-team", kind: "team", teamSlug: "studio", teamName: "Studio", displayName: "Team" },
+    { id: "a-me", kind: "personal", teamSlug: null, teamName: null, displayName: "Alex Morgan" },
+  ] as const;
+  for (const account of accounts) {
+    await writeMailAccount(STORY_USER, {
+      account: { ...account, email: `${account.id}@example.org` },
+      emailState: null,
+      complete: true,
+      fill: null,
+    });
+  }
+}
+
+/** Mail on an own device: each mailbox once, its name over its two rows, short stats under them. */
+export const OwnDeviceWithMail: Story = {
+  decorators: [withPolicy(() => setDeviceProfile("own"))],
+  loaders: [storeTwoMailboxes],
+  play: async ({ canvasElement }) => {
+    const body = page(canvasElement);
+    await expect(
+      await body.findByRole("region", { name: "Alex Morgan" }, { timeout: 5000 }),
+    ).toBeTruthy();
+    await expect(body.getByRole("region", { name: "Team" })).toBeTruthy();
+    await expect(body.getAllByText("List and search")).toHaveLength(2);
   },
 };

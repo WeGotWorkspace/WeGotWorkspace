@@ -98,6 +98,19 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
+            'GET /teams/{teamSlug}/mail/account',
+            'PUT /teams/{teamSlug}/mail/account',
+            'POST /teams/{teamSlug}/mail/account/test',
+            'POST /teams/{teamSlug}/mail/account/discover',
+            'PUT /teams/{teamSlug}/mail/account/drive-folder',
+            'DELETE /teams/{teamSlug}/mail/account',
+        ] as $operation) {
+            $exempt[$operation] = [
+                'reason' => ExemptionReason::TeamRole,
+                'why' => "The Team's mail account (#401): team admins of the Team in the path only; anyone else gets the 404 of an unknown Team (MailAccountApiTest::test_only_a_team_admin_of_that_team_manages_its_account).",
+            ];
+        }
+        foreach ([
             'GET /projects',
             'POST /projects',
             'GET /projects/{projectId}',
@@ -177,7 +190,29 @@ final class OwnershipRegistry
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'POST /calendars/reply-mailbox/test' => "Tests only the caller's own stored mailbox (CalendarReplyMailboxApiTest).",
-            'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest).",
+            'GET /mail/account' => "Returns the caller's own mail account row, keyed by owner type user and their username (MailAccountApiTest).",
+            'PUT /mail/account' => "Writes only the caller's own mail account row (MailAccountApiTest).",
+            'POST /mail/account/test' => "Tests only the caller's own stored mail account (MailAccountApiTest).",
+            'PUT /mail/account/drive-folder' => "Writes only the caller's own mail account row, and only a folder the caller sees inside their own Drive (MailAccountDriveFolderTest::test_only_a_folder_of_the_mailboxs_own_drive_can_be_chosen).",
+            'GET /mail/image-senders' => "Lists only the caller's own rows (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
+            'POST /mail/image-senders' => "Adds only to the caller's own list (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
+            'DELETE /mail/image-senders/{senderId}' => "Removes only the caller's own rows (username from the token); another user's id removes nothing and answers the same 204 (MailImageSendersTest::test_each_user_has_their_own_list).",
+            'GET /mail/images' => 'Remote images in mail are public web content behind a per-user HMAC: only URLs the server signed for the caller in Email/get are fetched, and the shared cache holds public images only (MailImageProxyTest).',
+            'POST /mail/account/discover' => "Connects only the caller's own mail account; the rate limit is keyed by the caller (MailAccountDiscoveryTest).",
+            'DELETE /mail/account' => "Deletes only the caller's own mail account and its index (MailAccountApiTest).",
+            'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest); a mail accountId is served only to its owner or Team members (MailJmapReadContractTest).",
+            'JMAP Mailbox/changes' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Email/query' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Email/queryChanges' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Email/get' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Email/changes' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Thread/get' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Thread/changes' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Mailbox/set' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Email/set' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP Identity/get' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP EmailSubmission/set' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
+            'JMAP MailAttachment/copyToDrive' => "Reads only mail accounts the caller may use (another accountId is accountNotFound) and writes only into a Drive folder the caller sees inside the mailbox owner's tree: their own for the personal mailbox, the Team's for a Team mailbox (MailAttachmentToDriveTest::test_someone_else_s_mailbox_folder_or_part_is_refused, test_a_team_mailbox_saves_only_into_that_teams_drive).",
             'POST /contacts/imports/apple-archive' => "Unpacks only the caller's own uploaded blob (find() is scoped to the account) into a job folder keyed by a hash of their username (AppleArchiveImportApiTest::test_a_blob_of_another_user_is_unknown).",
             'POST /contacts/imports/apple-archive/{archiveId}/steps' => "Reads only the caller's own job folder (another user's archiveId is the 404 of an unknown one) and writes through the vCard import, which checks write access to addressBookId on every step (AppleArchiveImportApiTest::test_another_users_archive_is_not_found, test_a_read_only_address_book_is_refused).",
             'DELETE /contacts/imports/apple-archive/{archiveId}' => "Deletes only the caller's own job folder; another user's archiveId is the 404 of an unknown one (AppleArchiveImportApiTest::test_another_users_archive_is_not_found).",

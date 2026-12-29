@@ -1,0 +1,139 @@
+{
+  "MailAccountServer": {
+    "type": "object",
+    "required": ["host", "port", "security", "username"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string" },
+      "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+      "security": { "type": "string", "enum": ["ssl", "starttls"] },
+      "username": { "type": ["string", "null"], "description": "Login name. For SMTP, null means the IMAP login." }
+    }
+  },
+  "MailAccount": {
+    "type": "object",
+    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "smtpPasswordSet", "status", "lastError", "lastFetchedAt", "driveFolder"],
+    "additionalProperties": false,
+    "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
+    "properties": {
+      "accountId": { "type": "string", "pattern": "^mail-[a-z0-9]{10}$", "description": "The JMAP account id of this mailbox." },
+      "kind": { "type": "string", "enum": ["personal", "team"] },
+      "teamSlug": { "type": ["string", "null"] },
+      "name": { "type": "string", "description": "Name shown as the sender." },
+      "email": { "type": "string", "description": "Sender address." },
+      "imap": { "$ref": "#/components/schemas/MailAccountServer" },
+      "smtp": { "$ref": "#/components/schemas/MailAccountServer" },
+      "passwordSet": { "type": "boolean" },
+      "smtpPasswordSet": { "type": "boolean", "description": "A separate password for the outgoing server is stored; without one, the incoming password signs in." },
+      "status": { "type": "string", "enum": ["ok", "needs_attention"], "description": "`needs_attention` after a login failed; fetching stops until a save or test succeeds." },
+      "lastError": { "type": ["string", "null"] },
+      "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" },
+      "driveFolder": {
+        "oneOf": [{ "$ref": "#/components/schemas/MailAccountDriveFolder" }, { "type": "null" }],
+        "description": "Where Save to Drive puts attachments by default; null means \"Mail attachments\"."
+      }
+    }
+  },
+  "MailAccountDriveFolder": {
+    "type": "object",
+    "required": ["id", "path"],
+    "additionalProperties": false,
+    "properties": {
+      "id": { "type": "string", "description": "FileNode id of the folder." },
+      "path": { "type": "string", "description": "Its path inside the mailbox's Drive, as \"Projects / Receipts\"; empty for the top." }
+    }
+  },
+  "MailAccountDriveFolderUpdate": {
+    "type": "object",
+    "required": ["folderId"],
+    "additionalProperties": false,
+    "properties": {
+      "folderId": { "type": ["string", "null"], "maxLength": 64, "description": "A folder in the mailbox's own Drive, or null for \"Mail attachments\"." }
+    }
+  },
+  "MailAccountState": {
+    "type": "object",
+    "required": ["account"],
+    "additionalProperties": false,
+    "properties": {
+      "account": { "oneOf": [{ "$ref": "#/components/schemas/MailAccount" }, { "type": "null" }] }
+    }
+  },
+  "MailAccountServerUpdate": {
+    "type": "object",
+    "required": ["host", "security"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string", "maxLength": 255 },
+      "port": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535, "description": "IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls." },
+      "security": { "type": "string", "enum": ["ssl", "starttls"] },
+      "username": { "type": ["string", "null"], "maxLength": 320, "description": "Required for IMAP. For SMTP, null means the IMAP login." },
+      "password": { "type": ["string", "null"], "maxLength": 1024, "description": "IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password." }
+    }
+  },
+  "MailAccountUpdate": {
+    "type": "object",
+    "required": ["name", "email", "imap", "smtp"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "maxLength": 255 },
+      "email": { "type": "string", "maxLength": 320 },
+      "imap": { "$ref": "#/components/schemas/MailAccountServerUpdate" },
+      "smtp": { "$ref": "#/components/schemas/MailAccountServerUpdate" }
+    }
+  },
+  "MailAccountDiscoverRequest": {
+    "type": "object",
+    "required": ["name", "email", "password"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "maxLength": 255, "description": "Name shown as the sender." },
+      "email": { "type": "string", "maxLength": 320 },
+      "password": { "type": "string", "maxLength": 1024, "description": "Used for IMAP and SMTP. Never returned or logged." },
+      "imapHost": { "type": ["string", "null"], "maxLength": 253, "description": "Step 2: the incoming server to try on 993 (SSL/TLS) and 143 (STARTTLS). Goes with smtpHost." },
+      "smtpHost": { "type": ["string", "null"], "maxLength": 253, "description": "Step 2: the outgoing server to try on 465 (SSL/TLS) and 587 (STARTTLS). Goes with imapHost." }
+    }
+  },
+  "MailAccountDiscoveryServer": {
+    "type": "object",
+    "required": ["host", "port", "security", "username"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string" },
+      "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+      "security": { "type": "string", "enum": ["ssl", "starttls"] },
+      "username": { "type": "string" }
+    }
+  },
+  "MailAccountDiscovery": {
+    "type": "object",
+    "required": ["outcome", "account", "provider", "suggestion"],
+    "additionalProperties": false,
+    "properties": {
+      "outcome": { "type": "string", "enum": ["connected", "auth_failed", "app_password", "not_found", "not_supported"], "description": "`connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next. `notSupported`: the provider takes no password over IMAP (Microsoft: Outlook.com, Hotmail, Live, Microsoft 365); the password was not sent." },
+      "account": { "oneOf": [{ "$ref": "#/components/schemas/MailAccount" }, { "type": "null" }] },
+      "provider": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["name", "helpUrl"],
+            "additionalProperties": false,
+            "properties": { "name": { "type": "string" }, "helpUrl": { "type": "string", "format": "uri" } }
+          },
+          { "type": "null" }
+        ],
+        "description": "Set for `appPassword`: where the provider explains app passwords."
+      },
+      "suggestion": {
+        "type": "object",
+        "required": ["imap", "smtp"],
+        "additionalProperties": false,
+        "description": "The servers that were found or are the best guess, to prefill the next step.",
+        "properties": {
+          "imap": { "oneOf": [{ "$ref": "#/components/schemas/MailAccountDiscoveryServer" }, { "type": "null" }] },
+          "smtp": { "oneOf": [{ "$ref": "#/components/schemas/MailAccountDiscoveryServer" }, { "type": "null" }] }
+        }
+      }
+    }
+  }
+}

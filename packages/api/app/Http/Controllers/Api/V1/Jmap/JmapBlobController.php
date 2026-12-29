@@ -18,6 +18,8 @@ use App\Services\Jmap\Blobs\PartMismatchException;
 use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Guest\GuestUploadBudget;
 use App\Services\Jmap\Guest\GuestUploadGate;
+use App\Services\Mail\Jmap\MailBlobResolver;
+use App\Services\Mail\Jmap\MailJmapAccounts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,13 +48,21 @@ final class JmapBlobController
         private readonly JmapBlobMaintenance $maintenance,
         private readonly GuestUploadGate $guestGate,
         private readonly GuestUploadBudget $guestBudget,
+        private readonly MailJmapAccounts $mailAccounts,
+        private readonly MailBlobResolver $mailBlobs,
     ) {}
 
     public function upload(Request $request, string $accountId): JsonResponse
     {
         $username = $this->username($request);
         if ($accountId !== $username) {
-            return $this->notFoundProblem('Account not found.');
+            // An attachment for a mail account (#401) is kept with the caller's own blobs:
+            // only they can name it in Email/set, and it is collected like any upload.
+            if (! $this->mailAccounts->accepts($username, $accountId)) {
+                return $this->notFoundProblem('Account not found.');
+            }
+
+            return $this->store($request, $username, null, $accountId);
         }
 
         return $this->store($request, $username, null);
@@ -80,7 +90,7 @@ final class JmapBlobController
     /**
      * @param  (\Closure(int): void)|null  $beforeRead  runs after the size checks, before a byte is read
      */
-    private function store(Request $request, string $username, ?\Closure $beforeRead): JsonResponse
+    private function store(Request $request, string $username, ?\Closure $beforeRead, ?string $responseAccountId = null): JsonResponse
     {
         $declaredLength = $this->declaredPartLength($request);
         $declaredSha256 = $this->declaredPartSha256($request);
@@ -136,7 +146,7 @@ final class JmapBlobController
         $this->maintenance->maybeRun();
 
         return response()->json([
-            'accountId' => $username,
+            'accountId' => $responseAccountId ?? $username,
             'blobId' => $stored['blobId'],
             'type' => $stored['type'],
             'size' => $stored['size'],
@@ -170,10 +180,18 @@ final class JmapBlobController
     {
         $username = $this->username($request);
         if ($accountId !== $username) {
-            return $this->notFoundProblem('Account not found.');
+            // A mail account the caller may use (#401): `mb-` blobs stream from IMAP.
+            $mailAccount = $this->mailAccounts->accepts($username, $accountId)
+                ? $this->mailAccounts->account($username, ['accountId' => $accountId])
+                : null;
+            if ($mailAccount === null) {
+                return $this->notFoundProblem('Account not found.');
+            }
+            // An upload to this account is the caller's own blob.
+            $blob = $this->mailBlobs->resolve($mailAccount, $blobId) ?? $this->downloads->resolve($username, $blobId);
+        } else {
+            $blob = $this->downloads->resolve($username, $blobId);
         }
-
-        $blob = $this->downloads->resolve($username, $blobId);
         $stream = $blob?->open();
         if ($blob === null || $stream === null) {
             return $this->notFoundProblem('Blob not found.');

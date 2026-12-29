@@ -38,6 +38,13 @@ const SettingsOfflineDeviceCard = lazy(() =>
     })),
 );
 
+// What this device keeps of each mailbox; its storage code stays out of the entry chunk too.
+const SettingsMailDeviceCard = lazy(() =>
+  import("@/settings-core/src/settings-mail-device-card")
+    .then((module) => ({ default: module.SettingsMailDeviceCard as ComponentType }))
+    .catch(() => ({ default: (() => null) as ComponentType })),
+);
+
 export function SettingsOfflinePane() {
   const [usageBytes, setUsageBytes] = useState<number | null>(null);
   /** The account whose offline cache is on this device; null when there is none (or after logout). */
@@ -102,6 +109,7 @@ export function SettingsOfflinePane() {
     <>
       <Suspense fallback={null}>
         <SettingsOfflineDeviceCard />
+        <SettingsMailDeviceCard />
       </Suspense>
       {username ? (
         <SettingsPaneCard title="Storage" icon={<HardDrive aria-hidden />}>

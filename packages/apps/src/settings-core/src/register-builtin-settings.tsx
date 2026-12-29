@@ -82,6 +82,20 @@ const SettingsCalendarAvailabilitySection = lazyCard(() =>
   ),
 );
 
+/** Settings → Mail loads its form with the panel, not with the app shell (bundle-size budget). */
+const SettingsMailAccountPane = lazy(() =>
+  import("@/settings-core/src/settings-mail-account-pane").then((module) => ({
+    default: module.SettingsMailAccountPane,
+  })),
+);
+
+/** Mail's device preferences and image senders, under the mailboxes; loaded with the panel. */
+const SettingsMailPane = lazy(() =>
+  import("@/settings-core/src/settings-mail-pane").then((module) => ({
+    default: module.SettingsMailPane,
+  })),
+);
+
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 export function registerBuiltinSettings(): void {
   if (!markBuiltinSettingsRegistered()) return;
@@ -179,6 +193,15 @@ export function registerBuiltinSettings(): void {
     icon: <FileText className="size-3.5" />,
     group: "apps",
     appId: "docs",
+  });
+  registerPanel({
+    id: "mail",
+    label: "Mail",
+    description: "Your mailbox and the mailboxes of the Teams you manage",
+    icon: <Mail className="size-3.5" />,
+    group: "apps",
+    appId: "mail",
+    needsSettingsApi: true,
   });
   registerPanel({
     id: "meet",
@@ -301,6 +324,31 @@ export function registerBuiltinSettings(): void {
     forCollaborators: true,
     panelIds: ["docs"],
     render: () => <SettingsDocsPane />,
+  });
+  registerSlice({
+    id: "mail-accounts",
+    panelIds: ["mail"],
+    render: (props) => (
+      <Suspense fallback={null}>
+        <SettingsMailAccountPane
+          groups={props.memberships}
+          user={{
+            displayName: props.profile.displayNameForm.getValues("displayName"),
+            email: props.profile.email,
+            username: props.profile.username,
+          }}
+        />
+      </Suspense>
+    ),
+  });
+  registerSlice({
+    id: "mail-device",
+    panelIds: ["mail"],
+    render: () => (
+      <Suspense fallback={null}>
+        <SettingsMailPane continued />
+      </Suspense>
+    ),
   });
   registerSlice({
     id: "meet-device",

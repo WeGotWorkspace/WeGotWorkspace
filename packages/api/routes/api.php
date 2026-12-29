@@ -62,6 +62,9 @@ use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
+use App\Http\Controllers\Api\V1\Mail\MailAccountController;
+use App\Http\Controllers\Api\V1\Mail\MailImageController;
+use App\Http\Controllers\Api\V1\Mail\MailImageSendersController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -92,6 +95,7 @@ use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
@@ -291,7 +295,31 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
+    // The caller's own IMAP and SMTP account for Mail (#401).
+    Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
+    Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
+    Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::post('mail/account/discover', [MailAccountController::class, 'discover'])->middleware('wgw.not-external');
+    Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder'])->middleware('wgw.not-external');
+    Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Senders whose remote images this user always loads ("Always from this sender").
+    Route::get('mail/image-senders', [MailImageSendersController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('mail/image-senders', [MailImageSendersController::class, 'store'])->middleware('wgw.not-external');
+    Route::delete('mail/image-senders/{senderId}', [MailImageSendersController::class, 'destroy'])->middleware('wgw.not-external');
+    // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
+    Route::get('mail/images', [MailImageController::class, 'show'])
+        ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
     // Team rosters and member writes are JMAP since #3227 (Team/*, TeamCandidate/*).
+    Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+'])
+        ->group(function (): void {
+            // The Team's mail account (#401): Team admins only.
+            Route::get('mail/account', [MailAccountController::class, 'show']);
+            Route::put('mail/account', [MailAccountController::class, 'update']);
+            Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::post('mail/account/discover', [MailAccountController::class, 'discover']);
+            Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
+            Route::delete('mail/account', [MailAccountController::class, 'destroy']);
+        });
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);
     Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');

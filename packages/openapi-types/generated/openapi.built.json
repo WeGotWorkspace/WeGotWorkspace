@@ -17938,6 +17938,419 @@
                 },
                 "additionalProperties": false
             },
+            "MailAccountServer": {
+                "type": "object",
+                "required": [
+                    "host",
+                    "port",
+                    "security",
+                    "username"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "host": {
+                        "type": "string"
+                    },
+                    "port": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65535
+                    },
+                    "security": {
+                        "type": "string",
+                        "enum": [
+                            "ssl",
+                            "starttls"
+                        ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Login name. For SMTP, null means the IMAP login."
+                    }
+                }
+            },
+            "MailAccount": {
+                "type": "object",
+                "required": [
+                    "accountId",
+                    "kind",
+                    "teamSlug",
+                    "name",
+                    "email",
+                    "imap",
+                    "smtp",
+                    "passwordSet",
+                    "smtpPasswordSet",
+                    "status",
+                    "lastError",
+                    "lastFetchedAt",
+                    "driveFolder"
+                ],
+                "additionalProperties": false,
+                "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
+                "properties": {
+                    "accountId": {
+                        "type": "string",
+                        "pattern": "^mail-[a-z0-9]{10}$",
+                        "description": "The JMAP account id of this mailbox."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "personal",
+                            "team"
+                        ]
+                    },
+                    "teamSlug": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name shown as the sender."
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Sender address."
+                    },
+                    "imap": {
+                        "$ref": "#/components/schemas/MailAccountServer"
+                    },
+                    "smtp": {
+                        "$ref": "#/components/schemas/MailAccountServer"
+                    },
+                    "passwordSet": {
+                        "type": "boolean"
+                    },
+                    "smtpPasswordSet": {
+                        "type": "boolean",
+                        "description": "A separate password for the outgoing server is stored; without one, the incoming password signs in."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ok",
+                            "needs_attention"
+                        ],
+                        "description": "`needs_attention` after a login failed; fetching stops until a save or test succeeds."
+                    },
+                    "lastError": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lastFetchedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "driveFolder": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MailAccountDriveFolder"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Where Save to Drive puts attachments by default; null means \"Mail attachments\"."
+                    }
+                }
+            },
+            "MailAccountDriveFolder": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "path"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "FileNode id of the folder."
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Its path inside the mailbox's Drive, as \"Projects / Receipts\"; empty for the top."
+                    }
+                }
+            },
+            "MailAccountDriveFolderUpdate": {
+                "type": "object",
+                "required": [
+                    "folderId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "folderId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64,
+                        "description": "A folder in the mailbox's own Drive, or null for \"Mail attachments\"."
+                    }
+                }
+            },
+            "MailAccountState": {
+                "type": "object",
+                "required": [
+                    "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "account": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MailAccount"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                }
+            },
+            "MailAccountServerUpdate": {
+                "type": "object",
+                "required": [
+                    "host",
+                    "security"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "host": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "port": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 65535,
+                        "description": "IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls."
+                    },
+                    "security": {
+                        "type": "string",
+                        "enum": [
+                            "ssl",
+                            "starttls"
+                        ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 320,
+                        "description": "Required for IMAP. For SMTP, null means the IMAP login."
+                    },
+                    "password": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024,
+                        "description": "IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password."
+                    }
+                }
+            },
+            "MailAccountUpdate": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "email",
+                    "imap",
+                    "smtp"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320
+                    },
+                    "imap": {
+                        "$ref": "#/components/schemas/MailAccountServerUpdate"
+                    },
+                    "smtp": {
+                        "$ref": "#/components/schemas/MailAccountServerUpdate"
+                    }
+                }
+            },
+            "MailAccountDiscoverRequest": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "email",
+                    "password"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "Name shown as the sender."
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 1024,
+                        "description": "Used for IMAP and SMTP. Never returned or logged."
+                    },
+                    "imapHost": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 253,
+                        "description": "Step 2: the incoming server to try on 993 (SSL/TLS) and 143 (STARTTLS). Goes with smtpHost."
+                    },
+                    "smtpHost": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 253,
+                        "description": "Step 2: the outgoing server to try on 465 (SSL/TLS) and 587 (STARTTLS). Goes with imapHost."
+                    }
+                }
+            },
+            "MailAccountDiscoveryServer": {
+                "type": "object",
+                "required": [
+                    "host",
+                    "port",
+                    "security",
+                    "username"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "host": {
+                        "type": "string"
+                    },
+                    "port": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65535
+                    },
+                    "security": {
+                        "type": "string",
+                        "enum": [
+                            "ssl",
+                            "starttls"
+                        ]
+                    },
+                    "username": {
+                        "type": "string"
+                    }
+                }
+            },
+            "MailAccountDiscovery": {
+                "type": "object",
+                "required": [
+                    "outcome",
+                    "account",
+                    "provider",
+                    "suggestion"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "connected",
+                            "auth_failed",
+                            "app_password",
+                            "not_found",
+                            "not_supported"
+                        ],
+                        "description": "`connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next. `notSupported`: the provider takes no password over IMAP (Microsoft: Outlook.com, Hotmail, Live, Microsoft 365); the password was not sent."
+                    },
+                    "account": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MailAccount"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "provider": {
+                        "oneOf": [
+                            {
+                                "type": "object",
+                                "required": [
+                                    "name",
+                                    "helpUrl"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "helpUrl": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Set for `appPassword`: where the provider explains app passwords."
+                    },
+                    "suggestion": {
+                        "type": "object",
+                        "required": [
+                            "imap",
+                            "smtp"
+                        ],
+                        "additionalProperties": false,
+                        "description": "The servers that were found or are the best guess, to prefill the next step.",
+                        "properties": {
+                            "imap": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/MailAccountDiscoveryServer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "smtp": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/MailAccountDiscoveryServer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            },
             "TeamsAccountCapability": {
                 "type": "object",
                 "description": "Account object of the vendor capability `urn:wgw:jmap:teams` (#3227): Team/get|changes|set and TeamCandidate/query|queryChanges|get. Not in an external user's session.",
@@ -22897,7 +23310,7 @@
                         "name": "types",
                         "in": "path",
                         "required": true,
-                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Team. Unknown names are ignored.",
+                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, Team. Unknown names are ignored.",
                         "schema": {
                             "type": "string",
                             "maxLength": 512,
@@ -34919,6 +35332,1003 @@
                 "x-wgw-access": "user",
                 "x-wgw-cli": false
             }
+        },
+        "/mail/account": {
+            "get": {
+                "operationId": "getMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Read my mail account",
+                "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "updateMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Connect or change my mail account",
+                "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "422": {
+                        "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Disconnect my mail account",
+                "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "204": {
+                        "description": "Disconnected (also when none was connected)"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    }
+                }
+            }
+        },
+        "/mail/image-senders": {
+            "get": {
+                "operationId": "listMailImageSenders",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "List the senders whose remote images always load",
+                "description": "The caller's own list for \"Always from this sender\" (#401), for every mailbox they read, sorted by address. Images still go through the image proxy.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The list.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "list"
+                                    ],
+                                    "properties": {
+                                        "list": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "required": [
+                                                    "id",
+                                                    "address"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "address": {
+                                                        "type": "string",
+                                                        "format": "email"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "addMailImageSender",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Always load remote images from a sender",
+                "description": "Adds an address to the caller's list, stored lower-case. Adding one already on the list answers that row. At most 1000 senders.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "address"
+                                ],
+                                "properties": {
+                                    "address": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 255
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The sender's row.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "id",
+                                        "address"
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "address": {
+                                            "type": "string",
+                                            "format": "email"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "description": "`code` is `invalidProperties` (not an email address) or `limit_reached` (1000 senders already).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/mail/image-senders/{senderId}": {
+            "delete": {
+                "operationId": "deleteMailImageSender",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Stop always loading remote images from a sender",
+                "description": "Removes a row of the caller's list by id, so no address is in the URL. An id that is not the caller's, or already gone, answers the same.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "senderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Not on the caller's list any more."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    }
+                }
+            }
+        },
+        "/mail/images": {
+            "get": {
+                "operationId": "getMailImage",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Read a remote image of a message through the image proxy",
+                "description": "A remote image an HTML message shows (#401), fetched by the server so the sender never sees the reader. Only URLs the server signed for this user in Email/get (`remoteImages`) are fetched, so it is not an open proxy. Fetches go to public addresses only (DNS pinned, every redirect checked, at most 3), http(s) on ports 80 and 443, 5 MB at most; only PNG, JPEG, GIF, WebP and ICO by their bytes (SVG is refused). One disk cache is shared by all users, fresh for the sender's Cache-Control clamped to 1-30 days and revalidated after; a failure is remembered for 10 minutes.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048
+                        },
+                        "description": "The image URL as Email/get listed it."
+                    },
+                    {
+                        "name": "sig",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Its signature for this user from Email/get `remoteImages`."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The image bytes. The type comes from checking the bytes, never from the outside server.",
+                        "headers": {
+                            "X-Content-Type-Options": {
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "nosniff"
+                                    ]
+                                }
+                            },
+                            "Content-Security-Policy": {
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "default-src 'none'; sandbox"
+                                    ]
+                                }
+                            },
+                            "Cache-Control": {
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "immutable, max-age=2592000, private"
+                                    ]
+                                }
+                            }
+                        },
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/gif": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/x-icon": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/mail/account/drive-folder": {
+            "put": {
+                "operationId": "updateMailAccountDriveFolder",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Choose the Drive folder for my mailbox's attachments",
+                "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Not a folder id, or not a folder the caller sees",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "description": "The folder is outside the mailbox's own Drive",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No mail account is connected",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/mail/account/test": {
+            "post": {
+                "operationId": "testMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Test my mail account",
+                "description": "Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "description": "No mail account is connected",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A server refused the login",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/mail/account/discover": {
+            "post": {
+                "operationId": "discoverMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Find and connect my mail account",
+                "description": "Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountDiscoverRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What discovery found; the account when connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountDiscovery"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "429": {
+                        "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/teams/{teamSlug}/mail/account": {
+            "get": {
+                "operationId": "getTeamMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Read the Team's mail account",
+                "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "teamSlug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "updateTeamMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Connect or change the Team's mail account",
+                "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "422": {
+                        "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "teamSlug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            },
+            "delete": {
+                "operationId": "deleteTeamMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Disconnect the Team's mail account",
+                "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "204": {
+                        "description": "Disconnected (also when none was connected)"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "teamSlug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            }
+        },
+        "/teams/{teamSlug}/mail/account/drive-folder": {
+            "put": {
+                "operationId": "updateTeamMailAccountDriveFolder",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Choose the Drive folder for the Team mailbox's attachments",
+                "description": "Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default \"Mail attachments\". A folder later deleted or moved out of that Drive no longer counts. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "parameters": [
+                    {
+                        "name": "teamSlug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountDriveFolderUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Not a folder id, or not a folder the caller sees",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "description": "The folder is outside the mailbox's own Drive",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No mail account is connected, or not a Team the caller manages",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/teams/{teamSlug}/mail/account/test": {
+            "post": {
+                "operationId": "testTeamMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Test the Team's mail account",
+                "description": "Logs in again with the stored settings. Success clears `needs_attention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "description": "No mail account is connected",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A server refused the login",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "teamSlug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            }
+        },
+        "/teams/{teamSlug}/mail/account/discover": {
+            "post": {
+                "operationId": "discoverTeamMailAccount",
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Find and connect the Team's mail account",
+                "description": "Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountDiscoverRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What discovery found; the account when connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountDiscovery"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "description": "Unknown Team, or not a Team admin of it",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many discovery attempts in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [
+                {
+                    "name": "teamSlug",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                    }
+                }
+            ]
         }
     }
 }

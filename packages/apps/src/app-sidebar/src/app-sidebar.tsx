@@ -1,4 +1,5 @@
 import {
+  memo,
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
@@ -106,7 +107,11 @@ function AppSidebarInboxTray({
  * the rail; Settings takes its place and leaves the primary button's menu.
  * Nothing for an app without a settings panel.
  */
-function AppSidebarSettingsButton({ appId }: { appId: WorkspaceAppId }) {
+const AppSidebarSettingsButton = memo(function AppSidebarSettingsButton({
+  appId,
+}: {
+  appId: WorkspaceAppId;
+}) {
   const item = useWorkspaceAppSettingsMenuItem(appId);
   if (!item) return null;
   return (
@@ -120,7 +125,7 @@ function AppSidebarSettingsButton({ appId }: { appId: WorkspaceAppId }) {
       />
     </div>
   );
-}
+});
 
 export function AppSidebar({
   open,

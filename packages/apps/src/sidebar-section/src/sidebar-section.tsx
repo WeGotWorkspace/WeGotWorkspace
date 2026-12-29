@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
 import { ChevronDown, Eye, EyeOff, Plus } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { MenuItem, type MenuItemProps } from "@/menu-item/src/menu-item";
 import type { SidebarSectionToggleAll } from "@/sidebar-section/src/section-toggle-all";
+import { useStableMenuItems } from "@/sidebar-section/src/use-stable-menu-items";
 import { cn } from "@/lib/utils";
 import "@/ui/field-label-row.css";
 import "@/sidebar-section/src/sidebar-section.css";
@@ -30,6 +31,9 @@ function itemListKey(item: MenuItemProps, index: number): string {
   return `item-${index}`;
 }
 
+/** A row that renders again only when its props change (see `useStableMenuItems`). */
+const SidebarMenuItem = memo(MenuItem);
+
 export function SidebarSection({
   title,
   onAdd,
@@ -45,6 +49,7 @@ export function SidebarSection({
   const titleId = useId();
   const listId = useId();
   const folded = Boolean(onToggleCollapsed) && collapsed;
+  const rows = useStableMenuItems(items, itemListKey);
 
   return (
     <section
@@ -104,10 +109,10 @@ export function SidebarSection({
       <ul className="sidebar-section__list" id={listId} hidden={folded}>
         {folded
           ? null
-          : items
-            ? items.map((item, index) => (
+          : rows
+            ? rows.map((item, index) => (
                 <li key={itemListKey(item, index)}>
-                  <MenuItem {...item} />
+                  <SidebarMenuItem {...item} />
                 </li>
               ))
             : children}

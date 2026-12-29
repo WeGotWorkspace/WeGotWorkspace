@@ -9,7 +9,11 @@ export const MOBILE_BREAKPOINT_PX = 768;
 /** `matchMedia` query for viewports that should use mobile chrome (dialog, sheet, …). */
 export const MOBILE_MEDIA_QUERY = `(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`;
 
+/** No `matchMedia` (a test DOM): read as a wide screen. Every browser has it. */
+const hasMatchMedia = () => typeof window.matchMedia === "function";
+
 function subscribe(onChange: () => void) {
+  if (!hasMatchMedia()) return () => undefined;
   const mql = window.matchMedia(MOBILE_MEDIA_QUERY);
   if (typeof mql.addEventListener === "function") {
     mql.addEventListener("change", onChange);
@@ -20,6 +24,7 @@ function subscribe(onChange: () => void) {
 }
 
 function getSnapshot() {
+  if (!hasMatchMedia()) return false;
   return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
 }
 

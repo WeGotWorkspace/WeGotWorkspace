@@ -77,6 +77,11 @@ type ListItemProps = {
   text?: ReactNode;
   /** Keep the body line when `text` is empty, using `emptyText` as the placeholder (`above` only). */
   showEmptyText?: boolean;
+  /**
+   * The quiet foot line of an `above` row, as `below` rows show their subtitle: where the
+   * item lives (a mailbox's dot and name in a mixed Mail list).
+   */
+  footer?: ReactNode;
   isActive: boolean;
   isSelected: boolean;
   selectionMode: boolean;
@@ -138,6 +143,7 @@ export function ListItem({
   dateLeading,
   icons = [],
   text,
+  footer,
   showEmptyText = false,
   isActive,
   isSelected,
@@ -329,6 +335,11 @@ export function ListItem({
             {bodyContent ? (
               <div className="list-item__body" data-empty={bodyIsPlaceholder ? "true" : "false"}>
                 {bodyContent}
+              </div>
+            ) : null}
+            {footer ? (
+              <div className="list-item__meta">
+                <span className="list-item__meta-segment list-item__subtitle--below">{footer}</span>
               </div>
             ) : null}
           </>

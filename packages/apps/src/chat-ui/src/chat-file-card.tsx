@@ -1,15 +1,10 @@
 import { FileX2 } from "lucide-react";
 import { DialogCloseButton } from "@/ui/dialog-close-button";
-import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
-import { DriveTileMeta } from "@/drive-core/src/drive-browser-indicators";
-import type { DriveFile } from "@/lib/files/drive-models";
 import type { ChatFileRef } from "@/lib/models/chat-types";
-import { formatBytesCompact } from "@/lib/files/file-name-utils";
 import { chatFileHref, openChatFileInDrive } from "@/lib/files/chat-file-open";
-import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
+import { FileTileContent } from "@/drive-core/src/drive-file-tile-content";
 import { cn } from "@/lib/utils";
-import "@/drive-core/src/drive-browser.css";
 import "@/chat-ui/src/chat-file-card.css";
 
 export type ChatFileCardProps = {
@@ -22,25 +17,6 @@ export type ChatFileCardProps = {
   onRemove?: () => void;
   className?: string;
 };
-
-/** What the Drive tile needs to draw an open file: its name, kind and size, nothing else. */
-function asDriveFile(file: Extract<ChatFileRef, { state: "open" }>): DriveFile {
-  return {
-    id: file.nodeId,
-    nodeId: file.nodeId,
-    title: file.name,
-    kind: chatFileKindFromName(file.name),
-    size: formatBytesCompact(file.size),
-    parent: "",
-    category: "",
-    date: "",
-    excerpt: "",
-    body: [],
-    notebook: "",
-    tags: [],
-    wordCount: 0,
-  };
-}
 
 /**
  * A Drive file in a message or in the composer, drawn as the Drive / Docs grid tile (suite
@@ -73,22 +49,7 @@ export function ChatFileCard({
     );
   }
 
-  const driveFile = asDriveFile(file);
-  const content = (
-    <>
-      <span className="drive-file-tile__avatar">
-        <DriveFileAvatar file={driveFile} />
-      </span>
-      <div className="drive-file-tile__footer">
-        <div className="drive-file-tile__text min-w-0 flex-1">
-          <span className="drive-file-tile__title-row">
-            <span className="drive-file-tile__title">{file.name}</span>
-          </span>
-          <DriveTileMeta file={driveFile} />
-        </div>
-      </div>
-    </>
-  );
+  const content = <FileTileContent id={file.nodeId} name={file.name} sizeBytes={file.size} />;
 
   if (onRemove) {
     // The close button sits in the tile's top right corner; the tile keeps room for it.

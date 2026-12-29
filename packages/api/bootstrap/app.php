@@ -76,6 +76,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:notify:due-alarms')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:notify:vapid-sweep')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:calendar:imip-poll')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:fetch')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:due')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:rtc:prune')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
         $schedule->command('wgw:cache:prune-expired')->hourly()->withoutOverlapping();
