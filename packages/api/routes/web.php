@@ -52,6 +52,15 @@ foreach (['caldav', 'carddav'] as $davDiscoveryService) {
 // MCP OAuth discovery (RFC 8414 / 9728) is at the origin root: /.well-known/oauth-*.
 // Deployments that mount Laravel only under a path must rewrite those two paths to Laravel
 // (see docs/mcp-connect.md). /mcp and /oauth/* must not fall through to SabreDAV.
+// No session either: UI files and WebDAV never read it. Before install the root
+// service worker precaches /assets/* through here while the wizard runs; with a
+// session each of those requests wrote back a stale copy of the installer's file
+// session without its lock and could undo the database step (#3115).
 Route::match($wgwFrontMethods, '/{path?}', WgwFrontController::class)
     ->where('path', '(?!api(?:/|$)|v\d+(?:/|$)|mcp(?:/|$)|oauth(?:/|$)|oidc(?:/|$)|\.well-known/(?:oauth-(?:authorization-server|protected-resource)(?:/|$)|openid-configuration$)).*')
+    ->withoutMiddleware([
+        StartSession::class,
+        ShareErrorsFromSession::class,
+        ValidateCsrfToken::class,
+    ])
     ->name('wgw.front');

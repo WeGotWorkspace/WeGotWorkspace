@@ -61,7 +61,7 @@ final class ProjectFolderTest extends WgwDatabaseTestCase
         $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md', null, null, WriteKind::Discovered);
         $this->assertNotNull($file);
 
-        $patched = $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch'])->assertOk()->json();
+        $patched = $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Big launch'])->assertOk()->json();
 
         $this->assertSame($project['resources']['driveFolderId'], $patched['resources']['driveFolderId']);
         $this->assertSame('/groups/t1/Big launch', $patched['resources']['driveFolderPath']);
@@ -109,7 +109,7 @@ final class ProjectFolderTest extends WgwDatabaseTestCase
     {
         $default = $this->listProjects('dave')->assertOk()->json('list.0');
 
-        $patched = $this->asUser('bob')->patchJson('/api/v1/projects/'.$default['id'], ['name' => 'Everything'])->assertOk()->json();
+        $patched = $this->asUser('bob')->projects()->patch($default['id'], ['name' => 'Everything'])->assertOk()->json();
 
         $this->assertSame($default['resources']['driveFolderId'], $patched['resources']['driveFolderId']);
         $this->assertSame('/groups/t1/Everything', $patched['resources']['driveFolderPath']);

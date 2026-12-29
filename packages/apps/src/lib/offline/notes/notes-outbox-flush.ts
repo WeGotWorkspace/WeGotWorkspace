@@ -160,7 +160,7 @@ function settleSentNoteUpsert(
   });
 }
 
-/** Metadata-only REST upsert — no `body`; starred is routed to `/notes/items/{id}/star`. */
+/** Metadata-only upsert (`Note/set`) — no `body`; `starred` rides in the same update. */
 function noteMetadataUpsertRequest(
   noteId: string,
   metadata: NoteUpsertMetadata,

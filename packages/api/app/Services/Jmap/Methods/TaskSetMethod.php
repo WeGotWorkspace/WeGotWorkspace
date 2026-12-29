@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Methods;
 
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\JmapMethodException;
+use App\Services\Jmap\Methods\Concerns\ReadsIfMatchArgument;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 use App\Services\Tasks\JmapTaskWriter;
 use App\Services\Tasks\TaskListRepository;
@@ -21,6 +21,7 @@ use App\Services\Tasks\TaskListRepository;
  */
 final class TaskSetMethod implements JmapMethodInterface
 {
+    use ReadsIfMatchArgument;
     use ValidatesSetArguments;
 
     public function __construct(
@@ -33,7 +34,7 @@ final class TaskSetMethod implements JmapMethodInterface
         $oldState = $this->taskLists->jmapState($username);
         $this->guardIfInState($args, $oldState);
         [$create, $update, $destroy] = $this->setOperations($args);
-        $ifMatch = self::ifMatch($args['wgw:ifMatch'] ?? null);
+        $ifMatch = self::ifMatchArgument($args['wgw:ifMatch'] ?? null, 'task');
 
         $result = ['created' => [], 'updated' => [], 'destroyed' => [], 'notCreated' => [], 'notUpdated' => [], 'notDestroyed' => []];
         foreach ($create as $creationId => $task) {
@@ -84,33 +85,6 @@ final class TaskSetMethod implements JmapMethodInterface
         } else {
             $result[$not][$key] = $error;
         }
-    }
-
-    /**
-     * `wgw:ifMatch`: a map of task id to the etag the client last read.
-     *
-     * @return array<string, string>
-     */
-    private static function ifMatch(mixed $raw): array
-    {
-        if ($raw === null) {
-            return [];
-        }
-        if (! is_array($raw) || ($raw !== [] && array_is_list($raw))) {
-            throw new JmapMethodException('invalidArguments', 'wgw:ifMatch must map task ids to etags.');
-        }
-        if (count($raw) > JmapCapabilities::MAX_OBJECTS_IN_SET) {
-            throw new JmapMethodException('requestTooLarge', 'wgw:ifMatch exceeds maxObjectsInSet.');
-        }
-        $etags = [];
-        foreach ($raw as $taskId => $etag) {
-            if (! is_string($etag) || trim($etag) === '') {
-                throw new JmapMethodException('invalidArguments', 'wgw:ifMatch must map task ids to etags.');
-            }
-            $etags[(string) $taskId] = $etag;
-        }
-
-        return $etags;
     }
 
     /** @return array<string, mixed> */

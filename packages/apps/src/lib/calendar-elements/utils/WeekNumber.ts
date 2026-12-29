@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { WeekdayNumber } from "../types/Weekday.js";
 
 /** Week-start-aligned day on or before `date` (same alignment as the calendar views). */

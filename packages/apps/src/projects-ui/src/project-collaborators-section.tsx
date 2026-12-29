@@ -43,7 +43,7 @@ export function ProjectCollaboratorsSection({ projectId }: ProjectCollaboratorsS
   const rows = useMemo<GuestInviteRow[]>(
     () =>
       list.map((person) => ({
-        key: person.username,
+        key: person.id,
         name: person.displayName,
         // Until they sign in, an invited guest's name is the address they were invited at.
         subtitle:
@@ -54,7 +54,7 @@ export function ProjectCollaboratorsSection({ projectId }: ProjectCollaboratorsS
         email: person.email ?? undefined,
         onRemove: async () => {
           try {
-            await removeProjectCollaborator(projectId, person.username);
+            await removeProjectCollaborator(person.id);
             await reload();
             return true;
           } catch (cause) {
@@ -63,7 +63,7 @@ export function ProjectCollaboratorsSection({ projectId }: ProjectCollaboratorsS
           }
         },
       })),
-    [fail, list, projectId, reload],
+    [fail, list, reload],
   );
 
   return (

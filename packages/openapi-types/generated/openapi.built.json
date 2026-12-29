@@ -1589,55 +1589,29 @@
                     "$ref": "#/components/schemas/SettingsUserGroup"
                 }
             },
-            "SettingsStateResponse": {
-                "type": "object",
-                "properties": {
-                    "user": {
-                        "$ref": "#/components/schemas/SettingsUserProfile"
-                    },
-                    "groups": {
-                        "$ref": "#/components/schemas/SettingsUserGroupList"
-                    },
-                    "isAdmin": {
-                        "type": "boolean",
-                        "description": "Whether the caller is an organization admin. Admin is a role per user, not membership of a Team."
-                    },
-                    "logoutUrl": {
-                        "type": "string"
-                    },
-                    "mcpEnabled": {
-                        "type": "boolean",
-                        "description": "Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs."
-                    },
-                    "mfa": {
-                        "$ref": "#/components/schemas/MfaStatus"
-                    }
-                },
-                "required": [
-                    "user",
-                    "groups",
-                    "isAdmin",
-                    "logoutUrl",
-                    "mcpEnabled",
-                    "mfa"
-                ]
-            },
             "SettingsProfileRequest": {
                 "type": "object",
+                "description": "The update of `singleton` in `UserSettings/set` (urn:wgw:jmap:settings, #3221). Every property is optional; another property is refused with the SetError `invalidProperties`. `password` and `currentPassword` are write-only. A new email or password needs `currentPassword`: a wrong one is the SetError `forbidden` with `code: current_password_invalid`, and past the sign-in rate limit the SetError is `rateLimit` with `retryAfter` in seconds. A new password signs out every session. Invited guests get `forbidden`.",
                 "properties": {
                     "displayName": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255
                     },
                     "email": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255
                     },
                     "password": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 10,
+                        "maxLength": 4096,
+                        "writeOnly": true
                     },
                     "currentPassword": {
                         "type": "string",
                         "maxLength": 4096,
-                        "description": "Current password. Required when password or email is changed."
+                        "description": "Current password. Required when password or email is changed.",
+                        "writeOnly": true
                     }
                 },
                 "example": {
@@ -9423,7 +9397,7 @@
                 "properties": {
                     "capabilities": {
                         "type": "object",
-                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:admin` (instance administration) is an empty object here and in accountCapabilities, and only an admin's Session has it; a member naming it in `using` gets unknownCapability, and every admin method checks the role again (forbidden). Its types (#3231): AdminSettings, AdminSecurityPolicy and AdminStorage (one object `singleton` each; AdminSecurityPolicy/impact previews a policy), AdminJob (`update` and `search_reindex`, progress on push), AdminBackup (downloaded through a download ticket) and the method AdminMailDelivery/test; schemas AdminSettings, AdminSettingsUpdate, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and AdminMailDeliveryTestResponse. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent.",
+                        "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: \"UserSettings\" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. The vendor capability `urn:wgw:jmap:admin` (instance administration) is an empty object here and in accountCapabilities, and only an admin's Session has it; a member naming it in `using` gets unknownCapability, and every admin method checks the role again (forbidden). Its types (#3231): AdminSettings, AdminSecurityPolicy and AdminStorage (one object `singleton` each; AdminSecurityPolicy/impact previews a policy), AdminJob (`update` and `search_reindex`, progress on push), AdminBackup (downloaded through a download ticket) and the method AdminMailDelivery/test; schemas AdminSettings, AdminSettingsUpdate, AdminSecurityPolicy, AdminStorage, AdminJob, AdminBackup and AdminMailDeliveryTestResponse. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent",
                         "additionalProperties": {
                             "type": "object"
                         }
@@ -13883,7 +13857,7 @@
             },
             "SettingsAppPasswordCreateRequest": {
                 "type": "object",
-                "description": "Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.",
+                "description": "Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `UserSettings/get` → `mfa.enabled` says which.",
                 "required": [
                     "name"
                 ],
@@ -14062,7 +14036,7 @@
             },
             "Project": {
                 "type": "object",
-                "description": "A Project of one of the caller's Teams: a calendar, task list, notebook, chat channel and Drive folder. Access is Team membership.",
+                "description": "The JMAP `Project` object (urn:wgw:jmap:projects, #3226): a Project of one of the caller's Teams, or one they collaborate on from outside (#2841), bundling a calendar, task list, notebook, chat channel and Drive folder. Read with Project/get and Project/query; changed with Project/set (`archived` archives and unarchives, destroy purges an archived Project). Access is Team membership; writes need the team-admin role.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -14166,7 +14140,7 @@
             },
             "ProjectPatchRequest": {
                 "type": "object",
-                "description": "Name and color are written through to the Project's calendar, task list, notebook and channel. Slugs, uris and ids stay.",
+                "description": "A Project/set update. Name and color are written through to the Project's calendar, task list, notebook and channel; slugs, uris and ids stay. `archived` archives or unarchives the Project.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -14175,6 +14149,9 @@
                     },
                     "color": {
                         "type": "string"
+                    },
+                    "archived": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -16240,8 +16217,15 @@
             },
             "ProjectCollaborator": {
                 "type": "object",
-                "description": "A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name.",
+                "description": "The JMAP `ProjectCollaborator` object (#3226): a person from outside the organization who works on one Project (#2841). Members of the Project's Team read it (ProjectCollaborator/get, /query by `projectId`); its team admins add and remove it (ProjectCollaborator/set). The app shows the external marker on this name.",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "`c` and the grant row id. A removed and re-added collaborator gets a new id."
+                    },
+                    "projectId": {
+                        "type": "string"
+                    },
                     "username": {
                         "type": "string",
                         "description": "The `gst-` or `fed-` username."
@@ -16284,6 +16268,8 @@
                     }
                 },
                 "required": [
+                    "id",
+                    "projectId",
                     "username",
                     "displayName",
                     "origin",
@@ -16309,8 +16295,11 @@
             },
             "ProjectCollaboratorAddRequest": {
                 "type": "object",
-                "description": "Exactly one of `email` and `username`.",
+                "description": "A ProjectCollaborator/set create: `projectId` and exactly one of `email` and `username`. The created object also carries `invitationMailed`.",
                 "properties": {
+                    "projectId": {
+                        "type": "string"
+                    },
                     "email": {
                         "type": "string",
                         "format": "email",
@@ -16325,7 +16314,10 @@
                         "type": "string",
                         "description": "An existing guest (`gst-`) or federated user (`fed-`)."
                     }
-                }
+                },
+                "required": [
+                    "projectId"
+                ]
             },
             "ProjectCollaboratorAdded": {
                 "type": "object",
@@ -16346,6 +16338,10 @@
             "ProjectPerson": {
                 "type": "object",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "The username, like TeamMember/get."
+                    },
                     "username": {
                         "type": "string"
                     },
@@ -16372,7 +16368,8 @@
                     "displayName",
                     "email",
                     "origin"
-                ]
+                ],
+                "description": "The JMAP `ProjectPerson` object (#3226): someone a picker inside one Project's items offers, a member of its Team or one of its collaborators. Read with ProjectPerson/get and the argument `projectId`."
             },
             "ProjectPeopleList": {
                 "type": "object",
@@ -17618,29 +17615,6 @@
                     }
                 }
             },
-            "WorkspaceStateResponse": {
-                "type": "object",
-                "required": [
-                    "username",
-                    "isAdmin",
-                    "availability"
-                ],
-                "properties": {
-                    "username": {
-                        "type": "string"
-                    },
-                    "isAdmin": {
-                        "type": "boolean"
-                    },
-                    "availability": {
-                        "type": "object",
-                        "description": "Which apps are on for this workspace.",
-                        "additionalProperties": {
-                            "type": "boolean"
-                        }
-                    }
-                }
-            },
             "CalendarEventImportFailed": {
                 "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
                 "allOf": [
@@ -18401,6 +18375,67 @@
                     }
                 }
             },
+            "SettingsUserSettings": {
+                "type": "object",
+                "description": "The JMAP `UserSettings` object (vendor capability `urn:wgw:jmap:settings`, #3221): the caller's own profile and account settings, one object per account with the id `singleton`. Read with `UserSettings/get`, followed with `UserSettings/changes` and the push type `UserSettings`, written with `UserSettings/set` (body `SettingsProfileRequest` as the update of `singleton`). Replaces `GET /settings/state` and `PUT /settings/profile`.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "singleton"
+                        ]
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "description": "The display name, or the username when none is set."
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Empty when none is set."
+                    },
+                    "origin": {
+                        "type": "string",
+                        "description": "Where the account comes from: `local`, `federated` or `guest` (an invited guest, Epic #2840)."
+                    },
+                    "projectCollaborator": {
+                        "type": "boolean",
+                        "description": "An invited guest who works on at least one Project: that one keeps an offline copy (#2841)."
+                    },
+                    "groups": {
+                        "$ref": "#/components/schemas/SettingsUserGroupList"
+                    },
+                    "isAdmin": {
+                        "type": "boolean",
+                        "description": "Whether the caller is an organization admin. Admin is a role per user, not membership of a Team."
+                    },
+                    "logoutUrl": {
+                        "type": "string"
+                    },
+                    "mcpEnabled": {
+                        "type": "boolean",
+                        "description": "Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs."
+                    },
+                    "mfa": {
+                        "$ref": "#/components/schemas/MfaStatus"
+                    }
+                },
+                "required": [
+                    "id",
+                    "username",
+                    "displayName",
+                    "email",
+                    "origin",
+                    "projectCollaborator",
+                    "groups",
+                    "isAdmin",
+                    "logoutUrl",
+                    "mcpEnabled",
+                    "mfa"
+                ]
+            },
             "AdminSettings": {
                 "type": "object",
                 "description": "The JMAP `AdminSettings` object (urn:wgw:jmap:admin, #3231): the instance settings the admin page edits, one object with the id `singleton`. Read with `AdminSettings/get`, followed with `AdminSettings/changes` and the push type `AdminSettings`, written with `AdminSettings/set` (update of `singleton`: schema AdminSettingsUpdate; create and destroy get the SetError `singleton`). Only an admin's Session has the capability. Replaces the settings part of `GET /admin/state`.",
@@ -19024,6 +19059,8 @@
         },
         "/me": {
             "get": {
+                "deprecated": true,
+                "description": "Deprecated for clients that keep the profile in sync: read the JMAP `UserSettings` object instead (urn:wgw:jmap:settings, #3221), which also carries `origin`, `projectCollaborator` and `mfa`, and is woken by the push type `UserSettings`. Kept as the one-request sign-in check for install and upgrade tooling and scripts.",
                 "operationId": "getMe",
                 "tags": [
                     "Auth"
@@ -19096,98 +19133,11 @@
                 "x-wgw-access": "admin"
             }
         },
-        "/settings/state": {
-            "get": {
-                "operationId": "getSettingsState",
-                "tags": [
-                    "Settings"
-                ],
-                "summary": "User settings aggregate state",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Settings state",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/SettingsStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "user"
-            }
-        },
-        "/settings/profile": {
-            "put": {
-                "operationId": "updateSettingsProfile",
-                "tags": [
-                    "Settings"
-                ],
-                "summary": "Update profile details for current user",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": false,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/SettingsProfileRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Updated settings state",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/SettingsStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
-                    }
-                },
-                "x-wgw-access": "user"
-            }
-        },
         "/notes/items": {
             "get": {
                 "operationId": "listNotesItems",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -19262,11 +19212,12 @@
             },
             "post": {
                 "operationId": "createNotesItem",
+                "deprecated": true,
                 "tags": [
                     "Notes"
                 ],
                 "summary": "Create a note",
-                "description": "Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.",
+                "description": "Deprecated: The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it. Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -19328,6 +19279,8 @@
         "/notes/notebooks": {
             "get": {
                 "operationId": "listNotesNotebooks",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -19359,6 +19312,8 @@
             },
             "post": {
                 "operationId": "createNotesNotebook",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -21652,39 +21607,6 @@
                 "x-wgw-access": "user"
             }
         },
-        "/workspace/state": {
-            "get": {
-                "operationId": "getWorkspaceState",
-                "tags": [
-                    "Workspace"
-                ],
-                "summary": "Workspace bootstrap",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/WorkspaceStateResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                },
-                "x-wgw-access": "user"
-            }
-        },
         "/contacts/cards/import": {
             "post": {
                 "operationId": "importContactsCards",
@@ -22625,7 +22547,7 @@
                     "JMAP"
                 ],
                 "summary": "JMAP Session resource",
-                "description": "RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
+                "description": "RFC 8620 §2 Session resource for the JMAP envelope (calendars, contacts, filenode, and the vendor `urn:wgw:jmap:notes` / `urn:wgw:jmap:chat` / `urn:wgw:jmap:projects` envelopes). One account per authenticated principal (accountId = username); all URLs absolute; session-level domain capabilities are empty objects (draft-ietf-jmap-calendars-27 §1.5.1, RFC 9610 §1.3) with per-account objects in accountCapabilities; feature-gated-off domains are absent. A guest (share-link session) gets the Session of its guest upload account instead (#1715): one account `guest-{32 hex}` rooted at the shared folder, only the core, filenode, blob-assembly, and filenode-version-check capabilities plus the methods capability (guest methods only), apiUrl /jmap/guest and uploadUrl /jmap/guest/upload/{accountId} (the download and event source templates are not served for guests). A guest whose link does not allow uploads (view, a file link, revoked, expired) gets 403 {code: \"guest_upload_forbidden\"}.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -22998,7 +22920,7 @@
                         "name": "types",
                         "in": "path",
                         "required": true,
-                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, AdminSettings, AdminSecurityPolicy, AdminJob, AdminBackup. Unknown names are ignored.",
+                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, ProjectCollaborator, MeetCall, TeamAvailability, Email, UserSettings, AdminSettings, AdminSecurityPolicy, AdminJob, AdminBackup. Unknown names are ignored.",
                         "schema": {
                             "type": "string",
                             "maxLength": 512,
@@ -23948,6 +23870,8 @@
         "/notes/notebooks/changes": {
             "get": {
                 "operationId": "listNotesNotebooksChanges",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -23993,6 +23917,8 @@
         "/notes/notebooks/{notebookId}": {
             "get": {
                 "operationId": "getNotesNotebook",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24037,6 +23963,8 @@
             },
             "patch": {
                 "operationId": "updateNotesNotebook",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24099,6 +24027,8 @@
             },
             "delete": {
                 "operationId": "deleteNotesNotebook",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24175,6 +24105,8 @@
         "/notes/items/changes": {
             "get": {
                 "operationId": "listNotesItemsChanges",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24518,6 +24450,8 @@
             },
             "patch": {
                 "operationId": "updateNotesItem",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24620,6 +24554,8 @@
             },
             "delete": {
                 "operationId": "deleteNotesItem",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24680,6 +24616,8 @@
         "/notes/items/{noteId}/star": {
             "post": {
                 "operationId": "createNotesItemStar",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24720,6 +24658,8 @@
             },
             "delete": {
                 "operationId": "deleteNotesItemStar",
+                "deprecated": true,
+                "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
                 "tags": [
                     "Notes"
                 ],
@@ -24762,6 +24702,8 @@
         "/chat/channels/changes": {
             "get": {
                 "operationId": "listChatChannelsChanges",
+                "deprecated": true,
+                "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/changes. Answers carry `Deprecation` and a `successor-version` link.",
                 "tags": [
                     "Chat"
                 ],
@@ -24808,6 +24750,8 @@
         "/chat/channels": {
             "get": {
                 "operationId": "listChatChannels",
+                "deprecated": true,
+                "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.",
                 "tags": [
                     "Chat"
                 ],
@@ -24890,6 +24834,8 @@
         "/chat/channels/{channelId}": {
             "get": {
                 "operationId": "getChatChannel",
+                "deprecated": true,
+                "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get. Answers carry `Deprecation` and a `successor-version` link.",
                 "tags": [
                     "Chat"
                 ],
@@ -25043,6 +24989,8 @@
         "/chat/channels/{channelId}/messages": {
             "get": {
                 "operationId": "listChatChannelMessages",
+                "deprecated": true,
+                "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/query (filter inChannel; a negative position reads the newest window) with ChatMessage/get. Answers carry `Deprecation` and a `successor-version` link.",
                 "tags": [
                     "Chat"
                 ],
@@ -25257,6 +25205,8 @@
         "/chat/messages/changes": {
             "get": {
                 "operationId": "listChatMessagesChanges",
+                "deprecated": true,
+                "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/changes (one state for every channel). Answers carry `Deprecation` and a `successor-version` link.",
                 "tags": [
                     "Chat"
                 ],
@@ -28733,106 +28683,6 @@
                 "x-wgw-access": "user"
             }
         },
-        "/projects": {
-            "get": {
-                "operationId": "listProjects",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "List the Projects of the caller's Teams",
-                "description": "Per Team, the default Project first, then by name. Archived Projects only with `archived=1`. Reading repairs a live Project whose calendar, task list, notebook, channel or Drive folder is gone. Every Project, the default one included, has its own folder directly under the Team Drive root.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "archived",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "0",
-                                "1"
-                            ]
-                        },
-                        "description": "`1` includes archived Projects."
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProjectListResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    }
-                }
-            },
-            "post": {
-                "operationId": "createProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Create a Project",
-                "description": "Creates the Project with a new calendar, task list, notebook and channel owned by the Team, in one transaction. A slug clash in the Team gets a `-2`, `-3` suffix. 404 when the caller is not a member of the Team; 403 `team_admin_only` for a member who is not a team admin.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ProjectCreateRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Project"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                }
-            }
-        },
         "/admin/users/{username}/mfa-resets": {
             "post": {
                 "operationId": "resetAdminUserMfa",
@@ -31730,501 +31580,6 @@
                     }
                 },
                 "x-wgw-access": "user"
-            }
-        },
-        "/projects/{projectId}": {
-            "get": {
-                "operationId": "getProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Get a Project",
-                "description": "404 for a Project of a Team the caller is not a member of, the same as for an unknown id.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Project"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
-            },
-            "patch": {
-                "operationId": "updateProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Rename or recolor a Project",
-                "description": "Writes the name and color through to the Project's collections. 403 `team_admin_only` for a member who is not a team admin; 409 `archived` for an archived Project.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ProjectPatchRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Project"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "$ref": "#/components/responses/JmapConflict"
-                    }
-                }
-            },
-            "delete": {
-                "operationId": "deleteProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Purge an archived Project",
-                "description": "Team admins of the Project's Team. Deletes the four collections, moves the Project folder to the caller's Drive trash and deletes the Project; its slug is free again. Only an archived Project: 409 `not_archived` for a live one, 409 `default_project` for the default Project. 403 for a member who is not a team admin; 404 for a caller outside the Team, an organization admin included. A purge that stopped half-way completes on retry.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Purged"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Project not found",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Not archived, or the default Project",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                }
-            }
-        },
-        "/projects/{projectId}/archive": {
-            "post": {
-                "operationId": "archiveProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Archive a Project",
-                "description": "The four collections disappear for everyone, sharees included, and the Project folder moves to a server-owned tree with its node ids. The slug stays reserved. Archiving an archived Project changes nothing. 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Project"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "$ref": "#/components/responses/JmapConflict"
-                    }
-                }
-            }
-        },
-        "/projects/{projectId}/unarchive": {
-            "post": {
-                "operationId": "unarchiveProject",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Unarchive a Project",
-                "description": "The collections come back with the same ids, and the folder moves back with the same node ids and grants (a suffix when its name was taken meanwhile). 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Project"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "$ref": "#/components/responses/JmapConflict"
-                    }
-                }
-            }
-        },
-        "/projects/{projectId}/people": {
-            "get": {
-                "operationId": "listProjectPeople",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "List the people inside a Project",
-                "description": "Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProjectPeopleList"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
-            }
-        },
-        "/projects/{projectId}/collaborators": {
-            "get": {
-                "operationId": "listProjectCollaborators",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "List the Project's collaborators from outside",
-                "description": "People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProjectCollaboratorList"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
-            },
-            "post": {
-                "operationId": "addProjectCollaborator",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Add a collaborator from outside",
-                "description": "A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ProjectCollaboratorAddRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProjectCollaboratorAdded"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/JmapBadRequest"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    },
-                    "409": {
-                        "$ref": "#/components/responses/JmapConflict"
-                    },
-                    "429": {
-                        "description": "Too many invitation mails (`throttled`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ProblemDetails"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/projects/{projectId}/collaborators/{username}": {
-            "delete": {
-                "operationId": "removeProjectCollaborator",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Remove a collaborator from outside",
-                "description": "A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "x-wgw-access": "user",
-                "parameters": [
-                    {
-                        "name": "projectId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9a-z]{26}$"
-                        }
-                    },
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Done"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/JmapForbidden"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/JmapNotFound"
-                    }
-                }
             }
         },
         "/admin/groups/{groupSlug}": {

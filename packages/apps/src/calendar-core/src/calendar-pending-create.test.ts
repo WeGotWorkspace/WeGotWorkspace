@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent, CalendarEventsMap } from "@/lib/calendar-engine";
 import { emptyCalendarEventForm } from "@/calendar-core/src/calendar-editor-model";
 import {

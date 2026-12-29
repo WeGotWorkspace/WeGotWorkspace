@@ -125,21 +125,21 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /projects',
-            'POST /projects',
-            'GET /projects/{projectId}',
-            'PATCH /projects/{projectId}',
-            'POST /projects/{projectId}/archive',
-            'POST /projects/{projectId}/unarchive',
-            'DELETE /projects/{projectId}',
-            'GET /projects/{projectId}/people',
-            'GET /projects/{projectId}/collaborators',
-            'POST /projects/{projectId}/collaborators',
-            'DELETE /projects/{projectId}/collaborators/{username}',
-        ] as $operation) {
-            $exempt[$operation] = [
+            'Project/get',
+            'Project/changes',
+            'Project/query',
+            'Project/queryChanges',
+            'Project/set',
+            'ProjectCollaborator/get',
+            'ProjectCollaborator/changes',
+            'ProjectCollaborator/query',
+            'ProjectCollaborator/queryChanges',
+            'ProjectCollaborator/set',
+            'ProjectPerson/get',
+        ] as $method) {
+            $exempt[self::jmapKey($method)] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+                'why' => 'Projects of the caller\'s Teams (#817, over JMAP since #3226): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the notFound of an unknown Project or Team (JmapProjectAccessMatrixTest).',
             ];
         }
 
@@ -180,8 +180,9 @@ final class OwnershipRegistry
         $selfOnly = [
             'GET /me' => 'Returns the caller principal.',
             'GET /files/context' => 'Returns the caller drive context.',
-            'GET /settings/state' => 'Returns the caller settings.',
-            'PUT /settings/profile' => 'Updates the caller profile.',
+            'JMAP UserSettings/get' => "Returns only the caller's own singleton; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set, AccountOwnershipTest::test_user_settings_of_another_account_are_not_found).",
+            'JMAP UserSettings/changes' => "Compares the caller's own singleton only; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set).",
+            'JMAP UserSettings/set' => "Updates the caller's own singleton only; another accountId is accountNotFound and a username in the patch is invalidProperties (AccountOwnershipTest::test_user_settings_set_cannot_reach_another_account).",
             'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',
             'POST /settings/totp' => 'Starts a setup for the caller only; the username comes from the token (MfaSettingsTest).',
             'DELETE /settings/totp' => "Turns off the caller's own two-factor only, with their current code (MfaSettingsTest::test_disable_needs_a_current_code).",

@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 /** Floating UTC millis — same model as `rrule-adapter` `toUtcFloatingDate`. */
 export function plainDateTimeToUtcMs(value: Temporal.PlainDateTime): number {
