@@ -12,7 +12,8 @@ import type {
 
 /**
  * The user's incoming mailbox (Settings → Incoming email). Calendar invitation replies are its
- * first use, so the REST resource still lives under `/calendars/reply-mailbox`.
+ * first use, so the resource is the `CalendarReplyMailbox` singleton of the calendar settings
+ * over JMAP (#3228).
  */
 export type IncomingMailbox = CalendarReplyMailbox;
 export type IncomingMailboxOperations = CalendarReplyMailboxOperations;

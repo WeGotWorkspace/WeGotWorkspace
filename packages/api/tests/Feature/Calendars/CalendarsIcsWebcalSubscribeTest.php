@@ -14,12 +14,15 @@ use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Calendars\CalendarExtrasJmapClient;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\FakeHostIpResolver;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const FEED_URL = 'https://feeds.example.test/holidays.ics';
@@ -49,11 +52,11 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ]),
         ]);
 
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => 'webcal://feeds.example.test/holidays.ics',
             'name' => 'Holidays',
             'color' => '#22c55e',
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->assertSame(self::FEED_URL, $created['url']);
         $this->assertSame('Holidays', $created['name']);
@@ -62,13 +65,13 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         $this->assertNotSame('', $created['calendarId']);
         $this->assertNotNull($created['lastFetchedAt']);
 
-        $this->asBob()->getJson('/api/v1/calendars/subscriptions')
-            ->assertOk()
+        $this->subscriptionsAs('bob')->subscriptions()
+            ->assertSucceeded()
             ->assertJsonPath('list.0.id', $created['id'])
             ->assertJsonPath('list.0.calendarId', $created['calendarId']);
 
-        $this->asBob()->getJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertOk()
+        $this->subscriptionsAs('bob')->subscription($created['id'])
+            ->assertSucceeded()
             ->assertJsonPath('id', $created['id']);
 
         $calendar = $this->jmapCalendar($created['calendarId']);
@@ -88,15 +91,15 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         );
     }
 
-    public function test_invalid_ics_is_4xx_and_does_not_create_a_calendar(): void
+    public function test_invalid_ics_is_refused_and_does_not_create_a_calendar(): void
     {
         Http::fake([
             self::FEED_URL => Http::response('not a calendar', 200),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
         $this->assertSame(0, CalendarSubscription::query()->count());
         $calendars = $this->jmap([
@@ -108,21 +111,21 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
 
     public function test_rejects_non_http_schemes_and_private_targets(): void
     {
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => 'ftp://feeds.example.test/holidays.ics',
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => 'http://127.0.0.1/secret.ics',
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => 'http://169.254.169.254/latest/meta-data',
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => 'http://10.1.2.3/cal.ics',
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
         $this->assertSame(0, CalendarSubscription::query()->count());
     }
@@ -135,9 +138,9 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ]),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => 'https://feeds.example.test/redirect.ics',
-        ])->assertStatus(400);
+        ])->assertSetError('invalidProperties');
 
         $this->assertSame(0, CalendarSubscription::query()->count());
     }
@@ -148,9 +151,11 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             self::FEED_URL => Http::response(str_repeat('A', VObjectPayloadGuard::MAX_ICS_BYTES + 1), 200),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        // REST 413 is the SetError tooLarge (RFC 8620 5.3), with the REST code.
+        $refused = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertStatus(413);
+        ])->assertSetError('tooLarge');
+        $this->assertSame('payload_too_large', $refused->error()['wgw:code'] ?? null);
     }
 
     public function test_chunked_ics_without_content_length_stops_at_the_cap(): void
@@ -163,10 +168,10 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             self::FEED_URL => Http::response($body, 200),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $refused = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertStatus(413)
-            ->assertJsonPath('code', 'payload_too_large');
+        ])->assertSetError('tooLarge');
+        $this->assertSame('payload_too_large', $refused->error()['wgw:code'] ?? null);
 
         $this->assertSame(0, CalendarSubscription::query()->count());
     }
@@ -180,11 +185,10 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ]),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $refused = $this->subscriptionsAs('bob')->subscribe([
             'url' => 'https://mapped.example.test/secret.ics',
-        ])->assertStatus(400)
-            ->assertJsonPath('error', 'This URL is not allowed.')
-            ->assertJsonPath('code', 'bad_request');
+        ])->assertSetError('invalidProperties', 'This URL is not allowed.');
+        $this->assertSame('bad_request', $refused->error()['wgw:code'] ?? null);
 
         $this->assertSame(0, CalendarSubscription::query()->count());
         Http::assertNothingSent();
@@ -200,15 +204,15 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
                 ->push($this->sampleIcs('Updated keep', $keep), 200),
         ]);
 
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
             'name' => 'Feed',
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->assertCount(2, $this->jmapEvents($created['calendarId']));
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions/'.$created['id'].'/refresh')
-            ->assertOk()
+        $this->subscriptionsAs('bob')->refreshSubscription($created['id'])
+            ->assertSucceeded()
             ->assertJsonPath('id', $created['id']);
 
         $events = $this->jmapEvents($created['calendarId']);
@@ -223,9 +227,9 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         Http::fake([
             self::FEED_URL => Http::response($this->sampleIcs(), 200),
         ]);
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $response = $this->jmap([
             ['CalendarEvent/set', [
@@ -248,15 +252,15 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         Http::fake([
             self::FEED_URL => Http::response($this->sampleIcs('Holiday', 'gone-with-unsub@example.test'), 200),
         ]);
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
-        $this->asBob()->deleteJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNoContent();
+        $this->subscriptionsAs('bob')->unsubscribe($created['id'])
+            ->assertSucceeded();
 
-        $this->asBob()->getJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNotFound();
+        $this->subscriptionsAs('bob')->subscription($created['id'])
+            ->assertSetError('notFound');
         $this->assertSame(0, CalendarSubscription::query()->count());
         $this->assertSame(0, CalendarObject::query()->where('uid', 'gone-with-unsub@example.test')->count());
 
@@ -287,10 +291,10 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ),
         ]);
 
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
             'groupSlug' => 'team',
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->assertSame('ICS Holidays', $created['name']);
 
@@ -324,19 +328,19 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ]),
         ]);
 
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
             'name' => 'Team holidays',
             'groupSlug' => 'team',
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
         $this->assertTrue($this->jmapCalendar($created['calendarId'])['myRights']['mayDelete']);
 
-        $this->asBob()->deleteJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNoContent();
+        $this->subscriptionsAs('bob')->unsubscribe($created['id'])
+            ->assertSucceeded();
 
-        $this->asBob()->getJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNotFound();
+        $this->subscriptionsAs('bob')->subscription($created['id'])
+            ->assertSetError('notFound');
         $this->assertSame(0, CalendarSubscription::query()->count());
         $this->assertNull(CalendarInstance::query()->where('uri', $created['calendarId'])->first());
         $this->assertSame(0, CalendarObject::query()->where('uid', 'team-unsub@example.test')->count());
@@ -351,12 +355,11 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             ]),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $refused = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
             'groupSlug' => 'team',
-        ])->assertStatus(400)
-            ->assertJsonPath('code', 'bad_request')
-            ->assertJsonPath('error', 'The calendar feed contains no events.');
+        ])->assertSetError('invalidProperties', 'The calendar feed contains no events.');
+        $this->assertSame('bad_request', $refused->error()['wgw:code'] ?? null);
 
         $this->assertSame(0, CalendarSubscription::query()->count());
         $this->assertNull(
@@ -383,13 +386,12 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         });
 
         try {
-            $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+            $refused = $this->subscriptionsAs('bob')->subscribe([
                 'url' => self::FEED_URL,
                 'name' => 'Too Long Feed',
                 'groupSlug' => 'team',
-            ])->assertStatus(500)
-                ->assertJsonPath('code', 'server_error')
-                ->assertJsonPath('error', 'The subscription could not be saved.');
+            ])->assertSetError('serverFail', 'The subscription could not be saved.');
+            $this->assertSame('server_error', $refused->error()['wgw:code'] ?? null);
         } finally {
             $failSave = false;
         }
@@ -470,9 +472,9 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
             self::FEED_URL => Http::response($ics, 200, ['Content-Type' => 'text/calendar']),
         ]);
 
-        $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $stored = CalendarObject::query()->where('uid', $uid)->first();
         $this->assertNotNull($stored);
@@ -487,16 +489,14 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
         Http::fake([
             self::FEED_URL => Http::response($this->sampleIcs(), 200),
         ]);
-        $created = $this->asBob()->postJson('/api/v1/calendars/subscriptions', [
+        $created = $this->subscriptionsAs('bob')->subscribe([
             'url' => self::FEED_URL,
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
 
-        $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->getJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNotFound();
-        $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->deleteJson('/api/v1/calendars/subscriptions/'.$created['id'])
-            ->assertNotFound();
+        $this->subscriptionsAs('carol')->subscription($created['id'])
+            ->assertSetError('notFound');
+        $this->subscriptionsAs('carol')->unsubscribe($created['id'])
+            ->assertSetError('notFound');
         $this->assertSame(1, CalendarSubscription::query()->count());
     }
 
@@ -512,6 +512,11 @@ final class CalendarsIcsWebcalSubscribeTest extends WgwDatabaseTestCase
     private function minutelyIcs(): string
     {
         return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:minutely@example.test\r\nSUMMARY:Too fast\r\nDTSTART:20261015T100000Z\r\nDTEND:20261015T110000Z\r\nRRULE:FREQ=MINUTELY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    }
+
+    private function subscriptionsAs(string $username): CalendarExtrasJmapClient
+    {
+        return $this->calendarExtrasAs($username, $username === 'bob' ? $this->userBearerToken() : null);
     }
 
     private function asBob(): self

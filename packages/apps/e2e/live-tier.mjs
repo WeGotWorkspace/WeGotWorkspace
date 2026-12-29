@@ -198,6 +198,7 @@ export const liveTierSpecs = [
   "settings-app-passwords-push",
   "settings-calendar-availability",
   "settings-calendar-working-hours",
+  "settings-calendar-working-hours-push",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
   "settings-offline-mode",

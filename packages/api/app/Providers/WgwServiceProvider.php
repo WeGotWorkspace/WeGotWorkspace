@@ -34,7 +34,10 @@ use App\Services\Jmap\JmapRequestContext;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Jmap\Push\PushStateSource;
 use App\Services\Jmap\Push\Sources\AppPasswordsPushSource;
+use App\Services\Jmap\Push\Sources\CalendarInboxPushSource;
+use App\Services\Jmap\Push\Sources\CalendarSettingsPushSource;
 use App\Services\Jmap\Push\Sources\CalendarsPushSource;
+use App\Services\Jmap\Push\Sources\CalendarSubscriptionsPushSource;
 use App\Services\Jmap\Push\Sources\ChatPushSource;
 use App\Services\Jmap\Push\Sources\ContactsPushSource;
 use App\Services\Jmap\Push\Sources\DevicesPushSource;
@@ -104,6 +107,9 @@ final class WgwServiceProvider extends ServiceProvider
         DevicesPushSource::class,
         McpGrantsPushSource::class,
         SettingsPushSource::class,
+        CalendarInboxPushSource::class,
+        CalendarSubscriptionsPushSource::class,
+        CalendarSettingsPushSource::class,
     ];
 
     public function register(): void

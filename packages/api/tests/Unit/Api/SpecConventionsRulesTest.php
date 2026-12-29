@@ -345,8 +345,8 @@ final class SpecConventionsRulesTest extends TestCase
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
     {
         $violations = $this->check([
-            '/calendars/working-hours' => ['get' => [
-                'operationId' => 'getWorkingHours',
+            '/admin/storage' => ['get' => [
+                'operationId' => 'getAdminStorage',
                 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
                     'days' => ['type' => 'array', 'items' => ['type' => 'object']],
                     'theme' => ['type' => 'string'],

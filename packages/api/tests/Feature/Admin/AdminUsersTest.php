@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use Tests\Support\AdminTestFixtures;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminUsersTest extends WgwDatabaseTestCase
 {
     use AdminTestFixtures;
+    use CalendarExtrasOverJmap;
 
     protected function setUp(): void
     {
@@ -101,7 +103,7 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $create();
         $link = '/api/v1/calendars/availability/public-link';
         $dave = $login();
-        $this->withBearer($dave)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->calendarExtrasAs('dave', $dave)->updateSetting('AvailabilitySettings', ['enabled' => true])->assertSucceeded();
         $url = $this->withBearer($dave)->postJson($link)->assertCreated()->json('httpsUrl');
         $feed = '/api/v1/calendars/availability/feeds/'.basename($url);
         $this->get($feed)->assertOk();

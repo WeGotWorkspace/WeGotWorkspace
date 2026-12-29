@@ -4,6 +4,7 @@
 import { expect, test } from "./helpers/live-test";
 import type { Page } from "./helpers/live-test";
 import { api, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-02-16";
@@ -125,8 +126,7 @@ test.describe("Calendar team availability on a shared device (live app)", () => 
     for (const user of [viewer, TEAMMATE]) {
       await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
     }
-    const sharing = await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: true });
-    expect(sharing.status).toBe(200);
+    await saveCalendarSetting("AvailabilitySettings", { enabled: true }, TEAMMATE);
     const eventId = await createTeammateEvent(`e2e-busy-${Date.now()}`);
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     await context.addInitScript((key) => localStorage.setItem(key, "1"), ASK);
@@ -173,7 +173,7 @@ test.describe("Calendar team availability on a shared device (live app)", () => 
         ["urn:ietf:params:jmap:calendars"],
         [["CalendarEvent/set", { accountId: TEAMMATE, destroy: [eventId] }, "d"]],
       );
-      await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: false });
+      await saveCalendarSetting("AvailabilitySettings", { enabled: false }, TEAMMATE);
       await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
     }
   });
