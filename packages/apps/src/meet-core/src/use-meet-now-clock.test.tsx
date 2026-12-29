@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { MEET_NOW_TICK_MS, useMeetNowClock } from "@/meet-core/src/use-meet-now-clock";
 
 describe("useMeetNowClock", () => {

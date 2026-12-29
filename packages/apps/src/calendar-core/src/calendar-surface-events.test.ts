@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { resolveEventEnd, type CalendarEvent, type CalendarEventsMap } from "@/lib/calendar-engine";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import { resolveCalendarSurfaceEvents } from "@/calendar-core/src/calendar-surface-events";

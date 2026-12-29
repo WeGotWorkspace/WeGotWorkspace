@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import type { JSCalendarLink } from "@/lib/jmap-client";
 import type {
