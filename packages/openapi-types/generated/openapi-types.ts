@@ -1471,7 +1471,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chat channel collection changes */
+        /**
+         * Chat channel collection changes
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/changes. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannelsChanges"];
         put?: never;
         post?: never;
@@ -1488,7 +1492,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List chat channels */
+        /**
+         * List chat channels
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannels"];
         put?: never;
         /**
@@ -1510,7 +1518,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fetch a chat channel */
+        /**
+         * Fetch a chat channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["getChatChannel"];
         put?: never;
         post?: never;
@@ -1537,7 +1549,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List channel messages (cursor paging) */
+        /**
+         * List channel messages (cursor paging)
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/query (filter inChannel; a negative position reads the newest window) with ChatMessage/get. Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatChannelMessages"];
         put?: never;
         /**
@@ -1580,7 +1596,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Message changes for one channel */
+        /**
+         * Message changes for one channel
+         * @deprecated
+         * @description Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/changes (one state for every channel). Answers carry `Deprecation` and a `successor-version` link.
+         */
         get: operations["listChatMessagesChanges"];
         put?: never;
         post?: never;
