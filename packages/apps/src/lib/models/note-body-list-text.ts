@@ -16,10 +16,21 @@ export type NoteBodyListText = {
   readonly wordCount: number;
 };
 
-/** Enough for several thousand notes plus recent edits; oldest entries go first. */
+/** Enough for several thousand notes plus recent edits; least recently used go first. */
 export const NOTE_BODY_LIST_TEXT_CACHE_MAX = 10_000;
 
+/**
+ * Budget for the characters held (markdown key plus plain text per entry), so edit
+ * versions of a long open note cannot pile up. A body over the budget is not kept.
+ */
+export const NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS = 8_000_000;
+
 const cache = new Map<string, NoteBodyListText>();
+let cachedChars = 0;
+
+function entryChars(markdown: string, entry: NoteBodyListText): number {
+  return markdown.length + entry.plainText.length;
+}
 
 function countWords(plainText: string): number {
   if (!plainText) return 0;
@@ -32,18 +43,33 @@ function countWords(plainText: string): number {
 }
 
 function remember(markdown: string, entry: NoteBodyListText): void {
-  if (cache.size >= NOTE_BODY_LIST_TEXT_CACHE_MAX) {
-    const oldest = cache.keys().next();
-    if (!oldest.done) cache.delete(oldest.value);
+  const chars = entryChars(markdown, entry);
+  if (chars > NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS) return;
+  while (
+    cache.size > 0 &&
+    (cache.size >= NOTE_BODY_LIST_TEXT_CACHE_MAX ||
+      cachedChars + chars > NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS)
+  ) {
+    const oldest = cache.entries().next();
+    if (oldest.done) break;
+    const [key, value] = oldest.value;
+    cache.delete(key);
+    cachedChars -= entryChars(key, value);
   }
   cache.set(markdown, entry);
+  cachedChars += chars;
 }
 
 /** Plain text and word count for `body`, computed at most once per distinct body. */
 export function noteBodyListText(body: readonly string[] | undefined): NoteBodyListText {
   const markdown = noteBodyToMarkdown(body ?? []);
   const cached = cache.get(markdown);
-  if (cached) return cached;
+  if (cached) {
+    // Move to the end so eviction is least-recently-used.
+    cache.delete(markdown);
+    cache.set(markdown, cached);
+    return cached;
+  }
   const plainText = markdownToPlainText(markdown);
   const entry: NoteBodyListText = { plainText, wordCount: countWords(plainText) };
   remember(markdown, entry);
@@ -53,9 +79,15 @@ export function noteBodyListText(body: readonly string[] | undefined): NoteBodyL
 /** Test seam: forget every cached body. */
 export function clearNoteBodyListTextCache(): void {
   cache.clear();
+  cachedChars = 0;
 }
 
 /** Test seam: number of cached bodies. */
 export function noteBodyListTextCacheSize(): number {
   return cache.size;
+}
+
+/** Test seam: characters held by the cached bodies. */
+export function noteBodyListTextCacheChars(): number {
+  return cachedChars;
 }

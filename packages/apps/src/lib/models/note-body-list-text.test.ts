@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { markdownToPlainText, noteBodyToMarkdown } from "@/lib/models/note-body-markdown";
 import {
   NOTE_BODY_LIST_TEXT_CACHE_MAX,
+  NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS,
   clearNoteBodyListTextCache,
   noteBodyListText,
+  noteBodyListTextCacheChars,
   noteBodyListTextCacheSize,
 } from "@/lib/models/note-body-list-text";
 
@@ -70,5 +72,26 @@ describe("noteBodyListText", () => {
     const again = noteBodyListText(["body 0"]);
     expect(again).not.toBe(oldest);
     expect(again).toEqual(oldest);
+  });
+
+  it("keeps the characters held within the budget across many edits of one long body", () => {
+    const base = "lorem ipsum dolor ".repeat(2_000);
+    for (let i = 0; i < 1_000; i += 1) noteBodyListText([`${base} edit ${i}`]);
+    expect(noteBodyListTextCacheChars()).toBeLessThanOrEqual(NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS);
+    expect(noteBodyListTextCacheSize()).toBeLessThan(1_000);
+  });
+
+  it("evicts the least recently used body, not the first inserted", () => {
+    const first = noteBodyListText(["body 0"]);
+    for (let i = 1; i < NOTE_BODY_LIST_TEXT_CACHE_MAX; i += 1) noteBodyListText([`body ${i}`]);
+    noteBodyListText(["body 0"]);
+    noteBodyListText(["one more"]);
+    expect(noteBodyListText(["body 0"])).toBe(first);
+  });
+
+  it("does not keep a body larger than the whole budget", () => {
+    const huge = "word ".repeat(NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS / 4);
+    expect(noteBodyListText([huge]).wordCount).toBeGreaterThan(0);
+    expect(noteBodyListTextCacheSize()).toBe(0);
   });
 });
