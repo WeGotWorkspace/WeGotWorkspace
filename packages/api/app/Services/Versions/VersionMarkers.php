@@ -86,23 +86,7 @@ final class VersionMarkers
      */
     public function markersFor(array $roots): array
     {
-        $markers = [];
-        $byHash = [];
-        foreach ($roots as $root) {
-            $markers[$root] = 0;
-            $byHash[self::hash($root)] = $root;
-        }
-        if ($byHash === []) {
-            return [];
-        }
-        foreach (JmapFileNodeRootMarker::query()->whereIn('root_hash', array_keys($byHash))->get(['root_hash', 'marker']) as $row) {
-            $root = $byHash[(string) $row->root_hash] ?? null;
-            if ($root !== null) {
-                $markers[$root] = (int) $row->marker;
-            }
-        }
-
-        return $markers;
+        return $this->rootMarkers->markersFor($roots, self::KEY_PREFIX);
     }
 
     /** @return list<string> */
@@ -127,7 +111,7 @@ final class VersionMarkers
         $this->pending = [];
         sort($roots, SORT_STRING);
         $rows = array_map(static fn (string $root): array => [
-            'root_hash' => self::hash($root),
+            'root_hash' => FileNodeRootMarkers::hashRoot(self::KEY_PREFIX.$root),
             'root_key' => self::KEY_PREFIX.$root,
             'marker' => 1,
         ], $roots);
@@ -136,10 +120,5 @@ final class VersionMarkers
         } catch (\Throwable $e) {
             Log::error('file_version_marker_bump_failed', ['roots' => count($roots), 'error' => $e->getMessage()]);
         }
-    }
-
-    private static function hash(string $root): string
-    {
-        return hash('sha256', self::KEY_PREFIX.$root);
     }
 }
