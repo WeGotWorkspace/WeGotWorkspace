@@ -94,4 +94,15 @@ describe("noteBodyListText", () => {
     expect(noteBodyListText([huge]).wordCount).toBeGreaterThan(0);
     expect(noteBodyListTextCacheSize()).toBe(0);
   });
+
+  it("keeps a whole list of 3,000 notes, so a second list pass hits on every note", () => {
+    const sentence =
+      "Sync budget handover campaign prototype workshop copy research invoice release. ";
+    const bodies = Array.from({ length: 3_000 }, (_, i) => [
+      `${sentence.repeat(i % 25 === 0 ? 160 : 12)} note ${i}`,
+    ]);
+    const first = bodies.map((body) => noteBodyListText(body));
+    const second = bodies.map((body) => noteBodyListText([...body]));
+    expect(second.every((entry, i) => entry === first[i])).toBe(true);
+  });
 });

@@ -22,8 +22,12 @@ export const NOTE_BODY_LIST_TEXT_CACHE_MAX = 10_000;
 /**
  * Budget for the characters held (markdown key plus plain text per entry), so edit
  * versions of a long open note cannot pile up. A body over the budget is not kept.
+ *
+ * About 32 MB of UTF-16. It must hold one whole list: a list pass touches every
+ * note in turn, and with least-recently-used eviction a list larger than the
+ * budget misses on every note. The perf spike's 3,000 notes take about 11M.
  */
-export const NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS = 8_000_000;
+export const NOTE_BODY_LIST_TEXT_CACHE_MAX_CHARS = 16_000_000;
 
 const cache = new Map<string, NoteBodyListText>();
 let cachedChars = 0;
