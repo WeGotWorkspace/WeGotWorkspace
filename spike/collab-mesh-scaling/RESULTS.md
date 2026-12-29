@@ -59,7 +59,7 @@ Phases per run: join (one browser opens the document every 2 s, then 60 s settle
 
 **Polls against saves.** Once a room is linked, the push doorbell (#2294, #2287) already keeps its document room from polling at all: 0 polls in rest and while typing, with 2 and with 5 peers. Polls now happen in two places only: while someone joins (table 1a), and when a pair cannot link (below). In the typing phases the PHP load is saves, plus what saves cause in every other browser.
 
-**Saves scale with typists, not with readers.** Only the author saves its own edits: the editor skips Yjs-origin transactions, `docs-collab-editor.tsx`. One typist makes 17.5 saves a minute in a room of 2 or of 20. Several typists collide on the sidecar ETag: about 40% of their PUTs are refused with 412, and each refusal costs a sidecar GET and a second PUT.
+**Saves scale with typists, not with readers.** Only the author saves its own edits: the editor skips Yjs-origin transactions, `docs-collab-editor.tsx`. One typist makes 17.5 saves a minute in a room of 2 or of 20. Several typists collide on the sidecar ETag: 30–55% of their PUTs were refused with 412 (10 of 35, 13 of 34, 31 of 65 and 11 of 20 at 2, 5, 10 and 20 peers), and each refusal costs a sidecar GET and a second PUT.
 
 **JMAP follow-ups grow with the room.** Every save changes the file, so every other open browser's push read sees a `FileNode` state change. It then sends `FileNode/changes` and `FileNode/get`. Measured: 0.8, 2.1, 4.4 and 9.7 follow-up requests per save at 2, 5, 10 and 20 peers. That is about **0.5 × (N − 1) per save**. At 20 peers one typist causes 169 follow-ups a minute: ten times the saves themselves. Every peer already holds this document live over the mesh, so most of these reads fetch nothing the peer lacks.
 
@@ -103,7 +103,7 @@ Rooms of 2–20 peers, 1 or 3 typists (5 characters a second for 60 s). Mesh lat
 | 20 peers, 3 typists | single-saver | 17.6 | 0 | 0 | 0 | 0 / 0 |
 | 20 peers, 3 typists | single-saver-slow | 5.3 | 0 | 0 | 0 | 0 / 0 |
 
-The 10-peer rows match the 5- and 20-peer rows. With one typist, a saver changes nothing: today only that typist saves anyway. With several typists, one saver halves the PUTs, removes every 412, sidecar GET and conflict prompt, and makes the save rate independent of how many people type. Only the slower cadence lowers the rate below one typist's. That is safe because every other peer holds the same text in memory and in IndexedDB: a save is a backup, not the only copy. The harness's 412 rate for today (about 40% of PUTs) matches the real app in question 1 (10 of 35, 13 of 34, 31 of 65).
+The 10-peer rows match the 5- and 20-peer rows. With one typist, a saver changes nothing: today only that typist saves anyway. With several typists, one saver halves the PUTs, removes every 412, sidecar GET and conflict prompt, and makes the save rate independent of how many people type. Only the slower cadence lowers the rate below one typist's. That is safe because every other peer holds the same text in memory and in IndexedDB: a save is a backup, not the only copy. The harness's 412 rate for today (about 39% of PUTs) sits inside the range the real app showed in question 1 (30–55%).
 
 ### Failure cases (10 seeds each; mean / worst)
 
@@ -151,7 +151,23 @@ Counted: all PHP signaling requests by all peers in the 20 s after the newcomer 
 
 ### Join over PHP against join over a relay (medians)
 
-RELAY_TABLE
+| Peers (newcomer included) | Mode | Trials | Join time, ms (median, min–max) | PHP signaling requests, all peers (median) | of which poll / send | Newcomer's own PHP requests | Relay saves |
+|---|---|---|---|---|---|---|---|
+| 5 | php | 4 | 2730 (1683–3362) | 41.5 | 32.5 / 8 | 15.5 | — |
+| 5 | relay | 4 | 1596 (1581–2882) | 21 | 18 / 2 | 8 | 2.0× |
+| 5 | relay-unsigned | 4 | 2020 (1615–2465) | 23 | 20 / 2 | 10 | 1.8× |
+| 10 | php | 4 | 3528 (3205–3614) | 80.5 | 61.5 / 18 | 20 | — |
+| 10 | relay | 3 | 3317 (2859–5873) | 31 | 28 / 2 | 8 | 2.6× |
+| 10 | relay-unsigned | 1 | 2864 | 30 | 27 / 2 | 8 | 2.7× |
+| 20 | php | 3 | 6852 (6111–7073) | 245 | 206 / 38 | 39 | — |
+| 20 | relay | 2 | 5869 (5445–6293) | 57.5 | 54.5 / 2 | 9 | 4.3× |
+| 20 | relay-unsigned | 3 | 5444 (5407–6749) | 54 | 51 / 2 | 10 | 4.5× |
+
+Sources: `results/relay-5-10.log`, `relay-10.json`, `relay-20.log`, `relay-20b.json` (clean runs: introducer stays, no frame loss). Every trial listed linked the newcomer to every peer. Trials whose *bootstrap* (the existing room linking over PHP before the newcomer arrives) timed out under CPU load are not trials of the relay; they are listed in each file's `failed` and left out. The 5-peer rows come from the run log, which keeps counts but not the per-message signing times.
+
+- Join cost over PHP grows with the room: each existing peer is woken and fast-polls while the newcomer is unlinked, so the burst is roughly (N − 1) × polls. Over the relay the send count is fixed (one offer, one answer via PHP) and each existing peer polls once or twice on the doorbell. The saving is about 2× at 5 peers, 2.6× at 10 and 4.3× at 20, and grows further with the room.
+- Join time is the same or shorter over the relay. The introducer's channel delivers in milliseconds, while PHP delivery waits for the doorbell and a poll. Spread within a mode is larger than the gap between relay and relay-unsigned, so the signatures have no measurable effect on join time.
+- The remaining polls in relay mode are the doorbell reaction of each existing peer to the roster change. A peer that already has a route to the newcomer could skip even that poll; that was not tried.
 
 ### Cost of the signatures
 
@@ -161,13 +177,26 @@ RELAY_TABLE
 | Load it from IndexedDB (every later visit) | about 1 ms |
 | Sign one description (600 B – 6 KB) | 0.07 ms |
 | Verify one, including thumbprint (SHA-256) and key import | 0.12 ms |
-| All signing and verifying for one join | SIGN_PER_JOIN |
+| All signing and verifying for one join | about 3 ms at 5 peers, 8 ms at 10, 17 ms at 20 (sum over all peers) |
 
 The key stays non-extractable after the IndexedDB round trip (`extractable: false` on reload). The signature cost per join is a few milliseconds of browser CPU, which disappears next to the network waits.
 
 ### How often the PHP fallback is needed
 
-FALLBACK_TABLE
+| Case | Peers | Trials | Joins that needed the PHP fallback | Fallbacks per join | PHP signaling requests (median) | Join time, ms (median, min–max) |
+|---|---|---|---|---|---|---|
+| Introducer stays, no frame loss (all clean relay and relay-unsigned trials above) | 5–20 | 17 | 1 of 17 | 0 (one join: 1) | as in the table above | as above |
+| Introducer leaves right after the PHP handshake | 5 | 4 | 4 of 4 | 3 (every other peer) | 39 (php mode: 41.5) | 3026 (2559–3843) |
+| Introducer leaves right after the PHP handshake | 10 | 1 | 1 of 1 | 8 (every other peer) | 82 (php mode: 80.5) | 5198 |
+| 20% of relayed frames dropped | 5 | 5 | 3 of 5 | 0, 0, 1, 1, 2 | 37 | 6502 (1586–9685) |
+| 20% of relayed frames dropped | 10 | 1 | 1 of 1 | 3 | 63 | 7323 |
+
+Sources: `results/relay-intro-leaves-5.json`, `relay-intro-leaves.json`, `relay-drop20-5.json`, `relay-drop20.json`. The 10-peer fault runs have one good trial each; the others failed in bootstrap under CPU load (listed in `failed`).
+
+- The fallback always completed the join: every trial in every fault case linked the newcomer to every peer.
+- When the introducer leaves, every relayed offer falls back, and the join costs what a PHP join costs (39 vs 41.5, 82 vs 80.5). It is never worse than today, only slower by the 2.5 s answer wait. A newcomer that picks a fresh introducer from its linked peers would avoid most of that; not built here.
+- With 20% frame loss, each lost offer or answer costs one 2.5 s wait and one PHP round trip. Join time spreads widely, and the PHP cost sits between relay and php mode.
+- The one clean-run fallback (20 peers, relay-unsigned) came from an answer that did not arrive within 2.5 s on a machine at load ~11. On an idle machine it would likely not occur; on a busy low-end phone it might.
 
 Not measurable here: how often the introducer's channel or the target's ICE fails on real networks. The relay only carries signaling. ICE between newcomer and target succeeds or fails exactly as it does with PHP signaling, and TURN is needed in the same cases. A relayed route fails only when the introducer leaves, drops frames or is overloaded during the join.
 
@@ -175,7 +204,15 @@ Not measurable here: how often the introducer's channel or the target's ICE fail
 
 **Setup.** `harness/gossip-sim.mjs`. Each peer's Yjs `clientID` is the first 32 bits of SHA-256(thumbprint ‖ n), shifted right by one so that Yjs gets a positive integer. Every update travels as an envelope with author, id and key, flooded to all neighbours except the sender and de-duplicated by id. Every frame has its own delay, so frames overtake each other, and several paths deliver the same envelope. Every 5 s each peer exchanges a state vector with one neighbour to repair losses. 30 s of typing, 5 seeds per row.
 
-GOSSIP_TABLE
+| Peers | Neighbours | Typists | Frame loss | Delay per frame | Converged after typing stopped (median / worst) | Same accepted set, nothing pending | Frames per update (full mesh: N − 1) | Verifies per peer per second | Forged envelopes |
+|---|---|---|---|---|---|---|---|---|---|
+| 20 | 3 | 3 | 0% | 10–90 ms | 0 / 50 ms | 5 of 5 | 59 (19) | 14.3 | — |
+| 20 | 4 | 3 | 0% | 10–90 ms | 0 / 0 ms | 5 of 5 | 79 (19) | 14.3 | — |
+| 30 | 3 | 5 | 0% | 10–210 ms | 250 / 300 ms | 5 of 5 | 89 (29) | 24.2 | — |
+| 20 | 3 | 3 | 5% | 10–210 ms | 250 / 250 ms | 5 of 5 | 59 (19) | 14.3 | — |
+| 20 | 3 | 3 | 0% | 10–90 ms | 0 / 50 ms | 5 of 5 | 56 (19) | 14.4 | rejected by every peer (about 120 rejections a run) |
+
+"0 ms" means every peer already showed the same text at the first check (every 50 ms) after the last keystroke. Raw output: `results/gossip.json`. Node's WebCrypto measured 0.08 ms per sign and 0.13 ms per verify, the same as Chromium.
 
 - Yjs converges with out-of-order and duplicate delivery. Updates that arrive before their dependencies wait as pending structs and apply when the gap closes. At the end no peer held pending structs, and every peer had accepted the same set of envelopes. Forged envelopes (author's clientID, wrong key) were rejected by every peer.
 - The cost is traffic. Flooding sends each update over every edge, about 3 times the frames of today's full mesh, where the author sends one copy per peer. Each browser sends only to its 3–4 neighbours, though, so no browser's fan-out grows with the room.

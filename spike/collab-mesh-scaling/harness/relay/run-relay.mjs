@@ -136,13 +136,20 @@ async function main() {
   for (const bytes of [600, 2500, 6000]) bench[bytes] = await bp.page.evaluate((b) => spike.bench(200, b), bytes);
   await bp.context.close();
   console.log("key", keyFirst, keyAgain, "bench", JSON.stringify(bench));
+  const out = process.argv[2];
+  const failed = [];
   for (const n of SIZES) for (let rep = 0; rep < REPS; rep++) for (const mode of MODES) {
-    const r = await trial(browser, n, mode, tokens, rep);
-    console.log(JSON.stringify({ ...r, signMs: r.signMs.length, verifyMs: r.verifyMs.length }));
-    rows.push(r);
+    try {
+      const r = await trial(browser, n, mode, tokens, rep);
+      console.log(JSON.stringify({ ...r, signMs: r.signMs.length, verifyMs: r.verifyMs.length }));
+      rows.push(r);
+    } catch (e) {
+      // Most often the existing room did not finish linking under CPU load: not a join result.
+      console.log(JSON.stringify({ n, mode, rep, error: String(e.message).split("\n")[0] }));
+      failed.push({ n, mode, rep, error: String(e.message).split("\n")[0] });
+    }
+    if (out) fs.writeFileSync(out, JSON.stringify({ drop: DROP, introLeaves: INTRO_LEAVES, keyFirst, keyAgain, bench, rows, failed }, null, 2));
   }
   await browser.close();
-  const out = process.argv[2];
-  if (out) fs.writeFileSync(out, JSON.stringify({ drop: DROP, introLeaves: INTRO_LEAVES, keyFirst, keyAgain, bench, rows }, null, 2));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

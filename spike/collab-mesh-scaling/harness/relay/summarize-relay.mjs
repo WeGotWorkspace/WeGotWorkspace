@@ -5,7 +5,12 @@ import fs from "node:fs";
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
 const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 for (const file of process.argv.slice(2)) {
-  const d = JSON.parse(fs.readFileSync(file, "utf8"));
+  // A .log holds one JSON row per line (sign/verify as counts only); a .json holds everything.
+  const d = file.endsWith(".log")
+    ? { drop: 0, introLeaves: false, bench: null, keyFirst: { ms: NaN }, keyAgain: { ms: NaN },
+        rows: fs.readFileSync(file, "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l))
+          .filter((r) => !r.error).map((r) => ({ ...r, signMs: [], verifyMs: [] })) }
+    : JSON.parse(fs.readFileSync(file, "utf8"));
   console.log(`\n## ${file}  drop=${d.drop} introLeaves=${d.introLeaves}`);
   console.log("bench (ms per op):", JSON.stringify(d.bench), "key first/again:", r1(d.keyFirst.ms), r1(d.keyAgain.ms));
   const groups = new Map();

@@ -74,7 +74,7 @@
   };
   S.leave = async () => {
     S.counts.leave++;
-    clearTimeout(S.pollTimer); S.pollMs = Infinity;
+    clearTimeout(S.pollTimer); S.pollMs = Infinity; S.fastLeft = 0; S.left = true;
     for (const pc of S.pcs.values()) pc.close();
     await fetch(api(`/participants/${S.me}`), { method: "DELETE", headers: headers(), body: JSON.stringify({ room: S.cfg.room }) }).catch(() => {});
   };
@@ -84,6 +84,7 @@
     window.spikeRing?.(to); // the push doorbell rings the receiver's browser
   }
   async function pollOnce() {
+    if (S.left) return;
     S.counts.poll++;
     const q = new URLSearchParams({ peerId: S.me, since: String(S.since) });
     if (S.sig) q.set("sig", S.sig);
@@ -112,17 +113,21 @@
     for (const [n, links] of S.linksOf) if (S.dcs.get(n)?.readyState === "open" && links.includes(id)) return true;
     return false;
   }
+  // One poll loop per page: a kick while a poll is in flight only asks for another round.
   S.kickPoll = (fast = 3) => {
     S.fastLeft = Math.max(S.fastLeft, fast);
+    if (S.polling) { S.pollAgain = true; return; }
     if (S.pollTimer && S.pollMs <= 400) return;
     clearTimeout(S.pollTimer);
     S.pollTimer = setTimeout(pollLoop, 0);
   };
   async function pollLoop() {
     S.pollTimer = null;
+    S.polling = true;
     try { await pollOnce(); } catch {}
+    S.polling = false;
     let next = Infinity;
-    if (S.fastLeft > 0) { S.fastLeft--; next = 400; }
+    if (S.pollAgain || S.fastLeft > 0) { S.pollAgain = false; S.fastLeft = Math.max(0, S.fastLeft - 1); next = 400; }
     else if (unlinkedNeedingPhp()) next = 1200;
     S.pollMs = next;
     if (next !== Infinity) S.pollTimer = setTimeout(pollLoop, next);

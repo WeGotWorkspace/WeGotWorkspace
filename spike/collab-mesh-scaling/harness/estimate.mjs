@@ -10,7 +10,11 @@ const read = (f) => JSON.parse(fs.readFileSync(path.join(R, f), "utf8"));
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
 
 // Join cost of the docs room per newcomer, all peers together (question 3, 20 s window).
-const relayRows = [...read("relay-5-10.json").rows, ...(fs.existsSync(path.join(R, "relay-20.json")) ? read("relay-20.json").rows : [])];
+// Clean runs only (no drop, introducer stays). A .log holds one JSON row per line.
+const rowsOf = (f) => f.endsWith(".log")
+  ? fs.readFileSync(path.join(R, f), "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l))
+  : read(f).rows;
+const relayRows = ["relay-5-10.log", "relay-10.json", "relay-20.log", "relay-20b.json"].flatMap(rowsOf);
 const joinCost = (n, mode) => median(relayRows.filter((r) => r.n === n && r.mode === mode).map((r) => r.php.total));
 // Per browser on every app open: presence room and document load (question 1, join window).
 const baseline = (n) => read(`baseline/summary-${n}.json`);

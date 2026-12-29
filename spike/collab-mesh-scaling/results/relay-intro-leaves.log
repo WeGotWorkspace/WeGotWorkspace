@@ -1,0 +1,4 @@
+key { ms: 5.7000000001862645, created: true, extractable: false } { ms: 0.900000000372529, created: false, extractable: false } bench {"600":{"signMs":0.06549999999813735,"verifyMs":0.15299999999813735},"2500":{"signMs":0.06350000000093133,"verifyMs":0.11649999999906868},"6000":{"signMs":0.07050000000279397,"verifyMs":0.12699999999720604}}
+{"n":10,"mode":"relay","rep":0,"error":"page.waitForFunction: Timeout 180000ms exceeded."}
+{"n":10,"mode":"relay","rep":1,"joinMs":5198.100000000559,"linked":9,"bootLinksMin":8,"php":{"join":1,"poll":63,"send":18,"total":82},"newcomerPhp":{"join":1,"poll":14,"send":9,"leave":0},"fallbacks":8,"relayed":0,"signMs":0,"verifyMs":0,"keyLoad":{"ms":6.900000000372529,"created":true,"extractable":false}}
+{"n":10,"mode":"relay","rep":2,"error":"page.waitForFunction: Timeout 180000ms exceeded."}

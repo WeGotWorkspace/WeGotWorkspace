@@ -42,3 +42,19 @@ node spike/collab-mesh-scaling/harness/gossip-sim.mjs spike/collab-mesh-scaling/
 ```
 
 Run one measurement at a time: two harnesses on the same test users mix their requests in the log.
+
+The relay files in `results/` came from these runs (`harness/relay/run-all-relay.sh` holds the
+same commands). A `.log` keeps one JSON row per trial, so a run that ended early still counts:
+
+| File | Env |
+| --- | --- |
+| `relay-5-10.log` | `SIZES=5,10 REPS=4` (ended after the first 10-peer trial) |
+| `relay-10.json` | `SIZES=10 REPS=3` |
+| `relay-20.log`, `relay-20b.json` | `SIZES=20` (the first ended after one round), then `REPS=2` |
+| `relay-intro-leaves(-5).json` | `MODES=relay INTRO_LEAVES=1`, 10 and 5 peers |
+| `relay-drop20(-5).json` | `MODES=relay RELAY_DROP=0.2`, 10 and 5 peers |
+
+```bash
+node spike/collab-mesh-scaling/harness/relay/summarize-relay.mjs spike/collab-mesh-scaling/results/relay-10.json
+node spike/collab-mesh-scaling/harness/estimate.mjs
+```

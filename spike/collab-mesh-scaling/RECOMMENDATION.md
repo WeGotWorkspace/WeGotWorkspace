@@ -6,7 +6,7 @@ Based on [RESULTS.md](RESULTS.md). The pricing question is how many PHP requests
 
 1. **Fix first, before any part of the design:** saves get stuck on 412 when two or more people type at the same time. It is a bug in today's app, independent of the design (RESULTS, "Bug found").
 2. **Build C (one saver per room), with a slow cadence.** It is the only part that lowers the per-person number noticeably, it also helps today's full mesh, and it removes the 412 collisions by design. With today's 2–3 s cadence, C saves requests only while several people type.
-3. **Build A (relayed signaling) second, and smaller than designed.** Steady-state signaling is already zero thanks to the push doorbell, so A only cuts the join burst. It cuts that by 2–4×, and it turns quadratic room filling into linear filling. That matters for the 20+ goal and for the 5-worker pool during a burst, but little for the monthly per-person average.
+3. **Build A (relayed signaling) second, and smaller than designed.** Steady-state signaling is already zero thanks to the push doorbell, so A only cuts the join burst. It cuts that by about 2× at 5 peers, 2.6× at 10 and 4.3× at 20, and it turns quadratic room filling into linear filling. That matters for the 20+ goal and for the 5-worker pool during a burst, but little for the monthly per-person average.
 4. **Do not build B (partial mesh with gossip) now.** It works in simulation, but the full mesh is not what costs PHP time.
 5. **Look outside the design** at the two biggest per-person items: push reads (fixed, about 900 an hour per active browser) and the JMAP follow-ups every other browser sends after each save (about 0.5 × (N − 1) per save). Removing the follow-up for a document the browser already holds live is worth as much as C.
 
@@ -18,15 +18,30 @@ Model: `harness/estimate.mjs`. Every input is measured (questions 1–3) except 
 - each person opens the document once an hour;
 - somebody types during 30 minutes of the hour: 1 person at a time in a 5-person room, 3 at a time in a 20-person room.
 
-ESTIMATE_TABLE
+| Room | Design | Per person per hour | push | app/doc open | docs signaling | saves | JMAP follow-ups | Change against today | Change without push |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | Today | 1300 | 900 | 49 | 39 | 101 | 211 | 0% | 0% |
+| 5 | C: one saver | 1315 | 900 | 49 | 39 | 106 | 221 | 1% | 4% |
+| 5 | C: one saver, slow cadence (5 s / 10 s) | 1087 | 900 | 49 | 39 | 32 | 67 | -16% | -53% |
+| 5 | A: relayed signaling | 1282 | 900 | 49 | 21 | 101 | 211 | -1% | -4% |
+| 5 | A + C slow | 1069 | 900 | 49 | 21 | 32 | 67 | -18% | -58% |
+| 5 | Not in the design: no JMAP follow-up for a document held live | 1089 | 900 | 49 | 39 | 101 | 0 | -16% | -53% |
+| 5 | A + C slow + no follow-up | 1002 | 900 | 49 | 21 | 32 | 0 | -23% | -75% |
+| 20 | Today | 1582 | 900 | 99 | 245 | 54 | 284 | 0% | 0% |
+| 20 | C: one saver | 1527 | 900 | 99 | 245 | 26 | 256 | -3% | -8% |
+| 20 | C: one saver, slow cadence (5 s / 10 s) | 1329 | 900 | 99 | 245 | 8 | 77 | -16% | -37% |
+| 20 | A: relayed signaling | 1388 | 900 | 99 | 51 | 54 | 284 | -12% | -28% |
+| 20 | A + C slow | 1135 | 900 | 99 | 51 | 8 | 77 | -28% | -65% |
+| 20 | Not in the design: no JMAP follow-up for a document held live | 1298 | 900 | 99 | 245 | 54 | 0 | -18% | -42% |
+| 20 | A + C slow + no follow-up | 1058 | 900 | 99 | 51 | 8 | 0 | -33% | -77% |
 
 How to read it:
 
-- **Per active person, the design moves the total by about DROP_RANGE**, because push reads (900 an hour) dominate and the design does not touch them. Without push, the room-dependent part drops by DROP_NOPUSH_RANGE.
+- **Per active person, the design moves the total by about 18–28%** (A + C slow; 18% in a 5-person room, 28% in a 20-person room), because push reads (900 an hour) dominate and the design does not touch them. Without push, the room-dependent part drops by 58–65%.
 - The **slow saver cadence** does most of the work. It cuts saves to about a third, and with them the follow-up reads in every other browser.
 - **A** removes join signaling, which is a small part of an hour but most of a burst minute.
 - **The follow-up reads** are the largest room-dependent item in a 20-person room. They are not part of the design, but removing them is the biggest single lever after push.
-- For pricing at about €1–2 per active person per month: if PHP time follows request counts, the design alone lowers compute per person by roughly DROP_RANGE. Adding the follow-up change brings it to about FULL_RANGE. Push cadence is the next lever. That needs its own spike: for example, a longer push interval while a browser holds live mesh links, because the mesh then already carries document changes.
+- For pricing at about €1–2 per active person per month: if PHP time follows request counts, the design alone lowers compute per person by roughly 18–28%. Adding the follow-up change brings it to about 23–33% (75–77% of the room-dependent part). Push cadence is the next lever. That needs its own spike: for example, a longer push interval while a browser holds live mesh links, because the mesh then already carries document changes.
 
 ## Order of work
 
@@ -57,7 +72,7 @@ Draft text for the issue tracker, following `.agents/skills/developer/issue-fili
 
 ## Technical design
 
-Spike: branch `spike/collab-mesh-scaling` (RESULTS.md, RECOMMENDATION.md). Measured: steady-state signaling is already zero (push doorbell); the per-person cost is push reads, saves and the JMAP follow-up reads that every save causes in the other browsers. One saver with a 5–10 s cadence cuts saves to about a third and removes 412 collisions. A relayed join cuts join signaling 2–4× and makes room filling linear.
+Spike: branch `spike/collab-mesh-scaling` (RESULTS.md, RECOMMENDATION.md). Measured: steady-state signaling is already zero (push doorbell); the per-person cost is push reads, saves and the JMAP follow-up reads that every save causes in the other browsers. One saver with a 5–10 s cadence cuts saves to about a third and removes 412 collisions. A relayed join cuts join signaling about 2× (5 peers) to 4.3× (20 peers) and makes room filling linear.
 
 Order: fix the 412 loop → one saver → relayed join. Partial mesh with gossip is out of scope.
 ```

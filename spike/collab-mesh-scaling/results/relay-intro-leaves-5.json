@@ -1,0 +1,154 @@
+{
+  "drop": 0,
+  "introLeaves": true,
+  "keyFirst": {
+    "ms": 5.299999998882413,
+    "created": true,
+    "extractable": false
+  },
+  "keyAgain": {
+    "ms": 1.199999999254942,
+    "created": false,
+    "extractable": false
+  },
+  "bench": {
+    "600": {
+      "signMs": 0.06550000000745058,
+      "verifyMs": 0.12549999999813735
+    },
+    "2500": {
+      "signMs": 0.06400000000372529,
+      "verifyMs": 0.12049999999813736
+    },
+    "6000": {
+      "signMs": 0.0765000000037253,
+      "verifyMs": 0.1225
+    }
+  },
+  "rows": [
+    {
+      "n": 5,
+      "mode": "relay",
+      "rep": 0,
+      "joinMs": 3025.9000000003725,
+      "linked": 4,
+      "bootLinksMin": 3,
+      "php": {
+        "join": 1,
+        "poll": 30,
+        "send": 8,
+        "total": 39
+      },
+      "newcomerPhp": {
+        "join": 1,
+        "poll": 13,
+        "send": 4,
+        "leave": 0
+      },
+      "fallbacks": 3,
+      "relayed": 0,
+      "signMs": [],
+      "verifyMs": [],
+      "keyLoad": {
+        "ms": 9.700000001117587,
+        "created": true,
+        "extractable": false
+      }
+    },
+    {
+      "n": 5,
+      "mode": "relay",
+      "rep": 1,
+      "joinMs": 3401.9000000003725,
+      "linked": 4,
+      "bootLinksMin": 3,
+      "php": {
+        "join": 1,
+        "poll": 31,
+        "send": 8,
+        "total": 40
+      },
+      "newcomerPhp": {
+        "join": 1,
+        "poll": 13,
+        "send": 4,
+        "leave": 0
+      },
+      "fallbacks": 3,
+      "relayed": 0,
+      "signMs": [],
+      "verifyMs": [],
+      "keyLoad": {
+        "ms": 4.900000000372529,
+        "created": true,
+        "extractable": false
+      }
+    },
+    {
+      "n": 5,
+      "mode": "relay",
+      "rep": 2,
+      "joinMs": 2558.7999999988824,
+      "linked": 4,
+      "bootLinksMin": 3,
+      "php": {
+        "join": 1,
+        "poll": 27,
+        "send": 8,
+        "total": 36
+      },
+      "newcomerPhp": {
+        "join": 1,
+        "poll": 10,
+        "send": 4,
+        "leave": 0
+      },
+      "fallbacks": 3,
+      "relayed": 0,
+      "signMs": [],
+      "verifyMs": [],
+      "keyLoad": {
+        "ms": 4.5,
+        "created": true,
+        "extractable": false
+      }
+    },
+    {
+      "n": 5,
+      "mode": "relay",
+      "rep": 3,
+      "joinMs": 3842.9000000003725,
+      "linked": 4,
+      "bootLinksMin": 3,
+      "php": {
+        "join": 1,
+        "poll": 38,
+        "send": 8,
+        "total": 47
+      },
+      "newcomerPhp": {
+        "join": 1,
+        "poll": 15,
+        "send": 4,
+        "leave": 0
+      },
+      "fallbacks": 3,
+      "relayed": 0,
+      "signMs": [],
+      "verifyMs": [],
+      "keyLoad": {
+        "ms": 4.300000000745058,
+        "created": true,
+        "extractable": false
+      }
+    }
+  ],
+  "failed": [
+    {
+      "n": 5,
+      "mode": "relay",
+      "rep": 4,
+      "error": "page.waitForFunction: Timeout 180000ms exceeded."
+    }
+  ]
+}

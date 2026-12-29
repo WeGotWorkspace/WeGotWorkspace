@@ -1,1 +1,11 @@
-key { ms: 23.299999999813735, created: true, extractable: false } { ms: 4.599999999627471, created: false, extractable: false } bench {"600":{"signMs":0.07899999999906868,"verifyMs":0.21450000000186265},"2500":{"signMs":0.07949999999720603,"verifyMs":0.12},"6000":{"signMs":0.09600000000093133,"verifyMs":0.13}}
+key { ms: 4.7999999998137355, created: true, extractable: false } { ms: 0.900000000372529, created: false, extractable: false } bench {"600":{"signMs":0.06,"verifyMs":0.11850000000093132},"2500":{"signMs":0.06899999999906868,"verifyMs":0.11549999999813736},"6000":{"signMs":0.075,"verifyMs":0.13049999999813736}}
+{"n":20,"mode":"php","rep":0,"joinMs":7073.4000000003725,"linked":19,"bootLinksMin":17,"php":{"join":1,"poll":271,"send":38,"total":310},"newcomerPhp":{"join":1,"poll":21,"send":19,"leave":0},"fallbacks":0,"relayed":0,"signMs":0,"verifyMs":0,"keyLoad":{"ms":4.3999999994412065,"created":true,"extractable":false}}
+{"n":20,"mode":"relay","rep":0,"joinMs":6292.9000000003725,"linked":19,"bootLinksMin":17,"php":{"join":1,"poll":61,"send":2,"total":64},"newcomerPhp":{"join":1,"poll":7,"send":1,"leave":0},"fallbacks":0,"relayed":36,"signMs":36,"verifyMs":36,"keyLoad":{"ms":5.2000000001862645,"created":true,"extractable":false}}
+{"n":20,"mode":"relay-unsigned","rep":0,"joinMs":6749.200000000186,"linked":19,"bootLinksMin":18,"php":{"join":1,"poll":71,"send":2,"total":74},"newcomerPhp":{"join":1,"poll":8,"send":1,"leave":0},"fallbacks":1,"relayed":36,"signMs":0,"verifyMs":0,"keyLoad":{"ms":4.6000000005587935,"created":true,"extractable":false}}
+page.waitForFunction: Timeout 180000ms exceeded.
+    at /home/user/wegotworkspace/spike/collab-mesh-scaling/harness/relay/run-relay.mjs:72:50
+    at trial (/home/user/wegotworkspace/spike/collab-mesh-scaling/harness/relay/run-relay.mjs:72:32)
+    at async main (/home/user/wegotworkspace/spike/collab-mesh-scaling/harness/relay/run-relay.mjs:140:15) {
+  log: [],
+  name: 'TimeoutError'
+}
