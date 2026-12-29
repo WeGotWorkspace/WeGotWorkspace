@@ -24,7 +24,10 @@ function watchLoadFailures(page: Page): string[] {
     const url = new URL(request.url());
     if (url.origin !== new URL(page.url() || "http://x").origin) return;
     if (!BUILD_FILE.test(url.pathname)) return;
-    failures.push(`${url.pathname}: ${request.failure()?.errorText ?? "failed"}`);
+    const reason = request.failure()?.errorText ?? "failed";
+    // The next `goto` cancels what the last page still had in flight (a favicon).
+    if (reason === "net::ERR_ABORTED") return;
+    failures.push(`${url.pathname}: ${reason}`);
   });
   page.on("pageerror", (error) => {
     if (/dynamically imported module|Importing a module script failed/i.test(error.message)) {
