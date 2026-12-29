@@ -12,8 +12,8 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * Vendor Meet chat envelope (#701 chunk D): ChatChannel/ChatMessage
- * get|changes over the chat VJOURNAL repositories. Mutations stay on REST
- * /chat/* — there are deliberately no /set methods. The client contract
+ * get|changes over the chat VJOURNAL repositories. The /set methods are
+ * covered by JmapChatSetTest and JmapChatSetGuestTest. The client contract
  * under test is packages/apps/docs/meet-chat-client.md ("JMAP contract
  * assumptions").
  */
