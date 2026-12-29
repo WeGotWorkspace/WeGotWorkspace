@@ -18,12 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
-import {
-  TEAM_CANDIDATE_MIN_QUERY,
-  type TeamMember,
-  type TeamMemberCandidate,
-  type TeamMembersOperations,
-} from "@/lib/api/wgw/teams";
+import type { TeamMember, TeamMemberCandidate, TeamMembersOperations } from "@/lib/api/wgw/teams";
+import { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/teams/team-candidate-query";
 import { type ShareSearchOption } from "@/share-ui/share-principal-search-dropdown";
 import { teamMembersLabels as labels } from "@/share-ui/team-members-labels";
 import { AutosaveStatusProvider, AutosaveStatusTag, useTrackAutosave } from "@/ui/autosave-status";

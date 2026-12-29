@@ -43,7 +43,7 @@ export type TeamMembersOperations = {
   dismissTeamAdmin: (teamSlug: string, username: string) => Promise<void>;
 };
 
-export const TEAM_CANDIDATE_MIN_QUERY = 2;
+export { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/teams/team-candidate-query";
 
 let cachedClient: JmapClient | null = null;
 

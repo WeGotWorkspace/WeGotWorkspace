@@ -10,7 +10,6 @@ import {
 } from "@/lib/api/wgw/http";
 import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { setTeamAdmins } from "@/lib/api/wgw/teams";
 import type {
   WgwAdminStateResponse,
   WgwAdminSettingsSaveRequest,
@@ -691,7 +690,9 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         const current = before?.teamAdmins ?? [];
         const wanted = input.teamAdmins;
         // One Team/set for every role change (#3227); dismissals are applied after appointments,
-        // so the Team keeps a team admin while the list moves from one to another.
+        // so the Team keeps a team admin while the list moves from one to another. The Teams
+        // client loads here, so it stays out of the entry chunk.
+        const { setTeamAdmins } = await import("@/lib/api/wgw/teams");
         await setTeamAdmins(slug, {
           ...Object.fromEntries(current.filter((u) => !wanted.includes(u)).map((u) => [u, false])),
           ...Object.fromEntries(wanted.filter((u) => !current.includes(u)).map((u) => [u, true])),

@@ -1,5 +1,5 @@
 import type { TeamMember, TeamMemberCandidate, TeamMembersOperations } from "@/lib/api/wgw/teams";
-import { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/api/wgw/teams";
+import { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/teams/team-candidate-query";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 
 type Person = Omit<TeamMember, "isTeamAdmin" | "email"> & { email: string };
