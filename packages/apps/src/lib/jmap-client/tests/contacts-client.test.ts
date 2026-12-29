@@ -799,6 +799,34 @@ describe("JmapContactsClient.contactCardChangesFrom", () => {
     );
   });
 
+  it("splits the states into requests of at most maxCallsInRequest", async () => {
+    const { contacts, recorded } = await makeClient(
+      (calls) =>
+        calls.map(([name, args, id]) =>
+          methodResponse(
+            name,
+            {
+              accountId: ACCOUNT,
+              oldState: args.sinceState,
+              newState: "s9",
+              hasMoreChanges: false,
+              created: [],
+              updated: [],
+              destroyed: [],
+            },
+            id,
+          ),
+        ),
+      { maxObjectsInGet: 500, maxCallsInRequest: 4 },
+    );
+    const states = Array.from({ length: 9 }, (_, i) => `s${i}`);
+
+    const answers = await contacts.contactCardChangesFrom(ACCOUNT, states);
+
+    expect(recorded.map((batch) => batch.length)).toEqual([4, 4, 1]);
+    expect([...answers.keys()]).toEqual(states);
+  });
+
   it("sends nothing for no states", async () => {
     const { contacts, recorded } = await makeClient(() => []);
     expect((await contacts.contactCardChangesFrom(ACCOUNT, [])).size).toBe(0);

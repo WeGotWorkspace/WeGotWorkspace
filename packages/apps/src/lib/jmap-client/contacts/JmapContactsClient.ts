@@ -336,18 +336,22 @@ export class JmapContactsClient {
     ]);
     const out = new Map<JmapState, ChangesResponse | Error>();
     if (calls.length === 0) return out;
-    const response = await this.client.request(calls, CONTACTS_USING);
-    for (const [name, args, callId] of calls) {
-      const since = args.sinceState as JmapState;
-      const answer = response.methodResponses.find(([, , id]) => id === callId);
-      if (!answer) {
-        out.set(since, new JmapRequestError(`No response for method call ${name} (${callId})`));
-      } else if (answer[0] === "error") {
-        out.set(since, new JmapMethodError(name, callId, answer[1] as JmapMethodErrorArgs));
-      } else {
-        const changes = answer[1] as ChangesResponse;
-        this.client.setState(accountId, CONTACT_CARD_TYPE, changes.newState);
-        out.set(since, changes);
+    const perRequest = this.#coreLimit("maxCallsInRequest", 16);
+    for (let index = 0; index < calls.length; index += perRequest) {
+      const chunk = calls.slice(index, index + perRequest);
+      const response = await this.client.request(chunk, CONTACTS_USING);
+      for (const [name, args, callId] of chunk) {
+        const since = args.sinceState as JmapState;
+        const answer = response.methodResponses.find(([, , id]) => id === callId);
+        if (!answer) {
+          out.set(since, new JmapRequestError(`No response for method call ${name} (${callId})`));
+        } else if (answer[0] === "error") {
+          out.set(since, new JmapMethodError(name, callId, answer[1] as JmapMethodErrorArgs));
+        } else {
+          const changes = answer[1] as ChangesResponse;
+          this.client.setState(accountId, CONTACT_CARD_TYPE, changes.newState);
+          out.set(since, changes);
+        }
       }
     }
     return out;
@@ -552,7 +556,7 @@ export class JmapContactsClient {
     return { books, cards, contactCardStateAtQuery };
   }
 
-  #coreLimit(name: "maxObjectsInGet", fallback: number): number {
+  #coreLimit(name: "maxObjectsInGet" | "maxCallsInRequest", fallback: number): number {
     const core = this.client.session.capabilities[CORE_CAPABILITY];
     if (!core || typeof core !== "object") return fallback;
     const value = Number((core as Record<string, unknown>)[name]);

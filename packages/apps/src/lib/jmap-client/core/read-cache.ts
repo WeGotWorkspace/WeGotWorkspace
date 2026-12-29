@@ -44,7 +44,8 @@ type PushedStates = Record<string, Record<string, string>>;
 
 const SHARED_METHOD = /\/(get|query)$/;
 /** Methods that change nothing on the server: they never drop what is kept. */
-const READ_METHOD = /\/(get|query|changes|queryChanges)$/;
+const READ_METHOD =
+  /\/(get|query|changes|queryChanges)$|^(TeamMember\/getAvailability|Notification\/localAck)$/;
 
 export function isSharedRead(methodCalls: readonly JmapInvocation[]): boolean {
   return methodCalls.length > 0 && methodCalls.every(([name]) => SHARED_METHOD.test(name));

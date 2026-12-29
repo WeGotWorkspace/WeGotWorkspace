@@ -42,6 +42,8 @@ describe("isSharedRead / isReadOnly", () => {
   it("counts /changes as read-only, /set as a write", () => {
     expect(isReadOnly([["Calendar/changes", {}, "c0"]])).toBe(true);
     expect(isReadOnly([["Calendar/set", {}, "c0"]])).toBe(false);
+    expect(isReadOnly([["TeamMember/getAvailability", {}, "c0"]])).toBe(true);
+    expect(isReadOnly([["Notification/localAck", {}, "c0"]])).toBe(true);
   });
 });
 
