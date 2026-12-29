@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Request } from "./helpers/live-test";
 import { api, chatMessageId, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
+import { setTeamAdmin } from "./helpers/teams-jmap";
 
 /**
  * Chat reads per user action (#3218): opening Meet and receiving one message
@@ -78,9 +79,7 @@ test(`chat reads: open Meet and receive one message (${CHANNELS} channels)`, asy
     );
   }
   // Team channels are added by a team admin.
-  expect([200, 201, 204]).toContain(
-    (await api(OWNER, "PUT", `/teams/${team}/admins/${writer}`)).status,
-  );
+  expect([200, 201, 204]).toContain((await setTeamAdmin(OWNER, team, writer, true)).status);
   const channelIds: string[] = [];
   for (let i = 0; i < CHANNELS; i += 1) {
     const created = await api(writer, "POST", "/chat/channels", {

@@ -26,20 +26,20 @@ final class UserProfileService
         try {
             $this->emails->assertAvailable($normalized, $username);
         } catch (\InvalidArgumentException $e) {
-            throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
+            throw new ApiHttpException(400, $e->getMessage(), 'bad_request', ['email']);
         }
         $principal->email = $normalized;
         try {
             $principal->save();
         } catch (UniqueConstraintViolationException) {
-            throw new ApiHttpException(400, PrincipalEmailGuard::IN_USE_MESSAGE, 'bad_request');
+            throw new ApiHttpException(400, PrincipalEmailGuard::IN_USE_MESSAGE, 'bad_request', ['email']);
         }
     }
 
     public function updatePassword(string $username, string $password): void
     {
         if (strlen($password) < 10) {
-            throw new ApiHttpException(400, 'Use a password of at least 10 characters.', 'bad_request');
+            throw new ApiHttpException(400, 'Use a password of at least 10 characters.', 'bad_request', ['password']);
         }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $updated = User::query()->where('username', $username)->update(['digest' => $hash]);

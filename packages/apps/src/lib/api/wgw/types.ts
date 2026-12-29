@@ -4,9 +4,9 @@
  */
 
 import type {
-  SettingsStateResponse,
   SettingsUserGroup,
   SettingsUserProfile,
+  SettingsUserSettings,
 } from "@wgw/openapi-types/settings-types";
 import type {
   AdminAppsSettings,
@@ -113,7 +113,16 @@ export type WgwNoteUpsertRequest = {
   etag?: string;
 };
 
-export type WgwSettingsStateResponse = SettingsStateResponse;
+/** The JMAP `UserSettings` singleton (urn:wgw:jmap:settings, #3221). */
+export type WgwUserSettings = SettingsUserSettings;
+/**
+ * The settings as the apps read them: the `UserSettings` profile fields under `user`, the rest
+ * as they are. The shape of the former `GET /settings/state`, kept so callers did not change.
+ */
+export type WgwSettingsStateResponse = Pick<
+  SettingsUserSettings,
+  "groups" | "isAdmin" | "logoutUrl" | "mcpEnabled" | "mfa"
+> & { user: SettingsUserProfile };
 export type WgwSettingsUserProfile = SettingsUserProfile;
 export type WgwSettingsUserGroup = SettingsUserGroup;
 

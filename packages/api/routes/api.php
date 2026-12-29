@@ -52,7 +52,6 @@ use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
 use App\Http\Controllers\Api\V1\Files\FilesCollabLogController;
 use App\Http\Controllers\Api\V1\Files\FilesController;
 use App\Http\Controllers\Api\V1\Files\FileVersionsController;
-use App\Http\Controllers\Api\V1\Home\StateController as HomeStateController;
 use App\Http\Controllers\Api\V1\Installer\ActionController as InstallerActionController;
 use App\Http\Controllers\Api\V1\Installer\BootstrapController as InstallerBootstrapController;
 use App\Http\Controllers\Api\V1\Jmap\JmapApiController;
@@ -82,8 +81,6 @@ use App\Http\Controllers\Api\V1\Security\CspReportController;
 use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
 use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
 use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
-use App\Http\Controllers\Api\V1\Settings\ProfileController as SettingsProfileController;
-use App\Http\Controllers\Api\V1\Settings\StateController as SettingsStateController;
 use App\Http\Controllers\Api\V1\Settings\TotpController as SettingsTotpController;
 use App\Http\Controllers\Api\V1\System\CapabilitiesController;
 use App\Http\Controllers\Api\V1\System\HealthController;
@@ -211,8 +208,9 @@ $filesSession = [
 ];
 
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(function () use ($filesSession): void {
+    // Deprecated for the web app, which reads `UserSettings` over JMAP (#3221); kept as the
+    // sign-in check of install and upgrade tooling and scripts.
     Route::get('me', MeController::class);
-    Route::get('workspace/state', HomeStateController::class);
     Route::get('dav/capabilities', DavCapabilitiesController::class);
 
     Route::get('notifications', [NotificationsController::class, 'index']);
@@ -294,7 +292,6 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('search/results/{resultId}/content', [UnifiedSearchDownloadController::class, 'contentByResultId'])
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
-    Route::get('settings/state', SettingsStateController::class);
     // The caller's own IMAP and SMTP account for Mail (#401).
     Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
     Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
@@ -335,7 +332,6 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('projects/{projectId}/collaborators', [ProjectCollaboratorsController::class, 'store'])->where('projectId', '[0-9a-z]{26}')->middleware('wgw.not-external');
     Route::delete('projects/{projectId}/collaborators/{username}', [ProjectCollaboratorsController::class, 'destroy'])
         ->where(['projectId' => '[0-9a-z]{26}', 'username' => '[A-Za-z0-9_.@-]{1,255}'])->middleware('wgw.not-external');
-    Route::put('settings/profile', SettingsProfileController::class)->middleware('wgw.not-external');
     Route::post('settings/totp', [SettingsTotpController::class, 'start'])->middleware('wgw.not-external');
     Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
     Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');

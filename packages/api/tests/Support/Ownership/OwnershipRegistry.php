@@ -167,8 +167,9 @@ final class OwnershipRegistry
         $selfOnly = [
             'GET /me' => 'Returns the caller principal.',
             'GET /files/context' => 'Returns the caller drive context.',
-            'GET /settings/state' => 'Returns the caller settings.',
-            'PUT /settings/profile' => 'Updates the caller profile.',
+            'JMAP UserSettings/get' => "Returns only the caller's own singleton; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set, AccountOwnershipTest::test_user_settings_of_another_account_are_not_found).",
+            'JMAP UserSettings/changes' => "Compares the caller's own singleton only; another accountId is accountNotFound (SettingsProfileTest::test_another_users_account_is_not_found_for_get_changes_and_set).",
+            'JMAP UserSettings/set' => "Updates the caller's own singleton only; another accountId is accountNotFound and a username in the patch is invalidProperties (AccountOwnershipTest::test_user_settings_set_cannot_reach_another_account).",
             'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',
             'POST /settings/totp' => 'Starts a setup for the caller only; the username comes from the token (MfaSettingsTest).',
             'DELETE /settings/totp' => "Turns off the caller's own two-factor only, with their current code (MfaSettingsTest::test_disable_needs_a_current_code).",

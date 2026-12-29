@@ -8,10 +8,10 @@ import { z } from "zod";
  * - email, in the Change email dialog;
  * - password, in the Change password dialog.
  * Email and password need the current password. Each form sends only its own fields to
- * `PUT /settings/profile`; the request is checked against the OpenAPI schema.
+ * `UserSettings/set` (JMAP); the patch is checked against the OpenAPI schema.
  */
 
-/** Same floor as the API (`SettingsProfileRequest`: `password` min 10). */
+/** Same floor as the API (`UserSettings/set`: `password` min 10). */
 export const SETTINGS_PASSWORD_MIN_LENGTH = 10;
 
 export const settingsDisplayNameFormSchema = z.object({

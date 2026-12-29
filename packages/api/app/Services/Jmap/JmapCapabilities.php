@@ -91,6 +91,13 @@ final class JmapCapabilities
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
 
     /**
+     * Vendor profile and account settings (#3221): one `UserSettings` object per user (id
+     * `singleton`), with get, changes and set. Replaces `GET /settings/state` and
+     * `PUT /settings/profile`, so the push type `UserSettings` wakes a tab instead of a timer.
+     */
+    public const SETTINGS = 'urn:wgw:jmap:settings';
+
+    /**
      * Vendor Teams (#3227): `Team` (name and members; get, changes, set) and
      * `TeamCandidate` (the users a team admin may add; query, get). Admin-side
      * Team management (create, rename, delete) is not part of it.

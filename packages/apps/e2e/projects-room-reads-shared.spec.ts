@@ -1,16 +1,17 @@
 // One /projects read and one room configuration read per browser (live app, Epic #2284).
 // A fresh browser opens five apps at once. The Project list and the RTC settings of the
 // presence rooms are the same answer for all of them, so the server hears each once, not once
-// per app. (/settings/state may be read once more for the first push state.)
+// per app. (UserSettings may be read once more for the first push state.)
 // A Project created elsewhere is read once by all open tabs together,
 // and every tab shows it.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
+import { isJmapCall } from "./helpers/jmap-calls";
 import { setTeamAdmin, teamMembers } from "./helpers/teams-jmap";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const TEAM = "team";
-/** /settings/state: the first read plus one for the first push state; one retry of slack. */
+/** UserSettings/get: the first read plus one for the first push state; one retry of slack. */
 const SETTINGS_LIMIT = 3;
 
 function isRead(request: Request, pathname: RegExp): boolean {
@@ -32,7 +33,7 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
         if (isRead(request, /^\/api\/v1\/projects$/)) counts.projects += 1;
         if (isRead(request, /^\/api\/v1\/rooms\/p_[^/]+\/configuration$/))
           counts.configuration += 1;
-        if (isRead(request, /^\/api\/v1\/settings\/state$/)) counts.settings += 1;
+        if (isJmapCall(request, "UserSettings/get")) counts.settings += 1;
       };
       context.on("request", onRequest);
 
