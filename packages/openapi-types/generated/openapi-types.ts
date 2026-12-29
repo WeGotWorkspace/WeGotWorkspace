@@ -116,7 +116,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current authenticated principal */
+        /**
+         * Current authenticated principal
+         * @deprecated
+         * @description Deprecated for clients that keep the profile in sync: read the JMAP `UserSettings` object instead (urn:wgw:jmap:settings, #3221), which also carries `origin`, `projectCollaborator` and `mfa`, and is woken by the push type `UserSettings`. Kept as the one-request sign-in check for install and upgrade tooling and scripts.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -156,40 +160,6 @@ export interface paths {
         post?: never;
         /** Clear update process log */
         delete: operations["deleteAdminUpdatesLog"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User settings aggregate state */
-        get: operations["getSettingsState"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update profile details for current user */
-        put: operations["updateSettingsProfile"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -559,6 +529,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star path
+         * @deprecated
+         * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        post: operations["createFilesStar"];
+        /**
+         * Unstar path
+         * @deprecated
+         * @description Removes the caller's own star. Allowed on any path the caller may view. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        delete: operations["deleteFilesStar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/starred": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List starred paths
+         * @deprecated
+         * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
+         */
+        get: operations["listFilesStarred"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/rooms": {
         parameters: {
             query?: never;
@@ -721,23 +738,6 @@ export interface paths {
         };
         /** Download search result content */
         get: operations["getSearchResultContent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Workspace bootstrap */
-        get: operations["getWorkspaceState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4151,53 +4151,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/star": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Star path
-         * @deprecated
-         * @description Stars the path for the caller only. Allowed on any path the caller may view, including items shared with them. Never changes the item or what other users see. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
-         */
-        post: operations["createFilesStar"];
-        /**
-         * Unstar path
-         * @deprecated
-         * @description Removes the caller's own star. Allowed on any path the caller may view. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
-         */
-        delete: operations["deleteFilesStar"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/starred": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List starred paths
-         * @deprecated
-         * @description The caller's own stars, limited to paths the caller may still view. A star on an item the caller lost access to is hidden and shows again when access returns. Deprecated (#3222): the app uses the FileNode `isStarred` extension; this route stays for the `wegot` CLI, which cannot send that extension in `using` yet.
-         */
-        get: operations["listFilesStarred"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4799,17 +4752,8 @@ export interface components {
             isTeamAdmin: boolean;
         };
         SettingsUserGroupList: components["schemas"]["SettingsUserGroup"][];
-        SettingsStateResponse: {
-            user: components["schemas"]["SettingsUserProfile"];
-            groups: components["schemas"]["SettingsUserGroupList"];
-            /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
-            isAdmin: boolean;
-            logoutUrl: string;
-            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
-            mcpEnabled: boolean;
-            mfa: components["schemas"]["MfaStatus"];
-        };
         /**
+         * @description The update of `singleton` in `UserSettings/set` (urn:wgw:jmap:settings, #3221). Every property is optional; another property is refused with the SetError `invalidProperties`. `password` and `currentPassword` are write-only. A new email or password needs `currentPassword`: a wrong one is the SetError `forbidden` with `code: current_password_invalid`, and past the sign-in rate limit the SetError is `rateLimit` with `retryAfter` in seconds. A new password signs out every session. Invited guests get `forbidden`.
          * @example {
          *       "displayName": "Alice Example",
          *       "email": "alice@example.test"
@@ -7618,7 +7562,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; it replaces the REST files/star and files/starred. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent. */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes+set and ChatMessage get+changes+query+set; the REST /chat writes are deprecated) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). The vendor capability `urn:wgw:jmap:settings` (#3221) is an empty object here; its account object is `{ pushType: "UserSettings" }`. UserSettings/get|changes|set read and update the caller's own profile and settings, one object with the id `singleton` (schema SettingsUserSettings; the update is SettingsProfileRequest; create and destroy get the SetError `singleton`). It is advertised to every signed-in user, invited guests included, who may read but not set it. `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-stars` (#3222) is an empty object here and in accountCapabilities: with it in `using`, FileNode/get returns `isStarred` (the caller's own star; false for a guest), FileNode/set updates it (a boolean; a root cannot be starred), and FileNode/query takes the filter condition `isStarred`; the app uses it instead of the REST files/star and files/starred, which stay deprecated for the CLI. The WGW capability `https://wegotworkspace.org/jmap/drive-context` (#3222) holds `roots` here; its account object holds the signed-in user's Drive context `{ name, role (admin|user), roots }`, which replaces the REST files/context. Neither appears on a share-link guest session. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. The capability `https://wegotworkspace.org/jmap/methods` (#3088) holds `methods`, every method this session can call mapped to the capability URN it needs in `using`, and `cli`, naming hints per data type for the CLI (`name`, `columns`, `hidden`), the JMAP counterpart of `x-wgw-cli`. It also appears on a share-link guest session, listing only the guest methods, and `using` accepts it. Feature-gated-off domains are absent */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -8917,7 +8861,7 @@ export interface components {
             appPasswords?: components["schemas"]["SettingsAppPassword"][];
         };
         /**
-         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.
+         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `UserSettings/get` → `mfa.enabled` says which.
          * @example {
          *       "name": "Phone calendar",
          *       "currentPassword": "correct horse battery staple"
@@ -10026,18 +9970,49 @@ export interface components {
             location: string;
             files: components["schemas"]["DriveDirectoryEntry"][];
         };
+        DriveContextDataResponse: {
+            username: string;
+            name: string;
+            /** @enum {string} */
+            role: "user" | "guest" | "admin";
+            roots: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
+                username: string;
+                name: string;
+                /** @enum {string} */
+                role: "user" | "guest" | "admin";
+                roots: string[];
+            };
+        };
+        DriveStarredDataResponse: {
+            /** @description Starred paths. */
+            list: string[];
+            /**
+             * @deprecated
+             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
+             */
+            data?: {
+                paths: string[];
+            };
+        };
+        DriveUpdatedResponse: {
+            /** @description Whether the path is starred now. */
+            starred: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
+             * @constant
+             */
+            data: "Updated";
+        };
         /** @description The collaboration room of a file. */
         DriveRoom: {
             roomId: string;
             path: string;
-        };
-        WorkspaceStateResponse: {
-            username: string;
-            isAdmin: boolean;
-            /** @description Which apps are on for this workspace. */
-            availability: {
-                [key: string]: boolean;
-            };
         };
         /** @description Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request. */
         CalendarEventImportFailed: components["schemas"]["ProblemDetails"] & {
@@ -10091,6 +10066,11 @@ export interface components {
          */
         JsContactUidBooleanMap: {
             [key: string]: true;
+        };
+        /** @description A file search, paged with cursor and nextCursor. */
+        DriveSearchResponse: components["schemas"]["DriveListingResponse"] & {
+            /** @description Opaque cursor for the next page, to send as `cursor`. Null on the last page. */
+            nextCursor: string | null;
         };
         /** @description A refusal of the collab log routes (#2446): RFC 9457 problem details, sent as application/problem+json. `code` is the stable machine code; `error` repeats it for the shared collab client (#3085 phase 1). `epoch_changed` adds `epoch` (the document's current epoch) and `archived` (whether the client's own epoch can still be fetched from the archive route). */
         CollabLogProblem: components["schemas"]["ProblemDetails"] & {
@@ -10236,26 +10216,26 @@ export interface components {
                 smtp: components["schemas"]["MailAccountDiscoveryServer"] | null;
             };
         };
-        DriveStarredDataResponse: {
-            /** @description Starred paths. */
-            list: string[];
-            /**
-             * @deprecated
-             * @description Deprecated: the same resource, wrapped. Read the fields above; this copy leaves in the release that removes the old shapes (#3146).
-             */
-            data?: {
-                paths: string[];
-            };
-        };
-        DriveUpdatedResponse: {
-            /** @description Whether the path is starred now. */
-            starred: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: sent for one release so a cached older app keeps working (#3138). The status code says it was updated; leaves with #3146.
-             * @constant
-             */
-            data: "Updated";
+        /** @description The JMAP `UserSettings` object (vendor capability `urn:wgw:jmap:settings`, #3221): the caller's own profile and account settings, one object per account with the id `singleton`. Read with `UserSettings/get`, followed with `UserSettings/changes` and the push type `UserSettings`, written with `UserSettings/set` (body `SettingsProfileRequest` as the update of `singleton`). Replaces `GET /settings/state` and `PUT /settings/profile`. */
+        SettingsUserSettings: {
+            /** @enum {string} */
+            id: "singleton";
+            username: string;
+            /** @description The display name, or the username when none is set. */
+            displayName: string;
+            /** @description Empty when none is set. */
+            email: string;
+            /** @description Where the account comes from: `local`, `federated` or `guest` (an invited guest, Epic #2840). */
+            origin: string;
+            /** @description An invited guest who works on at least one Project: that one keeps an offline copy (#2841). */
+            projectCollaborator: boolean;
+            groups: components["schemas"]["SettingsUserGroupList"];
+            /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
+            isAdmin: boolean;
+            logoutUrl: string;
+            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            mcpEnabled: boolean;
+            mfa: components["schemas"]["MfaStatus"];
         };
     };
     responses: {
@@ -10689,64 +10669,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    getSettingsState: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Settings state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsStateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    updateSettingsProfile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SettingsProfileRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated settings state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsStateResponse"];
-                };
-            };
-            /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            429: components["responses"]["TooManyRequests"];
         };
     };
     listNotesItems: {
@@ -11688,6 +11610,98 @@ export interface operations {
             };
         };
     };
+    createFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starred */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteFilesStar: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unstarred */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUpdatedResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listFilesStarred: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paths */
+            200: {
+                headers: {
+                    Deprecation: components["headers"]["Deprecation"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveStarredDataResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     createMeetingsRoom: {
         parameters: {
             query?: never;
@@ -12328,28 +12342,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getWorkspaceState: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceStateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     importContactsCards: {
@@ -13115,7 +13107,7 @@ export interface operations {
                 "X-WGW-Rtc-Peers"?: string;
             };
             path: {
-                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
+                /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, UserSettings. Unknown names are ignored. */
                 types: string;
                 /** @description Accepted for RFC compatibility; every response closes after one block. */
                 closeafter: "state" | "no";
@@ -21257,98 +21249,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-        };
-    };
-    createFilesStar: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Starred */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DriveUpdatedResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    deleteFilesStar: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unstarred */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DriveUpdatedResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Unknown path, or a path the caller may not read. The answer is the same for both. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    listFilesStarred: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paths */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DriveStarredDataResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
 }

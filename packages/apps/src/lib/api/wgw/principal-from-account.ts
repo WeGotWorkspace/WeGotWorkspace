@@ -1,10 +1,23 @@
 import { rememberAccountOrigin, rememberProjectCollaborator } from "@/lib/api/wgw/external-account";
+import {
+  meFromUserSettings,
+  settingsStateFromUserSettings,
+} from "@/lib/api/wgw/user-settings-jmap";
 import { type WorkspaceSession, workspaceUserInitials } from "@/lib/workspace/workspace-session";
 
+/** The signed-in member from one `UserSettings` answer (#3221): both shapes, one read. */
+export function workspaceSessionFromUserSettings(
+  settings: Record<string, unknown>,
+): WorkspaceSession {
+  return workspaceSessionFromAccountReads(
+    meFromUserSettings(settings),
+    settingsStateFromUserSettings(settings),
+  );
+}
+
 /**
- * The signed-in member as the apps show them: `/me` is the base, and the
- * `user` of `/settings/state` (when it could be read) wins so every app agrees
- * with Settings.
+ * The signed-in member as the apps show them, from the two shapes of one `UserSettings` answer
+ * (`me` and the settings shape); the settings `user` wins so every app agrees with Settings.
  */
 export function workspaceSessionFromAccountReads(
   me: Record<string, unknown>,

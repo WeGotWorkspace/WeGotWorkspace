@@ -50,6 +50,8 @@ export const FILENODE_STARS_CAPABILITY = "https://wegotworkspace.org/jmap/fileno
 export const DRIVE_CONTEXT_CAPABILITY = "https://wegotworkspace.org/jmap/drive-context";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
+/** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */
+export const SETTINGS_CAPABILITY = "urn:wgw:jmap:settings";
 
 export type JmapAccount = {
   name: string;

@@ -58,13 +58,12 @@ The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was remov
 |-------|--------|
 | `GET /api/v1/search/results` | user |
 | `GET /api/v1/search/results/{resultId}/content` | user |
-| `GET /api/v1/workspace/state` | user |
 
 ## Settings, Notes, DAV
 
 | Route | Access |
 |-------|--------|
-| `GET/PUT /api/v1/settings/*` | user |
+| `GET/PUT /api/v1/settings/*` | user (the profile and settings state are the JMAP `UserSettings` object, `urn:wgw:jmap:settings`, #3221) |
 | Notes HTTP | `/api/v1/notes/notebooks`, `/api/v1/notes/items`, `/api/v1/notes/items/{noteId}` (UID), `/star`, `/changes` |
 | `GET /api/v1/dav/capabilities` | user |
 

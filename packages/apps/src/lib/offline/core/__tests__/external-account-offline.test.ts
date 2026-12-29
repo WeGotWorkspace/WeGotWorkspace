@@ -83,12 +83,20 @@ describe("external account keeps no offline copy", () => {
     expect(isExternalAccount()).toBe(false);
   });
 
-  it("records the origin from GET /me", async () => {
+  it("records the origin from UserSettings", async () => {
     installMemberSession();
+    const settings = {
+      id: "singleton",
+      username: "gst-abc",
+      origin: "guest",
+      groups: [],
+      isAdmin: false,
+      mfa: { enabled: false },
+    };
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      const body = url.endsWith("/me")
-        ? { username: "gst-abc", role: "user", origin: "guest", mfa: { enabled: false } }
+      const body = url.endsWith("/jmap")
+        ? { methodResponses: [["UserSettings/get", { state: "s1", list: [settings] }, "get"]] }
         : {};
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;

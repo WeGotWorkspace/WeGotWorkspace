@@ -54,7 +54,6 @@ const session = {
 /** A JMAP server with `ids` cards, answering the first download's batch and pages. */
 function serveCards(ids: string[]) {
   wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => {
-    if (path === "/settings/state") return json({ apps: { contacts: true } });
     if (path === "/jmap/session") return json(session);
     const { methodCalls } = JSON.parse(String(init?.body)) as { methodCalls: Invocation[] };
     const methodResponses = methodCalls.map(([name, args, id]): Invocation => {

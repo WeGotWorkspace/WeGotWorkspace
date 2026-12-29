@@ -52,6 +52,7 @@ final class JmapCapabilitySet
         FileNodeStarsCapabilityProvider::class,
         DriveContextCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
+        SettingsCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */
