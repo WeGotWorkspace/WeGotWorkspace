@@ -29,6 +29,12 @@ type QueryStream = { taskListId: JmapId | null; position: number; total: number 
 
 /** A snapshot whose `queryState` moved between its requests is taken again this often. */
 const MAX_SNAPSHOT_ATTEMPTS = 3;
+/**
+ * The first page when the caller paints progress: the server reads each task
+ * of a `Task/get` one by one, so a short first page shows the first rows
+ * sooner (#3271). Later pages are full.
+ */
+const FIRST_PAINT_PAGE = 200;
 
 /** Every list and task the account can see, and the state they reflect. */
 export type JmapTasksSnapshot = {
@@ -173,7 +179,8 @@ export class JmapTasksClient {
     const pagesPerRequest = Math.max(1, Math.floor(this.#maxCalls() / 2));
     const head: QueryStream = { taskListId: firstListId ?? null, position: 0, total: null };
     const listsCall = this.client.nextCallId();
-    const first = this.#pageCalls(accountId, 0, pageSize, head.taskListId);
+    const firstSize = onProgress ? Math.min(pageSize, FIRST_PAINT_PAGE) : pageSize;
+    const first = this.#pageCalls(accountId, 0, firstSize, head.taskListId);
     const response = await this.client.request(
       [[`${TASK_LIST}/get`, { accountId, ids: null }, listsCall], ...first.calls],
       TASKS_USING,

@@ -242,9 +242,9 @@ describe("JmapTasksClient.snapshot with the list on screen first (#3271)", () =>
       onProgress: (partial) =>
         reports.push({ tasks: partial.tasks.length, lists: partial.lists.length }),
     });
-    // The first page of Work, then all of Work; the last request's result is the snapshot itself.
+    // A short first page of Work, then all of Work; the last request's result is the snapshot itself.
     expect(reports).toEqual([
-      { tasks: 500, lists: 3 },
+      { tasks: 200, lists: 3 },
       { tasks: 1200, lists: 3 },
     ]);
   });
@@ -256,6 +256,21 @@ describe("JmapTasksClient.snapshot with the list on screen first (#3271)", () =>
     await (await connect(server)).snapshot({ onProgress: () => reports++ });
     expect(reports).toBe(0);
     expect(server.requests).toHaveLength(1);
+  });
+
+  it("keeps full pages when nothing is painted", async () => {
+    const server = threeLists();
+    await (await connect(server)).snapshot({ firstListId: "work" });
+    const firstQuery = server.requests[0]!.find(([name]) => name === "Task/query")!;
+    expect(firstQuery[1].limit).toBe(500);
+  });
+
+  it("asks for a short first page when it paints progress", async () => {
+    const server = threeLists();
+    await (await connect(server)).snapshot({ firstListId: "work", onProgress: () => undefined });
+    const firstQuery = server.requests[0]!.find(([name]) => name === "Task/query")!;
+    expect(firstQuery[1].limit).toBe(200);
+    expect(server.requests.map(queries)).toEqual([["work"], ["work", "work"], ["inbox", "home"]]);
   });
 
   it("reads every list when the opened one is gone", async () => {
