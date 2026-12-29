@@ -27,7 +27,6 @@ function docsFilter(path: string, rootId?: string): JmapThreadEntryFilter {
   return { subjectType: DOCS_THREAD_SUBJECT, subjectId: path, ...(rootId ? { rootId } : {}) };
 }
 
-/** Every entry of a document's threads, window by window. */
 /** Every entry `filter` matches: `first`, then the windows after it, until `total` is read. */
 async function completeEntries(
   threads: JmapThreadsClient,
