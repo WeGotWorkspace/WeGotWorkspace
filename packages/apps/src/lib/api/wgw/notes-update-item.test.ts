@@ -243,6 +243,8 @@ describe("updateNoteItem star only", () => {
     vi.mocked(listNotebooks).mockResolvedValue(notebooks);
     vi.mocked(getNote).mockResolvedValue(activeRow);
     vi.mocked(patchNote).mockResolvedValue(activeRow);
+    vi.mocked(starNote).mockResolvedValue({ ...activeRow, starred: true });
+    vi.mocked(unstarNote).mockResolvedValue({ ...activeRow, starred: false });
   });
 
   it("stars without writing the note, so a view-only share can star", async () => {
@@ -261,10 +263,13 @@ describe("updateNoteItem star only", () => {
     expect(saved.starred).toBe(false);
   });
 
-  it("still patches when a star travels with a metadata change", async () => {
-    await updateNoteItem("n-1", { id: "n-1", notebook: "General", starred: true });
+  it("sends the star in the same write as a metadata change", async () => {
+    vi.mocked(patchNote).mockResolvedValue({ ...activeRow, starred: true });
+    const saved = await updateNoteItem("n-1", { id: "n-1", notebook: "General", starred: true });
 
     expect(patchNote).toHaveBeenCalledTimes(1);
-    expect(starNote).toHaveBeenCalledWith("n-1", undefined);
+    expect(vi.mocked(patchNote).mock.calls[0]?.[1]).toMatchObject({ starred: true });
+    expect(starNote).not.toHaveBeenCalled();
+    expect(saved.starred).toBe(true);
   });
 });
