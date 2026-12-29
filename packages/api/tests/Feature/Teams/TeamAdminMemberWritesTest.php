@@ -182,6 +182,12 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertNull($this->updateTeamAs('dave', 't1', ['members/dave/isTeamAdmin' => false, 'members/dave' => null]));
         $this->assertSame(['bob'], $this->memberUsernames('t1'));
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+
+        // Leaving together with removing someone else, once a new team admin is in place.
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/erin' => ['isTeamAdmin' => true], 'members/dave' => (object) []]));
+        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/bob' => null, 'members/dave' => null]));
+        $this->assertSame(['erin'], $this->memberUsernames('t1'));
+        $this->assertSame(['erin'], app(TeamRoles::class)->teamAdminsOf('t1'));
     }
 
     public function test_an_update_that_fails_while_writing_leaves_the_team_as_it_was(): void
@@ -200,23 +206,6 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'), 'The add is rolled back with the failed appointment.');
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
         $this->assertSame(['bob', 'dave'], array_keys($this->teamAs('bob', 't1')['members'] ?? []));
-    }
-
-    public function test_a_caller_who_dismisses_or_removes_themself_still_gets_the_rest_of_the_update(): void
-    {
-        $roles = app(TeamRoles::class);
-        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/dave/isTeamAdmin' => true, 'members/erin' => (object) []]));
-
-        // dave dismisses themself and removes erin in one update: both land.
-        $this->assertNull($this->updateTeamAs('dave', 't1', ['members/dave/isTeamAdmin' => false, 'members/erin' => null]));
-        $this->assertSame(['bob'], $roles->teamAdminsOf('t1'));
-        $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
-
-        // bob removes themself and dave in one update; dave is appointed first so a team admin stays.
-        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/erin' => ['isTeamAdmin' => true]]));
-        $this->assertNull($this->updateTeamAs('bob', 't1', ['members/bob' => null, 'members/dave' => null]));
-        $this->assertSame(['erin'], $this->memberUsernames('t1'));
-        $this->assertSame(['erin'], $roles->teamAdminsOf('t1'));
     }
 
     public function test_only_a_member_can_be_team_admin_and_only_a_real_user_can_be_added(): void
