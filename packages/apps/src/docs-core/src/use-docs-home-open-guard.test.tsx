@@ -50,4 +50,24 @@ describe("useDocsHomeOpenGuard", () => {
     const { canOpen } = guard(new Set(["/users/guard-user/known.md"]));
     expect(await canOpen(file("users/guard-user/known.md"))).toBe(true);
   });
+
+  it("keeps its identity when the set changes, and reads the latest set (#3270)", async () => {
+    const onUnavailable = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ available }: { available: ReadonlySet<string> }) =>
+        useDocsHomeOpenGuard({
+          isOfflineListing: true,
+          offlineAvailableIds: available,
+          username,
+          onUnavailable: () => onUnavailable(),
+        }),
+      { initialProps: { available: new Set<string>() } },
+    );
+    const first = result.current;
+
+    rerender({ available: new Set(["/users/guard-user/later.md"]) });
+    expect(result.current).toBe(first);
+    expect(await first(file("users/guard-user/later.md"))).toBe(true);
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
 });

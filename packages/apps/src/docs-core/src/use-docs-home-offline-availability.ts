@@ -213,29 +213,26 @@ export function useDocsHomeOfflineAvailability(
  * since its last pass (background body sync stores one every few seconds), so
  * a row missing from it is checked on the device before the refusal.
  */
-export function useDocsHomeOpenGuard({
-  isOfflineListing,
-  offlineAvailableIds,
-  username,
-  onUnavailable,
-}: {
+export function useDocsHomeOpenGuard(args: {
   isOfflineListing: boolean;
   offlineAvailableIds: ReadonlySet<string>;
   username: string | null | undefined;
   onUnavailable: () => void;
 }) {
-  return useCallback(
-    async (file: DriveFile): Promise<boolean> => {
-      if (!isOfflineListing || offlineAvailableIds.has(file.id)) {
-        return true;
-      }
-      const apiPath = fileApiPath(file);
-      if (apiPath && (await isDocsBodyOnDevice(username, apiPath))) return true;
-      onUnavailable();
-      return false;
-    },
-    [isOfflineListing, offlineAvailableIds, onUnavailable, username],
-  );
+  // Read when a file is opened: a Doc landing offline then does not change the guard,
+  // which would re-render every memoised list row of Docs home (#3270).
+  const latest = useRef(args);
+  latest.current = args;
+  return useCallback(async (file: DriveFile): Promise<boolean> => {
+    const { isOfflineListing, offlineAvailableIds, username, onUnavailable } = latest.current;
+    if (!isOfflineListing || offlineAvailableIds.has(file.id)) {
+      return true;
+    }
+    const apiPath = fileApiPath(file);
+    if (apiPath && (await isDocsBodyOnDevice(username, apiPath))) return true;
+    onUnavailable();
+    return false;
+  }, []);
 }
 
 async function isDocsBodyOnDevice(

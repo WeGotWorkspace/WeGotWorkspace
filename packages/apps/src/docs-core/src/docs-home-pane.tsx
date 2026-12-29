@@ -244,8 +244,8 @@ export function DocsHomePane({
     setItems: noopSetItems,
     visibleIds,
     activeId: activeId ?? "",
-    setActiveId: (id) => setActiveId(id),
-    onPrimarySelect: (id) => setActiveId(id),
+    setActiveId,
+    onPrimarySelect: setActiveId,
     onMutationError: noop,
   });
 
