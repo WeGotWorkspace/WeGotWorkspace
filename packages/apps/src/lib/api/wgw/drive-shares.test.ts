@@ -124,7 +124,7 @@ describe("drive-shares client over JMAP", () => {
       modifiedAt: "2026-10-05T12:00:00Z",
     };
     const requests = serve({
-      "FileShare/query": () => ["FileShare/query", { ids: ["s1"], queryState: "fs1-a" }],
+      "FileShare/query": () => ["FileShare/query", { ids: ["s1"], total: 1, queryState: "fs1-a" }],
       "FileShare/get": () => [
         "FileShare/get",
         {
@@ -147,7 +147,10 @@ describe("drive-shares client over JMAP", () => {
 
     expect(requests).toHaveLength(1);
     expect(calls(requests)).toEqual([
-      ["FileShare/query", { accountId: ACCOUNT, filter: { isOwner: false } }],
+      [
+        "FileShare/query",
+        { accountId: ACCOUNT, filter: { isOwner: false }, position: 0, limit: 200 },
+      ],
       [
         "FileShare/get",
         {
@@ -163,6 +166,43 @@ describe("drive-shares client over JMAP", () => {
     expect(row?.fileNodeId).toBe("n1");
     // The entry's time comes from the ISO modifiedAt.
     expect(row?.entry?.time).toBe(1_791_201_600);
+  });
+
+  it("shared-with-me asks for the next page while total is larger", async () => {
+    const all = Array.from({ length: 250 }, (_, i) => `s${i}`);
+    const requests = serve({
+      "FileShare/query": (args) => {
+        const position = args.position as number;
+        const limit = args.limit as number;
+        return [
+          "FileShare/query",
+          { ids: all.slice(position, position + limit), total: all.length, queryState: "fs1-a" },
+        ];
+      },
+      "FileShare/get": () => ["FileShare/get", { state: "fs1-a", notFound: [], list: [] }],
+    });
+
+    await fetchDriveSharedWithMe();
+
+    const queries = calls(requests).filter(([name]) => name === "FileShare/query");
+    expect(queries.map(([, args]) => [(args as any).position, (args as any).limit])).toEqual([
+      [0, 200],
+      [200, 200],
+    ]);
+  });
+
+  it("a rateLimit refusal is a 429", async () => {
+    serve({
+      "FileShareInvite/set": () => [
+        "FileShareInvite/set",
+        { notCreated: { i: { type: "rateLimit" } } },
+      ],
+    });
+
+    await expect(createDriveShareInvite("s1", { email: "a@b.c" } as never)).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+    });
   });
 
   it("at-path asks FileSharePath/get for the normalized path", async () => {

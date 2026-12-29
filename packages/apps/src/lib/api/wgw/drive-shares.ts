@@ -33,7 +33,8 @@ import type { DriveShareMutationOpts, DriveShareOperations } from "@/lib/files/d
  * `WgwRequestError` (status and code) the REST route threw.
  */
 
-const MAX_OBJECTS_IN_GET = 500;
+/** One FileShare/query page; below the server's maxObjectsInGet. */
+const SHARES_PAGE_SIZE = 200;
 
 /** A FileShare as FileShare/get returns it. */
 export type JmapFileShare = DriveShare & {
@@ -84,6 +85,8 @@ function refusalStatus(type: string): { status: number; code: string } {
       return { status: 403, code: "forbidden" };
     case "stateMismatch":
       return { status: 409, code: "share_conflict" };
+    case "rateLimit":
+      return { status: 429, code: "rate_limited" };
     case "serverFail":
       return { status: 500, code: "server_error" };
     default:
@@ -181,50 +184,35 @@ function sharedWithMeRow(share: JmapFileShare): DriveSharedWithMeEntry {
   return row;
 }
 
-/** FileShare/query, then FileShare/get of every id, in chunks of maxObjectsInGet. */
+/** FileShare/query, then FileShare/get of the same page (back-referenced), a page at a time. */
 export async function fetchFileShares(
   filter: { isOwner?: boolean; path?: string },
   opts?: { signal?: AbortSignal },
 ): Promise<JmapFileShare[]> {
-  const [query, firstGet] = await shareRequest(
-    "FileShare/query",
-    (accountId) => [
-      ["FileShare/query", { accountId, filter }, "q"],
-      [
-        "FileShare/get",
-        {
-          accountId,
-          "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" },
-        },
-        "g",
-      ],
-    ],
-    opts?.signal,
-  ).catch(async (error: unknown) => {
-    // More than maxObjectsInGet shares: query alone, then get in chunks.
-    if (error instanceof WgwRequestError && error.detail?.includes("maxObjectsInGet")) {
-      const [q] = await shareRequest(
-        "FileShare/query",
-        (accountId) => [["FileShare/query", { accountId, filter }, "q"]],
-        opts?.signal,
-      );
-      return [q, null] as const;
-    }
-    throw error;
-  });
-  if (firstGet) return (firstGet as { list: JmapFileShare[] }).list;
-  const ids = (query as { ids: string[] }).ids;
   const out: JmapFileShare[] = [];
-  for (let i = 0; i < ids.length; i += MAX_OBJECTS_IN_GET) {
-    const chunk = ids.slice(i, i + MAX_OBJECTS_IN_GET);
-    const [got] = await shareRequest(
-      "FileShare/get",
-      (accountId) => [["FileShare/get", { accountId, ids: chunk }, "g"]],
+  let position = 0;
+  for (;;) {
+    const at = position;
+    const [query, got] = await shareRequest(
+      "FileShare/query",
+      (accountId) => [
+        ["FileShare/query", { accountId, filter, position: at, limit: SHARES_PAGE_SIZE }, "q"],
+        [
+          "FileShare/get",
+          {
+            accountId,
+            "#ids": { resultOf: "q", name: "FileShare/query", path: "/ids" },
+          },
+          "g",
+        ],
+      ],
       opts?.signal,
     );
+    const { ids, total } = query as { ids: string[]; total: number };
     out.push(...(got as { list: JmapFileShare[] }).list);
+    position += ids.length;
+    if (ids.length === 0 || position >= total) return out;
   }
-  return out;
 }
 
 export async function fetchDriveShareAtPath(

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Models\DriveShare;
 use App\Services\Jmap\JmapCapabilities;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DriveTestFixtures;
@@ -74,8 +76,37 @@ final class JmapFileShareTest extends WgwDatabaseTestCase
         $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => false]])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
         $this->fs('alice', 'FileShare/query', ['filter' => ['isOwner' => true]])->assertJsonPath('methodResponses.0.1.ids', []);
         $this->fs('bob', 'FileShare/query', ['filter' => ['path' => 'users/bob/report.md/']])->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
+        $window = $this->fs('bob', 'FileShare/query', ['position' => 0, 'limit' => 1]);
+        $window->assertJsonPath('methodResponses.0.1.ids', [$shareId]);
+        $window->assertJsonPath('methodResponses.0.1.total', 1);
+        $beyond = $this->fs('bob', 'FileShare/query', ['position' => 1, 'limit' => 1]);
+        $beyond->assertJsonPath('methodResponses.0.1.ids', []);
+        $beyond->assertJsonPath('methodResponses.0.1.total', 1);
         $this->fs('bob', 'FileShare/queryChanges', ['sinceQueryState' => 'x'])->assertJsonPath('methodResponses.0.0', 'error')
             ->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+    }
+
+    public function test_every_invitation_after_the_first_costs_one_rest_request(): void
+    {
+        $shareId = $this->shareBobsFileWithAlice();
+        $key = md5(WgwApiRateLimiters::API.'user:bob');
+        RateLimiter::clear($key);
+        // The request itself spends the last hit; its first object rides on it.
+        for ($i = 1; $i < WgwApiRateLimiters::API_REQUESTS_PER_MINUTE; $i++) {
+            RateLimiter::hit($key, 60);
+        }
+
+        $set = $this->fs('bob', 'FileShareInvite/set', ['create' => [
+            'first' => ['shareId' => $shareId, 'email' => 'gina@outside.example', 'access' => 'view'],
+            'second' => ['shareId' => $shareId, 'email' => 'hugo@outside.example', 'access' => 'view'],
+        ]]);
+        $set->assertJsonPath('methodResponses.0.1.notCreated.second.type', 'rateLimit');
+        $this->assertNotNull($set->json('methodResponses.0.1.created.first.id'));
+        $this->assertNull($set->json('methodResponses.0.1.created.second'));
+        RateLimiter::clear($key);
+
+        $invites = $this->fs('bob', 'FileShare/get', ['ids' => [$shareId]])->json('methodResponses.0.1.list.0.invites');
+        $this->assertCount(1, $invites);
     }
 
     public function test_a_sharee_may_not_change_revoke_or_invite_on_the_share(): void

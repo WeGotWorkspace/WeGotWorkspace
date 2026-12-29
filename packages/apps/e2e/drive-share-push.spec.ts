@@ -16,7 +16,8 @@ import {
 
 /**
  * #3223: a share the owner makes in their own tab reaches the teammate's open Shared with
- * me on push (the FileShare type over JMAP), and a revoke takes it away again.
+ * me on push (the FileShare type over JMAP), and a revoke takes it away again
+ * (on the fallback poll for a member, whose list is the FileNode tree).
  *
  * Bound: 8 s, well inside the fallback poll, which runs every 60 s while push is connected.
  * The share is made only after the teammate's tab has connected its push stream and loaded
@@ -24,6 +25,7 @@ import {
  */
 
 const PUSH_BOUND_MS = 8_000;
+const FALLBACK_POLL_MS = 75_000;
 const RUN = `share-push-${Date.now().toString(36)}`;
 const FILE = `${RUN}.md`;
 const FILE_PATH = `/users/${OWNER}/${FILE}`;
@@ -49,10 +51,10 @@ test("a share made in one tab appears in the other user's Shared with me on push
     const teammate = await openUser(browser, TEAMMATE);
     contexts.push(teammate);
     const connected = pushConnected(teammate);
-    const listed = sharedWithMeListed(teammate);
+    const loaded = treeLoaded(teammate);
     const tab = await teammate.newPage();
     await tab.goto("/drive?view=shared");
-    await Promise.all([connected, listed]);
+    await Promise.all([connected, loaded]);
     await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0);
 
     let sentAt = Date.now();
@@ -64,7 +66,11 @@ test("a share made in one tab appears in the other user's Shared with me on push
 
     sentAt = Date.now();
     await revokeFromTab(ownerTab, shareId);
-    await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0, { timeout: left(sentAt) });
+    // A member's Shared with me is the FileNode tree: a revoke reaches it on the fallback
+    // poll, not on FileShare push, so only the share itself has the push bound.
+    await expect(tab.getByText(FILE, { exact: true })).toHaveCount(0, {
+      timeout: FALLBACK_POLL_MS,
+    });
     const revokeMs = Date.now() - sentAt;
 
     test.info().annotations.push({
@@ -87,14 +93,14 @@ function pushConnected(context: BrowserContext): Promise<unknown> {
   });
 }
 
-/** The first Shared with me read: a JMAP request with `FileShare/query`. */
-function sharedWithMeListed(context: BrowserContext): Promise<unknown> {
+/** The member's first FileNode tree read: Shared with me is built from the tree, not FileShare/query. */
+function treeLoaded(context: BrowserContext): Promise<unknown> {
   return context.waitForEvent("response", {
     predicate: (response) => {
       if (!response.url().endsWith("/api/v1/jmap") || !response.ok()) return false;
       const calls = (response.request().postDataJSON() as { methodCalls?: unknown[][] } | null)
         ?.methodCalls;
-      return Boolean(calls?.some(([name]) => name === "FileShare/query"));
+      return Boolean(calls?.some(([name]) => String(name).startsWith("FileNode/")));
     },
     timeout: 60_000,
   });

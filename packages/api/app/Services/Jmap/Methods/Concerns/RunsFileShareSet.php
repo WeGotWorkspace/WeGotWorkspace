@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Methods\Concerns;
 
 use App\Exceptions\ApiHttpException;
+use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Services\Jmap\FileShares\FileShareState;
 use App\Services\Jmap\JmapSetErrors;
 use App\Services\Jmap\Methods\FileShareSetMethod;
@@ -18,6 +19,7 @@ use App\Services\Jmap\Methods\FileShareSetMethod;
  */
 trait RunsFileShareSet
 {
+    use AppliesChargedSetEntries;
     use ValidatesSetArguments;
 
     /**
@@ -37,7 +39,7 @@ trait RunsFileShareSet
         $notCreated = [];
         foreach ($creates as $creationId => $payload) {
             $creationId = (string) $creationId;
-            $this->attemptFileShareEntry($creationId, function () use ($create, $payload, $creationId, &$created): void {
+            $this->attemptFileShareEntry($username, $creationId, function () use ($create, $payload, $creationId, &$created): void {
                 $created[$creationId] = $create($payload);
             }, $notCreated);
         }
@@ -46,7 +48,7 @@ trait RunsFileShareSet
         $notUpdated = [];
         foreach ($updates as $id => $patch) {
             $id = (string) $id;
-            $this->attemptFileShareEntry($id, function () use ($update, $patch, $id, &$updated): void {
+            $this->attemptFileShareEntry($username, $id, function () use ($update, $patch, $id, &$updated): void {
                 $updated[$id] = $update($id, $patch);
             }, $notUpdated);
         }
@@ -57,7 +59,7 @@ trait RunsFileShareSet
             if (! is_string($id) || $id === '') {
                 continue;
             }
-            $this->attemptFileShareEntry($id, function () use ($destroy, $id, &$destroyed): void {
+            $this->attemptFileShareEntry($username, $id, function () use ($destroy, $id, &$destroyed): void {
                 $destroy($id);
                 $destroyed[] = $id;
             }, $notDestroyed);
@@ -83,8 +85,13 @@ trait RunsFileShareSet
     /**
      * @param  array<string, array<string, mixed>>  $failures
      */
-    private function attemptFileShareEntry(string $id, callable $entry, array &$failures): void
+    private function attemptFileShareEntry(string $username, string $id, callable $entry, array &$failures): void
     {
+        if ($this->nextChargedEntry() > 0 && ! WgwApiRateLimiters::consumeApiObject($username)) {
+            $failures[$id] = ['type' => 'rateLimit', 'description' => 'Too many requests.'];
+
+            return;
+        }
         try {
             $entry();
         } catch (ApiHttpException $e) {
