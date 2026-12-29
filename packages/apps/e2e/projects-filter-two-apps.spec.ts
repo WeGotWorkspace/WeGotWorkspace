@@ -1,10 +1,10 @@
 // One Project switch across two apps (#818, chunk C3 of the Projects on Teams plan).
 //
-// A team admin creates a Project over REST (creating happens in Settings). The
+// A team admin creates a Project over JMAP (creating happens in Settings). The
 // spec picks it in the sidebar's Project filter; Calendar then lists only its
 // calendar and Tasks only its task list. The choice survives a reload and shows in a second
 // tab; "All Teams" brings the other collections back. Everything the spec
-// creates is removed again (archive, then purge, over REST; the purge is the team admin's route).
+// creates is removed again (archive, then purge, over JMAP; the purge is the team admin's route).
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { expect, test, type Page } from "./helpers/live-test";
 import { api, OWNER } from "./helpers/live-matrix";

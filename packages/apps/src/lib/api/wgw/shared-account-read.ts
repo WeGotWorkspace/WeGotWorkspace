@@ -51,7 +51,7 @@ export type SharedAccountReadOptions = {
    */
   identity: () => string | null;
   /**
-   * The push state a kept answer reflects, when the answer names it (`GET /projects` does).
+   * The push state a kept answer reflects, when the answer names it (`Project/get` does).
    * Lets the first read of a start serve the first push state instead of a second read.
    */
   stateOf?: (json: Record<string, unknown>) => string | null;
