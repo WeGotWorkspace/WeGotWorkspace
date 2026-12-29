@@ -23,6 +23,7 @@ final class AdminBackupBlobResolver
         private readonly UpdateStateService $updates,
         private readonly UpdateStateStore $store,
         private readonly WgwStorage $storage,
+        private readonly AdminBackups $backups,
     ) {}
 
     public function retrieve(string $username, string $blobId): ?BlobContent
@@ -30,7 +31,17 @@ final class AdminBackupBlobResolver
         if (! str_starts_with($blobId, AdminBackups::BLOB_PREFIX) || ! $this->admins->isAdmin($username)) {
             return null;
         }
-        $name = substr($blobId, strlen(AdminBackups::BLOB_PREFIX));
+        // The name comes from the server's own backup list, never from the client's blobId.
+        $name = null;
+        foreach ($this->backups->all() as $row) {
+            if ($row['blobId'] === $blobId) {
+                $name = $row['name'];
+                break;
+            }
+        }
+        if ($name === null) {
+            return null;
+        }
         try {
             // Runs the checks (name, ZIP only, no .env inside); the file is read through the disk.
             $this->updates->backupAbsolutePath($name);
