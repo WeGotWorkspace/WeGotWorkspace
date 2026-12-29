@@ -137,10 +137,11 @@ export function useDriveOfflineAvailability(
     }
 
     let cancelled = false;
-    let latest = 0;
+    let started = 0;
+    let applied = 0;
 
     const resolve = async () => {
-      const mine = ++latest;
+      const mine = ++started;
       const settings = readOfflineDeviceContentSettings();
       const failures = await readDriveContentFailures(username);
       const outboxRows = await listOutboxMutationsForDomain(username, DRIVE_DOMAIN);
@@ -181,7 +182,9 @@ export function useDriveOfflineAvailability(
         }),
       );
 
-      if (cancelled || mine !== latest) return;
+      // Any pass newer than the one on screen lands, so frequent re-runs never starve it.
+      if (cancelled || mine <= applied) return;
+      applied = mine;
       // A re-read while the content copy runs usually finds the same sets: keep them,
       // so the rows do not re-render for nothing (#3270).
       update({

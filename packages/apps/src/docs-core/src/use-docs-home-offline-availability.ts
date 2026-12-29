@@ -123,8 +123,6 @@ export function useDocsHomeOfflineAvailability(
    * for one every few seconds while it runs in the background (#3270).
    */
   const rerun = useRef<() => void>(() => undefined);
-  /** What the next pass reports as `bodyRunQueued`, applied with its sets in one render. */
-  const nextBodyRunQueued = useRef<ReadonlySet<string> | null>(null);
 
   const fileKeys = useMemo(
     () => files.map((file) => `${file.id}:${file.apiPath ?? ""}`).join("|"),
@@ -150,7 +148,7 @@ export function useDocsHomeOfflineAvailability(
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
-        nextBodyRunQueued.current = snapshotDocsBodyQueue(username);
+        setBodyRunQueued(keepSameSet(snapshotDocsBodyQueue(username)));
         rerun.current();
       }, BODY_RUN_REFRESH_MS);
     });
@@ -174,15 +172,15 @@ export function useDocsHomeOfflineAvailability(
     }
 
     let cancelled = false;
-    let latest = 0;
+    let started = 0;
+    let applied = 0;
     const resolve = async () => {
-      const mine = ++latest;
+      const mine = ++started;
       const sets = await resolveDocsHomeOfflineSets(username, files);
-      if (cancelled || mine !== latest) return;
+      // Any pass newer than the one on screen lands, so frequent re-runs never starve it.
+      if (cancelled || mine <= applied) return;
+      applied = mine;
       // A re-run while a body sync lands usually finds the same sets: keep them.
-      const queued = nextBodyRunQueued.current;
-      nextBodyRunQueued.current = null;
-      if (queued) setBodyRunQueued(keepSameSet(queued));
       setOfflineAvailableIds(keepSameSet(sets.available));
       setOfflinePinnedIds(keepSameSet(sets.pinned));
       setOfflinePendingSyncIds(keepSameSet(sets.pending));
