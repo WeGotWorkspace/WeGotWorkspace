@@ -441,6 +441,8 @@ export function ContactsDetailView({
           size="xl"
           compact
           className="contacts-detail-view__avatar"
+          // The card you opened: its photo shows at once.
+          loading="eager"
         />
         <div className="contacts-detail-view__heading">
           <NoteDetailEyebrow>{eyebrow}</NoteDetailEyebrow>

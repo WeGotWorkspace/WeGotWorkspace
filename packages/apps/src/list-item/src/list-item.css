@@ -156,6 +156,11 @@ html:not([data-modality="pointer"])
   @apply flex items-center gap-1.5 shrink-0;
 }
 
+/* The date sets the header row's baseline, so it stays put when an icon (unread) comes or goes. */
+.list-item__header-row .list-item__date {
+  align-self: baseline;
+}
+
 .list-item__icon-slot {
   @apply inline-flex items-center;
 }

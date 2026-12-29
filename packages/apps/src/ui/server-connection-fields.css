@@ -5,15 +5,27 @@
   @apply flex w-full min-w-0 items-center justify-between gap-2 text-sm text-muted-foreground;
 }
 
-/* Port and its security dropdown on one row; the dropdown keeps room for its label. */
-.server-connection-fields__port {
-  @apply inline-flex items-center gap-3;
+/* The server row: no caption column; the address takes the row, port and security at its end. */
+.field-label-row--inline.server-connection-fields__server {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.server-connection-fields__port .input {
-  @apply w-24 text-right;
+.server-connection-fields__server > .field-label-row__control {
+  grid-column: 1;
 }
 
-.server-connection-fields__port .collection-ghost-select {
-  @apply min-w-32;
+.server-connection-fields__server-controls {
+  @apply flex w-full min-w-0 items-center gap-3;
+}
+
+.server-connection-fields__server-controls > .input:first-child {
+  @apply min-w-0 flex-1;
+}
+
+.server-connection-fields__server-controls .server-connection-fields__port {
+  @apply w-16 shrink-0 text-right text-muted-foreground;
+}
+
+.server-connection-fields__server-controls .collection-ghost-select {
+  @apply shrink-0;
 }

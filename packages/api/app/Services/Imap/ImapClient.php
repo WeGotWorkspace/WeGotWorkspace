@@ -399,6 +399,123 @@ final class ImapClient
     }
 
     /**
+     * The whole message as stored, up to $maxBytes (Mail bodies, chunk E).
+     * The caller checks RFC822.SIZE first.
+     */
+    public function largeMessage(int $uid, int $maxBytes): ?string
+    {
+        return $this->connection->withLimits($maxBytes, $maxBytes + 65_536, function () use ($uid): ?string {
+            return $this->message($uid);
+        });
+    }
+
+    /**
+     * UID SEARCH with a fixed criteria string (`ALL`, `UNSEEN`, `UID 1:500`).
+     * Criteria come from code, never from a caller: only atoms are allowed.
+     *
+     * @return list<int>
+     */
+    public function searchUids(string $criteria): array
+    {
+        if (preg_match('/^[A-Z0-9 :*,\\$.-]+$/i', $criteria) !== 1) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search criteria.');
+        }
+
+        return $this->uidSearch($criteria);
+    }
+
+    /**
+     * UID SEARCH HEADER: the messages whose header field contains this value. Field and value
+     * come from code (a Message-ID the server made or indexed), never from a caller as typed.
+     *
+     * @return list<int>
+     */
+    public function searchHeaderUids(string $field, string $value): array
+    {
+        if (preg_match('/^[A-Za-z-]{1,40}$/', $field) !== 1 || preg_match('/^[\x21-\x7e]{1,255}$/', $value) !== 1
+            || str_contains($value, '"') || str_contains($value, '\\')) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search criteria.');
+        }
+
+        return $this->uidSearch('HEADER '.$field.' "'.$value.'"');
+    }
+
+    /**
+     * UID SEARCH TEXT: the messages whose headers or body contain $text, as the provider's own
+     * search finds it (what a user typed). Sent as a literal, so quotes, backslashes and 8-bit
+     * text need no escaping; CHARSET UTF-8 only when the text is not plain ASCII.
+     *
+     * @return list<int>
+     */
+    public function searchTextUids(string $text): array
+    {
+        if ($text === '' || strlen($text) > 512 || preg_match('/[\x00\r\n]/', $text) === 1 || ! mb_check_encoding($text, 'UTF-8')) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search text.');
+        }
+        $command = preg_match('/[\x80-\xff]/', $text) === 1 ? 'UID SEARCH CHARSET UTF-8 TEXT' : 'UID SEARCH TEXT';
+
+        return self::searchResult($this->connection->commandWithLiteral($command, $text, ImapException::PROTOCOL_ERROR));
+    }
+
+    /**
+     * UID SEARCH with criteria already checked by the caller: the UIDs, ascending, once each.
+     *
+     * @return list<int>
+     */
+    private function uidSearch(string $criteria): array
+    {
+        return self::searchResult($this->connection->command('UID SEARCH '.$criteria, ImapException::PROTOCOL_ERROR));
+    }
+
+    /** @return list<int> the UIDs of `* SEARCH` lines, ascending, once each */
+    private static function searchResult(ImapResponse $response): array
+    {
+        $uids = [];
+        foreach ($response->untagged as $line) {
+            if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $match) !== 1) {
+                continue;
+            }
+            foreach (preg_split('/\s+/', trim($match[1])) ?: [] as $uid) {
+                if (ctype_digit($uid) && (int) $uid > 0) {
+                    $uids[(int) $uid] = true;
+                }
+            }
+        }
+        $list = array_keys($uids);
+        sort($list);
+
+        return $list;
+    }
+
+    /**
+     * The first $bytes of each message's body text (`BODY.PEEK[TEXT]<0.n>`),
+     * still MIME-encoded, for previews.
+     *
+     * @param  list<int>  $uids
+     * @return array<int, string>
+     */
+    public function textHeads(array $uids, int $bytes = 4096): array
+    {
+        if ($uids === []) {
+            return [];
+        }
+        $response = $this->connection->command(
+            'UID FETCH '.ImapUidSet::check(implode(',', $uids)).' (UID BODY.PEEK[TEXT]<0.'.max(1, min($bytes, 65_536)).'>)',
+            ImapException::PROTOCOL_ERROR,
+        );
+        $out = [];
+        foreach (ImapFetchResponse::items($response->untagged) as $items) {
+            $uid = ImapFetchResponse::uid($items);
+            $value = $items['BODY[TEXT]'] ?? null;
+            if ($uid !== null && is_string($value)) {
+                $out[$uid] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * UID STORE with `.SILENT`, so the server sends no FETCH back.
      * $operation is {@see FLAGS_ADD}, {@see FLAGS_REMOVE} or {@see FLAGS_REPLACE}.
      *
@@ -497,6 +614,48 @@ final class ImapClient
             'RENAME '.ImapMailboxName::quoted($from).' '.ImapMailboxName::quoted($to),
             ImapException::COMMAND_FAILED,
         );
+    }
+
+    /**
+     * STATUS (RFC 3501 6.3.10): how many messages a folder holds and how many are unseen,
+     * without opening it.
+     *
+     * @return array{messages: int, unseen: int}
+     */
+    public function status(string $folder): array
+    {
+        $response = $this->connection->command(
+            'STATUS '.ImapMailboxName::quoted($folder).' (MESSAGES UNSEEN)',
+            ImapException::FOLDER_MISSING,
+        );
+        $out = ['messages' => 0, 'unseen' => 0];
+        foreach ($response->untagged as $line) {
+            if (preg_match('/^\* STATUS .*\(([^()]*)\)\s*$/i', $line, $match) !== 1) {
+                continue;
+            }
+            if (preg_match('/MESSAGES (\d{1,10})/i', $match[1], $m) === 1) {
+                $out['messages'] = (int) $m[1];
+            }
+            if (preg_match('/UNSEEN (\d{1,10})/i', $match[1], $m) === 1) {
+                $out['unseen'] = (int) $m[1];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Leave the selected folder: some servers (Dovecot among them) end the session when the
+     * selected folder is deleted. UNSELECT (RFC 3691) where offered, else EXAMINE INBOX.
+     */
+    public function unselect(): void
+    {
+        if ($this->hasCapability('UNSELECT')) {
+            $this->connection->command('UNSELECT', ImapException::PROTOCOL_ERROR);
+
+            return;
+        }
+        $this->select('INBOX', true);
     }
 
     public function deleteFolder(string $name): void

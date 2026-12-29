@@ -91,6 +91,19 @@
 }
 
 /*
+ * Lists that open over content (menus, select lists): the frost tint over solid paper. Without a
+ * blur, translucent paper lets the text underneath show through the items.
+ */
+@utility frost-chrome-solid {
+  @apply frost-chrome;
+  background: color-mix(
+    in oklch,
+    var(--workspace-foreground) var(--scheme-frost-ink),
+    var(--workspace-surface)
+  );
+}
+
+/*
  * The suite floating toolbar: Docs format pill, selection bar, call controls and
  * mini player, chat message actions, emoji picker. Frost chrome, one padding and
  * gap; its controls are `lg` outline icon buttons.

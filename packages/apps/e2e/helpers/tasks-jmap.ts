@@ -1,3 +1,4 @@
+import type { Request } from "@playwright/test";
 import type { JmapSetError } from "../../src/lib/jmap-client/core/types";
 import {
   setErrorStatus,
@@ -27,6 +28,34 @@ import { api, OWNER } from "./live-matrix";
 const USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"];
 
 export type JmapInvocation = [string, Record<string, unknown>, string];
+
+/** The app's JMAP endpoint, for `context.route`: Tasks reads and writes go here (#3170). */
+export const JMAP_ROUTE = /\/api\/v1\/jmap$/;
+
+/** The method calls of an app request to `/jmap`; none for any other request. */
+export function jmapCallsIn(request: Request): JmapInvocation[] {
+  if (request.method() !== "POST" || !JMAP_ROUTE.test(request.url())) return [];
+  try {
+    const body = JSON.parse(request.postData() ?? "{}") as { methodCalls?: JmapInvocation[] };
+    return body.methodCalls ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** The tasks an app request creates: the `create` objects of its `Task/set` calls. */
+export function taskCreatesIn(request: Request): Record<string, unknown>[] {
+  return jmapCallsIn(request).flatMap(([name, args]) =>
+    name === "Task/set"
+      ? Object.values((args.create ?? {}) as Record<string, Record<string, unknown>>)
+      : [],
+  );
+}
+
+/** A Tasks changes pull: a `/jmap` request with `Task/changes`. */
+export function isTaskChangesPull(request: Request): boolean {
+  return jmapCallsIn(request).some(([name]) => name === "Task/changes");
+}
 
 /** Sends one JMAP request as `user`; throws on an HTTP or method error. */
 export async function tasksJmap(

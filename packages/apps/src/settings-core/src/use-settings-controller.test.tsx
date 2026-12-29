@@ -60,13 +60,15 @@ describe("useSettingsController MCP kill-switch", () => {
       "diagnostics",
     ]);
     expect(result.current.sidebarGroups.about.map((section) => section.id)).toEqual(["about"]);
+    // The order of the app rail.
     expect(result.current.sidebarGroups.apps.map((section) => section.id)).toEqual([
-      "calendar",
-      "tasks",
-      "contacts",
       "notes",
+      "calendar",
+      "contacts",
+      "tasks",
       "docs",
       "meet",
+      "mail",
     ]);
     expect(result.current.section).toBe("profile");
     expect(result.current.currentSection.id).toBe("profile");

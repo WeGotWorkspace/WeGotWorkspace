@@ -189,6 +189,22 @@ describe("MeetCallMiniPlayer active speaker", () => {
     expect(previewVideo()?.classList.contains("meet-mini-player__video--mirrored")).toBe(true);
   });
 
+  it("shows our avatar, not an empty video, when our camera stopped (#2959)", async () => {
+    installLoudAudioContext();
+    // The camera was released: only the mic is left in the local stream.
+    const local = loudStream(["audio"], true);
+    const felix = loudStream(["audio", "video"], false);
+    const store = engagedStore(local);
+    store.setCameraStopped(true);
+    store.setPeers([peer("felix", "Felix Bauer", felix, { camera: true, mic: true })]);
+
+    await renderMiniPlayer(store);
+
+    await waitFor(() => {
+      expect(previewVideo()?.srcObject).not.toBe(local);
+    });
+  });
+
   it("shows the talking peer's avatar when their camera is off", async () => {
     installLoudAudioContext();
     const local = loudStream(["audio", "video"], false);

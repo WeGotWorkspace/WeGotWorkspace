@@ -104,6 +104,7 @@ export const liveTierSpecs = [
   "meet-call-setup-lane",
   "meet-camera-back-before-announcement",
   "meet-camera-stall",
+  "meet-camera-stopped",
   "meet-chat-files",
   "meet-chat-history-catchup",
   "meet-chat-images",

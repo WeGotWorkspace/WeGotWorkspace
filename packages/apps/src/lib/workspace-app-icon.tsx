@@ -64,6 +64,7 @@ const WORKSPACE_APP_SWITCH_TRIGGER_HTML: Record<WorkspaceAppId, { __html: string
   contacts: { __html: WORKSPACE_APP_ICON_INLINE.contacts },
   docs: { __html: WORKSPACE_APP_ICON_INLINE.docs },
   drive: { __html: WORKSPACE_APP_ICON_INLINE.drive },
+  mail: { __html: WORKSPACE_APP_ICON_INLINE.mail },
   meet: { __html: WORKSPACE_APP_ICON_INLINE.meet },
   notes: { __html: WORKSPACE_APP_ICON_INLINE.notes },
   settings: { __html: WORKSPACE_APP_ICON_INLINE.settings },
@@ -123,6 +124,9 @@ export const WorkspaceAppIcon = memo(function WorkspaceAppIcon({
         className,
       )}
       draggable={false}
+      // Brand marks in the rail and header: shown at once, decoded off the main thread.
+      loading="eager"
+      decoding="async"
     />
   );
 });
@@ -167,6 +171,9 @@ export const WorkspaceHomeIcon = memo(function WorkspaceHomeIcon({
       alt=""
       className={cn("block shrink-0 object-cover", className)}
       draggable={false}
+      // Brand marks in the rail and header: shown at once, decoded off the main thread.
+      loading="eager"
+      decoding="async"
     />
   );
 });

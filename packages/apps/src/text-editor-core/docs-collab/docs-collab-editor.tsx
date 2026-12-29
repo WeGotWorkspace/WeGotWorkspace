@@ -34,6 +34,11 @@ import {
   useCanHover,
   type TextEditorFloatingBarPosition,
 } from "@/text-editor-core/src/use-selection-bar-position";
+import {
+  EDITOR_FLOATING_BAR_CLASS,
+  useFormatBarFloats,
+} from "@/text-editor-core/src/use-format-bar-floats";
+import { cn } from "@/lib/utils";
 import "@/text-editor-core/src/text-editor.css";
 
 export type DocsCollabEditorProps = {
@@ -249,6 +254,7 @@ export function DocsCollabEditor({
 
   const canHover = useCanHover();
   const floatOnSelection = formatBarConfig?.placement === "selection" && canHover;
+  const barFloats = useFormatBarFloats(formatBarConfig?.floating, floatOnSelection);
   const renderFormatBar = (floating?: TextEditorFloatingBarPosition) =>
     formatBarConfig ? (
       <TextEditorFormatBar
@@ -320,7 +326,7 @@ export function DocsCollabEditor({
       }}
       formatBar={formatBarElement}
       sheet={sheetElement}
-      className={className}
+      className={cn(className, barFloats && EDITOR_FLOATING_BAR_CLASS)}
     />
   );
 }

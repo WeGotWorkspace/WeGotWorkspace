@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { ProjectFilterSelect } from "@/projects-ui/src/project-filter-select";
 import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
@@ -274,7 +274,11 @@ export function WorkspacePanelScrim({ open, onClick }: { open: boolean; onClick:
   return <div className="workspace-app-layout__panel-scrim" onClick={onClick} aria-hidden />;
 }
 
-export function WorkspaceSidebarToggle({ open, onToggle }: WorkspaceSidebarToggleProps) {
+/** Memoised: the header around it renders on every selection, the toggle only when it changes. */
+export const WorkspaceSidebarToggle = memo(function WorkspaceSidebarToggle({
+  open,
+  onToggle,
+}: WorkspaceSidebarToggleProps) {
   const inbox = useNotificationsInbox();
   const unreadCount = inbox?.unreadCount ?? 0;
   const showUnreadDot = !open && unreadCount > 0;
@@ -307,4 +311,4 @@ export function WorkspaceSidebarToggle({ open, onToggle }: WorkspaceSidebarToggl
       data-pulse={pulseAttr}
     />
   );
-}
+});

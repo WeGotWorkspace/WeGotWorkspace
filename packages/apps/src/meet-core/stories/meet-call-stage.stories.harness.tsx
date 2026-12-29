@@ -254,6 +254,8 @@ export type MeetCallStageStoryArgs = {
   peerMix?: StoryPeerKind[];
   /** The story's own camera on, as a phone (portrait) or laptop (landscape) test picture. */
   selfCamera?: "phone" | "desktop";
+  /** Our camera stopped mid-call and the reopen gave up (#2959): the notice and its restart. */
+  cameraStopped?: boolean;
 };
 
 export function MeetCallStageStoryHarness({
@@ -265,7 +267,9 @@ export function MeetCallStageStoryHarness({
   screenShare = false,
   peerMix,
   selfCamera,
+  cameraStopped: cameraStoppedInitial = false,
 }: MeetCallStageStoryArgs) {
+  const [cameraStopped, setCameraStopped] = useState(cameraStoppedInitial);
   const mixStreams = useStoryMixStreams(peerMix);
   const selfStream = useStorySelfCamera(selfCamera);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -303,6 +307,8 @@ export function MeetCallStageStoryHarness({
       screenOn: screenShare,
       relayTiles: peerMix ? storyMixCaptions(peerMix) : {},
       ...(selfCamera ? { videoOn: true, getLocalStream: () => selfStream } : {}),
+      ...(cameraStopped ? { videoOn: true, cameraStopped: true } : {}),
+      restartCamera: async () => setCameraStopped(false),
       switchCamera: async (deviceId) => setActiveCamera(deviceId),
       switchMic: async (deviceId) => setActiveMic(deviceId),
     },

@@ -18,6 +18,7 @@ import {
   tabCache,
   waitForTasks,
 } from "./helpers/tasks-matrix";
+import { JMAP_ROUTE, taskCreatesIn } from "./helpers/tasks-jmap";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
@@ -32,9 +33,12 @@ test("a create the page saw fail although the server stored it is stored once", 
   try {
     const listId = await createList(`L ${id}`);
     const sentUids: Array<string | null> = [];
-    await context.route(/\/api\/v1\/tasks\/items$/, async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      sentUids.push((route.request().postDataJSON() as { uid?: string }).uid ?? null);
+    await context.route(JMAP_ROUTE, async (route) => {
+      const creates = taskCreatesIn(route.request());
+      if (creates.length === 0) return route.fallback();
+      sentUids.push(
+        ...creates.map((create) => (typeof create.uid === "string" ? create.uid : null)),
+      );
       if (sentUids.length > 1) return route.continue();
       // The server stores the task; the page never sees the answer.
       await route.fetch();

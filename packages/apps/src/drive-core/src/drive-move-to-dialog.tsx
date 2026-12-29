@@ -1,18 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { Button } from "@/button/src/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/dialog";
+import { DestinationPickerDialog } from "@/destination-picker/src/destination-picker-dialog";
 import {
   drivePickerListingTheme,
   resolveDriveFolderPickerStartPath,
 } from "@/drive-core/src/drive-folder-picker-utils";
-import { DrivePickerNewFolderButton } from "@/drive-core/src/drive-picker-new-folder";
 import type { DrivePickerNewFolderControl } from "@/drive-core/src/drive-picker-new-folder-utils";
 import { DriveFolderPicker } from "@/drive-core/src/drive-folder-picker";
 import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker-utils";
@@ -32,6 +23,8 @@ type DriveMoveToDialogShared = {
   groupRootNames: Set<string>;
   /** Optional UI-path → display label for drive roots (Docs: Personal / principal names). */
   rootLabels?: Readonly<Record<string, string>>;
+  /** Leave "My Drive" off the picker's top level (see `DriveFolderPicker`). */
+  hidePersonalRoot?: boolean;
   /** Portaled dialog theme class (repeat app accent tokens outside the workspace root). */
   dialogSurfaceClassName?: string;
   /** Docs chrome on the listing; defaults from `dialogSurfaceClassName`. */
@@ -71,6 +64,7 @@ export function DriveMoveToDialog(props: DriveMoveToDialogProps) {
     currentUsername,
     groupRootNames,
     rootLabels,
+    hidePersonalRoot,
     dialogSurfaceClassName = "drive-dialog-surface",
     listingTheme,
     footerStart,
@@ -102,76 +96,45 @@ export function DriveMoveToDialog(props: DriveMoveToDialogProps) {
   const confirmDisabled = fileSelect ? selectedFile == null : !destinationPath;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        className={dialogSurfaceClassName}
-        // Escape in the folder-name field drops that row, not the dialog.
-        onEscapeKeyDown={(event) => {
-          if (newFolder?.active) event.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-
-        {open ? (
-          <DriveFolderPicker
-            key={`${initialBrowsePath}::${fileSelect ? "file-select" : "folder-destination"}`}
-            mode={fileSelect ? "file-select" : "folder-destination"}
-            fileKinds={fileSelect ? props.fileKinds : undefined}
-            labels={labels}
-            files={files}
-            groupPaths={groupPaths}
-            moveIds={moveIds}
-            initialBrowsePath={initialBrowsePath}
-            operations={operations}
-            shareOperations={shareOperations}
-            currentUsername={currentUsername}
-            groupRootNames={groupRootNames}
-            rootLabels={rootLabels}
-            listingTheme={docsListingTheme}
-            onDestinationChange={handleDestinationChange}
-            onSelectedFileChange={handleSelectedFileChange}
-            onNewFolderChange={setNewFolder}
-          />
-        ) : null}
-
-        <DialogFooter>
-          {footerStart ? <div className="mr-auto">{footerStart}</div> : null}
-          {fileSelect ? null : (
-            <div className="mr-auto">
-              <DrivePickerNewFolderButton labels={labels} control={newFolder} />
-            </div>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            {labels.moveDialogCancel}
-          </Button>
-          {fileSelect ? (
-            <Button
-              variant="primary"
-              disabled={confirmDisabled}
-              onClick={() => {
-                if (!selectedFile) return;
-                onSelectFile?.(selectedFile);
-              }}
-            >
-              {labels.fileSelectDialogInsert}
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              disabled={confirmDisabled || Boolean(newFolder?.creating)}
-              onClick={() => {
-                if (!destinationPath || newFolder?.creating) return;
-                onConfirm?.(destinationPath);
-              }}
-            >
-              {labels.moveDialogConfirm}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DestinationPickerDialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      description={description}
+      surfaceClassName={dialogSurfaceClassName}
+      newFolder={fileSelect ? undefined : { label: labels.pickerNewFolder, control: newFolder }}
+      footerStart={footerStart}
+      cancelLabel={labels.moveDialogCancel}
+      confirmLabel={fileSelect ? labels.fileSelectDialogInsert : labels.moveDialogConfirm}
+      confirmDisabled={confirmDisabled}
+      onConfirm={() => {
+        if (fileSelect) {
+          if (selectedFile) onSelectFile?.(selectedFile);
+        } else if (destinationPath) {
+          onConfirm?.(destinationPath);
+        }
+      }}
+    >
+      <DriveFolderPicker
+        key={`${initialBrowsePath}::${fileSelect ? "file-select" : "folder-destination"}`}
+        mode={fileSelect ? "file-select" : "folder-destination"}
+        fileKinds={fileSelect ? props.fileKinds : undefined}
+        labels={labels}
+        files={files}
+        groupPaths={groupPaths}
+        moveIds={moveIds}
+        initialBrowsePath={initialBrowsePath}
+        operations={operations}
+        shareOperations={shareOperations}
+        currentUsername={currentUsername}
+        groupRootNames={groupRootNames}
+        rootLabels={rootLabels}
+        hidePersonalRoot={hidePersonalRoot}
+        listingTheme={docsListingTheme}
+        onDestinationChange={handleDestinationChange}
+        onSelectedFileChange={handleSelectedFileChange}
+        onNewFolderChange={setNewFolder}
+      />
+    </DestinationPickerDialog>
   );
 }
