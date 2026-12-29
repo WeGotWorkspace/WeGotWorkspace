@@ -1,9 +1,10 @@
 import { expect, test, type BrowserContext } from "./helpers/live-test";
-import { api, openUser } from "./helpers/live-matrix";
+import { openUser } from "./helpers/live-matrix";
 import type { Tab } from "./helpers/live-matrix";
 import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
 import { PROJECT_ROOM_LINGER_MS } from "../src/presence-core/src/presence-project-rooms";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
+import { removeCollaborator } from "./helpers/projects-jmap";
 
 /**
  * The Project presence room (#2841 chunk D-apps), with three browsers: the lead (team admin,
@@ -74,7 +75,7 @@ test("a collaborator meets the Project's members in the Project room and nobody 
     }
 
     // Removed: the guest is out of the room, the lead keeps the mate.
-    await ok(api(lead, "DELETE", `/projects/${project.id}/collaborators/${guest}`));
+    await ok(removeCollaborator(lead, project.id, guest));
     await expect.poll(() => openNow(guestTab), { timeout: 90_000 }).toBe(0);
     await expect.poll(() => openNow(leadTab), { timeout: 90_000 }).toBe(1);
   } finally {

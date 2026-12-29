@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, expectTypeOf, vi } from "vitest";
-import type { Project, ProjectListResponse } from "@wgw/openapi-types/projects-types";
+import type { Project } from "@wgw/openapi-types/projects-types";
 import { createMockProjectOperations } from "@/lib/api/mock/projects";
 import { createWgwProjectOperations } from "@/lib/api/wgw/projects";
 import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
@@ -39,21 +39,28 @@ describe("Projects UI ↔ OpenAPI contract", () => {
     expectTypeOf<WorkspaceProject>().toEqualTypeOf<Project & { teamName: string }>();
   });
 
-  it("the list answer is the API's list response", () => {
+  it("the list answer is the API's Project objects", () => {
     expectTypeOf<
       Awaited<ReturnType<ReturnType<typeof createWgwProjectOperations>["list"]>>
-    >().toEqualTypeOf<ProjectListResponse["list"]>();
+    >().toEqualTypeOf<Project[]>();
   });
 
   it("the live client hands the API rows over unchanged", async () => {
-    wgwFetch.mockResolvedValue(
-      new Response(JSON.stringify({ list: [apiProject] satisfies ProjectListResponse["list"] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    // Project/query then Project/get (#3226): the rows of the get go through as they are.
+    wgwFetch.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            methodResponses: [
+              ["Project/query", { ids: [apiProject.id], total: 1, position: 0 }, "q"],
+              ["Project/get", { state: "S1", list: [apiProject] satisfies Project[] }, "g"],
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
     );
     const reads = createAccountReads({
-      fetch: (path) => wgwFetch(path),
+      fetch: (path, init) => wgwFetch(path, init),
       readJson: (res) => res.json(),
       identity: () => "ada",
     });

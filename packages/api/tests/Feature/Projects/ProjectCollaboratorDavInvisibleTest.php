@@ -42,7 +42,7 @@ final class ProjectCollaboratorDavInvisibleTest extends WgwDatabaseTestCase
         /** @var array<string, string> $resources */
         $resources = $project['resources'];
         $this->resources = $resources;
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $this->federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($project['id'], ['username' => $this->federated])->assertCreated();
         $this->password = $this->app->make(AppPasswordService::class)->create($this->federated, 'Thunderbird')['password'];
     }
 
