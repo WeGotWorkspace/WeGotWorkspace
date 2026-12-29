@@ -12,8 +12,9 @@ use App\Services\Jmap\Methods\JmapMethodInterface;
  * `Foo/query` of an account-security type (#3229): the ids in the type's one
  * fixed order (newest first), paged with `position`/`limit`, with `total`
  * (the paging rule of #3134). No filter, no sort. The query state is the
- * type's state; queryChanges is not offered, so a client runs the query
- * again when the state moves.
+ * type's state. `Foo/queryChanges` always answers `cannotCalculateChanges`
+ * (`canCalculateChanges: false`), so a client runs the query again when the
+ * state moves.
  */
 abstract class AccountSecurityQueryMethod implements JmapMethodInterface
 {

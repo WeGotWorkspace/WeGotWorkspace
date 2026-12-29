@@ -97,6 +97,26 @@ describe("account security over JMAP (#3229)", () => {
     expect(requests.map((calls) => calls[0]![1].position)).toEqual([0, 2, 4]);
   });
 
+  it("refuses a list that never reaches total instead of returning part of it", async () => {
+    let requests = 0;
+    wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/jmap/session") return json(session);
+      const { methodCalls } = JSON.parse(String(init?.body)) as { methodCalls: Invocation[] };
+      requests += 1;
+      const position = Number(methodCalls[0]![1].position);
+      return json({
+        methodResponses: [
+          ["Device/query", { ids: [`d${position}`], position, total: 1_000_000 }, "q"],
+          ["Device/get", { state: "d1", list: [{ id: `d${position}` }], notFound: [] }, "g"],
+        ],
+        sessionState: "s1",
+      });
+    });
+
+    await expect(listAccountSecurity("Device", { limit: 1 })).rejects.toThrow(/more than 50 pages/);
+    expect(requests).toBe(50);
+  });
+
   it("creates an app password and hands back the secret from the create response", async () => {
     const requests = serve(() => ({
       newState: "a2",

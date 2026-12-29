@@ -34,6 +34,8 @@ export async function loadServerSettings<T>({
   if (!quiet) setPhase("loading");
   try {
     const next = await read();
+    // A newer read (or unsaved edits) owns the result now: this one did not fail, and the newer
+    // read reports its own outcome, so a superseded read answers true.
     if (request !== requestRef.current || (quiet && isDirty())) return true;
     apply(next);
     return true;

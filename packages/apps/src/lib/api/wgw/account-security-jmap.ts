@@ -98,6 +98,9 @@ async function call<T>(
   }
 }
 
+/** Pages a list may take before it is refused (5,000 rows at the default limit). */
+const MAX_PAGES = 50;
+
 /**
  * The caller's records of one type, newest first, one page per request: a
  * `query` for the page and its `get` in the same request (#3134 paging:
@@ -114,8 +117,12 @@ export async function listAccountSecurity<T>(
     if (!client.isConnected) await client.connect();
     const accountId = client.primaryAccountId(ACCOUNT_SECURITY_CAPABILITY);
     const rows: T[] = [];
-    // A hard stop, so a server that keeps answering a larger total cannot loop forever.
-    for (let page = 0; page < 50; page += 1) {
+    // A hard stop, so a server that keeps answering a larger total cannot loop forever; reaching
+    // it throws rather than returning a silently cut list.
+    for (let page = 0; ; page += 1) {
+      if (page === MAX_PAGES) {
+        throw new Error(`${type}/query: more than ${MAX_PAGES} pages; refusing a partial list`);
+      }
       const response = await client.request(
         [
           [`${type}/query`, { accountId, position: rows.length, limit }, "q"],
