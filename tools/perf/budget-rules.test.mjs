@@ -134,3 +134,14 @@ test("updateReady: lowers to the worst of several runs, never raises", () => {
   const seeded = updateReady(base, [m({ notes: 3000 })], { seed: true });
   assert.equal(seeded.baseline.views.notes.ceilingMs, 3000);
 });
+
+test("a page or view with a margin of its own uses it instead of the file's", () => {
+  const [wide] = checkLighthouse(lh({ contacts: { floor: 45, margin: 15 } }), m({ contacts: 31 }));
+  assert.equal(wide.status, "pass");
+  assert.equal(wide.threshold, 30);
+  const [narrow] = checkLighthouse(lh({ contacts: { floor: 45, margin: 15 } }), m({ contacts: 29 }));
+  assert.match(narrow.why, /more than 15 points below its floor 45/);
+  const ready = { margin: { ratio: 0.25, minMs: 500 }, views: { mail: { ceilingMs: 3000, margin: { ratio: 0.5, minMs: 500 } } } };
+  assert.equal(checkReady(ready, m({ mail: 4400 }))[0].status, "pass");
+  assert.equal(checkReady(ready, m({ mail: 4600 }))[0].status, "fail");
+});

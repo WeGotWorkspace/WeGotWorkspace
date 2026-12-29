@@ -2,14 +2,15 @@
  * Speed-floor rules (#3276), pure functions so they are unit-tested without a browser.
  *
  * Lighthouse: every page has a floor (`tools/perf/lighthouse-baseline.json`). `check` fails a page
- * when its median score is below the floor by more than the margin. Once a floor is at or above
+ * when its median score is below the floor by more than the margin (the file's, or the page's own
+ * `margin` when it has one). Once a floor is at or above
  * the target (80), the target is a hard minimum: the page also fails below 80, margin or not.
  * `update` only raises floors (never above 100, never down); a page whose lowest median is at or
  * above the target gets a floor of at least the target.
  *
  * Ready: every view has a ceiling in ms (`tools/perf/ready-baseline.json`). `check` fails a view
  * when its median cold `ready` time is above the ceiling by more than the margin
- * (the larger of a ratio and a fixed number of ms). `update` only lowers ceilings.
+ * (the larger of a ratio and a fixed number of ms; a view may carry its own `margin`). `update` only lowers ceilings.
  *
  * `update` takes the medians of one or more runs (for example the last three nightlies) and moves
  * a number only as far as the worst of them, so one lucky run cannot tighten a budget on noise.
@@ -81,12 +82,14 @@ export function checkLighthouse(baseline, medians) {
     if (!medians[page]) return { ...row, target: "–", status: "not measured" };
     if (score == null) return { ...row, status: "fail", why: "fewer than half of its runs measured" };
     if (floor == null) return { ...row, status: "no floor" };
-    const threshold = scoreThreshold(floor, baseline.margin, target);
+    // A page may carry a wider margin of its own (a loosening: hand edit with a reason).
+    const margin = baseline.pages[page]?.margin ?? baseline.margin;
+    const threshold = scoreThreshold(floor, margin, target);
     if (score < threshold) {
       const why =
         floor >= target && threshold === target
           ? `below the target ${target}, which is this page's hard minimum`
-          : `more than ${baseline.margin} points below its floor ${floor}`;
+          : `more than ${margin} points below its floor ${floor}`;
       return { ...row, threshold, status: "fail", why };
     }
     return { ...row, threshold, status: "pass" };
@@ -146,7 +149,7 @@ export function checkReady(baseline, medians) {
     if (!medians[view]) return { ...row, status: "not measured" };
     if (ms == null) return { ...row, status: "fail", why: "fewer than half of its runs measured" };
     if (ceiling == null) return { ...row, status: "no ceiling" };
-    const limit = readyLimit(ceiling, baseline.margin);
+    const limit = readyLimit(ceiling, baseline.views[view]?.margin ?? baseline.margin);
     if (ms > limit) return { ...row, limit, status: "fail", why: `slower than its ceiling ${ceiling} ms plus the margin` };
     return { ...row, limit, status: "pass" };
   });

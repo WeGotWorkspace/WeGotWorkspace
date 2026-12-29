@@ -30,10 +30,14 @@ mkdir -p "$LOGS"
 
 PIDS=()
 cleanup() {
+  local status=$?
+  set +e # a server that already stopped is not an error, and must not change the exit status
   for pid in "${PIDS[@]:-}"; do
-    [ -n "$pid" ] && pkill -TERM -P "$pid" 2>/dev/null; [ -n "$pid" ] && kill "$pid" 2>/dev/null
+    [ -n "$pid" ] || continue
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill "$pid" 2>/dev/null
   done
-  return 0
+  exit "$status"
 }
 trap cleanup EXIT INT TERM
 

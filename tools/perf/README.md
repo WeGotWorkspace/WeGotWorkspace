@@ -160,6 +160,8 @@ unit-tested without a browser):
   below its floor. A page whose floor is at or above 80 also fails below 80.
 - **Ready ceiling**: a view fails when its median cold `ready` time is above its ceiling by more
   than 25% or 500 ms, whichever is larger.
+- A page or view may carry a `margin` of its own in the baseline file (for a page whose runs are
+  noisier than the rest); it replaces the file's margin for that page.
 - A page with good runs in half or fewer of its attempts fails: an error is not a fast page.
 - The step summary lists each page as "at target" or "below target (score, gap)".
 
@@ -169,8 +171,8 @@ least 80), ceilings go down to the highest. Pass the last three nightly results,
 run cannot tighten a budget on noise. `seed` does the same and also gives pages without a
 number their first one; use it only on CI results.
 
-Loosening (a lower floor, a higher ceiling, a wider margin) is a hand edit with a `reason` in
-the baseline file. Both baseline files are in `.github/CODEOWNERS`.
+Loosening (a lower floor, a higher ceiling, a wider margin for one page or all) is a hand edit
+with a `reason` in the baseline file. Both baseline files are in `.github/CODEOWNERS`.
 
 ## CI
 
@@ -181,7 +183,8 @@ a report job that merges both, writes the tables to the step summary and uploads
 `perf-tables` artifact (raw runs: `perf-results-lighthouse`, `perf-results-ready`).
 
 **Phase 1, report-only** (now): `phase` is `report-only` in `lighthouse-baseline.json`; the
-check lists failures and the workflow stays green.
+check lists failures and the workflow stays green. The first floors and ceilings come from the
+first CI run (Perf budget run 52568486745, 2026-12-29), so the report shows movement from day one.
 
 **Phase 2, gating**, after two weeks of nightly report-only runs, in one PR (code-owner review):
 
