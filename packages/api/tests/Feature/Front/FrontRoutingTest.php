@@ -38,6 +38,28 @@ final class FrontRoutingTest extends TestCase
             ->assertHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
+    /**
+     * The front door serves the shell, its files and WebDAV, and none of them reads the
+     * session. While the installer runs, the service worker fetches dozens of files through
+     * it; each one that started the session read the wizard state and wrote it back, so one
+     * of them could put back the state from before "database_next" (#3115).
+     */
+    public function test_front_door_leaves_the_session_alone(): void
+    {
+        $data = sys_get_temp_dir().'/wgw-front-'.uniqid('', true);
+        $this->repoRoot = UiDistFixture::bootstrapMonorepoLayout($data);
+        $sessionCookie = (string) config('session.cookie');
+
+        $this->get('/api/v1/installer/bootstrap')->assertOk()->assertCookie($sessionCookie);
+
+        foreach (['/install/', '/', '/sounds/notification-chime.mp3', '/index.html'] as $path) {
+            $response = $this->get($path);
+            $this->assertNotSame(500, $response->getStatusCode(), $path);
+            $response->assertCookieMissing($sessionCookie);
+            $response->assertCookieMissing('XSRF-TOKEN');
+        }
+    }
+
     public function test_uninstalled_root_redirects_to_install(): void
     {
         $data = sys_get_temp_dir().'/wgw-front-'.uniqid('', true);
