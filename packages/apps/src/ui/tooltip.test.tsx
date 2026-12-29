@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TruncatedLabel } from "@/ui/truncated-label";
@@ -82,6 +83,32 @@ describe("Tooltip (mounted on first hover or focus)", () => {
 
     expect(tooltip()).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it("does not open when the pointer leaves before the wake render commits", () => {
+    render(<Tip delay={0} />);
+    const button = screen.getByRole("button", { name: "Save" });
+
+    act(() => {
+      fireEvent.pointerEnter(button, { pointerType: "mouse" });
+      fireEvent.pointerLeave(button, { pointerType: "mouse" });
+    });
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(tooltip()).toBeNull();
+  });
+
+  it("still opens on keyboard focus under StrictMode", () => {
+    render(
+      <React.StrictMode>
+        <Tip />
+      </React.StrictMode>,
+    );
+    const button = screen.getByRole("button", { name: "Save" });
+
+    act(() => button.focus());
+
+    expect(tooltip()?.textContent).toBe("Save the file");
   });
 
   it("keeps the trigger's own handlers and describedby", () => {

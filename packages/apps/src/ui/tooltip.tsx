@@ -33,6 +33,10 @@ type LazyTooltipContext = {
   active: boolean;
   rootProps: RootProps;
   attrs: TriggerAttrs;
+  /** Flips in `activate`, ahead of the render that commits `active`. */
+  activeRef: React.MutableRefObject<boolean>;
+  /** The open tooltip content, for re-bridging the theme once the trigger has its attributes. */
+  contentRef: React.MutableRefObject<HTMLElement | null>;
   activate: (queued: QueuedEvent) => void;
   /** Called with each event on the real trigger once the tooltip is active. */
   forward: (queued: QueuedEvent) => void;
@@ -89,15 +93,22 @@ function Tooltip({
     node: null,
   });
   const queueRef = React.useRef<QueuedEvent[]>([]);
+  // Events the last connect replayed. StrictMode unmounts and remounts the bridge in the
+  // same commit; the remount needs them again, since focus does not fire a second time.
+  const replayedRef = React.useRef<QueuedEvent[]>([]);
+  const activeRef = React.useRef(open === true || defaultOpen === true);
+  const contentRef = React.useRef<HTMLElement | null>(null);
 
   if (open === true && !active) setActive(true);
 
   const activate = React.useCallback((queued: QueuedEvent) => {
     queueRef.current = [queued];
+    activeRef.current = true;
     setActive(true);
   }, []);
 
   const forward = React.useCallback((queued: QueuedEvent) => {
+    replayedRef.current = [];
     const bridge = bridgeRef.current;
     if (bridge) {
       bridge.handlers[queued.name]?.(queued.event);
@@ -111,6 +122,10 @@ function Tooltip({
 
   const connectBridge = React.useCallback((bridge: Bridge | null) => {
     bridgeRef.current = bridge;
+    if (!bridge && replayedRef.current.length) {
+      queueRef.current = replayedRef.current;
+      replayedRef.current = [];
+    }
     const applied = appliedRef.current;
     const node = bridge ? triggerRef.current : null;
     if (applied.ref !== bridge?.ref || applied.node !== node) {
@@ -122,7 +137,17 @@ function Tooltip({
     const queued = queueRef.current;
     queueRef.current = [];
     for (const { name, event } of queued) bridge.handlers[name]?.(event);
+    if (queued.length) {
+      replayedRef.current = queued;
+      setTimeout(() => {
+        if (replayedRef.current === queued) replayedRef.current = [];
+      }, 0);
+    }
     applyAttrsRef.current?.(bridge.attrs);
+    // The content ref can run before this layout effect; look the trigger up again now.
+    if (contentRef.current) {
+      bridgePortalThemeFromOpenTrigger(contentRef.current, { paintSurface: false });
+    }
     setAttrs((prev) => (sameAttrs(prev, bridge.attrs) ? prev : bridge.attrs));
   }, []);
 
@@ -131,6 +156,8 @@ function Tooltip({
       active,
       rootProps: { open, defaultOpen, onOpenChange, delayDuration, disableHoverableContent },
       attrs,
+      activeRef,
+      contentRef,
       activate,
       forward,
       triggerRef,
@@ -208,7 +235,7 @@ const TooltipTrigger = React.forwardRef<HTMLButtonElement, TriggerProps>(
       const replay: HandlerName = name === "onPointerEnter" ? "onPointerMove" : name;
       handlers[name] = (event) => {
         own?.(event);
-        if (ctx.active) ctx.forward({ name: replay, event });
+        if (ctx.active || ctx.activeRef.current) ctx.forward({ name: replay, event });
         else if (WAKE_EVENTS.has(name)) ctx.activate({ name: replay, event });
       };
     }
@@ -256,10 +283,11 @@ const TooltipContent = React.forwardRef<
   const hasProvider = React.useContext(HasProviderCtx);
   const assignContentRef = React.useCallback(
     (node: React.ElementRef<typeof TooltipPrimitive.Content> | null) => {
+      if (ctx) ctx.contentRef.current = node;
       if (node) bridgePortalThemeFromOpenTrigger(node, { paintSurface: false });
       setRef(ref, node);
     },
-    [ref],
+    [ref, ctx?.contentRef],
   );
 
   if (!ctx?.active) return null;
