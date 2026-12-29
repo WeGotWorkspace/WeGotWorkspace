@@ -1,13 +1,14 @@
 // One Project switch across two apps (#818, chunk C3 of the Projects on Teams plan).
 //
-// A team admin creates a Project over REST (creating happens in Settings). The
+// A team admin creates a Project over JMAP (creating happens in Settings). The
 // spec picks it in the sidebar's Project filter; Calendar then lists only its
 // calendar and Tasks only its task list. The choice survives a reload and shows in a second
 // tab; "All Teams" brings the other collections back. Everything the spec
-// creates is removed again (archive, then purge, over REST; the purge is the team admin's route).
+// creates is removed again (archive, then purge, over JMAP; the purge is the team admin's route).
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { expect, test, type Page } from "./helpers/live-test";
 import { api, OWNER } from "./helpers/live-matrix";
+import { archiveProject, createProject, listProjects, purgeProject } from "./helpers/projects-jmap";
 
 const TEAM = "team";
 const FILTER_KEY = "wgw.ui.projectFilter";
@@ -69,11 +70,11 @@ test.describe("Project filter across two apps", () => {
   });
 
   test.afterAll(async () => {
-    const list = await api(OWNER, "GET", "/projects");
+    const list = await listProjects(OWNER);
     const mine = (list.json as { list: ProjectRow[] }).list.filter((p) => p.name === name);
     for (const project of mine) {
-      await api(OWNER, "POST", `/projects/${project.id}/archive`);
-      const purged = await api(OWNER, "DELETE", `/projects/${project.id}`);
+      await archiveProject(OWNER, project.id);
+      const purged = await purgeProject(OWNER, project.id);
       expect(purged.status, "purge the spec's Project").toBeLessThan(300);
     }
     // The only team admin stays (409 last_team_admin), so this only undoes it when another one exists.
@@ -88,9 +89,9 @@ test.describe("Project filter across two apps", () => {
     await expect(filterTrigger(page)).toBeVisible();
     await expect(filterTrigger(page)).toContainText("All Teams");
 
-    // Create the Project over REST, then pick it in the filter menu.
-    const created = await api(OWNER, "POST", "/projects", { teamSlug: TEAM, name });
-    expect(created.status, "POST /projects").toBeLessThan(300);
+    // Create the Project over JMAP, then pick it in the filter menu.
+    const created = await createProject(OWNER, { teamSlug: TEAM, name });
+    expect(created.status, "Project/set create").toBeLessThan(300);
     await page.reload();
     await expect(filterTrigger(page)).toBeVisible({ timeout: 30_000 });
     // The reloaded page first shows the list this browser kept (one read per browser, Epic #2284)

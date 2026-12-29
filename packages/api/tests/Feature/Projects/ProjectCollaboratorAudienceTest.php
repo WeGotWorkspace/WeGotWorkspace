@@ -62,7 +62,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest()->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -76,12 +76,12 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     public function test_the_project_people_list_is_the_team_plus_the_collaborators_for_both_sides(): void
     {
         foreach (['dave', $this->guest] as $viewer) {
-            $list = $this->as($viewer)->getJson('/api/v1/projects/'.$this->project['id'].'/people')->assertOk()->json('list');
+            $list = $this->as($viewer)->projects()->people($this->project['id'])->assertOk()->json('list');
             $this->assertSame(['bob', 'dave', $this->guest], $this->usernames($list), $viewer);
             $this->assertSame(['bob' => 'local', 'dave' => 'local', $this->guest => 'guest'], array_column($list, 'origin', 'username'));
             $this->assertNull(array_column($list, 'email', 'username')[$this->guest], 'a guest has no calendar address');
         }
-        $this->as('carol')->getJson('/api/v1/projects/'.$this->project['id'].'/people')->assertNotFound();
+        $this->as('carol')->projects()->people($this->project['id'])->assertNotFound();
     }
 
     public function test_the_task_assignee_picker_shows_the_project_audience_to_both_sides(): void

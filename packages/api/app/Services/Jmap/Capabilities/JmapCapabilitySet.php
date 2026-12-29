@@ -36,6 +36,7 @@ final class JmapCapabilitySet
         TasksCapabilityProvider::class,
         FilesCapabilityProvider::class,
         NotesCapabilityProvider::class,
+        ProjectsCapabilityProvider::class,
         ChatCapabilityProvider::class,
         AvailabilityCapabilityProvider::class,
         CalendarInboxCapabilityProvider::class,

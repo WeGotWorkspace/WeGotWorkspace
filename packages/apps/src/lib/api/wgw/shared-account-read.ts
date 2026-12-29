@@ -7,6 +7,7 @@ import {
   readUserSettings,
   settingsStateFromUserSettings,
 } from "@/lib/api/wgw/user-settings-jmap";
+import { loadProjectsAccountRead } from "@/lib/api/wgw/projects-jmap";
 
 /** The answer of one GET: `json` only when the server said OK. */
 export type AccountRead =
@@ -45,15 +46,19 @@ function isMessage(value: unknown): value is Message {
 export type SharedAccountReadOptions = {
   /** Names the stored copy and the cross-tab channel, e.g. `user-settings`. */
   name: string;
-  /** One network read. Runs at most once per browser while the shared value is fresh. */
-  load: () => Promise<AccountRead>;
+  /**
+   * One network read. Runs at most once per browser while the shared value is fresh. `previous`
+   * is the answer this browser kept for the same account, however old, so a read that can ask
+   * only for what changed (`Project/changes`) starts from it; null when there is none.
+   */
+  load: (previous: Record<string, unknown> | null) => Promise<AccountRead>;
   /**
    * Whose answer this is (the signed-in username). `null` when unknown: the
    * read is then only shared while in flight, never kept.
    */
   identity: () => string | null;
   /**
-   * The push state a kept answer reflects, when the answer names it (`GET /projects` does).
+   * The push state a kept answer reflects, when the answer names it (`Project/get` does).
    * Lets the first read of a start serve the first push state instead of a second read.
    */
   stateOf?: (json: Record<string, unknown>) => string | null;
@@ -99,7 +104,7 @@ function storage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
 
 /**
  * One request per browser for an account-level read every app needs
- * (`UserSettings`, `/projects`): a request already in flight is joined, a Web
+ * (`UserSettings`, Projects): a request already in flight is joined, a Web
  * Lock stops a second tab from asking at the same moment, and the answer is
  * kept (memory + localStorage, keyed by who is signed in) until a write sets
  * it, something invalidates it, or it ages out.
@@ -207,14 +212,17 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
     const startedAt = generation;
     const load = async (): Promise<AccountRead> => {
       // A tab that waited for the lock finds the holder's answer here.
+      let previous: Record<string, unknown> | null = null;
       if (identity !== null) {
         const stored = readStored();
+        // Kept before the freshness check narrows it: an old copy is still a baseline.
+        previous = stored?.identity === identity ? stored.json : null;
         if (fresh(stored, identity, state)) {
           memory = stored;
           return { ok: true, status: 200, json: stored.json };
         }
       }
-      const result = await options.load();
+      const result = await options.load(previous);
       if (result.ok && identity !== null && startedAt === generation) {
         store(identity, result.json, state);
       }
@@ -332,7 +340,10 @@ export type AccountReads = {
   settings: AccountReadView;
   /** `userSettings` in the shape of the former `GET /me`. */
   me: AccountReadView;
-  /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
+  /**
+   * The active Projects of the caller's Teams over JMAP (#3226): `{ state, list }`, with `state`
+   * the `Project` push state. A kept answer is brought up to date with `Project/changes`.
+   */
   projects: SharedAccountRead;
   /**
    * `CalendarInvitee/get` (#3228): the people the caller can invite or share with.
@@ -362,16 +373,6 @@ export function createAccountReads(deps: {
   loadInvitees?: () => Promise<AccountRead>;
 }): AccountReads {
   const pushHealthy = deps.pushHealthy ?? readPushHealthy;
-  const load = (path: string) => async (): Promise<AccountRead> => {
-    const res = await deps.fetch(path);
-    if (!res.ok) return { ok: false, status: res.status };
-    const json = await deps.readJson(res);
-    return {
-      ok: true,
-      status: res.status,
-      json: json && typeof json === "object" ? (json as Record<string, unknown>) : {},
-    };
-  };
   const postJmap = (body: object) =>
     deps.fetch("/jmap", {
       method: "POST",
@@ -390,7 +391,11 @@ export function createAccountReads(deps: {
   const me = viewOf(userSettings, meFromUserSettings);
   const projects = createSharedAccountRead({
     name: "projects",
-    load: load("/projects"),
+    load: (previous) =>
+      loadProjectsAccountRead(
+        { fetch: deps.fetch, readJson: deps.readJson, accountId: deps.identity },
+        previous,
+      ),
     identity: deps.identity,
     stateOf: (json) => (typeof json.state === "string" ? json.state : null),
   });
