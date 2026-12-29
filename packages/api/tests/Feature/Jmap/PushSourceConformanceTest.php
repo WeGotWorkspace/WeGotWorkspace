@@ -8,16 +8,19 @@ use App\Dav\Server\WgwCardBackend;
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
 use App\Models\CalendarSubscription;
+use App\Models\FileVersion;
 use App\Models\MailAccount;
 use App\Models\SchedulingObject;
 use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Native\NativeDeviceSessions;
+use App\Services\Versions\WriteKind;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\CalendarsTestFixtures;
@@ -68,8 +71,8 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
         'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
-        'apppasswords', 'devices', 'mcpgrants', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
-        'teams',
+        'apppasswords', 'devices', 'mcpgrants', 'versions', 'calendarinbox', 'calendarsubscriptions',
+        'calendarsettings', 'teams',
     ];
 
     protected function setUp(): void
@@ -195,6 +198,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 ]);
                 app(MailChangeLog::class)->record($account, MailChangeLog::EMAIL, 1, MailChangeLog::CREATED);
             }, ['alice', 'bob']],
+            'versions' => [fn () => $this->recordVersionOf('bob', 'history.md'), ['bob']],
             // Only the user reads their own settings: a Team mate's state stays put.
             'settings' => [function () use ($alice) {
                 $this->withBearer($alice())->postJson('/api/v1/jmap', [
@@ -242,6 +246,24 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 'methodCalls' => [['Team/set', ['accountId' => 'alice', 'update' => ['team' => ['members/bob/isTeamAdmin' => true]]], 'c0']],
             ])->assertOk()->assertJsonPath('methodResponses.0.1.updated', ['team' => null]), ['alice', 'bob']],
         ];
+    }
+
+    /** A version row of a file in bob's Drive: the observer bumps the file's version markers (#3225). */
+    private function recordVersionOf(string $username, string $name): void
+    {
+        $key = ltrim($this->seedPrivateFile($username, $name, "one\n"), '/');
+        $index = app(FileNodeIndexService::class);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
+        $this->assertNotNull($node);
+        FileVersion::query()->create([
+            'version_id' => strtoupper((string) Str::ulid()),
+            'document_id' => (string) $node->node_id,
+            'kind' => FileVersion::KIND_OPEN,
+            'content_sha256' => hash('sha256', "one\n"),
+            'size_bytes' => 4,
+            'opened_at' => now(),
+            'last_write_at' => now(),
+        ]);
     }
 
     private function addCardFor(string $username): void

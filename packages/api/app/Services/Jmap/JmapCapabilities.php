@@ -7,6 +7,7 @@ namespace App\Services\Jmap;
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 use App\Services\Projects\ProjectService;
 use App\Services\Teams\TeamMemberDirectory;
+use App\Services\Versions\VersionLimits;
 
 /**
  * JMAP capability URNs, advertised limits, and the session state constant
@@ -71,6 +72,13 @@ final class JmapCapabilities
      * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
      */
     public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
+
+    /**
+     * Vendor version history of text files (#3225): FileVersion get, query,
+     * changes, queryChanges, set, restore and importCheckpoints. There is no
+     * IETF type for it.
+     */
+    public const VERSIONS = 'urn:wgw:jmap:versions';
 
     /**
      * Vendor Notes envelope over CalDAV VJOURNAL. There is no IETF Notes
@@ -427,6 +435,20 @@ final class JmapCapabilities
             'maxCandidatesPerQuery' => TeamMemberDirectory::CANDIDATE_LIMIT,
             'minCandidateTextLength' => TeamMemberDirectory::CANDIDATE_MIN_QUERY,
             'pushType' => 'Team',
+        ];
+    }
+
+    /**
+     * Account value of urn:wgw:jmap:versions: the bounds of one
+     * FileVersion/importCheckpoints call.
+     *
+     * @return array<string, int>
+     */
+    public static function versionsAccountCapability(): array
+    {
+        return [
+            'maxCheckpointsPerImport' => VersionLimits::CHECKPOINT_MAX_PER_REQUEST,
+            'maxImportBytes' => VersionLimits::CHECKPOINT_MAX_BODY_BYTES,
         ];
     }
 

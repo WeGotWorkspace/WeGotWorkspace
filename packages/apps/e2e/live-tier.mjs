@@ -72,6 +72,7 @@ export const liveTierSpecs = [
   "docs-second-tab-principal-roster",
   "docs-suggestion-reaction-author",
   "docs-tags",
+  "docs-version-history-push",
   "docs-version-restore",
   "drive-file-node-push",
   "drive-first-sync",

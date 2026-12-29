@@ -55,6 +55,7 @@ use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\TeamsPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Jmap\Push\Sources\VersionsPushSource;
 use App\Services\Mail\Discovery\MailDnsResolver;
 use App\Services\Mail\Discovery\MailLoginProbe;
 use App\Services\Mail\Discovery\SocketMailLoginProbe;
@@ -75,6 +76,7 @@ use App\Services\Teams\TeamRoles;
 use App\Services\Threads\ThreadSubjectRegistry;
 use App\Services\Versions\VersionLocks;
 use App\Services\Versions\VersionMaintenance;
+use App\Services\Versions\VersionMarkers;
 use App\Services\Versions\VersionRecorder;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
@@ -107,6 +109,7 @@ final class WgwServiceProvider extends ServiceProvider
         AppPasswordsPushSource::class,
         DevicesPushSource::class,
         McpGrantsPushSource::class,
+        VersionsPushSource::class,
         SettingsPushSource::class,
         CalendarInboxPushSource::class,
         CalendarSubscriptionsPushSource::class,
@@ -150,6 +153,7 @@ final class WgwServiceProvider extends ServiceProvider
             return $locks;
         });
         $this->app->scoped(VersionRecorder::class);
+        $this->app->scoped(VersionMarkers::class);
         $this->app->scoped(CollabLogNodes::class);
 
         // Group memberships and account status of share owners, cached for one request. Laravel only flushes scoped

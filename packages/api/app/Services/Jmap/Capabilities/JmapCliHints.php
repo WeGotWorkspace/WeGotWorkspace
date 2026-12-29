@@ -41,6 +41,7 @@ final class JmapCliHints
         'AppPassword' => ['name' => 'settings app-passwords', 'columns' => ['name', 'createdAt', 'lastUsedAt', 'id']],
         'Device' => ['name' => 'settings devices', 'columns' => ['label', 'lastUsedAt', 'current', 'id']],
         'McpGrant' => ['name' => 'settings mcp-grants', 'columns' => ['clientName', 'clientOrigin', 'lastUsedAt', 'id']],
+        'FileVersion' => ['name' => 'files versions', 'columns' => ['effectiveTime', 'name', 'label', 'savedBy', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

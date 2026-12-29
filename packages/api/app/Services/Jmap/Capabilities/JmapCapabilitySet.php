@@ -49,6 +49,7 @@ final class JmapCapabilitySet
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
+        VersionsCapabilityProvider::class,
         FileNodeVersionCheckCapabilityProvider::class,
         FileNodeClientModifiedCapabilityProvider::class,
         FileNodeShareFlagsCapabilityProvider::class,
