@@ -164,4 +164,27 @@ describe("useCalendarListSelection", () => {
     fireEvent.click(screen.getByRole("button", { name: L.selectionMove }));
     expect(moveEvents).toHaveBeenCalledWith(["a", "b"], "family");
   });
+
+  it("opens the next or previous event with the arrow keys and selects it", () => {
+    const openEvent = vi.fn();
+    const { result } = renderHook(() =>
+      useCalendarListSelection({
+        L,
+        rows,
+        resetKey: "week",
+        activeKey: "b",
+        calendars,
+        openEvent,
+        leaveEvent: vi.fn(),
+        requestConfirm: vi.fn(),
+        deleteEvents: vi.fn(),
+        moveEvents: vi.fn(),
+      }),
+    );
+    act(() => result.current.navigateListByKeyboard(1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("c");
+    expect(result.current.selectedIds).toEqual(["c"]);
+    act(() => result.current.navigateListByKeyboard(-1, false));
+    expect(openEvent).toHaveBeenLastCalledWith("a");
+  });
 });

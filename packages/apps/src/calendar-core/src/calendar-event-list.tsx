@@ -1,10 +1,11 @@
-import { memo, useMemo, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from "react";
 import { CalendarDays, Repeat, Video } from "lucide-react";
 import { ListItem } from "@/list-item/src/list-item";
 import { ListStickyHeader } from "@/list-sticky-header/src/list-sticky-header";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { CollectionColorDot } from "@/ui/collection-color-dot";
-import { WorkspaceSwipeList } from "@/workspace-swipe-list/src/workspace-swipe-list";
+import { WorkspaceList } from "@/workspace-list/src/workspace-list";
+import { workspaceListRowPropsEqual } from "@/workspace-list/src/workspace-list-row-props";
 import { useIsTouch } from "@/hooks/use-is-touch";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import {
@@ -62,6 +63,8 @@ export type CalendarEventListProps = {
   showYearInHeadings?: boolean;
   /** Under the rows, inside the scroller (e.g. the search results' load-more sentinel). */
   footer?: ReactNode;
+  /** Occurrences to keep mounted out of view (search scrolls to its first upcoming match). */
+  pinnedKeys?: readonly string[];
 };
 
 /** The list's multi-select wiring, handed on as one (period list and search results). */
@@ -99,26 +102,9 @@ type CalendarEventListRowProps = {
   locale: string;
   untitledLabel: string;
   isTouch: boolean;
+  /** The row Tab reaches (roving focus): ↑/↓ then move focus within the list. */
+  tabStop: boolean;
 };
-
-const ROW_PROP_KEYS = [
-  "dateKey",
-  "item",
-  "calendar",
-  "locale",
-  "untitledLabel",
-  "isTouch",
-] as const satisfies readonly (keyof CalendarEventListRowProps)[];
-
-/**
- * Same memo rule as `NotesListRow` and `TasksListRow`: compare only the row's own props,
- * as `SwipeableList` clones each child with fresh props on touch (#1714). Active and
- * selected come from the list's selection context, so a click or a keystroke in the
- * detail pane leaves the other rows alone.
- */
-function sameRowProps(prev: CalendarEventListRowProps, next: CalendarEventListRowProps): boolean {
-  return ROW_PROP_KEYS.every((key) => Object.is(prev[key], next[key]));
-}
 
 const RECURRING_ICONS = [<Repeat key="repeat" className="size-3.5" aria-hidden />];
 const VIDEO_ICON = (
@@ -137,7 +123,12 @@ function rowIcons(recurring: boolean, hasMeeting: boolean): ReactNode[] {
   return hasMeeting ? VIDEO_ICONS : NO_ICONS;
 }
 
-/** One occurrence on its day. */
+/**
+ * One occurrence on its day. Memoized with the shared list rule (`workspaceListRowPropsEqual`):
+ * only the row's own props count, as `SwipeableList` clones each child with fresh props
+ * on touch (#1714). Active and selected come from the list's selection context, so a
+ * click or a keystroke in the detail pane leaves the other rows alone.
+ */
 const CalendarEventListRow = memo(function CalendarEventListRow({
   dateKey,
   item,
@@ -145,6 +136,7 @@ const CalendarEventListRow = memo(function CalendarEventListRow({
   locale,
   untitledLabel,
   isTouch,
+  tabStop,
 }: CalendarEventListRowProps) {
   const { event } = item;
   const times = formatAgendaItemTimes(locale, item);
@@ -176,14 +168,84 @@ const CalendarEventListRow = memo(function CalendarEventListRow({
       selectionMode={false}
       isTouch={isTouch}
       isDragging={false}
+      tabStop={tabStop}
     />
   );
-}, sameRowProps);
+}, workspaceListRowPropsEqual);
+
+/** A row of the windowed list: a day heading, or one occurrence on that day. */
+type CalendarEventListEntry =
+  | { kind: "day"; key: string; date: AgendaDay["date"]; headingId: string }
+  | { kind: "item"; key: string; dateKey: string; item: AgendaItem };
+
+/**
+ * The days as one list: each heading, then its occurrences. A multi-day event shows
+ * on every day it spans; its first row carries the occurrence key (the row's
+ * `data-list-item-id`, which the active and focused rows are pinned by), the others
+ * add their day so every list key stays unique.
+ */
+export function calendarEventListEntries(days: readonly AgendaDay[]): CalendarEventListEntry[] {
+  const entries: CalendarEventListEntry[] = [];
+  const seen = new Set<string>();
+  for (const { date, items } of days) {
+    const dateKey = date.toString();
+    entries.push({
+      kind: "day",
+      key: `calendar-day:${dateKey}`,
+      date,
+      headingId: `calendar-event-list-day-${dateKey}`,
+    });
+    for (const item of items) {
+      const key = seen.has(item.id) ? `${item.id}@${dateKey}` : item.id;
+      seen.add(item.id);
+      entries.push({ kind: "item", key, dateKey, item });
+    }
+  }
+  return entries;
+}
+
+/**
+ * The one row Tab reaches (roving focus, as in Drive): the open event, else the first
+ * picked one, else the first row. It is pinned, so it is mounted wherever the list is
+ * scrolled.
+ */
+export function calendarEventListFocusKey(
+  entries: readonly CalendarEventListEntry[],
+  activeKey: string,
+  selectedIds: readonly string[],
+): string | undefined {
+  const rowKeys = new Set(entries.filter((entry) => entry.kind === "item").map(entryKey));
+  if (rowKeys.has(activeKey)) return activeKey;
+  return selectedIds.find((key) => rowKeys.has(key)) ?? entries.find(isItemEntry)?.key;
+}
+
+/** Before a row is measured: the sticky heading, and a row with its gap (desktop, 16px root). */
+const DAY_HEADING_ESTIMATE_PX = 36;
+const ROW_ESTIMATE_PX = 78;
+
+function entryKey(entry: CalendarEventListEntry): string {
+  return entry.key;
+}
+function isDayEntry(entry: CalendarEventListEntry): boolean {
+  return entry.kind === "day";
+}
+function isItemEntry(entry: CalendarEventListEntry): boolean {
+  return entry.kind === "item";
+}
+const estimateEntry = (entry: CalendarEventListEntry) =>
+  entry.kind === "day" ? DAY_HEADING_ESTIMATE_PX : ROW_ESTIMATE_PX;
+
+/** A day: its sticky heading sticks for exactly its own rows. */
+function renderDaySection(heading: CalendarEventListEntry, content: ReactNode[]) {
+  const labelledBy = heading.kind === "day" ? heading.headingId : undefined;
+  return <section aria-labelledby={labelledBy}>{content}</section>;
+}
 
 /**
  * Calendar list mode: the suite list (sticky day headings + `ListItem` rows, as in
  * Contacts and Tasks). Each row: title with its start top right and its end under it, the location as the
- * preview, the calendar on the meta line.
+ * preview, the calendar on the meta line. Above 80 rows only the rows near the
+ * scrollport mount (`WorkspaceList`).
  */
 export function CalendarEventList({
   days,
@@ -198,11 +260,43 @@ export function CalendarEventList({
   untitledLabel,
   showYearInHeadings = false,
   footer,
+  pinnedKeys,
 }: CalendarEventListProps) {
   const isTouch = useIsTouch();
   const calendarsById = useMemo(
     () => new Map(calendars.map((calendar) => [calendar.id, calendar])),
     [calendars],
+  );
+  const entries = useMemo(() => calendarEventListEntries(days), [days]);
+  const focusKey = useMemo(
+    () => calendarEventListFocusKey(entries, activeKey, selectedIds),
+    [activeKey, entries, selectedIds],
+  );
+  const pinned = useMemo(
+    () => (focusKey ? [focusKey, ...(pinnedKeys ?? [])] : pinnedKeys),
+    [focusKey, pinnedKeys],
+  );
+  const renderEntry = useCallback(
+    (entry: CalendarEventListEntry) =>
+      entry.kind === "day" ? (
+        <CalendarEventListDayHeading
+          id={entry.headingId}
+          date={entry.date}
+          locale={locale}
+          showYear={showYearInHeadings}
+        />
+      ) : (
+        <CalendarEventListRow
+          dateKey={entry.dateKey}
+          item={entry.item}
+          calendar={calendarsById.get(entry.item.event.calendarId ?? "")}
+          locale={locale}
+          untitledLabel={untitledLabel}
+          isTouch={isTouch}
+          tabStop={entry.key === focusKey}
+        />
+      ),
+    [calendarsById, focusKey, isTouch, locale, showYearInHeadings, untitledLabel],
   );
 
   if (days.length === 0) {
@@ -216,7 +310,14 @@ export function CalendarEventList({
   const multiSelect = selectionMode || selectedIds.length > 1;
   return (
     <div className="calendar-event-list">
-      <WorkspaceSwipeList
+      <WorkspaceList
+        items={entries}
+        getKey={entryKey}
+        renderItem={renderEntry}
+        estimateSize={estimateEntry}
+        isHeader={isDayEntry}
+        renderSection={renderDaySection}
+        pinnedKeys={pinned}
         isTouch={isTouch}
         // As in Tasks: only the single open event paints as active.
         activeId={multiSelect ? "" : activeKey}
@@ -224,33 +325,7 @@ export function CalendarEventList({
         selectionMode={multiSelect}
         onItemClick={onItemClick}
         onItemLongPress={onItemLongPress}
-      >
-        {days.map(({ date, items }) => {
-          const dateKey = date.toString();
-          const headingId = `calendar-event-list-day-${dateKey}`;
-          return (
-            <section key={dateKey} aria-labelledby={headingId}>
-              <CalendarEventListDayHeading
-                id={headingId}
-                date={date}
-                locale={locale}
-                showYear={showYearInHeadings}
-              />
-              {items.map((item) => (
-                <CalendarEventListRow
-                  key={item.id}
-                  dateKey={dateKey}
-                  item={item}
-                  calendar={calendarsById.get(item.event.calendarId ?? "")}
-                  locale={locale}
-                  untitledLabel={untitledLabel}
-                  isTouch={isTouch}
-                />
-              ))}
-            </section>
-          );
-        })}
-      </WorkspaceSwipeList>
+      />
       {footer}
     </div>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Trash2 } from "lucide-react";
 import type { ConfirmDialogRequest } from "@/hooks/use-confirm-dialog";
 import { useSelectableListState } from "@/hooks/use-selectable-list-state";
+import { useListKeyboardNavigation } from "@/hooks/use-list-keyboard-navigation";
 import { useWorkspaceSelectionPresentation } from "@/hooks/use-workspace-list-controller";
 import type { WorkspaceActionButton } from "@/hooks/workspace-list-controller-types";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
@@ -76,7 +77,23 @@ export function useCalendarListSelection({
     enterSelectionFor,
     exitSelection,
     selectSingle,
+    selectionAnchorId,
+    selectionEndId,
+    setSelectionRange,
   } = useSelectableListState({ visibleIds, onPrimarySelect: openEvent });
+  // The list keymap, as in Notes and Contacts: ↑/↓ open the next event and move focus
+  // with it, Shift+↑/↓ grow the selection.
+  const { navigateListByKeyboard } = useListKeyboardNavigation({
+    visibleIds,
+    activeId: activeKey,
+    selectedIds,
+    setActiveId: openEvent,
+    setSelectionMode,
+    setSelectedIds,
+    rangeAnchorId: selectionAnchorId,
+    rangeEndId: selectionEndId,
+    onRangeChange: setSelectionRange,
+  });
   const [moveKeys, setMoveKeys] = useState<string[] | null>(null);
 
   // Another period, query or mode ends a multi-selection; the open event stays picked.
@@ -199,5 +216,13 @@ export function useCalendarListSelection({
     onItemLongPress: enterSelectionFor,
   };
 
-  return { selection, multiSelected, selectedIds, selectionBar, selectionBarButtons, moveDialog };
+  return {
+    selection,
+    multiSelected,
+    selectedIds,
+    selectionBar,
+    selectionBarButtons,
+    moveDialog,
+    navigateListByKeyboard,
+  };
 }

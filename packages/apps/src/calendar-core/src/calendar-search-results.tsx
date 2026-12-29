@@ -67,6 +67,11 @@ export function CalendarSearchResultsList({
     () => groupAgendaDays(searchOccurrencesToEngineMap(visible).entries(), { timezone }),
     [timezone, visible],
   );
+  // The windowed list keeps the first upcoming match mounted, so the scroll below finds it.
+  const pinnedKeys = useMemo(
+    () => (firstUpcomingKey ? [firstUpcomingKey] : []),
+    [firstUpcomingKey],
+  );
   const canScrollToUpcoming = Boolean(
     firstUpcomingKey && visible.some((row) => row.key === firstUpcomingKey),
   );
@@ -107,6 +112,7 @@ export function CalendarSearchResultsList({
         emptyLabel={labels.searchNoMatch}
         untitledLabel={labels.untitledEvent}
         showYearInHeadings
+        pinnedKeys={pinnedKeys}
         footer={!empty && hasMore ? <CollectionListEnd listEndRef={listEndRef} /> : null}
       />
     </div>

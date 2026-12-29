@@ -293,13 +293,6 @@ export function CalendarWorkspace({
   const icsFileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  useWorkspaceListKeyboardShortcuts({
-    searchInputRef,
-    selectedCount: 0,
-    onRequestDeleteSelection: () => {},
-    onUndoQueuedAction: undoLatest,
-    listNavigationEnabled: false,
-  });
   const [eventPreview, setEventPreview] = useState<{
     model: CalendarEventPreviewModel;
     origin?: CalendarEventSelectionOrigin;
@@ -729,6 +722,13 @@ export function CalendarWorkspace({
     moveEvents: (keys, calendarId) => moveCalendarEvents(keys, calendarId, editor),
   });
   const multiSelected = listLayout && listSelection.multiSelected;
+  useWorkspaceListKeyboardShortcuts({
+    searchInputRef,
+    selectedCount: 0,
+    onRequestDeleteSelection: () => {},
+    onUndoQueuedAction: undoLatest,
+    onNavigateList: listLayout ? listSelection.navigateListByKeyboard : undefined,
+  });
 
   const sidebarEl = (
     <CalendarWorkspaceSidebar
