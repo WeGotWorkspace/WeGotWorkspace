@@ -11,6 +11,8 @@ import {
   deleteList,
   patchTask,
   revealTask,
+  serverState,
+  serverTask,
   showAllTasks,
   waitForTasks,
 } from "./helpers/tasks-matrix";
@@ -69,25 +71,52 @@ test.describe("Tasks progressive load with writes", () => {
       await waitForTasks(page as Tab);
       const rows = page.locator(".tasks-list-panel__list[data-workspace-list-rows]");
       await expect(rows).toBeVisible();
+      const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+      // The refresh control is disabled while the rest loads: the writes below land inside it.
+      await expect(refresh).toBeDisabled();
+
+      // A reload in the middle of the load paints the opened list again.
+      await page.reload();
+      await waitForTasks(page as Tab);
+      await expect(rows).toBeVisible();
+      await expect(refresh).toBeDisabled();
+
+      // Complete a task of list A in this tab while the rest loads.
+      const ticked = `${LIST_A} 0001`;
+      const tickedRow = page.locator(".tasks-list-row").filter({
+        has: page.locator(".list-item__title").getByText(ticked, { exact: true }),
+      });
+      await tickedRow.getByRole("checkbox", { name: "Mark complete" }).click();
+      // Completed tasks are hidden by default.
+      await expect(tickedRow).toHaveCount(0);
 
       const renamedB = `B renamed ${RUN}`;
       const renamedA = `A renamed ${RUN}`;
       expect((await patchTask(inB.id, { title: renamedB })).status).toBe(200);
       expect((await patchTask(inA.id, { title: renamedA })).status).toBe(200);
 
-      await expect(rows).toHaveAttribute("data-workspace-list-rows", String(TASK_COUNT + 1), {
+      await expect(rows).toHaveAttribute("data-workspace-list-rows", String(TASK_COUNT), {
         timeout: 90_000,
       });
       await expect(page.getByText(renamedA, { exact: true })).toBeVisible({ timeout: 30_000 });
+      const tickedId = (await serverState(RUN)).tasks.find((t) => t.title === ticked)?.id;
+      expect(tickedId, "the ticked task exists on the server").toBeTruthy();
+      await expect
+        .poll(async () => (await serverTask(tickedId as string))?.status, { timeout: 30_000 })
+        .toBe("completed");
 
       await showAllTasks(page as Tab);
       await expect.poll(() => revealTask(page, renamedB, false), { timeout: 30_000 }).toBe(true);
+      // It stays completed, so the default view keeps hiding it.
+      expect(await revealTask(page, ticked)).toBe(false);
 
       await page.unroute(JMAP_ROUTE);
       await page.reload();
       await showAllTasks(page as Tab);
       await expect.poll(() => revealTask(page, renamedB, false), { timeout: 30_000 }).toBe(true);
       await expect.poll(() => revealTask(page, renamedA, false), { timeout: 30_000 }).toBe(true);
+      // It stays completed, so the default view keeps hiding it.
+      expect(await revealTask(page, ticked)).toBe(false);
     } finally {
       await deleteList(listA);
       await deleteList(listB);
