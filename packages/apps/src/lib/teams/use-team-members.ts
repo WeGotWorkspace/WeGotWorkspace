@@ -7,7 +7,12 @@ import { defaultTeamMembersOperations } from "@/lib/teams/team-members-source";
 export type TeamMemberSummary = { username: string; displayName: string };
 
 /** A cached roster: its members, and the `Team` state they were read at once the read is done. */
-type CachedRoster = { members: Promise<TeamMemberSummary[]>; state?: string | null };
+type CachedRoster = {
+  members: Promise<TeamMemberSummary[]>;
+  state?: string | null;
+  /** A `Team` ring arrived while the roster was still being read. */
+  ringHeard?: boolean;
+};
 
 const cache = new Map<string, CachedRoster>();
 /** Teams whose last read failed and has not been retried by a ring since. */
@@ -29,15 +34,22 @@ function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
   const read = (retry: boolean): Promise<TeamMemberSummary[]> =>
     defaultTeamMembersOperations()
       .readRoster(teamSlug)
-      .then(({ members, state }) => {
-        entry.state = state;
-        if (retry && ringState !== null && state !== null && state !== ringState)
-          return read(false);
-        return members.map((member) => ({
-          username: member.username,
-          displayName: member.displayName,
-        }));
-      });
+      .then(
+        ({ members, state }) => {
+          entry.state = state;
+          if (retry && ringState !== null && state !== null && state !== ringState)
+            return read(false);
+          return members.map((member) => ({
+            username: member.username,
+            displayName: member.displayName,
+          }));
+        },
+        (error: unknown) => {
+          // A ring heard during this read was confirmed and will not come again: read once more.
+          if (retry && entry.ringHeard) return read(false);
+          throw error;
+        },
+      );
   entry.members = read(true);
   cache.set(teamSlug, entry);
   // A failed read is not kept: the next header tries again.
@@ -65,6 +77,8 @@ function takeTeamRing({ states }: LiveRing): number {
     if (entry.state !== undefined && entry.state !== state) {
       cache.delete(slug);
       dropped = true;
+    } else if (entry.state === undefined) {
+      entry.ringHeard = true;
     }
   }
   // A header whose read failed has no roster to drop: the next ring is its cue to try again.
