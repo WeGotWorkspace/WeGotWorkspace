@@ -75,6 +75,7 @@ export function TasksApp({ apiSource }: TasksAppProps = {}) {
     offlineUsername,
     reloadFromCache,
   } = useTasksAPI(apiSource, {
+    firstListId: initialView?.startsWith("list:") ? initialView.slice("list:".length) : undefined,
     onSyncConflict: handleSyncConflict,
     onWriteRefused: handleWriteRefused,
   });

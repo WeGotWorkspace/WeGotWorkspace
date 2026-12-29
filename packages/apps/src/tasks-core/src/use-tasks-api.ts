@@ -26,6 +26,7 @@ import { useOfflineConflictQueue } from "@/lib/offline/core/use-offline-conflict
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
 import type { TasksUIData } from "@/lib/models/tasks-types";
+import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { useTasksLiveInbound } from "@/lib/offline/tasks/use-tasks-live-inbound";
 import {
   createDefaultTasksApiSource,
@@ -33,6 +34,11 @@ import {
 } from "@/tasks-core/src/tasks-api-source";
 
 export type UseTasksAPIOptions = {
+  /**
+   * The list the route opens (#3271): a cold load reads it first and paints it
+   * before the other lists. Only the first load uses it.
+   */
+  firstListId?: string;
   onSyncConflict?: (taskIds: string[]) => void;
   /** The server refused a queued write for good; the task shows the server copy again. */
   onWriteRefused?: (taskId: string) => void;
@@ -49,17 +55,27 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
     [],
   );
 
-  const runBootstrap = useCallback(() => resolvedSource.loadBootstrap(), [resolvedSource]);
+  // Kept from the first render: a new view must not start the load again.
+  const [firstListId] = useState(options?.firstListId);
+  const runBootstrap = useCallback(
+    (onProgress?: (partial: TasksAppBootstrap) => void) =>
+      resolvedSource.loadBootstrap(onProgress ? { firstListId, onProgress } : undefined),
+    [resolvedSource, firstListId],
+  );
   const readCache = useCallback(async () => {
     const username = readOfflineTasksUsername();
     if (!username) return null;
     return readTasksBootstrapFromCache(username);
   }, []);
 
-  const { phase, error, data, load, successVersion, patchBootstrap } = useHybridBootstrap({
-    load: runBootstrap,
-    readCache,
-  });
+  const { phase, error, data, load, successVersion, patchBootstrap, complete } = useHybridBootstrap(
+    {
+      load: runBootstrap,
+      readCache,
+    },
+  );
+  // The list is on screen and the other lists are still loading (#3271).
+  const loadingRest = phase === "ready" && !complete;
 
   const [listRefreshing, setListRefreshing] = useState(false);
   const [bootstrapRevision, setBootstrapRevision] = useState(0);
@@ -132,12 +148,13 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
 
   useTasksLiveInbound({
     username: offlineUsername,
-    enabled: online && phase === "ready" && wgwLiveApiEnabled(),
+    // Not before the snapshot is in: a pull with no stored state would read a second one.
+    enabled: online && phase === "ready" && complete && wgwLiveApiEnabled(),
     patchFromCache,
   });
 
   const refreshList = useCallback(() => {
-    if (listRefreshing) return;
+    if (listRefreshing || loadingRest) return;
     setListRefreshing(true);
     void resolvedSource
       .loadBootstrap()
@@ -155,7 +172,15 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
       .finally(() => {
         setListRefreshing(false);
       });
-  }, [listRefreshing, offlineUsername, patchBootstrap, resolvedSource, show, showError]);
+  }, [
+    listRefreshing,
+    loadingRest,
+    offlineUsername,
+    patchBootstrap,
+    resolvedSource,
+    show,
+    showError,
+  ]);
 
   return {
     phase,
@@ -165,7 +190,8 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
     bootstrapRevision,
     // First paint only. A reconnect keeps the cached list and spins the refresh icon (#1532).
     listLoading: phase === "loading",
-    listRefreshing: listRefreshing || reconnectSyncing,
+    // The refresh control spins while the other lists load, as on a reconnect.
+    listRefreshing: listRefreshing || reconnectSyncing || loadingRest,
     refreshList,
     session: data?.session ?? mockWorkspaceSession,
     data: data?.data ?? placeholderData,

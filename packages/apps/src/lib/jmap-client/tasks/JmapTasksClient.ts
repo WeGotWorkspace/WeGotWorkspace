@@ -24,6 +24,9 @@ const TASK = "Task";
 
 type PageCalls = { query: string; get: string; calls: JmapInvocation[] };
 
+/** One `Task/query` result set read in pages: every task, or one list's (`inTaskList`). */
+type QueryStream = { taskListId: JmapId | null; position: number; total: number | null };
+
 /** A snapshot whose `queryState` moved between its requests is taken again this often. */
 const MAX_SNAPSHOT_ATTEMPTS = 3;
 
@@ -32,6 +35,17 @@ export type JmapTasksSnapshot = {
   state: JmapState;
   lists: JmapTaskList[];
   tasks: JmapTask[];
+};
+
+export type JmapTasksSnapshotOptions = {
+  /**
+   * The list on screen: its tasks are read first, in requests of their own, and the
+   * other lists after it, one `inTaskList` query each. Without it every task is read
+   * in one result set.
+   */
+  firstListId?: JmapId;
+  /** What has been read so far, after each request while more is to come. */
+  onProgress?: (partial: JmapTasksSnapshot) => void;
 };
 
 /** One inbound round for both types, and the state to resume from next time. */
@@ -134,23 +148,32 @@ export class JmapTasksClient {
   /**
    * Every list and task: `TaskList/get` and the first `Task/query` page with a
    * back-referenced `Task/get`, in one request. An account with more tasks
-   * than one `/get` may return sends the other pages in one more request. The
-   * state is the one `TaskList/get` read first, so a change made while the
-   * pages are read shows up again in the next pull.
+   * than one `/get` may return sends the other pages in more requests, as many
+   * pages per request as `maxCallsInRequest` allows. With `firstListId` the
+   * first query is that list's, its other pages go in requests of their own,
+   * and every other list follows with a query of its own. Each page must answer
+   * the `queryState` of the first page, or the snapshot starts again. The state
+   * is the one `TaskList/get` read first, so a change made while the pages are
+   * read shows up again in the next pull.
    */
-  async snapshot(): Promise<JmapTasksSnapshot> {
+  async snapshot(options: JmapTasksSnapshotOptions = {}): Promise<JmapTasksSnapshot> {
     for (let attempt = 1; attempt <= MAX_SNAPSHOT_ATTEMPTS; attempt++) {
-      const snapshot = await this.#snapshotOnce();
+      const snapshot = await this.#snapshotOnce(options);
       if (snapshot) return snapshot;
     }
     throw new JmapRequestError("Task/query kept changing while the tasks were read");
   }
 
-  async #snapshotOnce(): Promise<JmapTasksSnapshot | null> {
+  async #snapshotOnce({
+    firstListId,
+    onProgress,
+  }: JmapTasksSnapshotOptions): Promise<JmapTasksSnapshot | null> {
     const accountId = this.accountId();
     const pageSize = this.#maxPerGet();
+    const pagesPerRequest = Math.max(1, Math.floor(this.#maxCalls() / 2));
+    const head: QueryStream = { taskListId: firstListId ?? null, position: 0, total: null };
     const listsCall = this.client.nextCallId();
-    const first = this.#pageCalls(accountId, 0, pageSize);
+    const first = this.#pageCalls(accountId, 0, pageSize, head.taskListId);
     const response = await this.client.request(
       [[`${TASK_LIST}/get`, { accountId, ids: null }, listsCall], ...first.calls],
       TASKS_USING,
@@ -161,39 +184,98 @@ export class JmapTasksClient {
       listsCall,
     ) as unknown as GetResponse<JmapTaskList>;
     const firstPage = this.#readPage(response, first);
-    const tasks = [...firstPage.tasks];
-    const total = firstPage.query.total ?? tasks.length;
+    const queryState = firstPage.query.queryState;
+    // By id: a task in two lists comes once.
+    const tasks = new Map<JmapId, JmapTask>();
+    const take = (page: JmapTask[]) => {
+      for (const task of page) tasks.set(task.id, task);
+    };
+    take(firstPage.tasks);
+    head.position = firstPage.query.ids.length;
+    head.total = firstPage.query.total ?? head.position;
+    if (head.position === 0 && head.total > 0) return null;
 
-    // Pages that fit in one request each: a query and its get per page.
-    const pagesPerRequest = Math.max(1, Math.floor(this.#maxCalls() / 2));
-    let position = firstPage.query.ids.length;
-    while (position < total && firstPage.query.ids.length > 0) {
-      const pages: PageCalls[] = [];
-      for (let p = 0; p < pagesPerRequest && position + p * pageSize < total; p++) {
-        pages.push(this.#pageCalls(accountId, position + p * pageSize, pageSize));
-      }
-      const more = await this.client.request(
-        pages.flatMap((page) => page.calls),
-        TASKS_USING,
-      );
-      for (const page of pages) {
-        const read = this.#readPage(more, page);
-        if (read.query.queryState !== firstPage.query.queryState) return null;
-        tasks.push(...read.tasks);
-        position += read.query.ids.length;
-        if (read.query.ids.length === 0) return null;
+    // After the list on screen: every other list, each its own result set.
+    const others: QueryStream[] =
+      head.taskListId === null
+        ? []
+        : lists.list
+            .filter((list) => list.id !== head.taskListId)
+            .map((list) => ({ taskListId: list.id, position: 0, total: null }));
+    const unread = (stream: QueryStream) => stream.total === null || stream.position < stream.total;
+    const snapshot = (): JmapTasksSnapshot => ({
+      state: lists.state,
+      lists: lists.list,
+      tasks: [...tasks.values()],
+    });
+
+    for (const group of [[head], others]) {
+      while (group.some(unread)) {
+        onProgress?.(snapshot());
+        const pages = this.#nextPages(accountId, group, pagesPerRequest, pageSize);
+        const more = await this.client.request(
+          pages.flatMap(({ calls }) => calls.calls),
+          TASKS_USING,
+        );
+        for (const { stream, position, calls } of pages) {
+          const read = this.#readPage(more, calls);
+          if (read.query.queryState !== queryState) return null;
+          stream.total = read.query.total ?? position + read.query.ids.length;
+          // Fewer tasks than the total said: the result set moved.
+          if (read.query.ids.length === 0 && position < stream.total) return null;
+          take(read.tasks);
+          stream.position = position + read.query.ids.length;
+        }
       }
     }
-    return { state: lists.state, lists: lists.list, tasks };
+    return snapshot();
   }
 
-  #pageCalls(accountId: JmapId, position: number, limit: number): PageCalls {
+  /**
+   * The pages of the next request: in stream order, at most `max`. A stream whose
+   * total is not known yet gets one page (its first).
+   */
+  #nextPages(
+    accountId: JmapId,
+    streams: QueryStream[],
+    max: number,
+    pageSize: number,
+  ): { stream: QueryStream; position: number; calls: PageCalls }[] {
+    const pages: { stream: QueryStream; position: number; calls: PageCalls }[] = [];
+    for (const stream of streams) {
+      let position = stream.position;
+      while (pages.length < max && (stream.total === null || position < stream.total)) {
+        pages.push({
+          stream,
+          position,
+          calls: this.#pageCalls(accountId, position, pageSize, stream.taskListId),
+        });
+        if (stream.total === null) break;
+        position += pageSize;
+      }
+    }
+    return pages;
+  }
+
+  #pageCalls(
+    accountId: JmapId,
+    position: number,
+    limit: number,
+    taskListId: JmapId | null = null,
+  ): PageCalls {
     const query = this.client.nextCallId();
     const get = this.client.nextCallId();
     const calls: JmapInvocation[] = [
       [
         `${TASK}/query`,
-        { accountId, sort: [{ property: "id" }], position, limit, calculateTotal: true },
+        {
+          accountId,
+          ...(taskListId === null ? {} : { filter: { inTaskList: taskListId } }),
+          sort: [{ property: "id" }],
+          position,
+          limit,
+          calculateTotal: true,
+        },
         query,
       ],
       [
