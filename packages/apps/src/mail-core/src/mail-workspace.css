@@ -172,6 +172,11 @@
 }
 
 /* While the body loads: the same three quiet lines as the HTML sheet, in the pane's own ink. */
+.mail-body__offline {
+  @apply text-sm;
+  color: var(--workspace-muted-foreground);
+}
+
 .mail-body__placeholder {
   @apply flex flex-col gap-2.5 py-1;
   min-height: 120px;

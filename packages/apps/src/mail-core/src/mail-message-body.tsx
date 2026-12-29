@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/button/src/button";
+import { useConnectivity } from "@/hooks/use-connectivity";
 import { splitMailHtmlQuote, splitMailTextQuote } from "@/mail-core/src/mail-quote";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
@@ -35,7 +36,8 @@ export function MailMessageBody({
 }: {
   /**
    * The body is not loaded yet, so `paragraphs` is only the server's preview: cut from the
-   * first bytes of the message, it can be a sender's CSS. Quiet lines stand in until it loads.
+   * first bytes of the message, it can be a sender's CSS. Quiet lines stand in until it loads;
+   * offline it cannot load, so the preview shows after all, with a line that says why.
    */
   pending?: boolean;
   paragraphs: readonly string[];
@@ -60,6 +62,7 @@ export function MailMessageBody({
     [html, L, paragraphs],
   );
   const [showQuoted, setShowQuoted] = useState(false);
+  const { online } = useConnectivity();
   const folded = (split.html ?? split.text)?.folded ?? false;
   // The earlier conversation: Show history / Hide history, a real button, big enough to tap.
   const toggle =
@@ -76,7 +79,7 @@ export function MailMessageBody({
       />
     ) : null;
 
-  if (pending) {
+  if (pending && online) {
     return (
       <div className="mail-body__placeholder" aria-hidden>
         <span />
@@ -101,6 +104,7 @@ export function MailMessageBody({
   const shown = showQuoted || !split.text ? paragraphs : split.text.main;
   return (
     <div className="mail-body">
+      {pending && L ? <p className="mail-body__offline">{L.bodyNeedsConnection}</p> : null}
       {shown.map((paragraph, index) => (
         <Fragment key={index}>
           {blocks(paragraph).map((block, blockIndex) =>

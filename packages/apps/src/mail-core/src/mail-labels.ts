@@ -156,6 +156,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   loadRemoteImages: string;
   alwaysFromSender: string;
   alwaysFromSenderOffline: string;
+  /** Above the preview of a message whose body is not on this device, while offline. */
+  bodyNeedsConnection: string;
   alwaysFromSenderFailed: string;
   download: string;
   downloadAll: string;
@@ -416,6 +418,8 @@ export const defaultMailLabels: MailUILabels = {
   loadRemoteImages: "Load images",
   alwaysFromSender: "Always from this sender",
   alwaysFromSenderOffline: "Always from this sender needs a connection.",
+  bodyNeedsConnection:
+    "Only the start of this message is on this device. The rest loads when you're back online.",
   alwaysFromSenderFailed: "Could not save this sender. Images load for this message only.",
   composeTitle: "New email",
   composeReplyTitle: "Reply",
