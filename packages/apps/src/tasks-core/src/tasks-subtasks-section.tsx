@@ -193,7 +193,7 @@ export function TasksParentSelect({
     if (now - buffer.at > 1000) buffer.text = "";
     if (event.key === " " && buffer.text === "") return;
     event.preventDefault();
-    buffer.text += event.key.toLowerCase();
+    buffer.text += event.key;
     buffer.at = now;
     // Same rules as Radix's findNextItem, over the menu order without mounting items.
     const items = [
@@ -211,7 +211,7 @@ export function TasksParentSelect({
     );
     let wrapped = items.map((_, i) => items[(start + i) % items.length]!);
     if (search.length === 1) wrapped = wrapped.filter((item) => item.value !== value);
-    const hit = wrapped.find((item) => item.text.toLowerCase().startsWith(search));
+    const hit = wrapped.find((item) => item.text.toLowerCase().startsWith(search.toLowerCase()));
     if (!hit || hit.value === value) return;
     onChange(hit.value === NO_PARENT ? null : hit.value);
   };
@@ -219,7 +219,11 @@ export function TasksParentSelect({
     <Select
       value={value}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        // Radix resets its typeahead buffer when the menu opens.
+        if (next) typed.current.text = "";
+        setOpen(next);
+      }}
       onValueChange={(next) => {
         if (next === value) return;
         onChange(next === NO_PARENT ? null : next);

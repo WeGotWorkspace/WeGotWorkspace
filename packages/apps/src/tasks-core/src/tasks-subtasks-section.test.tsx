@@ -259,6 +259,25 @@ describe("TasksParentSelect", () => {
     }
   });
 
+  it("resets the typeahead buffer when the menu opens, like Radix", () => {
+    vi.useFakeTimers();
+    try {
+      const { options } = countedOptions(["Alpha", "Zeta"]);
+      render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={vi.fn()} />);
+      const trigger = screen.getByRole("combobox", { name: "Subtask of" });
+      fireEvent.focus(trigger);
+      fireEvent.keyDown(trigger, { key: "z" });
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.keyDown(trigger, { key: " " });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cycles through tasks sharing a letter on a repeated key, like Radix", () => {
     const { options } = countedOptions(["Alpha", "Apple", "Avocado"]);
     const onChange = vi.fn();
