@@ -41,6 +41,7 @@ final class JmapCapabilitySet
         MailCapabilityProvider::class,
         MailIetfCapabilityProvider::class,
         SubmissionCapabilityProvider::class,
+        NotificationsCapabilityProvider::class,
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
