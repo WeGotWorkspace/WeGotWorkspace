@@ -14,8 +14,7 @@ use PHPUnit\Framework\TestCase;
  *
  * The router side of the contract is the Vitest test `wegotworkspace-shell-routes.test.tsx`
  * in packages/apps: it builds the real router and compares it with the same JSON file.
- * This test guards the server side: the file stays a valid list, and the unshipped `/mail`
- * stays off it.
+ * This test guards the server side: the file stays a valid list.
  */
 final class SpaShellRouteAllowlistTest extends TestCase
 {
@@ -30,10 +29,9 @@ final class SpaShellRouteAllowlistTest extends TestCase
         }
     }
 
-    public function test_unshipped_mail_stays_off_the_allowlist(): void
+    public function test_mail_is_a_shell_route(): void
     {
-        // A shell entry would serve the SPA instead of the 302 home redirect from UiStaticFront.
-        $this->assertNotContains('/mail', UiStaticServer::spaRoutePrefixes());
+        $this->assertContains('/mail', UiStaticServer::shellRoutePrefixes());
     }
 
     public function test_install_is_served_next_to_the_shell_routes(): void

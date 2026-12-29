@@ -11,6 +11,11 @@
   @apply opacity-50 cursor-not-allowed pointer-events-none;
 }
 
+/* Working on it (a spinner shows): disabled, but the label stays readable. */
+.button.button--busy:disabled {
+  @apply opacity-100 cursor-progress;
+}
+
 .button--size-xs {
   @apply px-2 text-xs;
   min-height: var(--control-height-xs, 1.75rem);

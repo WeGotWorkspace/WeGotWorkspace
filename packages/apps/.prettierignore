@@ -1,5 +1,9 @@
 node_modules
 dist
+# Local preview builds and Playwright output; CI has none of them.
+dist-*
+test-results
+e2e/.auth
 .output
 pnpm-lock.yaml
 package-lock.json

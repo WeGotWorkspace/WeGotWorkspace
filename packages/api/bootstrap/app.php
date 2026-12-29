@@ -14,6 +14,7 @@ use App\Http\Middleware\EnsureTasksEnabled;
 use App\Http\Middleware\ExposeNotifiedRecipients;
 use App\Http\Middleware\FilterMcpConsentScopes;
 use App\Http\Middleware\LogSlowRequest;
+use App\Http\Middleware\MarkChatRestWriteDeprecated;
 use App\Http\Middleware\McpCors;
 use App\Http\Middleware\ProtectMcpConsent;
 use App\Http\Middleware\RecordMcpConsent;
@@ -76,6 +77,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:notify:due-alarms')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:notify:vapid-sweep')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:calendar:imip-poll')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:fetch')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:due')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:rtc:prune')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
         $schedule->command('wgw:cache:prune-expired')->hourly()->withoutOverlapping();
@@ -93,6 +96,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'wgw.auth' => AuthenticateWgwApi::class,
             'wgw.slow-log' => LogSlowRequest::class,
+            'wgw.chat-rest-write' => MarkChatRestWriteDeprecated::class,
             'wgw.role' => RequireWgwRole::class,
             'wgw.guest' => RequireGuestSession::class,
             'wgw.not-external' => RequireNotExternal::class,

@@ -8,12 +8,14 @@ use App\Dav\Server\WgwCardBackend;
 use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
 use App\Models\CalendarSubscription;
+use App\Models\MailAccount;
 use App\Models\SchedulingObject;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Jmap\Push\PushSourceRegistry;
+use App\Services\Mail\Index\MailChangeLog;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DriveTestFixtures;
@@ -58,7 +60,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings',
     ];
 
     protected function setUp(): void
@@ -172,6 +174,17 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
             'projects' => [function () use ($alice) {
                 $response = $this->withBearer($alice())->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
                 $this->assertContains($response->getStatusCode(), [200, 201]);
+            }, ['alice', 'bob']],
+            // A fetch that found mail in the Team's mail account: both members' mail state moves.
+            'mail' => [function (): void {
+                $account = MailAccount::query()->create([
+                    'jmap_id' => 'mail-conform001', 'owner_type' => MailAccount::OWNER_TEAM, 'owner_id' => 'team',
+                    'display_name' => 'Team', 'email' => 'team@example.test',
+                    'imap_host' => 'imap.example.test', 'imap_port' => 993, 'imap_security' => 'ssl', 'imap_login' => 'team',
+                    'imap_password_enc' => 'sealed', 'smtp_host' => 'smtp.example.test', 'smtp_port' => 465, 'smtp_security' => 'ssl',
+                    'created_at' => time(), 'updated_at' => time(),
+                ]);
+                app(MailChangeLog::class)->record($account, MailChangeLog::EMAIL, 1, MailChangeLog::CREATED);
             }, ['alice', 'bob']],
             'calendarinbox' => [fn () => SchedulingObject::query()->create([
                 'principaluri' => 'principals/bob',

@@ -26,12 +26,16 @@ export function useDocsFormatBarConfig(
   const fonts = useDocsFonts(docPath);
   if (hidden) return false;
   // Plain text has nothing to format, but still needs undo, redo and the comment button.
-  if (minimal) return { groups: ["history"], showPrint: false, size: "lg", placement };
+  // From md the bar floats as a pill over the page; below it is a band on top.
+  if (minimal) {
+    return { groups: ["history"], showPrint: false, size: "lg", placement, floating: "wide" };
+  }
   return {
     groups: [...TEXT_EDITOR_FORMAT_BAR_FULL, "align"],
     showPrint: false,
     size: "lg",
     placement,
+    floating: "wide",
     fontsDialog: docsFontsDialog(fonts),
   };
 }

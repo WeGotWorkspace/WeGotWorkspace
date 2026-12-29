@@ -80,6 +80,24 @@ final class WgwApiRateLimiters
     }
 
     /**
+     * One more hit on the account's `wgw-api` bucket, for a write that rides
+     * in a request already counted once. A JMAP `/set` with several objects
+     * costs what the same writes cost as one REST call each, so batching
+     * them does not widen the budget. Answers false, and spends nothing,
+     * when the bucket is empty.
+     */
+    public static function consumeApiObject(string $username): bool
+    {
+        $key = md5(self::API.'user:'.$username);
+        if (RateLimiter::tooManyAttempts($key, self::API_REQUESTS_PER_MINUTE)) {
+            return false;
+        }
+        RateLimiter::hit($key, self::WINDOW_SECONDS);
+
+        return true;
+    }
+
+    /**
      * One scan budget for every caller of unified search, including MCP tools.
      */
     public static function consumeSearch(string $username): void

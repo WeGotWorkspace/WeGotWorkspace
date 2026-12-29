@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,15 @@ export type StepperDialogProps = {
   onFinish: () => void;
   /** Portaled dialog theme class (repeats app accent tokens outside the workspace root). */
   className?: string;
+  /**
+   * Controlled step index, for steps whose Next waits on a check: the dialog shows
+   * `steps[step]`, and Next and Back call `onNext` and `onBack` instead of moving.
+   */
+  step?: number;
+  onNext?: () => void;
+  onBack?: () => void;
+  /** The step is working: the buttons wait and the dialog stays open. */
+  busy?: boolean;
 };
 
 /**
@@ -52,8 +62,13 @@ export function StepperDialog({
   onCancel,
   onFinish,
   className,
+  step: controlledStep,
+  onNext,
+  onBack,
+  busy = false,
 }: StepperDialogProps) {
-  const [index, setIndex] = useState(0);
+  const [ownIndex, setIndex] = useState(0);
+  const index = controlledStep ?? ownIndex;
   const [wasOpen, setWasOpen] = useState(open);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -74,11 +89,16 @@ export function StepperDialog({
 
   const advance = () => {
     if (last) onFinish();
+    else if (onNext) onNext();
     else setIndex(current + 1);
+  };
+  const back = () => {
+    if (onBack) onBack();
+    else setIndex(current - 1);
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onCancel()}>
       <DialogContent
         className={cn("stepper-dialog", className)}
         aria-describedby={undefined}
@@ -107,17 +127,24 @@ export function StepperDialog({
           {step.content}
         </div>
         <DialogFooter className="stepper-dialog__footer">
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" disabled={busy} onClick={onCancel}>
             {labels.cancel}
           </Button>
           {current > 0 ? (
-            <Button variant="outline" onClick={() => setIndex(current - 1)}>
+            <Button variant="outline" disabled={busy} onClick={back}>
               {labels.back}
             </Button>
           ) : null}
-          <Button variant="primary" onClick={advance}>
-            {step.actionLabel ?? (last ? finishLabel : labels.next)}
-          </Button>
+          {/* Busy: a spinner beside the label, which stays at full strength. */}
+          <Button
+            variant="primary"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            className={busy ? "button--busy" : undefined}
+            icon={busy ? <Loader2 className="animate-spin" aria-hidden /> : undefined}
+            label={step.actionLabel ?? (last ? finishLabel : labels.next)}
+            onClick={advance}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>

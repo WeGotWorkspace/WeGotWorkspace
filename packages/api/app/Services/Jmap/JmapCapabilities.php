@@ -114,6 +114,25 @@ final class JmapCapabilities
     public const MAIL = 'urn:wgw:jmap:mail';
 
     /**
+     * RFC 8621 mail over the user's own IMAP account (#401). Advertised only
+     * on the mail accounts of the Session (`mail-…`), never on the username
+     * account, which keeps the vendor {@see MAIL} for the reply mailbox.
+     */
+    public const MAIL_IETF = 'urn:ietf:params:jmap:mail';
+
+    /** RFC 8621 §7 submission (Identity, EmailSubmission) on the mail accounts. */
+    public const SUBMISSION = 'urn:ietf:params:jmap:submission';
+
+    /**
+     * WGW account capability on mail accounts (#401): which mailbox this is
+     * (personal or the Team's), its sender, and whether it needs attention.
+     */
+    public const MAIL_ACCOUNT = 'https://wegotworkspace.org/jmap/mail-account';
+
+    /** Capabilities only the mail accounts carry. */
+    public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature
@@ -254,8 +273,8 @@ final class JmapCapabilities
 
     /**
      * Vendor chat account-level capability. Session-level value is the empty
-     * object. Mutations stay on REST /chat/* (get/changes only — the client
-     * never calls ChatChannel/set or ChatMessage/set).
+     * object. ChatChannel/set and ChatMessage/set carry every chat write; the
+     * REST /chat writes are deprecated.
      *
      * @return array<string, mixed>
      */
@@ -278,6 +297,24 @@ final class JmapCapabilities
             'maxMailboxDepth' => null,
             'maxSizeMailboxName' => 255,
             'mayCreateTopLevelMailbox' => false,
+        ];
+    }
+
+    /**
+     * RFC 8621 §1.3.1 account capability of a mail account (#401). An IMAP
+     * message lives in exactly one folder.
+     *
+     * @return array<string, mixed>
+     */
+    public static function mailIetfAccountCapability(): array
+    {
+        return [
+            'maxMailboxesPerEmail' => 1,
+            'maxMailboxDepth' => null,
+            'maxSizeMailboxName' => 255,
+            'maxSizeAttachmentsPerEmail' => 26_214_400,
+            'emailQuerySortOptions' => ['receivedAt'],
+            'mayCreateTopLevelMailbox' => true,
         ];
     }
 

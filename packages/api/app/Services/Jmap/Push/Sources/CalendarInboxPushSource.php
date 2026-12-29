@@ -46,11 +46,11 @@ final class CalendarInboxPushSource extends AbstractPushSource
 
     public function stateSource(): string
     {
-        return 'a hash over the user\'s scheduling inbox rows (uri, etag) and the sync tokens of the event calendars they can see';
+        return 'a hash over the user\'s scheduling inbox rows (uri, etag) and the sync tokens of their own and Team event calendars';
     }
 
     public function note(): string
     {
-        return 'WGW type for the invitations inbox (#3228); Calendar and Overview pull `CalendarSchedulingNotification/changes` once per ring.';
+        return 'WGW type for the invitations inbox (#3228); the invitations list reads its first page again once per ring.';
     }
 }

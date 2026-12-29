@@ -44,6 +44,6 @@ final class CalendarSubscriptionsPushSource extends AbstractPushSource
 
     public function note(): string
     {
-        return 'WGW type for ICS subscriptions (#3228); Calendar pulls `CalendarSubscription/changes` once per ring.';
+        return 'WGW type for ICS subscriptions (#3228); for other JMAP clients; the web app reads subscriptions with the calendar bootstrap.';
     }
 }

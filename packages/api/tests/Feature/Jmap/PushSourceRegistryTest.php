@@ -23,7 +23,7 @@ final class PushSourceRegistryTest extends TestCase
         $this->assertSame([
             'Note', 'Notebook', 'CalendarEvent', 'Calendar', 'ContactCard', 'AddressBook',
             'ChatMessage', 'ChatChannel', 'FileNode', 'Task', 'TaskList', 'Notification',
-            'DocThread', 'ThreadEntry', 'RtcRoom', 'Project', 'MeetCall', 'TeamAvailability',
+            'DocThread', 'ThreadEntry', 'RtcRoom', 'Project', 'MeetCall', 'TeamAvailability', 'Email',
             'CalendarSchedulingNotification', 'CalendarSubscription', 'WorkingHours', 'AvailabilitySettings',
             'CalendarReplyMailbox',
         ], $registry->types());

@@ -150,6 +150,8 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
+  // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
+  Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
   // Personal calendar settings (#3228): only the owner writes them, so no room hears of it.
   CalendarSettings: {
     pushTypes: ["WorkingHours", "AvailabilitySettings", "CalendarReplyMailbox"],

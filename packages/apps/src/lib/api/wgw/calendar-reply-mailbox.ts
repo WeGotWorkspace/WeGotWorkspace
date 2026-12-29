@@ -6,7 +6,7 @@ import {
   setErrorToRequestError,
 } from "@/lib/api/wgw/calendar-extras-jmap";
 import { loadCalendarSetting, saveCalendarSetting } from "@/lib/api/wgw/calendar-settings-jmap";
-import { wgwFetch } from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody, wgwFetch } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
@@ -62,6 +62,28 @@ function mailboxFailure(setError: JmapSetError): WgwRequestError {
     retryAfterOf(setError) ?? DEFAULT_RETRY_AFTER_SECONDS,
     failure.code,
   );
+}
+
+/** A failed mailbox request as an error with its status and `code` (429 says when to retry). */
+export async function mailboxRequestFailure(
+  res: Response,
+  method: string,
+  path: string,
+): Promise<WgwRequestError> {
+  const body = await res.text();
+  const detail = wgwErrorMessageFromBody(body, res.status, res.statusText);
+  const code = parseApiErrorJson(body.trim())?.code;
+  const message = `${method} ${path} failed (${res.status}): ${detail}`;
+  const parsedCode = typeof code === "string" ? code : undefined;
+  if (res.status === 429) {
+    const seconds = Number(res.headers.get("Retry-After"));
+    return new MailboxLoginsLimitedError(
+      message,
+      Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_RETRY_AFTER_SECONDS,
+      parsedCode,
+    );
+  }
+  return new WgwRequestError(message, res.status, parsedCode);
 }
 
 export function createWgwCalendarReplyMailboxOperations(): CalendarReplyMailboxOperations {

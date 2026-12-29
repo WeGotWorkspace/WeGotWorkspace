@@ -4,7 +4,7 @@
 FROM debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends dovecot-imapd openssl ca-certificates \
+    && apt-get install -y --no-install-recommends dovecot-imapd openssl ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 5000 vmail \
     && useradd --system --uid 5000 --gid vmail --home-dir /srv/mail --no-create-home vmail \
@@ -19,10 +19,11 @@ COPY dovecot.conf /etc/dovecot/dovecot.conf
 COPY users /etc/dovecot/users
 COPY seed.sh /usr/local/bin/wgw-imap-seed
 COPY entrypoint.sh /usr/local/bin/wgw-imap-entrypoint
-RUN chmod 0755 /usr/local/bin/wgw-imap-seed /usr/local/bin/wgw-imap-entrypoint \
+COPY smtp-relay.py /usr/local/bin/wgw-smtp-relay
+RUN chmod 0755 /usr/local/bin/wgw-imap-seed /usr/local/bin/wgw-imap-entrypoint /usr/local/bin/wgw-smtp-relay \
     && doveconf -n > /dev/null
 
-EXPOSE 143 993
+EXPOSE 143 465 993
 
 HEALTHCHECK --interval=2s --timeout=3s --retries=30 \
     CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/143 && head -c 4 <&3 | grep -q "^\* OK"'

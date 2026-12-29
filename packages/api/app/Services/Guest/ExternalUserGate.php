@@ -27,6 +27,8 @@ final class ExternalUserGate
      */
     public const EXCLUDED_JMAP_CAPABILITIES = [
         JmapCapabilities::MAIL,
+        JmapCapabilities::MAIL_IETF,
+        JmapCapabilities::SUBMISSION,
         JmapCapabilities::CONTACTS,
         JmapCapabilities::AVAILABILITY,
         JmapCapabilities::QUOTA,

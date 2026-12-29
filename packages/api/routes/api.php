@@ -57,6 +57,9 @@ use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
+use App\Http\Controllers\Api\V1\Mail\MailAccountController;
+use App\Http\Controllers\Api\V1\Mail\MailImageController;
+use App\Http\Controllers\Api\V1\Mail\MailImageSendersController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -88,6 +91,7 @@ use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
@@ -287,6 +291,20 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
+    // The caller's own IMAP and SMTP account for Mail (#401).
+    Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
+    Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
+    Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::post('mail/account/discover', [MailAccountController::class, 'discover'])->middleware('wgw.not-external');
+    Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder'])->middleware('wgw.not-external');
+    Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Senders whose remote images this user always loads ("Always from this sender").
+    Route::get('mail/image-senders', [MailImageSendersController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('mail/image-senders', [MailImageSendersController::class, 'store'])->middleware('wgw.not-external');
+    Route::delete('mail/image-senders/{senderId}', [MailImageSendersController::class, 'destroy'])->middleware('wgw.not-external');
+    // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
+    Route::get('mail/images', [MailImageController::class, 'show'])
+        ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
     Route::prefix('teams/{teamSlug}')->middleware('wgw.not-external')->where(['teamSlug' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
@@ -297,6 +315,13 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
             Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
             Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
+            // The Team's mail account (#401): Team admins only.
+            Route::get('mail/account', [MailAccountController::class, 'show']);
+            Route::put('mail/account', [MailAccountController::class, 'update']);
+            Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::post('mail/account/discover', [MailAccountController::class, 'discover']);
+            Route::put('mail/account/drive-folder', [MailAccountController::class, 'driveFolder']);
+            Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);
@@ -393,41 +418,44 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
 
     // Chat channels (Epic #701, chunk B): CalDAV VJOURNAL collections with
     // chat-/dm- URI prefixes, API-only (hidden from DAV by WgwCalendarBackend).
+    // The writes here are deprecated (`wgw.chat-rest-write`): the app writes
+    // with ChatChannel/set and ChatMessage/set. Scripts, team-sim and the k6
+    // load tests still call them.
     Route::get('chat/channels/changes', [ChatChannelsController::class, 'changes']);
     Route::get('chat/channels', [ChatChannelsController::class, 'index']);
-    Route::post('chat/channels', [ChatChannelsController::class, 'store']);
+    Route::post('chat/channels', [ChatChannelsController::class, 'store'])->middleware('wgw.chat-rest-write');
     Route::get('chat/channels/{channelId}', [ChatChannelsController::class, 'show'])
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])
+    Route::patch('chat/channels/{channelId}', [ChatChannelsController::class, 'update'])->middleware('wgw.chat-rest-write')
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])
+    Route::delete('chat/channels/{channelId}', [ChatChannelsController::class, 'destroy'])->middleware('wgw.chat-rest-write')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
     // A Project collaborator opens DMs with the Team members of their Projects (#2841); the
     // repository refuses any other external account.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm']);
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.chat-rest-write');
     Route::get('chat/dm-people', [ChatChannelsController::class, 'dmPeople']);
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
     Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])
+    Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])->middleware('wgw.chat-rest-write')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
-    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
+    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])->middleware('wgw.chat-rest-write')
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat file attachments (#1625): who can already open these Drive files. Read-only.
     Route::post('chat/channels/{channelId}/file-access', [ChatFileAccessController::class, 'show'])
         ->where('channelId', '[A-Za-z0-9._-]+');
-    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
+    Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])->middleware('wgw.chat-rest-write')
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes']);
-    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])
+    Route::patch('chat/messages/{messageId}', [ChatMessagesController::class, 'update'])->middleware('wgw.chat-rest-write')
         ->where('messageId', '[^/]+');
-    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])
+    Route::delete('chat/messages/{messageId}', [ChatMessagesController::class, 'destroy'])->middleware('wgw.chat-rest-write')
         ->where('messageId', '[^/]+');
-    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])
+    Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])->middleware('wgw.chat-rest-write')
         ->where('messageId', '[^/]+');
     // Outside link previews (#2492): fetched once on paste, images served from our own origin.
     Route::post('link-previews', [LinkPreviewsController::class, 'store']);

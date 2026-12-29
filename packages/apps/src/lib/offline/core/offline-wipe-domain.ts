@@ -33,6 +33,7 @@ export const WIPEABLE_OFFLINE_DOMAINS = [
   "calendars",
   "meet-chat",
   "versions",
+  "mail",
 ] as const;
 export type WipeableOfflineDomain = (typeof WIPEABLE_OFFLINE_DOMAINS)[number];
 
@@ -63,6 +64,7 @@ const DOMAIN_SCHEMA_IMPORTS: Record<WipeableOfflineDomain, () => Promise<unknown
   calendars: () => import("@/lib/offline/calendars/calendars-schema"),
   "meet-chat": () => import("@/lib/offline/meet-chat/meet-chat-schema"),
   versions: () => import("@/lib/offline/versions/versions-schema"),
+  mail: () => import("@/lib/offline/mail/mail-schema"),
 };
 
 function assertWipeableDomain(domain: string): asserts domain is WipeableOfflineDomain {
