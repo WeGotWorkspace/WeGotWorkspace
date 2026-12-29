@@ -76,6 +76,7 @@ export function useServerSettingsLoad<T>({
 
   useOnReconnect(refresh);
 
+  // A hook is always called: without a liveSource the name is only a placeholder and the pull is off.
   useLivePull(liveSource ?? "CalendarSettings", () => refresh(), {
     enabled: liveSource !== undefined,
   });

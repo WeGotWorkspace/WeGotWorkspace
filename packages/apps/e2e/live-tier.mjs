@@ -192,6 +192,7 @@ export const liveTierSpecs = [
   "rtc-signal-names-mixed",
   "server-outage",
   "settings-calendar-availability",
+  "settings-calendar-push",
   "settings-calendar-working-hours",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
