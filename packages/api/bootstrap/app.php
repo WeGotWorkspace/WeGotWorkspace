@@ -14,7 +14,7 @@ use App\Http\Middleware\EnsureTasksEnabled;
 use App\Http\Middleware\ExposeNotifiedRecipients;
 use App\Http\Middleware\FilterMcpConsentScopes;
 use App\Http\Middleware\LogSlowRequest;
-use App\Http\Middleware\MarkChatRestWriteDeprecated;
+use App\Http\Middleware\MarkChatRestDeprecated;
 use App\Http\Middleware\McpCors;
 use App\Http\Middleware\ProtectMcpConsent;
 use App\Http\Middleware\RecordMcpConsent;
@@ -96,7 +96,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'wgw.auth' => AuthenticateWgwApi::class,
             'wgw.slow-log' => LogSlowRequest::class,
-            'wgw.chat-rest-write' => MarkChatRestWriteDeprecated::class,
+            'wgw.chat-rest-deprecated' => MarkChatRestDeprecated::class,
             'wgw.role' => RequireWgwRole::class,
             'wgw.guest' => RequireGuestSession::class,
             'wgw.not-external' => RequireNotExternal::class,

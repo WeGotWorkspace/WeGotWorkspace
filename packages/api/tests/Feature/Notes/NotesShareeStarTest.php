@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Notes;
 
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Jmap\JmapCapabilities;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -111,6 +112,39 @@ final class NotesShareeStarTest extends WgwDatabaseTestCase
         $this->asUser('alice')->patchJson('/api/v1/notes/notebooks/'.$sharedId, ['isSubscribed' => true])->assertOk();
 
         $this->assertSame([$this->noteId], $this->starredIds('alice'));
+    }
+
+    public function test_over_jmap_a_view_only_sharee_stars_but_cannot_edit_and_a_stranger_reaches_nothing(): void
+    {
+        $this->shareWithAlice();
+
+        $star = $this->noteSet('alice', ['update' => [$this->noteId => ['starred' => true]]]);
+        $this->assertArrayHasKey($this->noteId, (array) ($star['updated'] ?? []));
+        $this->assertSame([$this->noteId], $this->starredIds('alice'));
+        $this->assertSame([], $this->starredIds('bob'));
+
+        $edit = $this->noteSet('alice', ['update' => [$this->noteId => ['title' => 'Changed']]]);
+        $this->assertSame('forbidden', $edit['notUpdated'][$this->noteId]['type'] ?? null);
+        $destroy = $this->noteSet('alice', ['destroy' => [$this->noteId]]);
+        $this->assertSame('forbidden', $destroy['notDestroyed'][$this->noteId]['type'] ?? null);
+
+        $stranger = $this->noteSet('carol', ['update' => [$this->noteId => ['starred' => true]]]);
+        $this->assertSame('notFound', $stranger['notUpdated'][$this->noteId]['type'] ?? null);
+        $this->assertSame([], $this->starredIds('carol'));
+        $this->asUser('bob')->getJson('/api/v1/notes/items/'.$this->noteId)->assertOk()
+            ->assertJsonPath('title', 'Plan');
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private function noteSet(string $username, array $args): array
+    {
+        return (array) $this->asUser($username)->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::NOTES],
+            'methodCalls' => [['Note/set', ['accountId' => $username] + $args, 'c0']],
+        ])->assertOk()->assertJsonPath('methodResponses.0.0', 'Note/set')->json('methodResponses.0.1');
     }
 
     private function shareWithAlice(): void

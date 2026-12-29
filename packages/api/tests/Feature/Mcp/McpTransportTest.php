@@ -448,7 +448,7 @@ final class McpTransportTest extends WgwDatabaseTestCase
         $client = $this->mcpClient();
         Passport::actingAs($user, [McpScopes::SETTINGS], 'api', $client);
 
-        $this->getJson('/api/v1/settings/state')
+        $this->getJson('/api/v1/me')
             ->assertUnauthorized();
     }
 

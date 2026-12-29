@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 /** Suggested start/end for an occurrence while the series-scope dialog is open. */
 export type PendingOccurrenceGeometry = {

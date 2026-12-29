@@ -103,7 +103,7 @@ final class JmapNoteQueryTest extends WgwDatabaseTestCase
             ['Note/query', ['accountId' => 'bob', 'sort' => [['property' => 'updated']]], 'c0'],
             ['Note/query', ['accountId' => 'bob', 'filter' => ['text' => 'x']], 'c1'],
             ['Note/query', ['accountId' => 'bob', 'filter' => ['inNotebook' => ['a']]], 'c2'],
-            ['Note/query', ['accountId' => 'bob', 'position' => -1], 'c3'],
+            ['Note/query', ['accountId' => 'bob', 'position' => 'first'], 'c3'],
             ['Note/query', ['accountId' => 'bob', 'limit' => 0], 'c4'],
             ['Note/queryChanges', ['accountId' => 'bob', 'sinceQueryState' => '0:'], 'c5'],
         ])->assertOk();

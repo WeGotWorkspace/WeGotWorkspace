@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Temporal } from "@js-temporal/polyfill";
+import type { Temporal } from "@/lib/datetime/temporal";
 import {
   buildBirthdayOverlay,
   EMPTY_BIRTHDAY_OVERLAY,

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";

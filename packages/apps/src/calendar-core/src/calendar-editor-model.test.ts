@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import {
   calendarEventFormIsValid,

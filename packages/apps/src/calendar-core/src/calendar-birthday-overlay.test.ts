@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { describe, expect, it } from "vitest";
 import {
   BIRTHDAYS_CALENDAR_COLOR,
