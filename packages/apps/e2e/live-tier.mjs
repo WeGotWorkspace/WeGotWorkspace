@@ -153,6 +153,7 @@ export const liveTierSpecs = [
   "notes-collab-planted-state",
   "notes-collab-steady-typing",
   "notes-create-lost-response",
+  "notes-jmap-writes",
   "notes-leave-within-save-delay",
   "notes-list-preview-hydrate",
   "notes-list-windowed",

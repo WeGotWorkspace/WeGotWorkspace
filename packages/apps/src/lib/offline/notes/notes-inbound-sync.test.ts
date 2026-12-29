@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  NOTES_ITEMS_TOKEN_KEY,
   NOTES_NOTEBOOKS_TOKEN_KEY,
-  syncNotesInboundFromRest,
+  syncNotesInbound,
 } from "@/lib/offline/notes/notes-inbound-sync";
 
 const listNotebookChanges = vi.fn();
-const listNoteChanges = vi.fn();
-const getNotebook = vi.fn();
+const pullNoteChanges = vi.fn();
+const noteState = vi.fn();
+const getNotebooks = vi.fn();
 const getNote = vi.fn();
-const listNotebooks = vi.fn();
+const listNotebooksWithState = vi.fn();
 const listNotes = vi.fn();
 const readToken = vi.fn();
 const writeToken = vi.fn();
@@ -21,11 +23,21 @@ const ingestNotebook = vi.fn();
 const ingestNotebookDestroyed = vi.fn();
 
 vi.mock("@/lib/api/wgw/notes-vjournal", () => ({
+  NotesVjournalRequestError: class extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+      readonly code?: string,
+    ) {
+      super(message);
+    }
+  },
   listNotebookChanges: (...args: unknown[]) => listNotebookChanges(...args),
-  listNoteChanges: (...args: unknown[]) => listNoteChanges(...args),
-  getNotebook: (...args: unknown[]) => getNotebook(...args),
+  pullNoteChanges: (...args: unknown[]) => pullNoteChanges(...args),
+  noteState: (...args: unknown[]) => noteState(...args),
+  getNotebooks: (...args: unknown[]) => getNotebooks(...args),
   getNote: (...args: unknown[]) => getNote(...args),
-  listNotebooks: (...args: unknown[]) => listNotebooks(...args),
+  listNotebooksWithState: (...args: unknown[]) => listNotebooksWithState(...args),
   listNotes: (...args: unknown[]) => listNotes(...args),
   noteFromVjournal: (row: { id: string }) => ({
     id: row.id,
@@ -43,8 +55,6 @@ vi.mock("@/lib/api/wgw/notes-vjournal", () => ({
       typeof error === "object" &&
       (error as { code?: string }).code === "cannotCalculateChanges",
     ),
-  isNotesNotFound: (error: unknown) =>
-    Boolean(error && typeof error === "object" && (error as { status?: number }).status === 404),
 }));
 
 vi.mock("@/lib/offline/notes/notes-offline-store", () => ({
@@ -62,120 +72,167 @@ vi.mock("@/lib/offline/notes/notes-jmap-inbound", () => ({
   ingestRemoteNotebookDestroyed: (...args: unknown[]) => ingestNotebookDestroyed(...args),
 }));
 
-describe("syncNotesInboundFromRest", () => {
+const unchangedNotebooks = {
+  oldState: "tok-1",
+  newState: "tok-2",
+  created: [],
+  updated: [],
+  destroyed: [],
+};
+const delta = (
+  changes: Partial<{ created: string[]; updated: string[]; destroyed: string[] }>,
+) => ({
+  oldState: "tok-1",
+  newState: "note-tok-2",
+  created: [],
+  updated: [],
+  destroyed: [],
+  ...changes,
+});
+const row = (id: string, notebookId = "notes-general") => ({
+  id,
+  notebookId,
+  title: id,
+  body: "",
+  categories: [],
+  etag: '"1"',
+});
+
+describe("syncNotesInbound", () => {
   beforeEach(() => {
-    listNotebookChanges.mockReset();
-    listNoteChanges.mockReset();
-    getNotebook.mockReset();
-    getNote.mockReset();
-    listNotebooks.mockReset();
-    listNotes.mockReset();
-    readToken.mockReset();
-    writeToken.mockReset();
-    readCache.mockReset();
-    blockingIds.mockReset();
-    ingestNote.mockReset();
-    ingestNoteDestroyed.mockReset();
-    ingestNotebook.mockReset();
-    ingestNotebookDestroyed.mockReset();
+    for (const mock of [
+      listNotebookChanges,
+      pullNoteChanges,
+      noteState,
+      getNotebooks,
+      getNote,
+      listNotebooksWithState,
+      listNotes,
+      readToken,
+      writeToken,
+      readCache,
+      blockingIds,
+      ingestNote,
+      ingestNoteDestroyed,
+      ingestNotebook,
+      ingestNotebookDestroyed,
+    ]) {
+      mock.mockReset();
+    }
     readToken.mockResolvedValue("tok-1");
     blockingIds.mockResolvedValue(new Set());
     outboxIds.mockResolvedValue(new Set());
     readCache.mockResolvedValue({
       data: { notebookCollections: [{ id: "notes-general", name: "General" }], notes: [] },
     });
+    listNotebookChanges.mockResolvedValue(unchangedNotebooks);
     ingestNote.mockResolvedValue("upserted");
     ingestNoteDestroyed.mockResolvedValue("removed");
     ingestNotebook.mockResolvedValue("upserted");
     ingestNotebookDestroyed.mockResolvedValue("removed");
   });
 
-  it("persists tokens and GETs only changed note ids", async () => {
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "note-tok-2",
-      created: ["n-new"],
-      updated: [],
-      destroyed: [],
-    });
-    getNote.mockResolvedValue({
-      id: "n-new",
-      notebookId: "notes-general",
-      title: "Hi",
-      body: "",
-      categories: [],
+  it("persists both tokens and ingests the notes the pull brought, with no get each", async () => {
+    pullNoteChanges.mockResolvedValue({
+      delta: delta({ created: ["n-new"] }),
+      notes: [row("n-new")],
     });
 
-    const result = await syncNotesInboundFromRest("ada");
+    const result = await syncNotesInbound("ada");
 
     expect(result.usedFullResync).toBe(false);
+    expect(pullNoteChanges).toHaveBeenCalledWith("tok-1");
     expect(listNotes).not.toHaveBeenCalled();
-    expect(getNote).toHaveBeenCalledWith("n-new");
+    expect(getNote).not.toHaveBeenCalled();
+    expect(ingestNote).toHaveBeenCalledWith("ada", expect.objectContaining({ id: "n-new" }));
     expect(writeToken).toHaveBeenCalledWith("ada", NOTES_NOTEBOOKS_TOKEN_KEY, "tok-2");
-    expect(writeToken).toHaveBeenCalledWith("ada", "notes-general", "note-tok-2");
+    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-2");
   });
 
-  it("without a token, lists each notebook once and drops cached notes the server no longer has", async () => {
+  it("reads changed notebooks in one get", async () => {
+    listNotebookChanges.mockResolvedValue({
+      ...unchangedNotebooks,
+      created: ["a"],
+      updated: ["b"],
+    });
+    getNotebooks.mockResolvedValue([
+      { id: "a", name: "A" },
+      { id: "b", name: "B" },
+    ]);
+    pullNoteChanges.mockResolvedValue({ delta: delta({}), notes: [] });
+
+    await syncNotesInbound("ada");
+
+    expect(getNotebooks).toHaveBeenCalledTimes(1);
+    expect(getNotebooks).toHaveBeenCalledWith(["a", "b"]);
+    expect(ingestNotebook).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists notebooks in full, with their state, when there is no notebook token", async () => {
+    readToken.mockImplementation(async (_user: string, key: string) =>
+      key === NOTES_NOTEBOOKS_TOKEN_KEY ? null : "tok-1",
+    );
+    listNotebooksWithState.mockResolvedValue({
+      notebooks: [{ id: "a", name: "A" }],
+      state: "nb-9",
+    });
+    pullNoteChanges.mockResolvedValue({ delta: delta({}), notes: [] });
+
+    const result = await syncNotesInbound("ada");
+
+    expect(listNotebookChanges).not.toHaveBeenCalled();
+    expect(ingestNotebook).toHaveBeenCalledWith("ada", { id: "a", name: "A" });
+    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_NOTEBOOKS_TOKEN_KEY, "nb-9");
+    expect(result.usedFullResync).toBe(true);
+  });
+
+  it("without a note token, lists every note once and drops cached notes the server no longer has", async () => {
     readToken.mockImplementation(async (_user: string, key: string) =>
       key === NOTES_NOTEBOOKS_TOKEN_KEY ? "tok-1" : null,
     );
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({
-      newState: "note-tok-9",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNotes.mockResolvedValue([
-      { id: "n-kept", notebookId: "notes-general", title: "Kept", body: "", categories: [] },
-    ]);
+    noteState.mockResolvedValue("note-tok-9");
+    listNotes.mockResolvedValue([row("n-kept")]);
     readCache.mockResolvedValue({
       data: {
         notebookCollections: [{ id: "notes-general", name: "General" }],
         notes: [
           { id: "n-kept", notebookId: "notes-general", notebook: "General" },
-          { id: "n-deleted-elsewhere", notebookId: "notes-general", notebook: "General" },
+          { id: "n-deleted-elsewhere", notebookId: "notes-work", notebook: "Work" },
         ],
       },
     });
 
-    const result = await syncNotesInboundFromRest("ada");
+    const result = await syncNotesInbound("ada");
 
     expect(result.usedFullResync).toBe(true);
-    expect(listNotes).toHaveBeenCalledWith({ notebookId: "notes-general" });
-    // One list, not one GET per note.
+    expect(listNotes).toHaveBeenCalledTimes(1);
+    expect(pullNoteChanges).not.toHaveBeenCalled();
+    // One list, not one get per note.
     expect(getNote).not.toHaveBeenCalled();
     expect(ingestNote).toHaveBeenCalledWith("ada", expect.objectContaining({ id: "n-kept" }));
     expect(ingestNoteDestroyed).toHaveBeenCalledWith("ada", "n-deleted-elsewhere");
     expect(ingestNoteDestroyed).not.toHaveBeenCalledWith("ada", "n-kept");
-    expect(writeToken).toHaveBeenCalledWith("ada", "notes-general", "note-tok-9");
+    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-9");
+  });
+
+  it("lists in full when the server can no longer calculate the changes", async () => {
+    pullNoteChanges.mockRejectedValue(
+      Object.assign(new Error("old"), { status: 400, code: "cannotCalculateChanges" }),
+    );
+    noteState.mockResolvedValue("note-tok-9");
+    listNotes.mockResolvedValue([row("n-1")]);
+
+    const result = await syncNotesInbound("ada");
+
+    expect(result.usedFullResync).toBe(true);
+    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-9");
   });
 
   it("does not prune a note that is still queued, so it is not reported as a conflict", async () => {
     readToken.mockImplementation(async (_user: string, key: string) =>
       key === NOTES_NOTEBOOKS_TOKEN_KEY ? "tok-1" : null,
     );
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({ newState: "s", created: [], updated: [], destroyed: [] });
+    noteState.mockResolvedValue("s");
     listNotes.mockResolvedValue([]);
     outboxIds.mockResolvedValue(new Set(["n-in-outbox"]));
     readCache.mockResolvedValue({
@@ -188,201 +245,80 @@ describe("syncNotesInboundFromRest", () => {
       },
     });
 
-    await syncNotesInboundFromRest("ada");
+    await syncNotesInbound("ada");
 
     expect(ingestNoteDestroyed).not.toHaveBeenCalled();
   });
 
-  it("does not destroy a note that moved into another notebook in the same poll", async () => {
-    readCache.mockResolvedValue({
-      data: {
-        notebookCollections: [
-          { id: "notes-general", name: "General" },
-          { id: "notes-work", name: "Work" },
-        ],
-        notes: [],
-      },
-    });
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockImplementation(async (notebookId: string) => {
-      if (notebookId === "notes-general") {
-        return {
-          oldState: "tok-1",
-          newState: "src-2",
-          created: [],
-          updated: [],
-          destroyed: ["n-moved"],
-        };
-      }
-      return {
-        oldState: "tok-1",
-        newState: "dst-2",
-        created: ["n-moved"],
-        updated: [],
-        destroyed: [],
-      };
-    });
-    getNote.mockResolvedValue({
-      id: "n-moved",
-      notebookId: "notes-work",
-      title: "Moved",
-      body: "",
-      categories: [],
+  it("upserts a note that moved to another notebook", async () => {
+    pullNoteChanges.mockResolvedValue({
+      delta: delta({ updated: ["n-moved"] }),
+      notes: [row("n-moved", "notes-work")],
     });
 
-    await syncNotesInboundFromRest("ada", ["notes-work", "notes-general"]);
+    await syncNotesInbound("ada");
 
-    expect(getNote).toHaveBeenCalledWith("n-moved");
     expect(ingestNote).toHaveBeenCalledWith("ada", expect.objectContaining({ id: "n-moved" }));
-    expect(ingestNoteDestroyed).not.toHaveBeenCalledWith("ada", "n-moved");
+    expect(ingestNoteDestroyed).not.toHaveBeenCalled();
   });
 
-  it("does not poll note changes for a notebook that was just destroyed", async () => {
-    readCache.mockResolvedValue({
-      data: { notebookCollections: [{ id: "notes-general", name: "General" }], notes: [] },
+  it("gets a changed note the pull did not bring, and counts a 404 as destroyed", async () => {
+    pullNoteChanges.mockResolvedValue({
+      delta: delta({ updated: ["n-late", "n-gone"] }),
+      notes: [],
     });
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: ["notes-gone"],
-    });
-    listNoteChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "note-tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
+    getNote.mockImplementation(async (id: string) => {
+      if (id === "n-gone") throw Object.assign(new Error("gone"), { status: 404 });
+      return row(id);
     });
 
-    await syncNotesInboundFromRest("ada", ["notes-general", "notes-gone"]);
+    await syncNotesInbound("ada");
 
-    expect(ingestNotebookDestroyed).toHaveBeenCalledWith("ada", "notes-gone");
-    expect(listNoteChanges).toHaveBeenCalledWith("notes-general", "tok-1");
-    expect(listNoteChanges).not.toHaveBeenCalledWith("notes-gone", expect.anything());
+    expect(ingestNote).toHaveBeenCalledWith("ada", expect.objectContaining({ id: "n-late" }));
+    expect(ingestNoteDestroyed).toHaveBeenCalledWith("ada", "n-gone");
   });
 
-  it("treats a 404 note-changes poll as a destroyed notebook", async () => {
-    readCache.mockResolvedValue({
-      data: {
-        notebookCollections: [
-          { id: "notes-general", name: "General" },
-          { id: "notes-gone", name: "Gone" },
-        ],
-        notes: [],
-      },
-    });
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockImplementation(async (notebookId: string) => {
-      if (notebookId === "notes-gone") {
-        throw Object.assign(new Error("gone"), { status: 404, code: "not_found" });
-      }
-      return {
-        oldState: "tok-1",
-        newState: "note-tok-2",
-        created: [],
-        updated: [],
-        destroyed: [],
-      };
-    });
+  it("removes a notebook the server destroyed", async () => {
+    listNotebookChanges.mockResolvedValue({ ...unchangedNotebooks, destroyed: ["notes-gone"] });
+    pullNoteChanges.mockResolvedValue({ delta: delta({}), notes: [] });
 
-    await syncNotesInboundFromRest("ada");
+    await syncNotesInbound("ada");
 
     expect(ingestNotebookDestroyed).toHaveBeenCalledWith("ada", "notes-gone");
-    expect(listNoteChanges).toHaveBeenCalledWith("notes-general", "tok-1");
   });
 
   it("does not report changed when an upsert ingest skips without writing", async () => {
     blockingIds.mockResolvedValue(new Set(["n-queued-delete"]));
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "note-tok-2",
-      created: [],
-      updated: ["n-queued-delete"],
-      destroyed: [],
-    });
-    getNote.mockResolvedValue({
-      id: "n-queued-delete",
-      notebookId: "notes-general",
-      title: "Server",
-      body: "",
-      categories: [],
+    pullNoteChanges.mockResolvedValue({
+      delta: delta({ updated: ["n-queued-delete"] }),
+      notes: [row("n-queued-delete")],
     });
     ingestNote.mockResolvedValue("skipped-pending");
 
-    const result = await syncNotesInboundFromRest("ada");
+    const result = await syncNotesInbound("ada");
 
     expect(result.changed).toBe(false);
     expect(writeToken).toHaveBeenCalledWith("ada", NOTES_NOTEBOOKS_TOKEN_KEY, "tok-2");
-    expect(writeToken).not.toHaveBeenCalledWith("ada", "notes-general", "note-tok-2");
+    expect(writeToken).not.toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-2");
   });
 
   it("does not advance the sync token when a destroy is still pending", async () => {
     blockingIds.mockResolvedValue(new Set(["n-skipped"]));
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "note-tok-2",
-      created: [],
-      updated: [],
-      destroyed: ["n-skipped"],
-    });
+    pullNoteChanges.mockResolvedValue({ delta: delta({ destroyed: ["n-skipped"] }), notes: [] });
     ingestNoteDestroyed.mockResolvedValue("skipped-pending");
 
-    const result = await syncNotesInboundFromRest("ada");
+    const result = await syncNotesInbound("ada");
 
     expect(result.changed).toBe(false);
-    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_NOTEBOOKS_TOKEN_KEY, "tok-2");
-    expect(writeToken).not.toHaveBeenCalledWith("ada", "notes-general", "note-tok-2");
+    expect(writeToken).not.toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-2");
   });
 
   it("advances the sync token when the skipped destroy is a non-retryable stateMismatch", async () => {
-    blockingIds.mockResolvedValue(new Set());
-    outboxIds.mockResolvedValue(new Set());
-    listNotebookChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "tok-2",
-      created: [],
-      updated: [],
-      destroyed: [],
-    });
-    listNoteChanges.mockResolvedValue({
-      oldState: "tok-1",
-      newState: "note-tok-2",
-      created: [],
-      updated: [],
-      destroyed: ["n-stuck"],
-    });
+    pullNoteChanges.mockResolvedValue({ delta: delta({ destroyed: ["n-stuck"] }), notes: [] });
     ingestNoteDestroyed.mockResolvedValue("skipped-pending");
 
-    await syncNotesInboundFromRest("ada");
+    await syncNotesInbound("ada");
 
-    expect(writeToken).toHaveBeenCalledWith("ada", "notes-general", "note-tok-2");
+    expect(writeToken).toHaveBeenCalledWith("ada", NOTES_ITEMS_TOKEN_KEY, "note-tok-2");
   });
 });
