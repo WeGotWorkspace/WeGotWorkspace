@@ -106,9 +106,6 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST jmap/folder-download-tickets/{accountId}' => 'grant-checked download',
         // Collections reached through a grant (Calendars, Notes, Chat stay for #2841). Creating
         // one of their own is refused in the repositories (assertMayCreatePersonal).
-        'GET calendars/scheduling/notifications' => 'own scheduling inbox, empty for a guest',
-        'DELETE calendars/scheduling/notifications/{notificationId}' => 'own scheduling inbox',
-        'POST calendars/scheduling/notifications/{notificationId}/respond' => 'own scheduling inbox',
         'GET tasks/tasklists/{taskListId}/members' => 'names inside a list the guest may open (#1915)',
         'GET tasks/items/{taskId}/text' => 'access-checked',
         'PUT tasks/items/{taskId}/text' => 'access-checked',

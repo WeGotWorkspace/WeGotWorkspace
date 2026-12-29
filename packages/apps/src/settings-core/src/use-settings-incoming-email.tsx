@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { isApiError } from "@/lib/api/api-error";
 import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
@@ -96,6 +97,10 @@ export function useIncomingMailboxLoad(
       void load(phaseRef.current === "ready");
     }, [load]),
   );
+  // The mailbox is a calendar setting (#3228): a change on another device rings it.
+  useLivePull("CalendarSettings", () => {
+    if (phaseRef.current === "ready" && !isDirtyRef.current()) void load(true);
+  });
 
   return { phase, setPhase, requestRef, operationsRef, retry: () => void load(false) };
 }

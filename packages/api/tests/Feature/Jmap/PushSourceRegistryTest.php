@@ -25,6 +25,8 @@ final class PushSourceRegistryTest extends TestCase
             'ChatMessage', 'ChatChannel', 'FileNode', 'Task', 'TaskList', 'Notification',
             'DocThread', 'ThreadEntry', 'RtcRoom', 'Project', 'ProjectCollaborator', 'MeetCall',
             'TeamAvailability', 'Email', 'UserSettings',
+            'CalendarSchedulingNotification', 'CalendarSubscription', 'WorkingHours', 'AvailabilitySettings',
+            'CalendarReplyMailbox',
             'FederationProvider', 'FederationPartner', 'FederationIdentity', 'FederationInvitation', 'FederationClient',
         ], $registry->types());
         foreach ($registry->sources() as $source) {

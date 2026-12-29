@@ -19,6 +19,7 @@ use Illuminate\Testing\TestResponse;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
+use Tests\Support\Calendars\CalendarExtrasOverJmap;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -27,6 +28,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CalendarsMeetLinkTest extends WgwDatabaseTestCase
 {
+    use CalendarExtrasOverJmap;
     use CalendarsTestFixtures;
 
     private const ORIGIN = 'https://workspace.test';
@@ -143,8 +145,8 @@ final class CalendarsMeetLinkTest extends WgwDatabaseTestCase
         $inboxIcs = is_string($row->calendardata) ? $row->calendardata : (string) $row->calendardata;
         $this->assertConferenceWriteSet($inboxIcs, $href);
 
-        $list = $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
-            ->assertOk()
+        $list = $this->calendarExtrasAs('carol')->schedulingNotifications()
+            ->assertSucceeded()
             ->json('list');
         $this->assertIsArray($list);
         $this->assertNotSame([], $list);
@@ -410,15 +412,6 @@ final class CalendarsMeetLinkTest extends WgwDatabaseTestCase
     /**
      * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $methodCalls
      */
-    private function asUser(string $username): self
-    {
-        $token = $username === 'bob'
-            ? $this->userBearerToken()
-            : $this->issueBearerTokenFor($username);
-
-        return $this->withBearer($token);
-    }
-
     private function jmapAs(string $username, array $methodCalls): TestResponse
     {
         $token = $username === 'bob'
