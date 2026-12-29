@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use App\Models\Notification;
+use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Threads\ThreadSubjectRegistry;
 use Tests\Support\DocsTestFixtures;
@@ -159,6 +160,19 @@ final class JmapThreadEntryTest extends WgwDatabaseTestCase
         $docState = (string) $this->threadsAs('carol')->thread(ThreadsJmapClient::FILE, self::PATH)->json('state');
         $this->threadsAs('alice')->post(ThreadsJmapClient::FILE, self::PATH, ['id' => $this->ulid('E3'), 'body' => 'doc'])->assertSucceeded();
         $this->threadsAs('carol')->changes(ThreadsJmapClient::FILE, self::PATH, $docState)->assertJsonPath('changed', [$this->ulid('E3')]);
+    }
+
+    public function test_query_pages_never_exceed_what_one_get_accepts(): void
+    {
+        $this->threadsAs('alice')->post('fakenote', 'n1', ['id' => $this->ulid('P1'), 'body' => 'one'])->assertSucceeded();
+        $filter = ['subjectType' => 'fakenote', 'subjectId' => 'n1'];
+
+        foreach ([[], ['limit' => 100000]] as $window) {
+            [$answer, $error] = $this->threadsAs('alice')->call('ThreadEntry/query', ['filter' => $filter] + $window);
+            $this->assertNull($error);
+            $this->assertSame(JmapCapabilities::MAX_OBJECTS_IN_GET, $answer['limit'] ?? null);
+            $this->assertSame([$this->ulid('P1')], $answer['ids'] ?? null);
+        }
     }
 
     public function test_every_write_moves_the_account_state_and_changes_list_it(): void

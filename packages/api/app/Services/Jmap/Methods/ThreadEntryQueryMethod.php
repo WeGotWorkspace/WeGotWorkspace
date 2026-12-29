@@ -41,6 +41,8 @@ final class ThreadEntryQueryMethod implements JmapMethodInterface
     {
         $filter = $this->subjectFilter($args);
         [$position, $limit] = $this->queryWindowArguments($args);
+        // A page never holds more ids than one ThreadEntry/get accepts (RFC 8620 §5.5 lets the server cap `limit`).
+        $limit = min($limit ?? JmapCapabilities::MAX_OBJECTS_IN_GET, JmapCapabilities::MAX_OBJECTS_IN_GET);
         $thread = $this->readSubject($this->reader, fn (ThreadEntryReader $reader): array => $reader->thread($username, $filter['subjectType'], $filter['subjectId']));
 
         $ids = [];
