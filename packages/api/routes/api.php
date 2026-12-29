@@ -2,22 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\Api\V1\Admin\AppUrlController as AdminAppUrlController;
 use App\Http\Controllers\Api\V1\Admin\GroupMemberController as AdminGroupMemberController;
 use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
-use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
 use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsController;
-use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
-use App\Http\Controllers\Api\V1\Admin\SecurityPolicyController as AdminSecurityPolicyController;
-use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\StateController as AdminStateController;
-use App\Http\Controllers\Api\V1\Admin\StorageController as AdminStorageController;
-use App\Http\Controllers\Api\V1\Admin\UpdateBackupController as AdminUpdateBackupController;
-use App\Http\Controllers\Api\V1\Admin\UpdateChannelController as AdminUpdateChannelController;
-use App\Http\Controllers\Api\V1\Admin\UpdateJobController as AdminUpdateJobController;
-use App\Http\Controllers\Api\V1\Admin\UpdateLogController as AdminUpdateLogController;
-use App\Http\Controllers\Api\V1\Admin\UpdateProgressController as AdminUpdateProgressController;
-use App\Http\Controllers\Api\V1\Admin\UpdateStateController as AdminUpdateStateController;
 use App\Http\Controllers\Api\V1\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Api\V1\Auth\ConsumePasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\ForkController;
@@ -565,8 +553,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
 Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store']);
 
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-external'])->prefix('admin')->group(function (): void {
+    // Deprecated: users and Teams only, until #3230 moves them to JMAP. Settings, policy, storage,
+    // updates, backups, search jobs and the test mail are urn:wgw:jmap:admin types (#3231).
     Route::get('state', AdminStateController::class);
-    Route::get('storage', AdminStorageController::class);
     Route::post('users', [AdminUsersController::class, 'store']);
     Route::patch('users/{username}', [AdminUsersController::class, 'update'])
         ->where('username', '[a-z0-9_-]+');
@@ -579,26 +568,6 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('groupSlug', '[a-z0-9_-]+');
     Route::delete('groups/{groupSlug}', [AdminGroupsController::class, 'destroy'])
         ->where('groupSlug', '[a-z0-9_-]+');
-    Route::put('settings/app-url', AdminAppUrlController::class);
-    Route::put('settings', AdminSettingsController::class);
-    Route::get('security-policy', [AdminSecurityPolicyController::class, 'show']);
-    Route::put('security-policy', [AdminSecurityPolicyController::class, 'update']);
-    Route::get('security-policy/impact', [AdminSecurityPolicyController::class, 'impact']);
-    Route::post('mail-delivery/test', AdminMailDeliveryTestController::class);
-    Route::get('updates/state', AdminUpdateStateController::class);
-    Route::get('updates/progress', AdminUpdateProgressController::class);
-    Route::put('updates/channel', AdminUpdateChannelController::class);
-    Route::get('updates/log', [AdminUpdateLogController::class, 'show']);
-    Route::delete('updates/log', [AdminUpdateLogController::class, 'destroy']);
-    Route::post('update-jobs', [AdminUpdateJobController::class, 'store']);
-    Route::delete('update-jobs/{jobId}', [AdminUpdateJobController::class, 'destroy'])
-        ->where('jobId', '[a-z0-9_-]+');
-    Route::post('search/jobs', [AdminSearchJobController::class, 'store']);
-    Route::get('search/jobs/current', [AdminSearchJobController::class, 'showCurrent']);
-    Route::delete('search/jobs/{jobId}', [AdminSearchJobController::class, 'destroy'])
-        ->where('jobId', '[a-z0-9_-]+');
-    Route::get('backups/{name}', [AdminUpdateBackupController::class, 'show']);
-    Route::delete('backups/{name}', [AdminUpdateBackupController::class, 'destroy']);
     Route::put('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'store']);
     Route::delete('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'destroy']);
 });

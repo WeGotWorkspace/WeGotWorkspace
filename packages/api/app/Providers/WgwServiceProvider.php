@@ -20,6 +20,7 @@ use App\Services\Imap\ImapTransport;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
+use App\Services\Jmap\Admin\AdminPushSources;
 use App\Services\Jmap\Blobs\DiskFreeSpaceSource;
 use App\Services\Jmap\Blobs\FreeSpaceSource;
 use App\Services\Jmap\Blobs\JmapBlobGarbageCollector;
@@ -96,6 +97,7 @@ final class WgwServiceProvider extends ServiceProvider
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
         MailPushSource::class,
+        ...AdminPushSources::SOURCES,
     ];
 
     public function register(): void

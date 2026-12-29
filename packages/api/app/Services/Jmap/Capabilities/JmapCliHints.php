@@ -32,6 +32,13 @@ final class JmapCliHints
         'Mailbox' => ['name' => 'mail mailboxes'],
         'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
+        // Instance administration (urn:wgw:jmap:admin, #3231): admins only.
+        'AdminSettings' => ['name' => 'admin settings'],
+        'AdminSecurityPolicy' => ['name' => 'admin security-policy'],
+        'AdminStorage' => ['name' => 'admin storage'],
+        'AdminJob' => ['name' => 'admin jobs', 'columns' => ['id', 'inProgress', 'phase']],
+        'AdminBackup' => ['name' => 'admin backups', 'columns' => ['name', 'sizeBytes', 'modifiedAt', 'id']],
+        'AdminMailDelivery' => ['name' => 'admin mail-delivery'],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

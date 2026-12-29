@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Models\JmapFileNode;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminStorageTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -34,13 +36,11 @@ final class AdminStorageTest extends WgwDatabaseTestCase
         $this->node('f', 'Folder', null, isDir: true);
         $this->node('g', 'gone.jpg', 999, deleted: true);
 
-        $response = $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/storage')
-            ->assertOk()
-            ->assertJsonPath('usedBytes', 6234)
-            ->assertJsonPath('fileCount', 5);
+        $storage = $this->adminSingleton($this->adminBearerToken(), 'AdminStorage');
+        $this->assertSame(6234, $storage['usedBytes']);
+        $this->assertSame(5, $storage['fileCount']);
 
-        $byKind = collect($response->json('kinds'))->keyBy('kind');
+        $byKind = collect($storage['kinds'])->keyBy('kind');
         $this->assertSame(['fileCount' => 1, 'bytes' => 1000], [
             'fileCount' => $byKind['images']['fileCount'], 'bytes' => $byKind['images']['bytes'],
         ]);
@@ -53,9 +53,7 @@ final class AdminStorageTest extends WgwDatabaseTestCase
 
     public function test_storage_is_for_admins_only(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/admin/storage')
-            ->assertForbidden();
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminStorage/get', ['ids' => ['singleton']]);
     }
 
     private function node(string $id, string $name, ?int $size, bool $isDir = false, bool $deleted = false): void

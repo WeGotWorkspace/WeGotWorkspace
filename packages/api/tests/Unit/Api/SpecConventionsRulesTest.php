@@ -104,7 +104,7 @@ final class SpecConventionsRulesTest extends TestCase
         $okAndSaved = $this->json(['type' => 'object', 'properties' => ['ok' => ['type' => 'boolean'], 'saved' => ['type' => 'array']]]);
         $violations = $this->check([
             '/admin/settings' => ['put' => ['operationId' => 'replaceAdminSettings', 'responses' => ['200' => $okAndSaved]]],
-            '/admin/search/jobs' => ['post' => ['operationId' => 'startSearchJob', 'responses' => ['202' => $okAndSaved]]],
+            '/installer/action' => ['post' => ['operationId' => 'runInstallerAction', 'responses' => ['200' => $okAndSaved]]],
             '/admin/settings/state' => ['get' => ['operationId' => 'getSettingsState', 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['saved' => ['type' => 'array']]])]]],
         ]);
 

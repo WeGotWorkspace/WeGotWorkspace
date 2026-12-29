@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap;
 
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 
 /**
@@ -124,6 +125,12 @@ final class JmapCapabilities
      * type describes task changes only (docs/architecture/notifications.md, "JMAP").
      */
     public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
+
+    /**
+     * Vendor admin capability (Epic #3216): instance administration. Only an admin's Session
+     * has it ({@see ExternalUserGate::excludedJmapCapabilities()}).
+     */
+    public const ADMIN = 'urn:wgw:jmap:admin';
 
     /**
      * Session document version, used as the prefix of the derived session

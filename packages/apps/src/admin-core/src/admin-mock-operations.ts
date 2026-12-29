@@ -174,6 +174,44 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
 
   const snapshot = () => cloneData(current);
 
+  /** The demo search run moves one step per read (the page reads on each backup poll tick). */
+  const advanceMockSearch = () => {
+    if (mockSearchRunning && current.searchReindex.inProgress) {
+      const now = new Date().toISOString();
+      const prev = current.searchReindex.phaseProgress;
+      const total = prev?.total ?? 4;
+      const completed = Math.min(total, (prev?.completed ?? 0) + 1);
+      const percent = Math.floor((completed / Math.max(1, total)) * 100);
+      const done = completed >= total;
+      current.searchReindex = {
+        ...current.searchReindex,
+        inProgress: !done,
+        phase: done ? null : "indexing_files",
+        phaseProgress: done
+          ? null
+          : {
+              completed,
+              total,
+              percent,
+              updatedAt: now,
+            },
+        lastResult: done
+          ? {
+              ok: true,
+              message: "Search reindex completed.",
+              finishedAt: now,
+            }
+          : current.searchReindex.lastResult,
+        logLines: done
+          ? [...current.searchReindex.logLines, `[${now}] Search reindex completed.`]
+          : current.searchReindex.logLines,
+      };
+      if (done) {
+        mockSearchRunning = false;
+      }
+    }
+  };
+
   return {
     ...createMockAdminSecurityPolicyOperations(),
     refreshState: async (opts) => {
@@ -245,8 +283,9 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
       await sleep(80, opts?.signal);
       return cloneData(current).updates;
     },
-    refreshUpdateProgress: async (opts) => {
+    refreshJobProgress: async (opts) => {
       await sleep(80, opts?.signal);
+      advanceMockSearch();
       const {
         inProgress,
         phase,
@@ -257,14 +296,21 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
         cancelAllowed,
       } = cloneData(current).updates;
       return {
-        inProgress,
-        phase,
-        current: run,
-        download,
-        phaseProgress,
-        cancelRequested,
-        cancelAllowed,
+        update: {
+          inProgress,
+          phase,
+          current: run,
+          download,
+          phaseProgress,
+          cancelRequested,
+          cancelAllowed,
+        },
+        searchReindex: cloneData(current).searchReindex,
       };
+    },
+    refreshBackups: async (opts) => {
+      await sleep(80, opts?.signal);
+      return cloneData(current).updates.backups;
     },
     applyUpdate: async (_version, opts) => {
       await sleep(120, opts?.signal);
@@ -299,40 +345,7 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
     },
     refreshSearchReindexState: async (opts) => {
       await sleep(80, opts?.signal);
-      if (mockSearchRunning && current.searchReindex.inProgress) {
-        const now = new Date().toISOString();
-        const prev = current.searchReindex.phaseProgress;
-        const total = prev?.total ?? 4;
-        const completed = Math.min(total, (prev?.completed ?? 0) + 1);
-        const percent = Math.floor((completed / Math.max(1, total)) * 100);
-        const done = completed >= total;
-        current.searchReindex = {
-          ...current.searchReindex,
-          inProgress: !done,
-          phase: done ? null : "indexing_files",
-          phaseProgress: done
-            ? null
-            : {
-                completed,
-                total,
-                percent,
-                updatedAt: now,
-              },
-          lastResult: done
-            ? {
-                ok: true,
-                message: "Search reindex completed.",
-                finishedAt: now,
-              }
-            : current.searchReindex.lastResult,
-          logLines: done
-            ? [...current.searchReindex.logLines, `[${now}] Search reindex completed.`]
-            : current.searchReindex.logLines,
-        };
-        if (done) {
-          mockSearchRunning = false;
-        }
-      }
+      advanceMockSearch();
       return cloneData(current).searchReindex;
     },
     cancelSearchReindex: async (opts) => {

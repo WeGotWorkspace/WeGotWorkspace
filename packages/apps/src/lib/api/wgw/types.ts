@@ -14,7 +14,7 @@ import type {
   AdminGroupSummary,
   AdminGroupUpdateRequest,
   AdminMailSettings,
-  AdminSettingsSaveRequest,
+  AdminSettings,
   AdminSecurityWarning,
   AdminStateResponse,
   AdminUserCreateRequest,
@@ -22,10 +22,7 @@ import type {
   AdminUserUpdateRequest,
   AdminRtcSettings,
   AdminWebdavSettings,
-  UpdateApplyRequest,
-  UpdateApplyResponse,
   UpdateBackupItem,
-  UpdateLogResponse,
   UpdateStateResponse,
 } from "@wgw/openapi-types/admin-types";
 import type {
@@ -125,7 +122,7 @@ export type WgwAdminMailSettings = AdminMailSettings;
 export type WgwAdminRtcSettings = AdminRtcSettings;
 export type WgwAdminAppsSettings = AdminAppsSettings;
 export type WgwAdminWebdavSettings = AdminWebdavSettings;
-export type WgwAdminSettingsSaveRequest = AdminSettingsSaveRequest;
+export type WgwAdminSettings = AdminSettings;
 export type WgwAdminUserCreateRequest = AdminUserCreateRequest;
 export type WgwAdminUserUpdateRequest = AdminUserUpdateRequest;
 export type WgwAdminGroupCreateRequest = AdminGroupCreateRequest;
@@ -141,9 +138,6 @@ export type WgwUpdateProgressResponse = Pick<
   | "cancelRequested"
   | "cancelAllowed"
 >;
-export type WgwUpdateApplyRequest = UpdateApplyRequest;
-export type WgwUpdateApplyResponse = UpdateApplyResponse;
-export type WgwUpdateLogResponse = UpdateLogResponse;
 export type WgwUpdateBackupItem = UpdateBackupItem;
 export type WgwAdminStorageResponse = {
   usedBytes: number;

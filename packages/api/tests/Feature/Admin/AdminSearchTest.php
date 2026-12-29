@@ -11,11 +11,13 @@ use App\Services\Search\SearchReindexRunner;
 use App\Services\Search\SearchReindexStateStore;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\Cache;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminSearchTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -35,17 +37,11 @@ final class AdminSearchTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->postJson('/api/v1/admin/search/jobs')
-            ->assertAccepted()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('message', 'Search reindex completed.');
+        $this->assertReindexCompleted($token);
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/search/jobs/current')
-            ->assertOk()
-            ->assertJsonPath('inProgress', false)
-            ->assertJsonPath('lastResult.ok', true);
+        $job = $this->adminJob($token, 'searchReindex');
+        $this->assertFalse($job['inProgress']);
+        $this->assertTrue($job['lastResult']['ok']);
     }
 
     /**
@@ -56,11 +52,7 @@ final class AdminSearchTest extends WgwDatabaseTestCase
     {
         app(WgwStorage::class)->files()->put('users/alice/spellings.txt', 'één een Straße strasse');
 
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/search/jobs')
-            ->assertAccepted()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('message', 'Search reindex completed.');
+        $this->assertReindexCompleted($this->adminBearerToken());
 
         $this->assertTrue(SearchDocument::query()
             ->where('source_type', 'file')
@@ -114,10 +106,9 @@ final class AdminSearchTest extends WgwDatabaseTestCase
 
     public function test_cancel_search_reindex_when_idle_returns_bad_request(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/search/jobs/current')
-            ->assertBadRequest()
-            ->assertJsonPath('error', 'No search reindex is currently running.');
+        $error = $this->updateAdminJob($this->adminBearerToken(), 'searchReindex', ['cancelRequested' => true]);
+        $this->assertSame(400, $error['status'] ?? null);
+        $this->assertSame('No search reindex is currently running.', $error['description'] ?? null);
     }
 
     public function test_cancel_a_running_reindex_asks_it_to_stop_and_returns_the_state(): void
@@ -126,23 +117,16 @@ final class AdminSearchTest extends WgwDatabaseTestCase
         $store->ensureDirs();
         $store->write(['phase' => 'indexing_file_nodes', 'phase_updated_at' => date('c')]);
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/search/jobs/current')
-            ->assertOk()
-            ->assertJsonStructure(['state']);
+        $this->assertNull($this->updateAdminJob($this->adminBearerToken(), 'searchReindex', ['cancelRequested' => true]));
 
         $this->assertTrue($store->read()['cancel_requested'] ?? false);
     }
 
     public function test_non_admin_cannot_run_search_reindex(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/admin/search/jobs')
-            ->assertForbidden();
-
-        $this->withBearer($this->carolBearerToken())
-            ->deleteJson('/api/v1/admin/search/jobs/current')
-            ->assertForbidden();
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminJob/set', ['create' => ['j' => ['kind' => 'searchReindex']]]);
+        $this->assertAdminCapabilityRefused($this->carolBearerToken(), 'AdminJob/set', ['update' => ['searchReindex' => ['cancelRequested' => true]]], 'carol');
+        $this->assertNull(app(SearchReindexStateStore::class)->read()['last_result'] ?? null);
     }
 
     /**
@@ -156,10 +140,17 @@ final class AdminSearchTest extends WgwDatabaseTestCase
             'sha '.str_repeat('0123456789abcdef', 12).'01234567',
         );
 
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/search/jobs')
-            ->assertAccepted()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('message', 'Search reindex completed.');
+        $this->assertReindexCompleted($this->adminBearerToken());
+    }
+
+    /**
+     * Runs the reindex (in the request, as before) and checks the finished job's result.
+     */
+    private function assertReindexCompleted(string $token): void
+    {
+        $this->assertNull($this->startAdminJob($token, ['kind' => 'searchReindex']));
+        $result = $this->adminJob($token, 'searchReindex')['lastResult'];
+        $this->assertTrue($result['ok']);
+        $this->assertSame('Search reindex completed.', $result['message']);
     }
 }

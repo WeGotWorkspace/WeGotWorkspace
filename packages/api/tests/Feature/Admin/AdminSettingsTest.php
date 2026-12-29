@@ -6,11 +6,13 @@ namespace Tests\Feature\Admin;
 
 use App\Models\AppSetting;
 use App\Services\Settings\SettingKeys;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminSettingsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -25,48 +27,34 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_legacy_smtp_settings_persist_in_admin_state(): void
+    public function test_legacy_smtp_settings_persist_in_admin_settings(): void
     {
         $token = $this->adminBearerToken();
 
-        $response = $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MAIL_SMTP_HOST => 'smtp.example.test',
-                    SettingKeys::MAIL_SMTP_PORT => 587,
-                    SettingKeys::MAIL_SMTP_SECURITY => 'starttls',
-                ],
-            ]);
-        $response->assertOk();
-        $saved = $response->json('saved');
-        $this->assertContains(SettingKeys::MAIL_SMTP_HOST, $saved);
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::MAIL_SMTP_HOST => 'smtp.example.test',
+            SettingKeys::MAIL_SMTP_PORT => 587,
+            SettingKeys::MAIL_SMTP_SECURITY => 'starttls',
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonMissingPath('mail.imapHost')
             ->assertJsonPath('mail.smtpHost', 'smtp.example.test')
             ->assertJsonPath('mail.smtpPort', 587)
             ->assertJsonPath('mail.smtpSecurity', 'starttls');
     }
 
-    public function test_rtc_settings_persist_in_admin_state(): void
+    public function test_rtc_settings_persist_in_admin_settings(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::RTC_STUN_URL => 'stun:stun.example.test:3478,stuns:stun-backup.example.test:5349',
-                    SettingKeys::RTC_TURN_URL => 'turn:turn.example.test:3478?transport=udp',
-                    SettingKeys::RTC_TURN_SECRET => 'rtc-secret',
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::RTC_STUN_URL => 'stun:stun.example.test:3478,stuns:stun-backup.example.test:5349',
+            SettingKeys::RTC_TURN_URL => 'turn:turn.example.test:3478?transport=udp',
+            SettingKeys::RTC_TURN_SECRET => 'rtc-secret',
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('rtc.turnSecretSet', true)
             ->assertJsonPath('rtc.stunUrls', 'stun:stun.example.test:3478, stuns:stun-backup.example.test:5349')
             ->assertJsonPath('rtc.turnUrls', 'turn:turn.example.test:3478?transport=udp');
@@ -76,78 +64,50 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('rtc.linkPreviewsExternalEnabled', true);
 
-        $saved = $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED => 'false'],
-            ])
-            ->assertOk()
-            ->json('saved');
-        $this->assertContains(SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED, $saved);
+        $this->assertNull($this->saveAdminSettings($token, [SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED => 'false']));
         $this->assertFalse(AppSetting::getValue(SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED, true));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('rtc.linkPreviewsExternalEnabled', false);
     }
 
-    public function test_webdav_and_app_toggles_persist_in_admin_state(): void
+    public function test_webdav_and_app_toggles_persist_in_admin_settings(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::BROWSER_PLUGIN => false,
-                    SettingKeys::CALENDAR_ENABLED => false,
-                    SettingKeys::CONTACTS_ENABLED => true,
-                    SettingKeys::TIMEZONE => 'Europe/Amsterdam',
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::BROWSER_PLUGIN => false,
+            SettingKeys::CALENDAR_ENABLED => false,
+            SettingKeys::CONTACTS_ENABLED => true,
+            SettingKeys::TIMEZONE => 'Europe/Amsterdam',
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('webdav.sabreUi', false)
             ->assertJsonPath('webdav.timezone', 'Europe/Amsterdam')
             ->assertJsonPath('apps.calendars', false)
             ->assertJsonPath('apps.contacts', true);
     }
 
-    public function test_imip_caps_persist_in_admin_state(): void
+    public function test_imip_caps_persist_in_admin_settings(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipExternalEnabled', true)
             ->assertJsonPath('apps.imipHourlyLimit', 100)
             ->assertJsonPath('apps.imipDailyLimit', 300);
 
-        $saved = $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::IMIP_EXTERNAL_ENABLED => false,
-                    SettingKeys::IMIP_HOURLY_LIMIT => 25,
-                    SettingKeys::IMIP_DAILY_LIMIT => 400,
-                ],
-            ])
-            ->assertOk()
-            ->json('saved');
-        $this->assertContains(SettingKeys::IMIP_EXTERNAL_ENABLED, $saved);
-        $this->assertContains(SettingKeys::IMIP_HOURLY_LIMIT, $saved);
-        $this->assertContains(SettingKeys::IMIP_DAILY_LIMIT, $saved);
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::IMIP_EXTERNAL_ENABLED => false,
+            SettingKeys::IMIP_HOURLY_LIMIT => 25,
+            SettingKeys::IMIP_DAILY_LIMIT => 400,
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipExternalEnabled', false)
             ->assertJsonPath('apps.imipHourlyLimit', 25)
             ->assertJsonPath('apps.imipDailyLimit', 400);
@@ -157,53 +117,33 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::IMIP_HOURLY_LIMIT => 500,
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::IMIP_HOURLY_LIMIT => 500,
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipHourlyLimit', 300)
             ->assertJsonPath('apps.imipDailyLimit', 300);
 
         $this->setAppSetting(SettingKeys::IMIP_HOURLY_LIMIT, 500);
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipHourlyLimit', 300);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::IMIP_HOURLY_LIMIT => 500,
-                    SettingKeys::IMIP_DAILY_LIMIT => 600,
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::IMIP_HOURLY_LIMIT => 500,
+            SettingKeys::IMIP_DAILY_LIMIT => 600,
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipHourlyLimit', 500)
             ->assertJsonPath('apps.imipDailyLimit', 600);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::IMIP_DAILY_LIMIT => 200,
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::IMIP_DAILY_LIMIT => 200,
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('apps.imipHourlyLimit', 200)
             ->assertJsonPath('apps.imipDailyLimit', 200);
     }
@@ -212,13 +152,9 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::BROWSER_PLUGIN => true,
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::BROWSER_PLUGIN => true,
+        ]));
 
         $this->assertTrue(AppSetting::getValue('browser_plugin_admin_set'));
         $this->assertTrue(AppSetting::getValue(SettingKeys::BROWSER_PLUGIN));
@@ -228,22 +164,14 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('mcp.enabled', false);
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', [
-                'values' => [
-                    SettingKeys::MCP_ENABLED => true,
-                ],
-            ])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, [
+            SettingKeys::MCP_ENABLED => true,
+        ]));
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
+        $this->adminSettingsResponse($token)
             ->assertJsonPath('mcp.enabled', true);
     }
 
@@ -251,15 +179,13 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $rtc = $this->withBearer($token)->getJson('/api/v1/admin/state')->assertOk()->json('rtc');
+        $rtc = $this->adminSettingsResponse($token)->json('rtc');
         $this->assertArrayNotHasKey('maxPeers', $rtc);
         $this->assertArrayNotHasKey('maxPeersWithoutRelayTree', $rtc);
         $this->assertArrayNotHasKey('maxPeersWithRelayTree', $rtc);
 
         // An older admin that still sends the setting saves fine; the value is not stored.
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', ['values' => ['meet_max_peers' => 8]])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($token, ['meet_max_peers' => 8]));
         $this->assertSame('', (string) AppSetting::getValue('meet_max_peers', ''));
     }
 }

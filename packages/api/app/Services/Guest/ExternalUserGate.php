@@ -6,6 +6,7 @@ namespace App\Services\Guest;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\User;
+use App\Services\Auth\AdminRoleResolver;
 use App\Services\Jmap\JmapCapabilities;
 
 /**
@@ -36,6 +37,8 @@ final class ExternalUserGate
 
     /** @var array<string, bool> */
     private array $external = [];
+
+    public function __construct(private readonly AdminRoleResolver $admins) {}
 
     public function isExternal(string $username): bool
     {
@@ -69,9 +72,19 @@ final class ExternalUserGate
         }
     }
 
-    /** @return list<string> */
+    /**
+     * Capabilities this user's Session leaves out: the external set above, and the admin
+     * capability for anyone who is not an admin.
+     *
+     * @return list<string>
+     */
     public function excludedJmapCapabilities(string $username): array
     {
-        return $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
+        $excluded = $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
+        if (! $this->admins->isAdmin($username)) {
+            $excluded[] = JmapCapabilities::ADMIN;
+        }
+
+        return $excluded;
     }
 }

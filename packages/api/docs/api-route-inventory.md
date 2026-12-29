@@ -48,11 +48,7 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 
 ## Mail
 
-The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was removed in #1573. The Mail client of #401 adds `GET|PUT|DELETE /api/v1/mail/account` and `POST /api/v1/mail/account/test` (and the same under `/api/v1/teams/{teamSlug}`); mail itself is read and written over JMAP. See [mail/README.md](mail/README.md).
-
-| Route | Access | Notes |
-|-------|--------|-------|
-| `POST /api/v1/admin/mail-delivery/test` | admin | Platform email delivery. |
+The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was removed in #1573. The Mail client of #401 adds `GET|PUT|DELETE /api/v1/mail/account` and `POST /api/v1/mail/account/test` (and the same under `/api/v1/teams/{teamSlug}`); mail itself is read and written over JMAP. See [mail/README.md](mail/README.md). Platform email delivery (the admin's settings and test message) is `AdminSettings` and `AdminMailDelivery/test` over JMAP (`urn:wgw:jmap:admin`, #3231).
 
 ## Search + Workspace
 
@@ -78,13 +74,8 @@ The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was remov
 | `POST/PATCH/DELETE /api/v1/admin/users/{username}` | admin |
 | `POST/PATCH/DELETE /api/v1/admin/groups/{group}` | admin |
 | `PUT/DELETE /api/v1/admin/groups/{group}/members/{username}` | admin |
-| `PUT /api/v1/admin/settings` | admin |
-| `POST /api/v1/admin/mail-delivery/test` | admin |
-| `GET /api/v1/admin/updates/state` | admin |
-| `GET/DELETE /api/v1/admin/updates/log` | admin |
-| `POST/DELETE /api/v1/admin/update-jobs/{jobId}` | admin |
-| `POST/GET/DELETE /api/v1/admin/search/jobs/*` | admin |
-| `GET/DELETE /api/v1/admin/backups/{name}` | admin |
+
+Settings, the security policy, storage, updates, backups, search reindex and the test mail are JMAP types behind `urn:wgw:jmap:admin` (admins only, #3231): `AdminSettings`, `AdminSecurityPolicy` (with `/impact`), `AdminStorage`, `AdminJob` (`update`, `searchReindex`), `AdminBackup` and `AdminMailDelivery/test`, on `POST /api/v1/jmap`. `GET /api/v1/admin/state` returns only `users` and `groups`.
 
 ## Installer
 

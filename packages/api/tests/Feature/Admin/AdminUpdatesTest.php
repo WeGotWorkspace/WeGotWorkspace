@@ -9,12 +9,14 @@ use App\Storage\WgwStorage;
 use App\Support\AppVersion;
 use App\Support\WgwInstallConfig;
 use Illuminate\Support\Facades\File;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\Update\FakeHttps;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminUpdatesTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -35,11 +37,16 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
         $store->ensureDirs();
         $store->write(['phase' => 'downloading', 'phase_updated_at' => date('c')]);
         file_put_contents($store->absolutePath($store->lockPath()), (string) getmypid());
+        // Held like the runner holds it, so the state read does not recover it as stale.
+        $lock = fopen($store->absolutePath($store->lockPath()), 'c+');
+        $this->assertTrue(is_resource($lock) && flock($lock, LOCK_EX | LOCK_NB));
 
-        $this->withBearer($this->adminBearerToken())
-            ->deleteJson('/api/v1/admin/update-jobs/current')
-            ->assertOk()
-            ->assertJsonStructure(['state']);
+        try {
+            $this->assertNull($this->updateAdminJob($this->adminBearerToken(), 'update', ['cancelRequested' => true]));
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
 
         $this->assertStringContainsString('Cancellation requested by admin user.', implode("\n", array_map(
             static fn (mixed $line): string => is_array($line) ? (string) json_encode($line) : (string) $line,
@@ -49,45 +56,37 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
 
     public function test_admin_can_read_update_state(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonStructure([
-                'installChannel',
-                'installedVersion',
-                'schemaVersion',
-                'backups',
-                'compatible',
-                'updateAvailable',
-            ]);
+        $job = $this->adminJob($this->adminBearerToken(), 'update');
+        foreach (['installChannel', 'installedVersion', 'schemaVersion', 'compatible', 'updateAvailable', 'logLines'] as $key) {
+            $this->assertArrayHasKey($key, $job);
+        }
+        // The backup files are AdminBackup objects.
+        $this->assertArrayNotHasKey('backups', $job);
     }
 
     public function test_update_state_exposes_install_channel_from_env(): void
     {
         config(['wgw.install_channel' => 'docker']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('installChannel', 'docker');
+        $this->assertSame('docker', $this->adminJob($this->adminBearerToken(), 'update')['installChannel']);
     }
 
     public function test_docker_channel_blocks_web_update_check(): void
     {
         config(['wgw.install_channel' => 'docker']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/update-jobs', ['type' => 'check'])
-            ->assertForbidden();
+        $error = $this->startAdminJob($this->adminBearerToken(), ['kind' => 'update', 'action' => 'check']);
+        $this->assertSame('forbidden', $error['type'] ?? null);
+        $this->assertSame(403, $error['status'] ?? null);
     }
 
     public function test_docker_channel_blocks_web_update_apply(): void
     {
         config(['wgw.install_channel' => 'docker']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/update-jobs', ['type' => 'apply'])
-            ->assertForbidden();
+        $error = $this->startAdminJob($this->adminBearerToken(), ['kind' => 'update', 'action' => 'apply']);
+        $this->assertSame('forbidden', $error['type'] ?? null);
+        $this->assertSame(403, $error['status'] ?? null);
     }
 
     public function test_docker_channel_installed_version_uses_version_file_not_stale_job_state(): void
@@ -122,14 +121,12 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
         );
 
         try {
-            $this->withBearer($this->adminBearerToken())
-                ->getJson('/api/v1/admin/updates/state')
-                ->assertOk()
-                ->assertJsonPath('installChannel', 'docker')
-                ->assertJsonPath('installedVersion', '0.1.80')
-                ->assertJsonPath('imageTag', '0.1.80')
-                ->assertJsonPath('inProgress', false)
-                ->assertJsonPath('phase', null);
+            $job = $this->adminJob($this->adminBearerToken(), 'update');
+            $this->assertSame('docker', $job['installChannel']);
+            $this->assertSame('0.1.80', $job['installedVersion']);
+            $this->assertSame('0.1.80', $job['imageTag']);
+            $this->assertFalse($job['inProgress']);
+            $this->assertNull($job['phase']);
         } finally {
             if ($previousAppRoot !== '') {
                 putenv('WGW_APP_ROOT='.$previousAppRoot);
@@ -154,22 +151,19 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
 
         app(WgwStorage::class)->data()->put('updates/process.log', "[2026-01-01T00:00:00+00:00] test line\n");
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/log')
-            ->assertOk()
-            ->assertJsonPath('lines.0', '[2026-01-01T00:00:00+00:00] test line');
+        $log = $this->adminJob($token, 'update', ['id', 'logLines']);
+        $this->assertSame('[2026-01-01T00:00:00+00:00] test line', $log['logLines'][0]);
 
-        $this->withBearer($token)
-            ->deleteJson('/api/v1/admin/updates/log')
-            ->assertNoContent();
+        $this->assertNull($this->updateAdminJob($token, 'update', ['logLines' => []]));
+        $this->assertSame([], $this->adminJob($token, 'update', ['id', 'logLines'])['logLines']);
     }
 
     public function test_invalid_update_job_type_returns_bad_request(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->postJson('/api/v1/admin/update-jobs', ['type' => 'unknown'])
-            ->assertBadRequest()
-            ->assertJsonPath('error', 'Invalid update job type.');
+        $error = $this->startAdminJob($this->adminBearerToken(), ['kind' => 'update', 'action' => 'unknown']);
+        $this->assertSame('invalidProperties', $error['type'] ?? null);
+        $this->assertSame(400, $error['status'] ?? null);
+        $this->assertSame('action must be check or apply.', $error['description'] ?? null);
     }
 
     public function test_update_check_job_can_be_triggered(): void
@@ -189,11 +183,11 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
         $store->write($state);
 
         try {
-            $this->withBearer($this->adminBearerToken())
-                ->postJson('/api/v1/admin/update-jobs', ['type' => 'check'])
-                ->assertAccepted()
-                ->assertJsonStructure(['installedVersion', 'schemaVersion', 'backups'])
-                ->assertJsonPath('latest.version', '9.9.9');
+            $token = $this->adminBearerToken();
+            $this->assertNull($this->startAdminJob($token, ['kind' => 'update', 'action' => 'check']));
+            $job = $this->adminJob($token, 'update');
+            $this->assertArrayHasKey('installedVersion', $job);
+            $this->assertSame('9.9.9', $job['latest']['version']);
         } finally {
             FakeHttps::remove();
         }
@@ -201,8 +195,7 @@ final class AdminUpdatesTest extends WgwDatabaseTestCase
 
     public function test_non_admin_cannot_trigger_update_job(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/admin/update-jobs', ['type' => 'check'])
-            ->assertForbidden();
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminJob/set', ['create' => ['j' => ['kind' => 'update', 'action' => 'check']]]);
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminJob/get', ['ids' => ['update']]);
     }
 }

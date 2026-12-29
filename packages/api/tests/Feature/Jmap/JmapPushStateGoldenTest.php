@@ -44,8 +44,11 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     /** @var array<string, array<string, array<string, array{state: string, hash: string}>>> */
     private array $dumps = [];
 
+    /** The admin types (#3231): proved by JmapPushAdminStateTest, not recorded here. */
+    public const ADMIN_TYPES = ['AdminSettings', 'AdminSecurityPolicy', 'AdminJob', 'AdminBackup'];
+
     /** @var list<string> */
-    private array $leftOut = ['TeamAvailability'];
+    private array $leftOut = ['TeamAvailability', ...self::ADMIN_TYPES];
 
     protected function setUp(): void
     {
@@ -140,7 +143,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->assertContains($project->getStatusCode(), [200, 201]);
         // A Project makes a chat channel with a random uri that is part of the chat state:
         // from here on the two chat types are left out of the dumps.
-        $this->leftOut = ['TeamAvailability', 'ChatMessage', 'ChatChannel'];
+        $this->leftOut = ['TeamAvailability', ...self::ADMIN_TYPES, 'ChatMessage', 'ChatChannel'];
         $this->dump('18 project');
 
         $this->setAppSetting(WgwSettings::TASKS_ENABLED, false);

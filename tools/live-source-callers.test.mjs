@@ -84,6 +84,10 @@ const SERVER_ONLY_TYPES = {
   TeamAvailability:
     "use-team-availability-refresh (its own coalesced bell and backup poll, built before the declaration; migrate in a follow-up)",
   RtcRoom: "the room doorbell of lib/rtc (heartbeat wake, not a pull)",
+  AdminSettings:
+    "admin page: read on open and after each own write (#3231); a ring would overwrite a settings form being edited",
+  AdminSecurityPolicy:
+    "admin page: read on open and after each own write (#3231); a ring would overwrite the policy form being edited",
 };
 
 function serverTypes() {

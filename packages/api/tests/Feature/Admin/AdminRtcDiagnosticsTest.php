@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Services\Settings\SettingKeys;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class AdminRtcDiagnosticsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     protected function setUp(): void
@@ -28,26 +30,26 @@ final class AdminRtcDiagnosticsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [
                 SettingKeys::RTC_DEBUG_LOGGING => true,
                 SettingKeys::RTC_FORCE_RELAY => true,
             ],
         ])->assertOk();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.debugLogging', true)
             ->assertJsonPath('rtc.forceRelay', true);
 
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [
                 SettingKeys::RTC_DEBUG_LOGGING => 'false',
                 SettingKeys::RTC_FORCE_RELAY => 'false',
             ],
         ])->assertOk();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.debugLogging', false)
             ->assertJsonPath('rtc.forceRelay', false);
@@ -57,23 +59,23 @@ final class AdminRtcDiagnosticsTest extends WgwDatabaseTestCase
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.relayTree', false);
 
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [SettingKeys::MEET_RELAY_TREE => true],
         ])->assertOk();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.relayTree', true);
 
-        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+        $this->adminSettingsPut($token, [
             'values' => [SettingKeys::MEET_RELAY_TREE => 'false'],
         ])->assertOk();
 
-        $this->withBearer($token)->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($token)
             ->assertOk()
             ->assertJsonPath('rtc.relayTree', false);
     }

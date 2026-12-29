@@ -52,7 +52,7 @@ const GATES = [
 ];
 
 /** The most `always` entries allowed. Lower it when one is gated or removed; never raise it. */
-const ALWAYS_BUDGET = 17;
+const ALWAYS_BUDGET = 14;
 
 const TIMER_CONSTANT =
   /\bconst\s+((?:[A-Z0-9]+_)*(?:POLL|TICK|INTERVAL|RESYNC)(?:_[A-Z0-9]+)*_MS)\b/g;
@@ -109,13 +109,13 @@ const ALLOWED = {
     "push-down",
     "one retry timer, armed only while a wipe mark is set and the full re-list failed; no push may come to redo it",
   ],
-  "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS": [
-    "always",
-    "update status while an update runs; no push type exists for it",
+  "admin-core/src/use-admin-jobs-live.ts::ADMIN_JOB_RUNNING_POLL_MS": [
+    "push-down",
+    "admin update and search-reindex progress while a job runs; runs only while push is down, `AdminJob` rings it otherwise (#3231)",
   ],
-  "admin-core/src/use-admin-update-poll.ts::UPDATE_IDLE_POLL_MS": [
-    "always",
-    "update status check on the admin page, once a minute",
+  "admin-core/src/use-admin-jobs-live.ts::ADMIN_JOB_IDLE_POLL_MS": [
+    "push-down",
+    "admin job check once a minute while push is down; `AdminJob` rings it otherwise (#3231)",
   ],
   "meet-core/src/use-meet-channel-call-activity.ts::MEET_CALL_ACTIVITY_POLL_MS":
     [
@@ -434,10 +434,6 @@ const ALLOWED = {
   "lib/offline/drive/upload/drive-upload-live-bytes.ts::NOTIFY_INTERVAL_MS": [
     "local-ui",
     "throttle of upload progress notifications (250 ms), no request",
-  ],
-  "admin-core/src/use-admin-update-poll.ts::loop(schedule)": [
-    "always",
-    "same update status poll as UPDATE_*_POLL_MS (scheduled with setTimeout)",
   ],
   "hooks/list-item-focus.ts::loop(attempt)": [
     "local-ui",

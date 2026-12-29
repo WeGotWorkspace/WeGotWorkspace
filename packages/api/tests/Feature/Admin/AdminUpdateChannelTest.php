@@ -11,12 +11,14 @@ use App\Services\Update\UpdateStateStore;
 use App\Storage\WgwStorage;
 use App\Support\UpdateFeedDefaults;
 use Illuminate\Support\Facades\File;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
 final class AdminUpdateChannelTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
 
     private string $envDir = '';
@@ -57,9 +59,7 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
 
     public function test_user_cannot_change_the_update_channel(): void
     {
-        $this->withBearer($this->userBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'beta'])
-            ->assertForbidden();
+        $this->assertAdminCapabilityRefused($this->userBearerToken(), 'AdminSettings/set', ['update' => ['singleton' => ['updateChannel' => 'beta']]]);
 
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
@@ -73,26 +73,22 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
             'last_checked_at' => date('c'),
         ]));
 
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'beta'])
-            ->assertOk()
-            ->assertJsonPath('channel', 'beta');
+        $this->assertNull($this->saveChannel($token, 'beta'));
+        $this->assertSame('beta', $this->adminSettingsObject($token)['updateChannel']);
 
         $this->assertSame('beta', AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('updateChannel', 'beta')
-            ->assertJsonPath('latest', null)
-            ->assertJsonPath('lastCheckedAt', null);
+        $update = $this->adminJob($token, 'update');
+        $this->assertSame('beta', $update['updateChannel']);
+        $this->assertNull($update['latest']);
+        $this->assertNull($update['lastCheckedAt']);
     }
 
     public function test_switching_again_replaces_the_stored_channel(): void
     {
         $token = $this->adminBearerToken();
-        $this->withBearer($token)->putJson('/api/v1/admin/updates/channel', ['channel' => 'edge'])->assertOk();
-        $this->withBearer($token)->putJson('/api/v1/admin/updates/channel', ['channel' => 'stable'])->assertOk();
+        $this->assertNull($this->saveChannel($token, 'edge'));
+        $this->assertNull($this->saveChannel($token, 'stable'));
 
         $this->assertSame('stable', AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
@@ -104,10 +100,7 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
         chmod($this->envDir.'/.env', 0444);
         chmod($this->envDir, 0555);
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'beta'])
-            ->assertOk()
-            ->assertJsonPath('channel', 'beta');
+        $this->assertNull($this->saveChannel($this->adminBearerToken(), 'beta'));
 
         $this->assertSame($before, $this->envFile());
         $this->assertSame('beta', app(UpdateChannelSettingService::class)->current());
@@ -117,10 +110,7 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
     {
         config(['wgw.update_channel' => 'beta']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('updateChannel', 'beta');
+        $this->assertSame('beta', $this->adminJob($this->adminBearerToken(), 'update')['updateChannel']);
         $this->assertSame(UpdateFeedDefaults::manifestUrlFor('beta'), app(UpdateChannelSettingService::class)->feedUrl());
     }
 
@@ -153,28 +143,21 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
         AppSetting::setValue(SettingKeys::UPDATE_CHANNEL, 'edge');
         config(['wgw.install_channel' => 'docker', 'wgw.update_channel' => 'beta']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/updates/state')
-            ->assertOk()
-            ->assertJsonPath('updateChannel', 'beta');
+        $this->assertSame('beta', $this->adminJob($this->adminBearerToken(), 'update')['updateChannel']);
         $this->assertSame(UpdateFeedDefaults::manifestUrlFor('beta'), app(UpdateChannelSettingService::class)->feedUrl());
     }
 
     public function test_the_general_settings_route_cannot_set_the_channel(): void
     {
         // That route skips the Docker and running-update checks.
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::UPDATE_CHANNEL => 'edge']])
-            ->assertOk();
+        $this->assertNull($this->saveAdminSettings($this->adminBearerToken(), [SettingKeys::UPDATE_CHANNEL => 'edge']));
 
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
     }
 
     public function test_unknown_channel_is_rejected(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'nightly'])
-            ->assertStatus(422);
+        $this->assertRefused($this->saveChannel($this->adminBearerToken(), 'nightly'), 422);
 
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
@@ -182,9 +165,7 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
 
     public function test_channel_must_be_lowercase_as_documented(): void
     {
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'BETA'])
-            ->assertStatus(422);
+        $this->assertRefused($this->saveChannel($this->adminBearerToken(), 'BETA'), 422);
 
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
@@ -194,10 +175,8 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
     {
         app(WgwStorage::class)->data()->put(app(UpdateStateStore::class)->lockPath(), '');
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'beta'])
-            ->assertStatus(409)
-            ->assertSee('An update is running', false);
+        $error = $this->assertRefused($this->saveChannel($this->adminBearerToken(), 'beta'), 409);
+        $this->assertStringContainsString('An update is running', (string) $error['description']);
 
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
@@ -207,13 +186,31 @@ final class AdminUpdateChannelTest extends WgwDatabaseTestCase
     {
         config(['wgw.install_channel' => 'docker']);
 
-        $this->withBearer($this->adminBearerToken())
-            ->putJson('/api/v1/admin/updates/channel', ['channel' => 'beta'])
-            ->assertStatus(409)
-            ->assertSee('setup.sh upgrade --channel beta', false);
+        $error = $this->assertRefused($this->saveChannel($this->adminBearerToken(), 'beta'), 409);
+        $this->assertStringContainsString('setup.sh upgrade --channel beta', (string) $error['description']);
 
         $this->assertStringNotContainsString('WGW_UPDATE_CHANNEL', $this->envFile());
         $this->assertNull(AppSetting::getValue(SettingKeys::UPDATE_CHANNEL));
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function saveChannel(string $token, string $channel): ?array
+    {
+        return $this->adminSingletonUpdate($token, 'AdminSettings', ['updateChannel' => $channel]);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $error
+     * @return array<string, mixed>
+     */
+    private function assertRefused(?array $error, int $status): array
+    {
+        $this->assertNotNull($error, 'The write was applied.');
+        $this->assertSame($status, $error['status'] ?? null);
+
+        return $error;
     }
 
     private function envFile(): string

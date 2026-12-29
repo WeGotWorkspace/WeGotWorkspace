@@ -6,7 +6,7 @@ import {
   buildAdminSettingsFormState,
   type AdminSettingsFormState,
 } from "@/admin-core/src/admin-settings-form-utils";
-import { useAdminUpdatePoll } from "@/admin-core/src/use-admin-update-poll";
+import { useAdminJobsLive } from "@/admin-core/src/use-admin-jobs-live";
 import { useAdminSidebarModel } from "@/admin-core/src/use-admin-sidebar-model";
 import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 
@@ -76,48 +76,14 @@ export function useAdminShell({
     setSecurityWarnings(next.securityWarnings);
   };
 
-  useAdminUpdatePoll({
+  useAdminJobsLive({
     operations,
-    inProgress: updates.inProgress,
+    updatesInProgress: updates.inProgress,
+    searchInProgress: searchReindex.inProgress,
     setUpdates,
+    setSearchReindex,
     applyRequestPendingRef,
   });
-
-  useEffect(() => {
-    const refresh = operations?.refreshSearchReindexState;
-    if (!refresh) return;
-    if (!searchReindex.inProgress && section !== "search") return;
-    let cancelled = false;
-    let timeoutId: number | null = null;
-
-    const tick = async () => {
-      try {
-        const next = await refresh();
-        if (!cancelled) {
-          setSearchReindex(next);
-        }
-      } catch {
-        // Keep existing state when polling temporarily fails.
-      }
-    };
-
-    const schedule = () => {
-      if (cancelled) return;
-      timeoutId = window.setTimeout(
-        () => {
-          void tick().finally(schedule);
-        },
-        searchReindex.inProgress ? 2000 : 5000,
-      );
-    };
-
-    void tick().finally(schedule);
-
-    return () => {
-      cancelled = true;
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
-    };
-  }, [operations?.refreshSearchReindexState, searchReindex.inProgress, section]);
 
   const currentSection = useMemo(
     () => sections.find((candidate) => candidate.id === section) ?? sections[0],

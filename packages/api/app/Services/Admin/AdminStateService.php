@@ -15,7 +15,7 @@ use App\Services\Rtc\MeetVideoProfile;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Settings\SettingKeys;
-use App\Services\Update\UpdateStateService;
+use App\Services\Update\UpdateChannelSettingService;
 use App\Support\ApiUrlBuilder;
 use App\Support\PublicAppUrl;
 use App\Support\WgwSettings;
@@ -25,7 +25,7 @@ final class AdminStateService
     public function __construct(
         private AdminUserDirectoryService $users,
         private GroupDirectoryService $groups,
-        private UpdateStateService $updates,
+        private UpdateChannelSettingService $updateChannels,
         private MailDeliveryService $mailDelivery,
         private ApiUrlBuilder $urls,
         private RtcSettingsService $rtcSettings,
@@ -34,15 +34,29 @@ final class AdminStateService
     ) {}
 
     /**
+     * Users and Teams for the deprecated `GET /admin/state`: the admin page still reads them
+     * there until they move to JMAP (#3230). The instance settings are `AdminSettings` (#3231).
+     *
+     * @return array{users: list<array<string, mixed>>, groups: list<array<string, mixed>>}
+     */
+    public function snapshot(): array
+    {
+        return [
+            'users' => $this->users->listSummaries(),
+            'groups' => $this->groupsWithProjectCounts(),
+        ];
+    }
+
+    /**
+     * The instance settings the admin page edits: the JMAP `AdminSettings` object (#3231).
+     *
      * @return array<string, mixed>
      */
-    public function snapshot(string $adminUsername): array
+    public function settings(): array
     {
         $cfg = WgwSettings::normalized();
 
         return [
-            'users' => $this->users->listSummaries(),
-            'groups' => $this->groupsWithProjectCounts(),
             // Older installs stored one SMTP endpoint here; Email delivery prefills from it.
             'mail' => [
                 'smtpHost' => (string) ($cfg[SettingKeys::MAIL_SMTP_HOST] ?? ''),
@@ -65,12 +79,12 @@ final class AdminStateService
                 'baseUri' => (string) ($cfg[SettingKeys::BASE_URI] ?? '/'),
                 'authRealm' => (string) ($cfg[SettingKeys::AUTH_REALM] ?? 'SabreDAV'),
             ],
-            'updates' => $this->updates->snapshot(),
             'mcp' => [
                 'enabled' => (bool) AppSetting::getValue(SettingKeys::MCP_ENABLED, false),
                 'endpointUrl' => McpPublicOrigin::configuredEndpointUrl(),
             ],
-            'currentUser' => $adminUsername,
+            'appUrl' => rtrim((string) config('app.url'), '/'),
+            'updateChannel' => $this->updateChannels->current(),
             'logoutUrl' => $this->urls->logout(),
             'securityWarnings' => $this->securityWarnings(),
         ];

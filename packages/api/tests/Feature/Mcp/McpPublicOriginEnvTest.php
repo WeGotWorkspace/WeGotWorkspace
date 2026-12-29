@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mcp;
 
+use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class McpPublicOriginEnvTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use AdminTestFixtures;
     use ConfiguresMcp;
 
@@ -105,8 +107,7 @@ final class McpPublicOriginEnvTest extends WgwDatabaseTestCase
             'wgw.mcp.public_origin' => self::TUNNEL,
         ]);
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($this->adminBearerToken())
             ->assertOk()
             ->assertJsonPath('mcp.endpointUrl', self::TUNNEL.'/mcp');
     }
@@ -119,8 +120,7 @@ final class McpPublicOriginEnvTest extends WgwDatabaseTestCase
             'wgw.mcp.public_origin' => self::TUNNEL,
         ]);
 
-        $this->withBearer($this->adminBearerToken())
-            ->getJson('/api/v1/admin/state')
+        $this->adminSettingsResponse($this->adminBearerToken())
             ->assertOk()
             ->assertJsonPath('mcp.endpointUrl', null);
     }

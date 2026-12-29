@@ -1,7 +1,7 @@
 {
   "AdminStorage": {
     "type": "object",
-    "description": "Drive storage use, per kind of file.",
+    "description": "Drive storage use, per kind of file: the JMAP `AdminStorage` object (urn:wgw:jmap:admin, #3231), id `singleton`, read with `AdminStorage/get` and `/changes`. Read-only, no push type. Replaces `GET /admin/storage`.",
     "required": [
       "usedBytes",
       "fileCount",

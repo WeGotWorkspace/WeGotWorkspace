@@ -1,4 +1,3 @@
-import { backupDownloadUrl } from "@/admin-core/src/admin-backup";
 import { mutationErrorMessage } from "@/admin-core/src/admin-mutation-feedback";
 import type { AdminMutationSliceArgs } from "@/admin-core/src/admin-mutation-slice";
 
@@ -39,11 +38,7 @@ export function useAdminBackupMutations({
 
   const downloadBackup = async (name: string) => {
     try {
-      if (operations?.downloadBackup) {
-        await operations.downloadBackup(name);
-        return;
-      }
-      window.open(backupDownloadUrl(name), "_blank");
+      await operations?.downloadBackup(name);
     } catch (error) {
       showError(mutationErrorMessage(error, "Could not download backup"));
     }

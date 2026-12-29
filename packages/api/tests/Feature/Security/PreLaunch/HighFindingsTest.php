@@ -11,6 +11,7 @@ use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\LegacyAdministratorsTeam;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -21,6 +22,8 @@ use Tests\Support\WgwDatabaseTestCase;
 #[Group('security-review-2026-10')]
 final class HighFindingsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -282,16 +285,14 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         $this->app->make('url')->forceRootUrl('https://wgw.example.test');
         $this->app['env'] = 'production';
 
-        $quiet = $this->withBearer($this->login('alice')['access_token'])
-            ->getJson('/api/v1/admin/state');
+        $quiet = $this->adminSettingsResponse($this->login('alice')['access_token']);
         $quiet->assertOk();
         $this->assertSame([], $quiet->json('securityWarnings'));
 
         config(['app.debug' => true]);
         $this->app['env'] = 'local';
 
-        $warnings = $this->withBearer($this->login('alice')['access_token'])
-            ->getJson('/api/v1/admin/state')
+        $warnings = $this->adminSettingsResponse($this->login('alice')['access_token'])
             ->assertOk()
             ->json('securityWarnings');
 
@@ -306,8 +307,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         config(['app.debug' => false, 'app.url' => 'http://localhost']);
         $this->app->make('url')->forceRootUrl('http://localhost');
         $this->app['env'] = 'production';
-        $unset = $this->withBearer($this->login('alice')['access_token'])
-            ->getJson('/api/v1/admin/state')
+        $unset = $this->adminSettingsResponse($this->login('alice')['access_token'])
             ->assertOk()
             ->json('securityWarnings');
         $this->assertIsArray($unset);
@@ -321,8 +321,7 @@ final class HighFindingsTest extends WgwDatabaseTestCase
         $this->assertNotContains('app_url_unset', array_column($unset, 'code'));
 
         config(['app.url' => '']);
-        $empty = $this->withBearer($this->login('alice')['access_token'])
-            ->getJson('/api/v1/admin/state')
+        $empty = $this->adminSettingsResponse($this->login('alice')['access_token'])
             ->assertOk()
             ->json('securityWarnings');
         $this->assertIsArray($empty);

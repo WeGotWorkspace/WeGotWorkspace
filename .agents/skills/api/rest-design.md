@@ -19,7 +19,7 @@ Artifact-oriented routes for `/api/v1`. **Contract source:** `packages/api/opena
 | Room session | `/rooms/{roomId}/*` | Signaling + RTC config. File collab uses `roomId = f_{base64url(path)}`. |
 | Search | `/search/results` | Unified search; download via `/search/results/{resultId}/content`. |
 | Workspace | `/workspace/state` | Shell bootstrap (replaces `/home/state`). |
-| Admin jobs | `/admin/update-jobs`, `/admin/search/jobs` | Async admin operations. |
+| Admin | `/admin/users`, `/admin/groups` | People and Teams. Settings, security policy, storage, updates, backups and search reindex are JMAP (`urn:wgw:jmap:admin`, `AdminJob` for async jobs), not REST (#3231). |
 
 ## Room IDs
 

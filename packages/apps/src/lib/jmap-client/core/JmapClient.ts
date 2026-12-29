@@ -1,5 +1,6 @@
 import { JmapMethodError, JmapRequestError } from "./errors.js";
 import {
+  ADMIN_CAPABILITY,
   CALENDARS_CAPABILITY,
   CONTACTS_CAPABILITY,
   CORE_CAPABILITY,
@@ -72,7 +73,9 @@ export class JmapClient {
     // A share-link guest's upload Session has FileNode only (#1715).
     const hasFileNodes = FILENODE_CAPABILITY in session.capabilities;
     const hasTasks = TASKS_CAPABILITY in session.capabilities;
-    if (!hasCalendars && !hasContacts && !hasNotes && !hasFileNodes && !hasTasks) {
+    // The admin page needs no app (#3231): an instance with every app off still has it.
+    const hasAdmin = ADMIN_CAPABILITY in session.capabilities;
+    if (!hasCalendars && !hasContacts && !hasNotes && !hasFileNodes && !hasTasks && !hasAdmin) {
       throw new JmapRequestError(
         `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, or ${TASKS_CAPABILITY}`,
       );

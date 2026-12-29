@@ -34,7 +34,7 @@ final class AdminStateEnvWarningsTest extends WgwDatabaseTestCase
         foreach (['docker', 'zip'] as $channel) {
             $path = $this->prepareInstall("APP_ENV=local\nAPP_DEBUG=true\n", $channel);
 
-            $warnings = app(AdminStateService::class)->snapshot('alice')['securityWarnings'];
+            $warnings = app(AdminStateService::class)->settings()['securityWarnings'];
 
             $this->assertSame("APP_ENV=local\nAPP_DEBUG=true\n", (string) file_get_contents($path), $channel);
             $codes = array_column($warnings, 'code');

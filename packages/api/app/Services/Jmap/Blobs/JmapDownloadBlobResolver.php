@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Blobs;
 
 use App\Services\Contacts\ContactBlobService;
+use App\Services\Jmap\Admin\AdminBackupBlobResolver;
+use App\Services\Jmap\Admin\AdminBackups;
 use App\Services\Jmap\FileNodes\FileNodeBlobResolver;
 
 /**
  * Every blobId the envelope surfaces must be downloadable (#438, #450):
  * envelope blobs (`jb-…`), contacts REST blobs (UUID-shaped), and drive
- * content through node-derived `fnb-…` ids. Shared by the authenticated
+ * content through node-derived `fnb-…` ids, and an admin's update backups
+ * (`ab-…`, #3231). Shared by the authenticated
  * download route and download tickets, so both run the same rights checks.
  *
  * Not final: feature tests swap in a slow stream to exercise the ticket's
@@ -22,10 +25,15 @@ class JmapDownloadBlobResolver
         private readonly JmapBlobService $blobs,
         private readonly ContactBlobService $contactBlobs,
         private readonly FileNodeBlobResolver $fileNodeBlobs,
+        private readonly AdminBackupBlobResolver $adminBackups,
     ) {}
 
     public function resolve(string $username, string $blobId): ?BlobContent
     {
+        if (str_starts_with($blobId, AdminBackups::BLOB_PREFIX)) {
+            return $this->adminBackups->retrieve($username, $blobId);
+        }
+
         $envelope = $this->blobs->retrieveContent($username, $blobId);
         if ($envelope !== null) {
             return $envelope;

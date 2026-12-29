@@ -18,7 +18,7 @@ final class AdminStateDataDirWarningTest extends WgwDatabaseTestCase
         config(['wgw.data_dir' => rtrim(str_replace('\\', '/', $install), '/').'/wgw-content']);
         app()->forgetInstance(AdminStateService::class);
 
-        $warnings = app(AdminStateService::class)->snapshot('alice')['securityWarnings'];
+        $warnings = app(AdminStateService::class)->settings()['securityWarnings'];
 
         $this->assertContains(
             [
@@ -42,7 +42,7 @@ final class AdminStateDataDirWarningTest extends WgwDatabaseTestCase
         app()->forgetInstance(AdminStateService::class);
 
         try {
-            $warnings = app(AdminStateService::class)->snapshot('alice')['securityWarnings'];
+            $warnings = app(AdminStateService::class)->settings()['securityWarnings'];
         } finally {
             @rmdir($outside);
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Exceptions\ApiHttpException;
+use App\Services\Jmap\Admin\AdminJmapMethods;
 use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
@@ -214,6 +215,8 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:admin (instance administration, admins only)
+        ...AdminJmapMethods::METHODS,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */

@@ -259,7 +259,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $session = $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk();
         $capabilities = array_keys((array) $session->json('capabilities'));
-        foreach ([JmapCapabilities::MAIL, JmapCapabilities::CONTACTS, JmapCapabilities::AVAILABILITY, JmapCapabilities::QUOTA] as $urn) {
+        foreach ([JmapCapabilities::MAIL, JmapCapabilities::CONTACTS, JmapCapabilities::AVAILABILITY, JmapCapabilities::QUOTA, JmapCapabilities::ADMIN] as $urn) {
             $this->assertNotContains($urn, $capabilities, $urn);
             $this->assertArrayNotHasKey($urn, (array) $session->json('primaryAccounts'));
         }
@@ -271,6 +271,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
             JmapCapabilities::MAIL => [],
             JmapCapabilities::CONTACTS => [['AddressBook/get', ['accountId' => $this->guest->username], 'a']],
             JmapCapabilities::AVAILABILITY => [],
+            JmapCapabilities::ADMIN => [['AdminSettings/get', ['accountId' => $this->guest->username], 'a']],
         ];
         foreach ($calls as $urn => $methodCalls) {
             $this->jmap($this->guestToken, [JmapCapabilities::CORE, $urn], $methodCalls)
@@ -281,6 +282,8 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         // A member keeps them, and a guest's Session state differs from a member's.
         $member = $this->asMember()->getJson('/api/v1/jmap/session')->assertOk();
         $this->assertArrayHasKey(JmapCapabilities::CONTACTS, (array) $member->json('capabilities'));
+        // The admin types are for instance admins only (#3231).
+        $this->assertArrayNotHasKey(JmapCapabilities::ADMIN, (array) $member->json('capabilities'));
         $this->assertNotSame($member->json('state'), $session->json('state'));
     }
 

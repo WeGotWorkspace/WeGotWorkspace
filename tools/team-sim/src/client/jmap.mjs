@@ -9,6 +9,7 @@ export const USING = {
   chat: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:chat"],
   tasks: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"],
   notifications: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
+  admin: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:admin"],
 };
 
 export async function jmap(client, using, calls) {
