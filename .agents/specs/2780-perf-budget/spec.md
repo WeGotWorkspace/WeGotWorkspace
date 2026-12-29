@@ -7,11 +7,12 @@ Technical translation of Epic [#2780](https://github.com/WeGotWorkspace/WeGotWor
 
 ## Goal
 
-The web apps get a performance budget that CI enforces as a ratchet: it can only get stricter, and loosening it needs a written reason and code-owner review. Three budgets, each with its own tool and its own place in CI:
+The web apps get a performance budget that CI enforces as a ratchet: it can only get stricter, and loosening it needs a written reason and code-owner review. Four budgets, each with its own tool and its own place in CI:
 
 1. **JS bundle budget** per entry and per app route, in gzip and brotli bytes. Deterministic; runs on every PR in the `build` job.
-2. **Lighthouse budget** per page on a simulated low-cost phone (mobile preset, default simulated throttling): Performance score, LCP, TBT, CLS and JS bytes on the wire. Noisy; runs nightly and on PRs labeled `run-perf`.
+2. **Lighthouse speed floor** per page on a simulated low-cost phone (mobile preset, default simulated throttling): target score 80, a tighten-only floor per page until then; LCP, TBT, CLS and JS bytes on the wire reported. Noisy; runs nightly and on PRs labeled `run-perf`.
 3. **Idle main-thread budget**: what the main thread does per second on an open screen nobody touches, with the CPU throttled 4x. Runs next to Lighthouse.
+4. **Ready time** per view: until the user's own content shows, a tighten-only ceiling per view (#3276). Runs next to Lighthouse.
 
 The real-device tests on a Galaxy A23 and A06 (#2640) showed the cost on phones is the app around the video, not the video: React re-renders, style and layout on the main thread. Lighthouse alone misses that, so the idle budget is part of this spec and not a later add-on.
 
@@ -20,12 +21,11 @@ The real-device tests on a Galaxy A23 and A06 (#2640) showed the cost on phones 
 - Fixing slow pages or heavy chunks. Each clear hot spot from the baseline is its own Task under the Epic.
 - The Meet in-call re-render cost and `publish-element-height`: a separate Meet thread is fixing those now. The idle harness covers the call screen once it can run headless.
 - Real-device runs in CI. The budget runs on emulation; real devices stay a manual check before releases.
-- Mail: unshipped (the route redirects to Home). It joins the page list when it ships.
 - A merge-queue Lighthouse gate. Too slow and too noisy for every PR; the bundle budget is the per-PR gate.
 
 ## Affected packages
 
-- tools: `tools/bundle-size-ratchet.mjs` + baseline + test; `tools/perf/` (seed, gzip front, Lighthouse runner, idle trace, trace summary, baselines, tests).
+- tools: `tools/bundle-size-ratchet.mjs` + baseline + test; `tools/perf/` (seed, gzip front, Lighthouse runner, `ready` runner with render and request counters, speed-floor rules and baselines, tests; idle trace and trace summary later).
 - .github: `ci.yml` (`build` job step), new `perf-budget.yml`, `CODEOWNERS`.
 - .agents: `POLICY.md` rows, code-review skill rule text.
 - packages/apps: none (the e2e stack is reused, no app code).
@@ -65,21 +65,27 @@ Long-term targets (not gates; hot-spot tasks work toward them):
 | `route:<app>` for list apps (Contacts, Drive, Calendar, Tasks, Notes, Admin) | 33–519 KiB | 150 KiB each |
 | `route:<app>` for editors and Meet (Docs, Sheets, Meet) | 441–626 KiB | 300 KiB each |
 
-### 2. Lighthouse (nightly + `run-perf` label)
+### 2. Lighthouse speed floor (nightly + `run-perf` label)
 
-Pages: sign-in, Home, Contacts list, Calendar week, Drive list, Docs editor, Sheets, Chat channel, Meet meeting page (URLs and data in [baseline.md](./baseline.md#how-it-was-measured)). TBT is the lab proxy for INP; the idle budget below covers steady state. For Sheets, neither LCP nor the performance score is gated until Lighthouse's simulated LCP agrees with applied throttling ([baseline.md](./baseline.md#sheets-simulated-lcp-is-not-credible)): the simulated score of 92 comes from the same impossible 1.2 s paint (applied throttling gives 52). Speed Index takes LCP's place with the LCP margin; TBT, CLS and JS on the wire stay gated.
+Decided in #3276 (product lead, 2026-12-29): **every app page should reach a Lighthouse performance score of at least 80.** Most pages are below that, so the target is enforced as a tighten-only floor per page: CI fails on a clear regression, every improvement raises the floor, and once a page reaches 80, 80 is its hard minimum.
 
-Per page, the median of five runs must not be worse than the baseline by more than:
+Pages: sign-in, Home, Mail, Calendar week, Contacts, Tasks, Notes, Drive, Docs editor, Sheets, Chat channel, meeting page. URLs, `ready` selectors and seed: [`tools/perf/README.md`](../../../tools/perf/README.md#what-is-measured) and `tools/perf/pages.mjs`. Mail runs against CI's test Dovecot.
 
-| Metric | Margin |
+**Preset (recorded here, pinned in the harness):** npm `lighthouse` 13.9.1, exact, with its own lockfile (`tools/perf/package.json`, `tools/perf/package-lock.json`); the full Chromium build of the repo's pinned `@playwright/test` (1.66.1 at the time of writing), new headless mode; Lighthouse's default config, i.e. the **mobile** form factor with **simulated throttling** (150 ms RTT, 1.6 Mbps, 4x CPU), performance category only; a cold signed-in load through the gzip front (fresh profile, sign-in through the form, service worker, Cache Storage and HTTP cache dropped, `disableStorageReset`); **median of 5 runs, interleaved** by round. A Lighthouse or Playwright upgrade is its own PR that re-seeds the floors.
+
+Rules (`tools/perf/budget-rules.mjs`, `tools/perf/lighthouse-baseline.json`):
+
+| Rule | Value |
 |---|---|
-| Performance score | −5 points |
-| LCP | +10% or +250 ms (larger) |
-| TBT | +25% or +50 ms (larger) |
-| CLS | +0.02 |
-| JS on the wire | +2% |
+| Target | 80, written in the baseline file |
+| Fails when | the median score is more than the margin below the page's floor; for a page whose floor is 80 or more, also when the median is below 80 |
+| Margin | 5 points (starting value) |
+| `update` | raises a floor to the lowest median of the given runs (pass the last three nightlies); never lowers, never above 100; a page whose lowest median is 80 or more gets a floor of at least 80 |
+| Loosening | a hand edit with a `reason`, code-owner review |
 
-These are starting margins. On this Mac single runs varied a lot (TBT up to about 4x the median on one run under host load, one Calendar LCP run +40%), but the median of five absorbed those outliers (see [baseline.md](./baseline.md#spread)). When the check switches to gating (`chunk-gate`), each margin becomes twice the largest night-to-night move of the CI median over the two report-only weeks, and never smaller than the value in this table. `update` tightens a page only when the last three nightly medians all beat its baseline by more than the margin.
+The score is the gated number. LCP, TBT, CLS and JS on the wire are reported per page next to it; the JS bytes are gated by the bundle ratchet, and our own `ready` time (budget 4) guards what the score misses. Sheets is on the page list as #3276 asks; its simulated score rests on an impossible 1.2 s paint ([baseline.md](./baseline.md#sheets-simulated-lcp-is-not-credible)), so its floor guards regressions only and says little about Sheets' real speed until the simulated LCP agrees with applied throttling.
+
+On the Mac baseline single runs varied a lot (TBT up to about 4x the median on one run under host load, one Calendar LCP run +40%), but the median of five absorbed those outliers (see [baseline.md](./baseline.md#spread)). When the check switches to gating (`chunk-gate`), each margin becomes twice the largest night-to-night move of the CI median over the two report-only weeks, and never smaller than the starting value, so that re-running an unchanged `main` passes 10 out of 10 times.
 
 Targets on the mobile preset (where every page should get to; hot-spot tasks work toward them):
 
@@ -99,15 +105,22 @@ Per screen: settle 10 s, trace 15 s with no input, CPU 4x, mobile viewport. On D
 - Fail when busy ms/s grows by more than 2 ms/s or 25% (larger), or layouts/s or forced layouts/s by more than 0.5.
 - Target: every idle screen at most 5 ms/s busy at 4x CPU, and no layout while nothing on screen changes.
 
+### 4. Ready time (nightly + `run-perf` label)
+
+Lighthouse mostly measures the app shell: Tasks scored 89 while its list took 11 s (perf spike 2026-12-29). `ready` is our own number: the time from the start of a cold navigation (fresh browser context, signed in with a token, desktop viewport, no throttling) until the first piece of the user's own seeded content on that view is visible (`ready` selector per view in `tools/perf/pages.mjs`). Same pages as the Lighthouse floor; median of 5 interleaved runs. Warm `ready` (reload with the service worker and IndexedDB filled), API requests per load and React commits and renders per load (render counter from the spike, one untimed extra run) are reported, not gated.
+
+- `tools/perf/ready-baseline.json` holds a ceiling per view. Fail when the median cold `ready` is above the ceiling by more than 25% or 500 ms (larger; starting values, set from the report-only nights like the Lighthouse margin).
+- `update` only lowers a ceiling (to the highest median of the given runs). Raising one is a hand edit with a reason; code-owner review.
+
 ## How CI enforces it
 
 | Budget | Tool | Where | Blocks |
 |---|---|---|---|
 | JS bundle | `tools/bundle-size-ratchet.mjs check` | `ci.yml` → `build` job, after `pnpm run build`; `pnpm run check:bundle-size` locally | Every PR and the merge queue |
-| Lighthouse | `tools/perf/lighthouse-ratchet.mjs check` on the runner's JSON | `perf-budget.yml`: nightly on `main`, `workflow_dispatch`, PRs labeled `run-perf` | Report-only for two weeks; then a nightly failure opens or comments on "Performance budget exceeded", and a `run-perf` PR fails its check |
+| Lighthouse floor and `ready` ceiling | `tools/perf/run.sh` (measure), `tools/perf/budget.mjs check` (both baselines) | `perf-budget.yml`: nightly on `main`, `workflow_dispatch`, PRs labeled `run-perf`; `pnpm run perf` locally | Report-only for two weeks (`phase: report-only` in the Lighthouse baseline); then `phase: gating`: a nightly failure opens or comments on "Performance budget exceeded", and a `run-perf` PR fails its check |
 | Idle main thread | `tools/perf/idle-ratchet.mjs check` | `perf-budget.yml`, same stack and schedule | Same as Lighthouse |
 
-The baselines (`tools/bundle-size-baseline.json`, `tools/perf/lighthouse-baseline.json`, `tools/perf/idle-baseline.json`) are in `.github/CODEOWNERS`, like the file-size and hook-size baselines.
+The baselines (`tools/bundle-size-baseline.json`, `tools/perf/lighthouse-baseline.json`, `tools/perf/ready-baseline.json`, later `tools/perf/idle-baseline.json`) are in `.github/CODEOWNERS`, like the file-size and hook-size baselines.
 
 ## Hot spots in the baseline
 
@@ -131,3 +144,7 @@ After the first sync, the idle target (5 ms/s) is met by Home (1.4), Drive (1.2)
 - CI runner hardware changes: Lighthouse and idle numbers jump for every page at once. Re-seed both baselines in one PR with the before/after medians in its description.
 - Lighthouse or Chromium upgrade: its own PR, re-seeds the Lighthouse baseline.
 - A page that errors (sign-in fails, seed missing): the run counts as failed, not as a fast page.
+
+## Removed since previous revision
+
+- renamed 2. Lighthouse (nightly + `run-perf` label) → 2. Lighthouse speed floor (nightly + `run-perf` label) — #3276 (product lead decision, 2026-12-29) replaced the per-metric Lighthouse margins with a score floor per page and target 80; LCP, TBT, CLS and JS on the wire are reported next to it.

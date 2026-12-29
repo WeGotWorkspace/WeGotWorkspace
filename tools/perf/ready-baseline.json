@@ -1,0 +1,57 @@
+{
+  "$comment": "Ready ceiling per view in ms (#3276, .agents/POLICY.md): the median cold load until the view's `ready` selector (tools/perf/pages.mjs) is visible. `budget.mjs check` fails a view slower than its ceiling plus the margin (the larger of `ratio` and `minMs`). `update` only lowers ceilings. Raising one is a hand edit with a reason; this file needs code-owner review. A null ceiling is not seeded yet: seed from CI runs only.",
+  "margin": {
+    "ratio": 0.25,
+    "minMs": 500
+  },
+  "views": {
+    "login": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "home": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "mail": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "calendar": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "contacts": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "tasks": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "notes": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "drive": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "docs": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "sheets": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "chat": {
+      "ceilingMs": null,
+      "reason": ""
+    },
+    "meet": {
+      "ceilingMs": null,
+      "reason": ""
+    }
+  }
+}

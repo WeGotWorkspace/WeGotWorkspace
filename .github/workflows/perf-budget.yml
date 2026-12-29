@@ -1,0 +1,202 @@
+name: Perf budget
+
+# Speed floor per app page (#3276): Lighthouse (target 80, tighten-only floor per page) and our
+# own `ready` time per view (tighten-only ceiling), on a seeded production build behind a gzip
+# front. Harness and rules: tools/perf/README.md, .agents/POLICY.md ("Speed floor").
+#
+# Phase 1 (now): report-only. The tables go to the step summary and the `perf-tables` artifact;
+# nothing fails. Phase 2 starts when `phase` in tools/perf/lighthouse-baseline.json says "gating"
+# (a code-owner reviewed edit, together with baselines and margins from the report-only nights):
+# then a page beyond its margin fails the `report` job, and a failing nightly on main opens or
+# comments on the issue "Performance budget exceeded". Not a merge-queue check.
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+concurrency:
+  group: perf-budget-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    # Pull requests only with the `run-perf` label. Lighthouse and the ready runner each get a
+    # runner of their own (own PHP, build and seed), so they do not share CPU.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-perf')
+    name: Measure (${{ matrix.runner }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [lighthouse, ready]
+    env:
+      WGW_DISABLE_LOGIN_THROTTLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          # `none` first: the same extension set as the nightly live e2e (the built-in server
+          # segfaulted with setup-php's ~30 default extensions).
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, phar, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
+          coverage: none
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Cache Composer vendor
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/api/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install backend Composer dependencies
+        run: composer --working-dir packages/api install --no-interaction --prefer-dist
+
+      - name: Prepare Laravel env
+        run: |
+          cp packages/api/.env.example packages/api/.env
+          sed -i 's/^APP_ENV=.*/APP_ENV=local/' packages/api/.env
+          sed -i 's/^APP_DEBUG=.*/APP_DEBUG=true/' packages/api/.env
+          # Mail connects to the test Dovecot on 127.0.0.1, a private address.
+          echo "WGW_IMIP_ALLOW_PRIVATE_HOSTS=true" >> packages/api/.env
+          php packages/api/artisan key:generate --force --no-interaction
+
+      - name: Install JS workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned Lighthouse
+        if: matrix.runner == 'lighthouse'
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix tools/perf
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-chromium-
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != 'true' ]; then
+            pnpm --filter @wgw/apps exec playwright install chromium --with-deps
+          else
+            pnpm --filter @wgw/apps exec playwright install chromium
+          fi
+
+      # The same Dovecot as CI's Mail contract tests (compose `imap` profile), for the Mail page.
+      - name: Start IMAP test server
+        run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
+
+      - name: Bootstrap local dev install
+        run: php packages/api/artisan wgw:dev-install
+
+      - name: Build, seed and measure
+        env:
+          PERF_OUT: ${{ github.workspace }}/perf-results
+          PERF_IMAP_HOST: 127.0.0.1
+          PERF_CHECK: "0"
+          PERF_LIGHTHOUSE: ${{ matrix.runner == 'lighthouse' && '1' || '0' }}
+          PERF_READY: ${{ matrix.runner == 'ready' && '1' || '0' }}
+        run: tools/perf/run.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-results-${{ matrix.runner }}
+          path: perf-results/
+          if-no-files-found: ignore
+
+  report:
+    name: Speed floor report
+    needs: measure
+    if: always() && needs.measure.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      failed: ${{ steps.check.outputs.failed }}
+      gating: ${{ steps.check.outputs.gating }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Download results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: perf-results-*
+          path: perf-results
+          merge-multiple: true
+
+      # Report-only while the baseline's phase is "report-only"; exits 1 on a failing page once
+      # it is "gating".
+      - name: Check floors and ceilings
+        id: check
+        run: node tools/perf/budget.mjs check perf-results
+
+      - name: Upload tables
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-tables
+          path: |
+            perf-results/summary.md
+            perf-results/summary.json
+          if-no-files-found: ignore
+
+  notify-failure:
+    # Phase 2 only: `gating` is true once the baseline's phase is "gating".
+    name: Notify on failure
+    needs: report
+    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.report.outputs.gating == 'true' && needs.report.outputs.failed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or comment on the budget issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const title = "Performance budget exceeded";
+            const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = [
+              "The nightly speed-floor check failed on main: a page is below its Lighthouse floor or over its ready ceiling by more than the margin.",
+              "",
+              `Run: ${runUrl}`,
+              "",
+              "The step summary of the `Speed floor report` job lists each page; the `perf-tables` and `perf-results-*` artifacts hold the tables and the raw runs. Rules and how to loosen a number: `.agents/POLICY.md` (Speed floor).",
+            ].join("\n");
+            const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", per_page: 100 });
+            const existing = issues.find((issue) => !issue.pull_request && issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body });
+              core.info(`Commented on #${existing.number}`);
+              return;
+            }
+            const created = await github.rest.issues.create({ owner, repo, title, body });
+            core.info(`Opened #${created.data.number}`);

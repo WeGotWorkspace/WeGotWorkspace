@@ -1,0 +1,58 @@
+{
+  "$comment": "Speed floor per page (#3276, .agents/POLICY.md). `budget.mjs check` fails a page whose median score is more than `margin` points below its floor; once a floor is at or above `target`, the target is the page's hard minimum. `update` only raises floors (never above 100). Lowering a floor is a hand edit with a reason; this file needs code-owner review. A null floor is not seeded yet: seed from CI runs only.",
+  "phase": "report-only",
+  "$phase": "report-only: `check` lists failures and the workflow stays green. gating: a failing page fails the job, and a failing nightly on main opens or comments on the issue \"Performance budget exceeded\". Switching is a reviewed edit of this field (see .agents/POLICY.md).",
+  "target": 80,
+  "margin": 5,
+  "preset": "Lighthouse 13.9.1 (tools/perf/package.json), default config: mobile form factor, simulated throttling (150 ms RTT, 1.6 Mbps, 4x CPU), performance only; Chromium from the repo's pinned Playwright; cold signed-in load through the gzip front; median of 5 interleaved runs",
+  "pages": {
+    "login": {
+      "floor": null,
+      "reason": ""
+    },
+    "home": {
+      "floor": null,
+      "reason": ""
+    },
+    "mail": {
+      "floor": null,
+      "reason": ""
+    },
+    "calendar": {
+      "floor": null,
+      "reason": ""
+    },
+    "contacts": {
+      "floor": null,
+      "reason": ""
+    },
+    "tasks": {
+      "floor": null,
+      "reason": ""
+    },
+    "notes": {
+      "floor": null,
+      "reason": ""
+    },
+    "drive": {
+      "floor": null,
+      "reason": ""
+    },
+    "docs": {
+      "floor": null,
+      "reason": ""
+    },
+    "sheets": {
+      "floor": null,
+      "reason": ""
+    },
+    "chat": {
+      "floor": null,
+      "reason": ""
+    },
+    "meet": {
+      "floor": null,
+      "reason": ""
+    }
+  }
+}
