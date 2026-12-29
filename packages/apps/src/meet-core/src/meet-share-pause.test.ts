@@ -83,7 +83,10 @@ describe("applyMeetSharePause", () => {
     expect(show).not.toHaveBeenCalled();
     applyMeetSharePause(false, setScreenPaused, { show });
     expect(setScreenPaused).toHaveBeenLastCalledWith(false);
-    expect(show).toHaveBeenCalledWith(meetLabels.sharePausedForSharer, expect.anything());
+    expect(show).toHaveBeenCalledWith(
+      meetLabels.sharePausedForSharer,
+      expect.objectContaining({ description: meetLabels.sharePausedWhy }),
+    );
   });
 
   it("posts the pause and the resume as HTTP media after storing it", () => {

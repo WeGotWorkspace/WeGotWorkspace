@@ -2827,6 +2827,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
     "Screen sharing paused. Alpha switched to another app.",
     "Screen sharing paused. Alpha switched to another app.",
   ],
+  "sharePausedWhy": "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
   "shareScreen": "Share screen",
   "shareScreenFailed": "Could not share your screen.",
   "shareScreenUnsupported": "Screen sharing isn't available in this browser.",

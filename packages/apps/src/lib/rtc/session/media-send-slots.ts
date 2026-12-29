@@ -98,15 +98,34 @@ function sends(direction: RTCRtpTransceiverDirection): boolean {
   return direction === "sendrecv" || direction === "sendonly";
 }
 
-/** Initiator: add an empty send-receive slot for each kind the local stream lacks. */
-export function reserveMediaSendSlots(pc: RTCPeerConnection, stream: MediaStream | null): void {
+/**
+ * The tracks a new link starts with: for each kind, the live track every other
+ * link sends (`replaceTrack` put it there, as a screen share does), else the
+ * local stream's own. Without this a link opened during a screen share starts
+ * from the camera, which the stream still holds (#3210).
+ */
+export function linkSendTracks(
+  stream: MediaStream | null,
+  sent: ReadonlyMap<MediaKind, MediaStreamTrack> = new Map(),
+): MediaStreamTrack[] {
+  const tracks: MediaStreamTrack[] = [];
+  for (const kind of MEDIA_KINDS) {
+    const replaced = sent.get(kind);
+    if (replaced && replaced.readyState !== "ended") tracks.push(replaced);
+    else tracks.push(...(stream?.getTracks().filter((track) => track.kind === kind) ?? []));
+  }
+  return tracks;
+}
+
+/** Initiator: add an empty send-receive slot for each kind the link does not send. */
+export function reserveMediaSendSlots(
+  pc: RTCPeerConnection,
+  stream: MediaStream | null,
+  sending: readonly MediaStreamTrack[] = stream?.getTracks() ?? [],
+): void {
   if (typeof pc.addTransceiver !== "function") return;
   for (const kind of MEDIA_KINDS) {
-    const hasTrack =
-      kind === "audio"
-        ? (stream?.getAudioTracks().length ?? 0) > 0
-        : (stream?.getVideoTracks().length ?? 0) > 0;
-    if (hasTrack) continue;
+    if (sending.some((track) => track.kind === kind)) continue;
     pc.addTransceiver(kind, { direction: "sendrecv", streams: stream ? [stream] : [] });
   }
 }

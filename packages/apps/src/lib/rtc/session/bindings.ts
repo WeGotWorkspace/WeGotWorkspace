@@ -1,8 +1,10 @@
 import { FrameReassembler, ingestDataChannelData } from "@/lib/rtc/session/data-channel-frames";
 import {
   adoptRelaySlotFromTrack,
+  linkSendTracks,
   openIdleMediaSendSlots,
   reserveMediaSendSlots,
+  type MediaKind,
 } from "@/lib/rtc/session/media-send-slots";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
@@ -16,16 +18,22 @@ export type MediaBindingOptions = {
 export function createMediaBinding(options: MediaBindingOptions) {
   return {
     kind: "media" as const,
-    attach(pc: RTCPeerConnection, remoteId: string, initiator = false): MediaStream {
+    /** `sent`: the track each kind's senders carry on the other links (a screen share). */
+    attach(
+      pc: RTCPeerConnection,
+      remoteId: string,
+      initiator = false,
+      sent?: ReadonlyMap<MediaKind, MediaStreamTrack>,
+    ): MediaStream {
       const localStream = options.getLocalStream();
-      if (localStream) {
-        for (const track of localStream.getTracks()) {
-          pc.addTrack(track, localStream);
-        }
+      const tracks = linkSendTracks(localStream, sent);
+      for (const track of tracks) {
+        if (localStream) pc.addTrack(track, localStream);
+        else pc.addTrack(track);
       }
       // The answerer opens its slots in `prepareAnswer`: an offer only reuses
       // transceivers that `addTrack` created.
-      if (initiator) reserveMediaSendSlots(pc, localStream);
+      if (initiator) reserveMediaSendSlots(pc, localStream, tracks);
       const remoteStream = new MediaStream();
       pc.ontrack = (event) => {
         const track = event.track;

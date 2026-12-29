@@ -44,6 +44,25 @@ describe("createMediaBinding", () => {
     expect(onRemoteStream).toHaveBeenCalledWith("REMOTE1", remoteStream);
   });
 
+  it("adds the track the other links send in place of the stream's own (#3210)", () => {
+    const mic = { kind: "audio", readyState: "live" } as MediaStreamTrack;
+    const camera = { kind: "video", readyState: "live" } as MediaStreamTrack;
+    const screen = { kind: "video", readyState: "live" } as MediaStreamTrack;
+    const local = new MediaStream();
+    local.addTrack(mic);
+    local.addTrack(camera);
+    const binding = createMediaBinding({ getLocalStream: () => local });
+    const addTrack = vi.fn();
+    const addTransceiver = vi.fn();
+    const pc = { addTrack, addTransceiver, ontrack: null } as unknown as RTCPeerConnection;
+    binding.attach(pc, "REMOTE1", true, new Map([["video", screen]]));
+    expect(addTrack.mock.calls).toEqual([
+      [mic, local],
+      [screen, local],
+    ]);
+    expect(addTransceiver).not.toHaveBeenCalled();
+  });
+
   it("keeps a relay slot track out of the remote stream on the offering side", () => {
     const onRelaySlotTrack = vi.fn();
     const onRemoteStream = vi.fn();

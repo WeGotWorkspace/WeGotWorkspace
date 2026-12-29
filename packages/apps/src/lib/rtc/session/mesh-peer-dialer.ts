@@ -260,7 +260,12 @@ export class MeshPeerDialer {
     const entry = this.context.peers.get(remoteId);
     if (!binding || !entry) return;
     if (binding.kind === "media") {
-      entry.remoteStream = binding.attach(pc, remoteId, initiator);
+      entry.remoteStream = binding.attach(
+        pc,
+        remoteId,
+        initiator,
+        this.context.peers.sentTracksByKind(),
+      );
       return;
     }
     if (this.context.channel === "meet") return;
