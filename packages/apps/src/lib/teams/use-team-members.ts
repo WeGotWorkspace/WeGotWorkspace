@@ -10,6 +10,8 @@ export type TeamMemberSummary = { username: string; displayName: string };
 type CachedRoster = { members: Promise<TeamMemberSummary[]>; state?: string | null };
 
 const cache = new Map<string, CachedRoster>();
+/** Teams whose last read failed and has not been retried by a ring since. */
+const failedReads = new Set<string>();
 /** The `Team` state of the last ring this page heard; null before the first. */
 let ringState: string | null = null;
 /** Moves each time a cached roster is dropped; every mounted header then reads again. */
@@ -40,7 +42,10 @@ function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
   cache.set(teamSlug, entry);
   // A failed read is not kept: the next header tries again.
   entry.members.catch(() => {
-    if (cache.get(teamSlug) === entry) cache.delete(teamSlug);
+    if (cache.get(teamSlug) === entry) {
+      cache.delete(teamSlug);
+      failedReads.add(teamSlug);
+    }
   });
   return entry.members;
 }
@@ -62,6 +67,11 @@ function takeTeamRing({ states }: LiveRing): number {
       dropped = true;
     }
   }
+  // A header whose read failed has no roster to drop: the next ring is its cue to try again.
+  if (failedReads.size > 0) {
+    failedReads.clear();
+    dropped = true;
+  }
   if (dropped) rosterGeneration += 1;
   return rosterGeneration;
 }
@@ -69,6 +79,7 @@ function takeTeamRing({ states }: LiveRing): number {
 /** Test-only: forget the cached rosters and the last `Team` state. */
 export function resetTeamMembersCacheForTests(): void {
   cache.clear();
+  failedReads.clear();
   ringState = null;
   rosterGeneration = 0;
 }

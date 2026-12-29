@@ -93,6 +93,22 @@ describe("useTeamMembers and the Team push type", () => {
     await waitFor(() => expect(readRoster).toHaveBeenCalledTimes(2));
   });
 
+  it("reads again on a later ring after a reload failed", async () => {
+    const { result } = renderHook(() => useTeamMembers("t1"));
+    await waitFor(() => expect(result.current).not.toBeNull());
+
+    readRoster.mockRejectedValueOnce(new Error("offline"));
+    serverState = "1:4:14";
+    ring("1:4:14");
+    await waitFor(() => expect(readRoster).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current).toBeNull());
+
+    serverState = "1:4:15";
+    ring("1:4:15");
+    await waitFor(() => expect(readRoster).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(result.current).toEqual([{ username: "t1-a", displayName: "A" }]));
+  });
+
   it("has nothing to read without a Team", () => {
     const { result } = renderHook(() => useTeamMembers(null));
     expect(result.current).toBeNull();
