@@ -731,9 +731,7 @@ test.describe("Mail against Dovecot (#401)", () => {
         .toBe(4);
       expect(await image.getAttribute("src")).toMatch(/^blob:/);
       // Its own image, not remote content: no notice, and not listed as a file to download.
-      await expect(
-        page.getByText("Images are hidden"),
-      ).toHaveCount(0);
+      await expect(page.getByText("Images are hidden")).toHaveCount(0);
       await expect(
         page.locator(".mail-thread").getByRole("button", { name: /Download/ }),
       ).toHaveCount(0);
