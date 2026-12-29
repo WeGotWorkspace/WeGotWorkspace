@@ -10,7 +10,6 @@ use App\Services\Settings\GroupDirectoryService;
 use App\Services\Settings\UserSettingsReader;
 use App\Services\Teams\TeamMemberDirectory;
 use App\Services\Teams\TeamRoles;
-use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminOverJmap;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\SettingsOverJmap;
