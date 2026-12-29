@@ -1,3 +1,4 @@
+import type { AppToastApi } from "@/hooks/use-app-toast";
 import { meetRelayCopy, type RelayCopyOutcome } from "@/meet-core/src/meet-relay-copy";
 
 export type MeetRelayPresentation = {
@@ -24,4 +25,15 @@ export function presentMeetRelayOutcome(input: {
   if (input.remoteId === input.selfId) return { toast: copy("affected"), tile: null };
   const message = copy("participant");
   return { toast: null, tile: message ? { peerId: input.remoteId, message } : null };
+}
+
+/** Show a presentation: the toast for our own network, the tile line for one peer. */
+export function applyMeetRelayPresentation(
+  presented: MeetRelayPresentation,
+  toast: Pick<AppToastApi, "show">,
+  setTiles: (update: (current: Readonly<Record<string, string>>) => Record<string, string>) => void,
+): void {
+  if (presented.toast) toast.show(presented.toast, { severity: "warning" });
+  const { tile } = presented;
+  if (tile) setTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
 }
