@@ -19,7 +19,7 @@ export const TEAM_CHECK_INTERVAL_MS = 5 * 60_000;
 /** Event-driven checks (tab shown, back online, a room refused us) wait at least this long. */
 export const TEAM_CHECK_MIN_GAP_MS = 10_000;
 
-/** Presence room tokens for the Teams in a `settings/state` answer, sorted. */
+/** Presence room tokens for the Teams in the account's `UserSettings`, sorted. */
 export function teamRoomsFromSettingsState(state: unknown): string[] {
   const groups = (state as { groups?: unknown } | null)?.groups;
   if (!Array.isArray(groups)) return [];
@@ -36,7 +36,7 @@ export function teamRoomsFromSettingsState(state: unknown): string[] {
 /** The caller's own Teams as presence rooms. Throws when the API cannot be reached. */
 export async function fetchOwnTeamRooms(): Promise<string[]> {
   const read = await wgwSettingsStateRead.read();
-  if (!read.ok) throw new Error(`GET /settings/state failed (${read.status})`);
+  if (!read.ok) throw new Error(`UserSettings/get failed (${read.status})`);
   return teamRoomsFromSettingsState(read.json);
 }
 

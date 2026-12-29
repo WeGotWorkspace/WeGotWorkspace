@@ -11,7 +11,7 @@ const NO_NAMES: readonly TeamDisplayName[] = [];
 
 /**
  * Team display names for Drive and Docs (sidebar, breadcrumbs, pickers).
- * The cached names paint first; a successful `/settings/state` read replaces
+ * The cached names paint first; a successful `UserSettings` read replaces
  * them and is cached again, so a team drive keeps its name offline (#2063).
  * Without a username (guests, mocks) only the live read runs, and nothing is cached.
  */

@@ -98,7 +98,7 @@ describe("useNotificationsReadAck", () => {
   });
 
   it("retries a failed ack with a backoff and keeps the rows hidden meanwhile", async () => {
-    send.mockRejectedValueOnce(new WgwRequestError("POST /notifications/ack failed (503)", 503));
+    send.mockRejectedValueOnce(new WgwRequestError("Notification/set failed (503)", 503));
     const result = mount();
 
     await act(() => result.current.markRead(["n1", "n2"]));
@@ -132,7 +132,7 @@ describe("useNotificationsReadAck", () => {
     const pending = hook.result.current.markRead(["n1"]);
     hook.unmount();
     await act(async () => {
-      fail(new WgwRequestError("POST /notifications/ack failed (503)", 503));
+      fail(new WgwRequestError("Notification/set failed (503)", 503));
       await pending;
       await vi.advanceTimersByTimeAsync(READ_ACK_RETRY_MS.reduce((sum, ms) => sum + ms, 0));
     });
@@ -172,7 +172,7 @@ describe("useNotificationsReadAck", () => {
   });
 
   it("drops rows the server refuses for good instead of retrying them", async () => {
-    send.mockRejectedValueOnce(new WgwRequestError("POST /notifications/ack failed (400)", 400));
+    send.mockRejectedValueOnce(new WgwRequestError("Notification/set failed (400)", 400));
     const result = mount();
 
     await act(() => result.current.markRead(["n1"]));

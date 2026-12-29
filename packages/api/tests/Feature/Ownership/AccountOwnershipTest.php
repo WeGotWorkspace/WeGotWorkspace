@@ -84,7 +84,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'GET /settings/mcp-grants',
         'GET /settings/app-passwords',
         'GET /settings/devices',
-        'GET /workspace/state',
     ];
 
     private const RECORD_WRITE_OPS = [
@@ -145,6 +144,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
     private const READ_ACK_BATCH = 'POST /notifications/ack';
 
+    private const SETTINGS_USING = [JmapCapabilities::CORE, JmapCapabilities::SETTINGS];
+
     private const QUOTA_GET = 'JMAP Quota/get';
 
     private const QUOTA_CHANGES = 'JMAP Quota/changes';
@@ -154,6 +155,18 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private const QUOTA_QUERY_CHANGES = 'JMAP Quota/queryChanges';
 
     private const QUOTA_USING = [JmapCapabilities::CORE, JmapCapabilities::FILENODE, JmapCapabilities::QUOTA];
+
+    /** The inbox over JMAP (#3219): every method is scoped to the caller's own rows. */
+    private const NOTIFICATION_JMAP_OPS = [
+        'JMAP Notification/get',
+        'JMAP Notification/changes',
+        'JMAP Notification/query',
+        'JMAP Notification/queryChanges',
+        'JMAP Notification/set',
+        'JMAP Notification/localAck',
+    ];
+
+    private const NOTIFICATION_USING = [JmapCapabilities::CORE, JmapCapabilities::NOTIFICATIONS];
 
     private const UNKNOWN_NOTIFICATION_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -199,6 +212,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             }
 
             array_push($cases, ...self::quotaCases($actor));
+            array_push($cases, ...self::notificationJmapCases($actor));
             array_push($cases, ...self::meetingCases($actor));
             array_push($cases, ...self::meetRoomCases($actor));
             array_push($cases, ...self::collabRoomCases($actor));
@@ -245,6 +259,25 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         // A foreign accountId is refused before any lookup.
         foreach ([self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES] as $op) {
+            $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
+        }
+
+        return $cases;
+    }
+
+    /**
+     * The inbox over JMAP. own-user is a row of the actor, other-user a row of
+     * carol: it never shows up, cannot be read or acked, and a foreign
+     * accountId is refused before any lookup.
+     *
+     * @return list<OwnershipCase>
+     */
+    private static function notificationJmapCases(Actor $actor): array
+    {
+        $cases = [];
+        foreach (self::NOTIFICATION_JMAP_OPS as $op) {
+            $cases[] = OwnershipCase::of($op, $actor, Scope::OwnUser, Outcome::Allowed);
+            $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::NotFound);
             $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
         }
 
@@ -404,7 +437,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     {
         $anonymous = Actor::Anonymous;
         $cases = [];
-        foreach ([...self::LIST_OPS, ...self::RECORD_WRITE_OPS, self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH, self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES, 'POST /meetings/rooms', 'PATCH /meetings/rooms/{roomId}'] as $op) {
+        foreach ([...self::LIST_OPS, ...self::RECORD_WRITE_OPS, self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH, self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES, ...self::NOTIFICATION_JMAP_OPS, 'POST /meetings/rooms', 'PATCH /meetings/rooms/{roomId}'] as $op) {
             $cases[] = OwnershipCase::of($op, $anonymous, Scope::OtherUser, Outcome::Unauthenticated);
         }
         $cases[] = OwnershipCase::of('GET /meetings/rooms/{roomId}', $anonymous, Scope::OtherUser, Outcome::Allowed);
@@ -490,25 +523,48 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         $this->assertStringNotContainsString('"carol"', (string) $response->getContent());
     }
 
-    public function test_settings_state_ignores_a_requested_username(): void
+    public function test_user_settings_of_another_account_are_not_found(): void
     {
-        $response = $this->requestAs(Actor::Member, 'GET', '/settings/state?username=carol')->assertOk();
+        $response = $this->jmapAs(Actor::Member, [
+            ['UserSettings/get', ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null], 'other'],
+            ['UserSettings/get', ['accountId' => OwnershipPrincipals::MEMBER, 'ids' => null], 'own'],
+        ], self::SETTINGS_USING)->assertOk();
 
-        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('user.username'));
+        $this->assertSame('accountNotFound', $response->json('methodResponses.0.1.type'));
+        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('methodResponses.1.1.list.0.username'));
+        $this->assertStringNotContainsString('"carol"', (string) json_encode($response->json('methodResponses.1.1')));
     }
 
-    public function test_settings_profile_ignores_a_username_in_the_body(): void
+    public function test_user_settings_set_cannot_reach_another_account(): void
     {
-        $carolBefore = $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/settings/state')->assertOk()->json('user');
+        $carolBefore = $this->carolSettings();
 
-        $response = $this->requestAs(Actor::Member, 'PUT', '/settings/profile', [
-            'username' => OwnershipPrincipals::CAROL,
-            'displayName' => 'Renamed by member',
-        ])->assertOk();
+        $foreign = $this->jmapAs(Actor::Member, [
+            ['UserSettings/set', ['accountId' => OwnershipPrincipals::CAROL, 'update' => ['singleton' => ['displayName' => 'Renamed by member']]], 's'],
+        ], self::SETTINGS_USING)->assertOk();
+        $this->assertSame('accountNotFound', $foreign->json('methodResponses.0.1.type'));
 
-        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('user.username'));
-        $this->assertSame('Renamed by member', $response->json('user.displayName'));
-        $this->assertSame($carolBefore, $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/settings/state')->json('user'));
+        $smuggled = $this->jmapAs(Actor::Member, [
+            ['UserSettings/set', ['accountId' => OwnershipPrincipals::MEMBER, 'update' => ['singleton' => [
+                'username' => OwnershipPrincipals::CAROL,
+                'displayName' => 'Renamed by member',
+            ]]], 's'],
+        ], self::SETTINGS_USING)->assertOk();
+        $this->assertSame('invalidProperties', $smuggled->json('methodResponses.0.1.notUpdated.singleton.type'));
+        $this->assertSame(['username'], $smuggled->json('methodResponses.0.1.notUpdated.singleton.properties'));
+
+        $this->assertSame($carolBefore, $this->carolSettings());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function carolSettings(): array
+    {
+        return (array) $this->requestAsUsername(OwnershipPrincipals::CAROL, 'POST', '/jmap', [
+            'using' => self::SETTINGS_USING,
+            'methodCalls' => [['UserSettings/get', ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null], 'g']],
+        ])->assertOk()->json('methodResponses.0.1.list.0');
     }
 
     public function test_jmap_session_ignores_a_requested_account(): void
@@ -534,6 +590,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             'POST /notifications/{notificationId}/ack', 'POST /notifications/{notificationId}/local-ack' => $this->runNotificationAck($case),
             self::LOCAL_ACK_BATCH, self::READ_ACK_BATCH => $this->runNotificationAckBatch($case),
             self::QUOTA_GET, self::QUOTA_CHANGES, self::QUOTA_QUERY, self::QUOTA_QUERY_CHANGES => $this->runQuota($case),
+            'JMAP Notification/get', 'JMAP Notification/changes', 'JMAP Notification/query',
+            'JMAP Notification/queryChanges', 'JMAP Notification/set', 'JMAP Notification/localAck' => $this->runNotificationJmap($case),
             'POST /notifications/push/subscriptions' => $this->runPushStore($case),
             'DELETE /notifications/push/subscriptions' => $this->runPushDestroy($case),
             'GET /settings/mcp-grants' => $this->runGrantList($case),
@@ -542,7 +600,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             'DELETE /settings/app-passwords/{appPasswordId}' => $this->runAppPasswordRevoke($case),
             'GET /settings/devices' => $this->runDeviceList($case),
             'DELETE /settings/devices/{deviceId}' => $this->runDeviceRevoke($case),
-            'GET /workspace/state' => $this->runWorkspaceState($case),
             'POST /meetings/rooms' => $this->runMeetingCreate($case),
             'GET /meetings/rooms/{roomId}' => $this->runMeetingShow($case),
             'PATCH /meetings/rooms/{roomId}' => $this->runMeetingPatch($case),
@@ -694,6 +751,120 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             // Another user's id answers exactly like an id that does not exist.
             $this->assertIdenticalAnswer($response, $send(self::UNKNOWN_NOTIFICATION_ID), $case);
         }
+    }
+
+    // ---- Notifications over JMAP ---------------------------------------------
+
+    private function runNotificationJmap(OwnershipCase $case): void
+    {
+        $method = substr($case->operation, strlen('JMAP '));
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = $this->seedNotification($owner);
+
+        if ($case->actor === Actor::Anonymous) {
+            $call = [$method, ['accountId' => OwnershipPrincipals::CAROL] + $this->notificationJmapArgs($method, $id), 'n'];
+            $this->assertRestOutcome($this->jmapAs($case->actor, [$call], self::NOTIFICATION_USING), $case);
+
+            return;
+        }
+
+        if ($case->variant === 'foreign-account') {
+            $send = fn (): TestResponse => $this->jmapAs($case->actor, [[$method, ['accountId' => OwnershipPrincipals::CAROL] + $this->notificationJmapArgs($method, $id), 'n']], self::NOTIFICATION_USING)->assertOk();
+            $response = $this->assertUnchanged(fn () => $this->notificationSnapshot($owner, $id), $send, $case->key());
+            $this->assertJmapMethodError($response, 'accountNotFound', $case);
+            $this->assertStringNotContainsString($id, (string) $response->getContent(), $case->key().': notification id in the answer.');
+
+            return;
+        }
+
+        $self = $this->usernameFor($case->actor);
+        $send = fn (string $target): TestResponse => $this->jmapAs(
+            $case->actor,
+            [[$method, ['accountId' => $self] + $this->notificationJmapArgs($method, $target), 'n']],
+            self::NOTIFICATION_USING,
+        )->assertOk();
+
+        match ($method) {
+            'Notification/get' => $this->assertJmapGetOutcome($send($id), $id, $case),
+            'Notification/set', 'Notification/localAck' => $this->runNotificationJmapWrite($case, $method, $owner, $id, $send),
+            default => $this->runNotificationJmapListing($case, $method, $id, $send($id)),
+        };
+    }
+
+    /**
+     * Arguments that name $id where the method takes ids; the listings start
+     * from state 0, so every row the caller may see comes back.
+     *
+     * @return array<string, mixed>
+     */
+    private function notificationJmapArgs(string $method, string $id): array
+    {
+        return match ($method) {
+            'Notification/get' => ['ids' => [$id]],
+            'Notification/changes' => ['sinceState' => '0'],
+            'Notification/query' => ['calculateTotal' => true],
+            'Notification/queryChanges' => ['sinceQueryState' => '0'],
+            'Notification/set' => ['update' => [$id => ['readAt' => gmdate('Y-m-d\TH:i:s\Z')]]],
+            default => ['ids' => [$id]],
+        };
+    }
+
+    private function runNotificationJmapListing(OwnershipCase $case, string $method, string $id, TestResponse $response): void
+    {
+        $this->assertSame($method, $response->json('methodResponses.0.0'), $case->key().': '.$response->getContent());
+        $args = (array) $response->json('methodResponses.0.1');
+        $seen = match ($method) {
+            'Notification/changes' => [...(array) ($args['created'] ?? []), ...(array) ($args['updated'] ?? []), ...(array) ($args['destroyed'] ?? [])],
+            'Notification/query' => (array) ($args['ids'] ?? []),
+            default => [...array_column((array) ($args['added'] ?? []), 'id'), ...(array) ($args['removed'] ?? [])],
+        };
+        $seen = array_values(array_map('strval', $seen));
+
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($id, $seen, $case->key().': own notification missing.');
+
+            return;
+        }
+        $this->assertIdsAbsent([$id], $seen, $case->key());
+        if ($method === 'Notification/query') {
+            $this->assertSame(count($seen), $args['total'] ?? null, $case->key().': total counts hidden notifications.');
+        }
+    }
+
+    /**
+     * @param  callable(string): TestResponse  $send
+     */
+    private function runNotificationJmapWrite(OwnershipCase $case, string $method, string $owner, string $id, callable $send): void
+    {
+        $read = $method === 'Notification/set';
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $send($id);
+            if ($read) {
+                $this->assertJmapSetOutcome($response, 'update', $id, $case);
+            }
+            $after = $this->notificationSnapshot($owner, $id);
+            $this->assertNotNull($after['localAckedAt'], $case->key().': local delivery not acknowledged.');
+            if ($read) {
+                $this->assertNotNull($after['readAt'], $case->key().': notification not marked read.');
+            } else {
+                $this->assertNull($after['readAt'], $case->key().': local ack marked the notification read.');
+            }
+
+            return;
+        }
+
+        $this->assertNull($this->notificationSnapshot($owner, $id)['localAckedAt'], $case->key().': seeded delivery already acknowledged.');
+        $response = $this->assertUnchanged(fn () => $this->notificationSnapshot($owner, $id), fn () => $send($id), $case->key());
+        if ($read) {
+            $this->assertJmapSetOutcome($response, 'update', $id, $case);
+        }
+        // Another user's id answers exactly like an id that does not exist.
+        $unknown = $send(self::UNKNOWN_NOTIFICATION_ID);
+        $this->assertSame(
+            str_replace($id, self::UNKNOWN_NOTIFICATION_ID, (string) $response->getContent()),
+            (string) $unknown->getContent(),
+            $case->key().': another user\'s id and an unknown id answer differently.',
+        );
     }
 
     // ---- Quotas ---------------------------------------------------------------
@@ -1132,21 +1303,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     }
 
     // ---- Workspace state ------------------------------------------------------
-
-    private function runWorkspaceState(OwnershipCase $case): void
-    {
-        $response = $this->requestAs($case->actor, 'GET', '/workspace/state?username=carol&principal=carol');
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($response, $case);
-
-            return;
-        }
-
-        $response->assertOk();
-        $self = $this->usernameFor($case->actor);
-        $this->assertSame($self, $response->json('username'), $case->key());
-        $this->assertSame($case->actor === Actor::Admin, $response->json('isAdmin'), $case->key());
-    }
 
     // ---- Meetings ---------------------------------------------------------------
 

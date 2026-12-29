@@ -78,7 +78,6 @@ final class SpecConventions
         'GET /admin/storage', // one resource with a per-kind breakdown
         'GET /calendars/working-hours',
         'GET /capabilities',
-        'GET /settings/state',
     ];
 
     /**

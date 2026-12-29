@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Mcp;
 
-use App\Models\AppSetting;
 use App\Services\Settings\SettingKeys;
+use App\Support\WgwSettings;
 use Laravel\Passport\Passport;
 
 /**
@@ -17,7 +17,7 @@ final class McpEnabled
 {
     public function isOn(): bool
     {
-        return (bool) AppSetting::getValue(SettingKeys::MCP_ENABLED, false);
+        return (bool) (WgwSettings::stored()[SettingKeys::MCP_ENABLED] ?? false);
     }
 
     public function revokeAllGrants(): void

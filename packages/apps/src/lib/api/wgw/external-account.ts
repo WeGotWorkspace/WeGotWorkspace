@@ -1,28 +1,28 @@
 /**
  * Whether the signed-in account is external: an invited guest, `origin = guest` (Epic #2840).
  *
- * The answer comes from `origin` in `GET /me` (spec 2840, Identity), never from the username.
+ * The answer comes from `origin` in `UserSettings` (spec 2840, Identity), never from the username.
  * #2841 widens "no offline copy" to a per-resource rule for Project collaborators (federated
  * `fed-` users included); that change belongs here, in this one helper.
  *
  * An external account keeps no offline copy on the device: no Dexie account database, no
  * y-indexeddb rooms (collab runs in memory) and no Drive offline copies. The origin is kept
- * next to the session tokens, so it is known on a reload before `/me` answers again.
+ * next to the session tokens, so it is known on a reload before `UserSettings` answers again.
  */
 export const ACCOUNT_ORIGIN_KEY = "wgw.api.account_origin";
 
-/** `1` when the guest works on a Project (`projectCollaborator` in `GET /me`): that one keeps an offline copy. */
+/** `1` when the guest works on a Project (`projectCollaborator` in `UserSettings`): that one keeps an offline copy. */
 export const PROJECT_COLLABORATOR_KEY = "wgw.api.project_collaborator";
 
 const ACCESS_TOKEN_KEY = "wgw.api.access_token";
 
-/** Set once `GET /me` has answered, or failed, in this page load. */
+/** Set once `UserSettings` has answered, or failed, in this page load. */
 let originSettled = false;
 
 /** The `origin` values that mean "keep nothing on this device". */
 const EXTERNAL_ORIGINS: ReadonlySet<string> = new Set(["guest"]);
 
-/** Stores the account's origin from `GET /me`; anything else than a string forgets it. */
+/** Stores the account's origin from `UserSettings`; anything else than a string forgets it. */
 export function rememberAccountOrigin(origin: unknown): void {
   originSettled = true;
   if (typeof window === "undefined") return;
@@ -37,7 +37,7 @@ export function rememberAccountOrigin(origin: unknown): void {
   }
 }
 
-/** Stores whether the account works on a Project, from `GET /me`. */
+/** Stores whether the account works on a Project, from `UserSettings`. */
 export function rememberProjectCollaborator(flag: unknown): void {
   const wasCollaborator = isProjectCollaboratorStored();
   storeProjectCollaborator(flag);
@@ -50,7 +50,7 @@ export function rememberProjectCollaborator(flag: unknown): void {
 }
 
 function storeProjectCollaborator(flag: unknown): void {
-  // A cached `/me` from before the field existed says nothing: keep what is stored.
+  // A cached answer from before the field existed says nothing: keep what is stored.
   if (typeof window === "undefined" || flag === undefined) return;
   try {
     if (flag === true) window.localStorage.setItem(PROJECT_COLLABORATOR_KEY, "1");
@@ -75,13 +75,13 @@ export function forgetAccountOrigin(keepCollaboratorFlag = false): void {
   originSettled = false;
 }
 
-/** `GET /me` failed: a missing origin now means a local account, so offline members keep their copy. */
+/** The `UserSettings` read failed: a missing origin now means a local account, so offline members keep their copy. */
 export function noteAccountOriginLookupFailed(): void {
   originSettled = true;
 }
 
 /**
- * A session is present and online but `GET /me` has not stored the origin yet (a sign-out left
+ * A session is present and online but `UserSettings` has not stored the origin yet (a sign-out left
  * the previous account's caches behind). Until it does, nothing may be read from those caches or
  * opened as an on-device store: the account could be external.
  */
@@ -122,7 +122,7 @@ export function keepsNoOfflineCopy(): boolean {
 }
 
 /**
- * Wraps a `GET /me` load: an answer stores the origin, and a failure settles it as unknown, so
+ * Wraps a `UserSettings` load: an answer stores the origin, and a failure settles it as unknown, so
  * a missing origin then means a local account (an offline member keeps their copy).
  */
 export async function settleAccountOrigin<
