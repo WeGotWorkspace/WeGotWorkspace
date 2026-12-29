@@ -32,6 +32,12 @@ final class JmapCliHints
         'Mailbox' => ['name' => 'mail mailboxes'],
         'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
+        // urn:wgw:jmap:admin, federation (#3232)
+        'FederationProvider' => ['name' => 'admin federation provider', 'columns' => ['enabled', 'allowedOrigins', 'issuer']],
+        'FederationPartner' => ['name' => 'admin federation partners', 'columns' => ['address', 'status', 'id']],
+        'FederationIdentity' => ['name' => 'admin federation people', 'columns' => ['homeAddress', 'state', 'id']],
+        'FederationInvitation' => ['name' => 'admin federation invitations', 'columns' => ['homeAddress', 'expiresAt', 'id']],
+        'FederationClient' => ['name' => 'admin federation clients', 'columns' => ['name', 'origin', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

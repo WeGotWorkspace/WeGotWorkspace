@@ -5,6 +5,29 @@ declare(strict_types=1);
 namespace App\Services\Jmap;
 
 use App\Exceptions\ApiHttpException;
+use App\Services\Jmap\Admin\Federation\FederationClientChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationClientGetMethod;
+use App\Services\Jmap\Admin\Federation\FederationClientQueryChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationClientQueryMethod;
+use App\Services\Jmap\Admin\Federation\FederationClientSetMethod;
+use App\Services\Jmap\Admin\Federation\FederationIdentityChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationIdentityGetMethod;
+use App\Services\Jmap\Admin\Federation\FederationIdentityQueryChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationIdentityQueryMethod;
+use App\Services\Jmap\Admin\Federation\FederationIdentitySetMethod;
+use App\Services\Jmap\Admin\Federation\FederationInvitationChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationInvitationGetMethod;
+use App\Services\Jmap\Admin\Federation\FederationInvitationQueryChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationInvitationQueryMethod;
+use App\Services\Jmap\Admin\Federation\FederationInvitationSetMethod;
+use App\Services\Jmap\Admin\Federation\FederationPartnerChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationPartnerGetMethod;
+use App\Services\Jmap\Admin\Federation\FederationPartnerQueryChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationPartnerQueryMethod;
+use App\Services\Jmap\Admin\Federation\FederationPartnerSetMethod;
+use App\Services\Jmap\Admin\Federation\FederationProviderChangesMethod;
+use App\Services\Jmap\Admin\Federation\FederationProviderGetMethod;
+use App\Services\Jmap\Admin\Federation\FederationProviderSetMethod;
 use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
@@ -214,6 +237,30 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:admin (organization admin only): federation (#3232)
+        FederationProviderGetMethod::class,
+        FederationProviderChangesMethod::class,
+        FederationProviderSetMethod::class,
+        FederationPartnerGetMethod::class,
+        FederationPartnerChangesMethod::class,
+        FederationPartnerQueryMethod::class,
+        FederationPartnerQueryChangesMethod::class,
+        FederationPartnerSetMethod::class,
+        FederationIdentityGetMethod::class,
+        FederationIdentityChangesMethod::class,
+        FederationIdentityQueryMethod::class,
+        FederationIdentityQueryChangesMethod::class,
+        FederationIdentitySetMethod::class,
+        FederationInvitationGetMethod::class,
+        FederationInvitationChangesMethod::class,
+        FederationInvitationQueryMethod::class,
+        FederationInvitationQueryChangesMethod::class,
+        FederationInvitationSetMethod::class,
+        FederationClientGetMethod::class,
+        FederationClientChangesMethod::class,
+        FederationClientQueryMethod::class,
+        FederationClientQueryChangesMethod::class,
+        FederationClientSetMethod::class,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */

@@ -126,6 +126,12 @@ final class JmapCapabilities
     public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
 
     /**
+     * Vendor admin capability (Epic #3216): the organization admin's settings and lists. Only an
+     * admin's Session has it; for anyone else `using` refuses it (ExternalUserGate::excludedJmapCapabilities).
+     */
+    public const ADMIN = 'urn:wgw:jmap:admin';
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature

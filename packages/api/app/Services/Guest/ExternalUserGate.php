@@ -6,6 +6,7 @@ namespace App\Services\Guest;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\User;
+use App\Services\Jmap\Admin\AdminAccess;
 use App\Services\Jmap\JmapCapabilities;
 
 /**
@@ -72,6 +73,12 @@ final class ExternalUserGate
     /** @return list<string> */
     public function excludedJmapCapabilities(string $username): array
     {
-        return $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
+        $excluded = $this->isExternal($username) ? self::EXCLUDED_JMAP_CAPABILITIES : [];
+        // urn:wgw:jmap:admin is in an organization admin's Session only (Epic #3216).
+        if (! app(AdminAccess::class)->isAdmin($username)) {
+            $excluded[] = JmapCapabilities::ADMIN;
+        }
+
+        return $excluded;
     }
 }

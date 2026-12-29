@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Jmap\Push\Sources;
+
+use App\Services\Jmap\Admin\AdminStates;
+use App\Services\Jmap\Admin\Federation\FederationProviderType;
+
+/** FederationProvider (#3232): see {@see AdminPushSource}. */
+final class FederationProviderPushSource extends AdminPushSource
+{
+    public function __construct(FederationProviderType $type, AdminStates $states)
+    {
+        parent::__construct($type, $states);
+    }
+
+    public function name(): string
+    {
+        return 'federationprovider';
+    }
+
+    public function stateSource(): string
+    {
+        return 'a digest of the provider switch, its allowed origins and the issuer';
+    }
+
+    public function note(): string
+    {
+        return 'the federation provider settings (admin only); the client reads them again';
+    }
+}

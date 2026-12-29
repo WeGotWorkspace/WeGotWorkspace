@@ -53,6 +53,12 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
         'rtcrooms' => JmapPushRtcRoomStateTest::class,
         'meetcalls' => JmapPushMeetCallStateTest::class,
         'teamavailability' => JmapPushTeamAvailabilityStateTest::class,
+        // Admin only (#3232): written to through the admin's own fixtures.
+        'federationprovider' => JmapPushAdminFederationStateTest::class,
+        'federationpartners' => JmapPushAdminFederationStateTest::class,
+        'federationidentities' => JmapPushAdminFederationStateTest::class,
+        'federationinvitations' => JmapPushAdminFederationStateTest::class,
+        'federationclients' => JmapPushAdminFederationStateTest::class,
     ];
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
