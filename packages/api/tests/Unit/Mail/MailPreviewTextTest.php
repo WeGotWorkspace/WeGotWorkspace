@@ -66,6 +66,16 @@ final class MailPreviewTextTest extends TestCase
         self::assertSame('Hoi {naam}, welkom', HtmlText::preview('Hoi {naam}, welkom'));
     }
 
+    public function test_comments_at_rules_arrows_and_colon_braces_in_ordinary_words_stay(): void
+    {
+        self::assertSame('Hello {name: Ada}, welcome', HtmlText::preview('Hello {name: Ada}, welcome'));
+        self::assertSame('see /* note */ here', HtmlText::preview('see /* note */ here'));
+        self::assertSame('Files under src/* are built', HtmlText::preview('Files under src/* are built'));
+        self::assertSame('Use @media for responsive layout', HtmlText::preview('Use @media for responsive layout'));
+        self::assertSame('Go from A --> B then stop', HtmlText::preview('Go from A --> B then stop'));
+        self::assertSame('Go from A --> B then stop', HtmlText::toText('<p>Go from A --> B then stop</p>'));
+    }
+
     public function test_a_single_part_quoted_printable_body_is_decoded(): void
     {
         $head = "<p>Je boodschappen komen eraan!=\r\n Bekijk =E2=80=8C je bestelling.</p>";

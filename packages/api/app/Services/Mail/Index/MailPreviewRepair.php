@@ -8,6 +8,7 @@ use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Models\MailMessage;
 use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapException;
 use App\Services\Mail\Sync\MailFreshness;
 
 /**
@@ -79,7 +80,16 @@ final class MailPreviewRepair
                     break;
                 }
                 if (! $selected) {
-                    $client->select($mailbox->imap_name, true);
+                    try {
+                        $client->select($mailbox->imap_name, true);
+                    } catch (ImapException $exception) {
+                        if ($exception->errorCode !== ImapException::FOLDER_MISSING) {
+                            throw $exception;
+                        }
+                        // Listed but refused (or gone): an empty line, so the rows stop counting as pending.
+                        MailMessage::query()->where('mailbox_id', $mailbox->id)->whereNull('preview')->update(['preview' => '']);
+                        break;
+                    }
                     $selected = true;
                 }
                 $this->remake($account, $client, $rows->keyBy('uid')->all());
@@ -106,11 +116,12 @@ final class MailPreviewRepair
     public function repair(MailAccount $account): int
     {
         $marked = $this->markSuspects($account->id);
-        $this->freshness->withLock($account, true, function (MailAccount $fresh, ImapClient $client): void {
+        $ran = $this->freshness->withLock($account, true, function (MailAccount $fresh, ImapClient $client): void {
             $this->fill($fresh, $client);
         });
 
-        return $marked;
+        // Account busy or not OK: the rows stay marked, the fetcher makes them again later.
+        return $ran ? $marked : 0;
     }
 
     /** @param  array<int, MailMessage>  $byUid */
