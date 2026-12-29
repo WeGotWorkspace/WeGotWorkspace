@@ -11,7 +11,7 @@ use App\Services\Guest\GuestDocumentInvites;
 use App\Services\Jmap\FileShares\FileShareState;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapSetErrors;
-use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
+use App\Services\Jmap\Methods\Concerns\RunsFileShareSet;
 
 /**
  * FileShare/set (#3223), replacing `POST`, `PATCH` and `DELETE /files/shares[/{id}]`. Every
@@ -30,7 +30,7 @@ use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
  */
 final class FileShareSetMethod implements JmapMethodInterface
 {
-    use ValidatesSetArguments;
+    use RunsFileShareSet;
 
     private const CREATE_PROPERTIES = ['path', 'kind', 'defaultAccess', 'expiresAt', 'password', 'shareWith'];
 
@@ -60,69 +60,20 @@ final class FileShareSetMethod implements JmapMethodInterface
 
     public function handle(string $username, array $args): array
     {
-        $old = $this->state->current($username);
-        $this->guardIfInState($args, $old->state);
-        [$create, $update, $destroy] = $this->setOperations($args);
-
-        $created = [];
-        $notCreated = [];
-        foreach ($create as $creationId => $payload) {
-            try {
-                $created[(string) $creationId] = $this->ownerView($this->shares->createShare($username, self::createInput($payload)));
-            } catch (ApiHttpException $e) {
-                $notCreated[(string) $creationId] = self::setError($e);
-            } catch (\Throwable $e) {
-                $notCreated[(string) $creationId] = JmapSetErrors::serverFail($e);
-            }
-        }
-
-        $updated = [];
-        $notUpdated = [];
-        foreach ($update as $shareId => $patch) {
-            $shareId = (string) $shareId;
-            try {
+        return $this->runFileShareSet(
+            $username,
+            $args,
+            create: fn (mixed $payload): array => $this->ownerView($this->shares->createShare($username, self::createInput($payload))),
+            update: function (string $shareId, mixed $patch) use ($username): array {
                 $this->assertNotSharee($username, $shareId);
-                $input = $this->updateInput($username, $shareId, $patch);
-                $updated[$shareId] = $this->ownerView($this->shares->updateShare($username, $shareId, $input));
-            } catch (ApiHttpException $e) {
-                $notUpdated[$shareId] = self::setError($e);
-            } catch (\Throwable $e) {
-                $notUpdated[$shareId] = JmapSetErrors::serverFail($e);
-            }
-        }
 
-        $destroyed = [];
-        $notDestroyed = [];
-        foreach ($destroy as $shareId) {
-            if (! is_string($shareId) || $shareId === '') {
-                continue;
-            }
-            try {
+                return $this->ownerView($this->shares->updateShare($username, $shareId, $this->updateInput($username, $shareId, $patch)));
+            },
+            destroy: function (string $shareId) use ($username): void {
                 $this->assertNotSharee($username, $shareId);
                 $this->shares->revokeShare($username, $shareId);
-                $destroyed[] = $shareId;
-            } catch (ApiHttpException $e) {
-                $notDestroyed[$shareId] = self::setError($e);
-            } catch (\Throwable $e) {
-                $notDestroyed[$shareId] = JmapSetErrors::serverFail($e);
-            }
-        }
-
-        $new = $this->state->fresh($username);
-        $this->state->remember($username, $old);
-        $this->state->remember($username, $new);
-
-        return [
-            'accountId' => $username,
-            'oldState' => $old->state,
-            'newState' => $new->state,
-            'created' => $created === [] ? null : $created,
-            'updated' => $updated === [] ? null : $updated,
-            'destroyed' => $destroyed === [] ? null : $destroyed,
-            'notCreated' => $notCreated === [] ? null : $notCreated,
-            'notUpdated' => $notUpdated === [] ? null : $notUpdated,
-            'notDestroyed' => $notDestroyed === [] ? null : $notDestroyed,
-        ];
+            },
+        );
     }
 
     /**

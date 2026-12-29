@@ -11,8 +11,7 @@ use App\Services\Drive\DriveShareShareeCheck;
 use App\Services\Guest\GuestDocumentInvites;
 use App\Services\Jmap\FileShares\FileShareState;
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\JmapSetErrors;
-use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
+use App\Services\Jmap\Methods\Concerns\RunsFileShareSet;
 
 /**
  * FileShareInvite/set (#3223): email invitations to a share for people from outside,
@@ -32,7 +31,7 @@ use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
  */
 final class FileShareInviteSetMethod implements JmapMethodInterface
 {
-    use ValidatesSetArguments;
+    use RunsFileShareSet;
 
     public function __construct(
         private readonly GuestDocumentInvites $invites,
@@ -58,70 +57,20 @@ final class FileShareInviteSetMethod implements JmapMethodInterface
 
     public function handle(string $username, array $args): array
     {
-        $old = $this->state->current($username);
-        $this->guardIfInState($args, $old->state);
-        [$create, $update, $destroy] = $this->setOperations($args);
-
-        $created = [];
-        $notCreated = [];
-        foreach ($create as $creationId => $payload) {
-            try {
-                $created[(string) $creationId] = $this->create($username, $payload);
-            } catch (ApiHttpException $e) {
-                $notCreated[(string) $creationId] = FileShareSetMethod::setError($e);
-            } catch (\Throwable $e) {
-                $notCreated[(string) $creationId] = JmapSetErrors::serverFail($e);
-            }
-        }
-
-        $updated = [];
-        $notUpdated = [];
-        foreach ($update as $inviteId => $patch) {
-            $inviteId = (string) $inviteId;
-            try {
+        return $this->runFileShareSet(
+            $username,
+            $args,
+            create: fn (mixed $payload): array => $this->create($username, $payload),
+            update: function (string $inviteId, mixed $patch) use ($username): array {
                 if (! is_array($patch) || array_keys($patch) !== ['resend'] || $patch['resend'] !== true) {
                     throw new ApiHttpException(400, 'The only change to an invitation is {"resend": true}.', 'invalidProperties', invalidProperties: array_map('strval', array_keys(is_array($patch) ? $patch : [])));
                 }
                 $shareId = $this->managedShareOf($username, $inviteId);
-                $updated[$inviteId] = ['shareId' => $shareId, ...$this->invites->resend($username, $shareId, $inviteId)];
-            } catch (ApiHttpException $e) {
-                $notUpdated[$inviteId] = FileShareSetMethod::setError($e);
-            } catch (\Throwable $e) {
-                $notUpdated[$inviteId] = JmapSetErrors::serverFail($e);
-            }
-        }
 
-        $destroyed = [];
-        $notDestroyed = [];
-        foreach ($destroy as $inviteId) {
-            if (! is_string($inviteId) || $inviteId === '') {
-                continue;
-            }
-            try {
-                $this->shares->revokeInvite($username, $this->managedShareOf($username, $inviteId), $inviteId);
-                $destroyed[] = $inviteId;
-            } catch (ApiHttpException $e) {
-                $notDestroyed[$inviteId] = FileShareSetMethod::setError($e);
-            } catch (\Throwable $e) {
-                $notDestroyed[$inviteId] = JmapSetErrors::serverFail($e);
-            }
-        }
-
-        $new = $this->state->fresh($username);
-        $this->state->remember($username, $old);
-        $this->state->remember($username, $new);
-
-        return [
-            'accountId' => $username,
-            'oldState' => $old->state,
-            'newState' => $new->state,
-            'created' => $created === [] ? null : $created,
-            'updated' => $updated === [] ? null : $updated,
-            'destroyed' => $destroyed === [] ? null : $destroyed,
-            'notCreated' => $notCreated === [] ? null : $notCreated,
-            'notUpdated' => $notUpdated === [] ? null : $notUpdated,
-            'notDestroyed' => $notDestroyed === [] ? null : $notDestroyed,
-        ];
+                return ['shareId' => $shareId, ...$this->invites->resend($username, $shareId, $inviteId)];
+            },
+            destroy: fn (string $inviteId) => $this->shares->revokeInvite($username, $this->managedShareOf($username, $inviteId), $inviteId),
+        );
     }
 
     /**
