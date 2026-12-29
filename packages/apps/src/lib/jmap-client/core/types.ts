@@ -24,6 +24,8 @@ export const AVAILABILITY_CAPABILITY = "urn:wgw:jmap:availability";
  * RFC 8621 Mailbox objects. Becomes `urn:ietf:params:jmap:mail` once Email exists.
  */
 export const MAIL_CAPABILITY = "urn:wgw:jmap:mail";
+/** Vendor suite-wide notification inbox (the bell). */
+export const NOTIFICATIONS_CAPABILITY = "urn:wgw:jmap:notifications";
 /** RFC 9404 Blob/upload and Blob/get. */
 export const BLOB_CAPABILITY = "urn:ietf:params:jmap:blob";
 /** WGW extension (#1500): assemble one blob from parts in bounded steps. */
@@ -41,6 +43,8 @@ export const FILENODE_SHARE_FLAGS_CAPABILITY =
   "https://wegotworkspace.org/jmap/filenode-share-flags";
 /** RFC 9425 Quota/get: one Drive quota per writable root (#1500). */
 export const QUOTA_CAPABILITY = "urn:ietf:params:jmap:quota";
+/** Vendor (#3221): the caller's own `UserSettings` singleton (profile and account settings). */
+export const SETTINGS_CAPABILITY = "urn:wgw:jmap:settings";
 
 export type JmapAccount = {
   name: string;

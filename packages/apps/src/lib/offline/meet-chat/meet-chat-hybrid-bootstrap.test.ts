@@ -72,12 +72,12 @@ vi.mock("@/lib/api/wgw/meet-chat-directory", () => ({
 }));
 
 vi.mock("@/lib/offline/meet-chat/meet-chat-inbound-sync", () => ({
-  syncMeetChatInboundFromRest: vi.fn(),
+  syncMeetChatInbound: vi.fn(),
 }));
 
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
-import { syncMeetChatInboundFromRest } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
+import { syncMeetChatInbound } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import {
   fetchMeetChatHybridBootstrap,
   meetChatBootstrapFromCached,
@@ -110,11 +110,11 @@ describe("fetchMeetChatHybridBootstrap directory", () => {
     ]);
 
     vi.mocked(fetchMeetChatDirectory).mockReturnValue(neverResolves());
-    vi.mocked(syncMeetChatInboundFromRest).mockReturnValue(neverResolves());
+    vi.mocked(syncMeetChatInbound).mockReturnValue(neverResolves());
 
     const result = await fetchMeetChatHybridBootstrap();
 
-    expect(syncMeetChatInboundFromRest).not.toHaveBeenCalled();
+    expect(syncMeetChatInbound).not.toHaveBeenCalled();
     expect(result.data.channels?.map((row) => row.id)).toEqual(["chat-general"]);
     expect(result.data.directory?.map((row) => row.id)).toEqual(["bob", "carol"]);
     expect(result.data.groups).toEqual([{ slug: "editorial", displayName: "Editorial" }]);
@@ -128,11 +128,11 @@ describe("fetchMeetChatHybridBootstrap directory", () => {
       directory: cachedDirectory,
       groups: [{ slug: "studio", displayName: "Studio" }],
     });
-    vi.mocked(syncMeetChatInboundFromRest).mockReturnValue(neverResolves());
+    vi.mocked(syncMeetChatInbound).mockReturnValue(neverResolves());
 
     const result = await fetchMeetChatHybridBootstrap();
 
-    expect(syncMeetChatInboundFromRest).not.toHaveBeenCalled();
+    expect(syncMeetChatInbound).not.toHaveBeenCalled();
     expect(result.data.directory?.map((row) => row.id)).toEqual(["bob", "carol"]);
     expect(result.data.groups).toEqual([{ slug: "studio", displayName: "Studio" }]);
     expect(await readMeetChatBootstrapFromCache(username)).toMatchObject({

@@ -7,7 +7,7 @@ export type NotificationCarrier = (ids: string[]) => Promise<boolean>;
  * A surface the user is looking at, such as an open Meet channel or Docs file
  * (#2986). Unread rows it matches are read the moment they arrive: they never
  * reach the tray or the local-ack. With `carry` they go with that surface's
- * own request (the Meet read-marker post) instead of `POST /notifications/ack`.
+ * own request (the Meet read-marker post) instead of `Notification/set`.
  */
 export type NotificationConsumer = {
   /** False while the surface is hidden or not caught up. */

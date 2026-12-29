@@ -115,24 +115,5 @@
         "format": "date-time"
       }
     }
-  },
-  "WorkspaceStateResponse": {
-    "type": "object",
-    "required": ["username", "isAdmin", "availability"],
-    "properties": {
-      "username": {
-        "type": "string"
-      },
-      "isAdmin": {
-        "type": "boolean"
-      },
-      "availability": {
-        "type": "object",
-        "description": "Which apps are on for this workspace.",
-        "additionalProperties": {
-          "type": "boolean"
-        }
-      }
-    }
   }
 }

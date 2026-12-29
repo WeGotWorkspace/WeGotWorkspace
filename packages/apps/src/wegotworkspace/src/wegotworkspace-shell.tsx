@@ -5,6 +5,7 @@ import {
   type FilePreviewMarkdownRendererProps,
 } from "@/lib/file-preview/file-preview-markdown-renderer";
 import { useReportRouteToPushHub } from "@/lib/api/wgw/use-jmap-state-change";
+import { UserSettingsSync } from "@/lib/account/user-settings-sync";
 import { ProjectsSync } from "@/lib/projects/projects-sync";
 import { MeetCallMiniPlayer } from "@/meet-core/src/meet-call-mini-player";
 import { MeetKnockChime } from "@/meet-core/src/meet-knock-chime";
@@ -60,6 +61,7 @@ export function WeGotWorkspaceShell() {
               <HeadContent />
               <PushHubRouteReporter />
               <ProjectsSync />
+              <UserSettingsSync />
               <Outlet />
               {/* Active-call card outside /meet; renders nothing without the suite call store. */}
               <MeetCallMiniPlayer />

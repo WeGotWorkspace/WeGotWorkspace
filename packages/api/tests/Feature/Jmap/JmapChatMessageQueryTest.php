@@ -61,6 +61,30 @@ final class JmapChatMessageQueryTest extends WgwDatabaseTestCase
         $this->assertSame($state, $queryState);
     }
 
+    /**
+     * RFC 8620 §5.5: a negative position counts from the end, so the client reads a
+     * channel's newest window first and its get follows by result reference (#3218).
+     */
+    public function test_negative_position_reads_the_newest_window(): void
+    {
+        $channelId = $this->createChannel('alice', 'Window');
+        $seeded = $this->seedMessages('alice', $channelId, 5);
+
+        $response = $this->jmap('alice', [
+            ['ChatMessage/query', ['accountId' => 'alice', 'filter' => ['inChannel' => $channelId], 'position' => -2, 'limit' => 2], 'q'],
+            ['ChatMessage/get', ['accountId' => 'alice', '#ids' => ['resultOf' => 'q', 'name' => 'ChatMessage/query', 'path' => '/ids']], 'g'],
+            ['ChatMessage/query', ['accountId' => 'alice', 'filter' => ['inChannel' => $channelId], 'position' => -50, 'limit' => 3], 'all'],
+        ])->assertOk();
+
+        $this->assertSame(array_slice($seeded, 3), $response->json('methodResponses.0.1.ids'));
+        $this->assertSame(3, $response->json('methodResponses.0.1.position'));
+        $this->assertSame(5, $response->json('methodResponses.0.1.total'));
+        $this->assertSame(array_slice($seeded, 3), array_column($response->json('methodResponses.1.1.list'), 'id'));
+        // Further back than the first id: the window starts at the first id.
+        $this->assertSame(0, $response->json('methodResponses.2.1.position'));
+        $this->assertSame(array_slice($seeded, 0, 3), $response->json('methodResponses.2.1.ids'));
+    }
+
     public function test_scoped_like_chat_message_get_with_channel_filter(): void
     {
         $team = $this->createChannel('alice', 'Team');
