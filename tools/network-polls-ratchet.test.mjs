@@ -230,6 +230,10 @@ const ALLOWED = {
     "no-network",
     "no network: lock fallback timer",
   ],
+  "lib/offline/core/sw-shell-fill-message.ts::setInterval": [
+    "no-network",
+    "no network: a message to the service worker once a minute that keeps the one-time background fill of app code going (#3275); the fill paces itself (SHELL_FILL_PACE, at most 12 a minute) and the timer stops once the worker reports done",
+  ],
   "lib/rtc/session/push-heartbeat-peers.ts::setInterval": [
     "no-network",
     "no network: rewrites this tab's push-heartbeat peers in localStorage every 20 s",
