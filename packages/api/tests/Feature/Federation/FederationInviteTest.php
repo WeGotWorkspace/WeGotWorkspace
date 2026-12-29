@@ -274,6 +274,20 @@ final class FederationInviteTest extends WgwDatabaseTestCase
         $this->acceptance()->accept($this->partner, (string) $reissued['token'], 'sub-1', 'anna', 'Anna');
     }
 
+    public function test_a_refused_reissue_keeps_the_old_teams(): void
+    {
+        $this->seedWgwGroup('principals/groups/design', 'Design');
+        $token = $this->adminBearerToken();
+        $created = $this->adminCreate($token, self::INVITATION, ['partnerId' => (string) $this->partner->id, 'homeUsername' => 'anna']);
+        $id = (string) $created['id'];
+        $this->app->make(PartnerService::class)->suspend($this->partner->id);
+
+        $refused = $this->adminUpdateRefused($token, self::INVITATION, $id, ['teams' => ['design'], 'reissue' => true]);
+        $this->assertSame('partner_not_approved', $refused['code']);
+        $invite = FederationInvite::query()->findOrFail((int) $id);
+        $this->assertSame([], json_decode((string) $invite->team_slugs, true), 'the Teams change is rolled back');
+    }
+
     public function test_revoke_and_closed_invitations(): void
     {
         $token = $this->adminBearerToken();

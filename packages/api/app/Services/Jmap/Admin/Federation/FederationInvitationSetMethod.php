@@ -12,6 +12,7 @@ use App\Services\Federation\Host\PartnerService;
 use App\Services\Jmap\Admin\AdminAccess;
 use App\Services\Jmap\Admin\AdminSetMethod;
 use App\Services\Jmap\Admin\AdminStates;
+use Illuminate\Support\Facades\DB;
 
 /**
  * FederationInvitation/set (#3232). The admin copies the link and passes it on (Epic #2569, Q7).
@@ -67,13 +68,18 @@ final class FederationInvitationSetMethod extends AdminSetMethod
         if ($reissue !== true && $reissue !== false) {
             throw new ApiHttpException(400, 'reissue is true or left out.', 'bad_request', ['reissue']);
         }
-        if (array_key_exists('teams', $patch)) {
-            $this->invites->updateTeams($inviteId, self::teams($patch['teams']));
-        }
-        if (! $reissue) {
+        // One update is all or nothing (RFC 8620 §5.3): a refused reissue keeps the old Teams.
+        $created = DB::connection('wgw')->transaction(function () use ($patch, $inviteId, $reissue): ?array {
+            if (array_key_exists('teams', $patch)) {
+                $this->invites->updateTeams($inviteId, self::teams($patch['teams']));
+            }
+
+            return $reissue ? $this->invites->reissue($inviteId) : null;
+        });
+        if ($created === null) {
             return [];
         }
-        $created = $this->withLink($this->invites->reissue($inviteId));
+        $created = $this->withLink($created);
 
         return ['expiresAt' => $created['expiresAt'], 'token' => $created['token'], 'link' => $created['link']];
     }
