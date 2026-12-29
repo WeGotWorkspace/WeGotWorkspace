@@ -280,7 +280,7 @@ export type AccountReads = {
   /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
   projects: SharedAccountRead;
   /**
-   * `GET /calendars/scheduling/invitees`: the people the caller can invite or share with.
+   * `CalendarInvitee/get` (#3228): the people the caller can invite or share with.
    * Kept for seconds only (`INVITEES_READ_MAX_AGE_MS`): apps that open together read it once.
    */
   invitees: SharedAccountRead;
@@ -297,6 +297,8 @@ export function createAccountReads(deps: {
   fetch: (path: string) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;
   identity: () => string | null;
+  /** The invitee directory over JMAP, shaped `{list, canSubmitEmail}` (default: `CalendarInvitee/get`). */
+  loadInvitees?: () => Promise<AccountRead>;
 }): AccountReads {
   const load = (path: string) => async (): Promise<AccountRead> => {
     const res = await deps.fetch(path);
@@ -328,7 +330,10 @@ export function createAccountReads(deps: {
   });
   const invitees = createSharedAccountRead({
     name: "scheduling-invitees",
-    load: load("/calendars/scheduling/invitees"),
+    // Loaded on first use: the JMAP transport imports the HTTP client, which builds these reads.
+    load:
+      deps.loadInvitees ??
+      (async () => (await import("@/lib/api/wgw/calendar-scheduling")).readInviteesOverJmap()),
     identity: deps.identity,
     maxAgeMs: INVITEES_READ_MAX_AGE_MS,
   });

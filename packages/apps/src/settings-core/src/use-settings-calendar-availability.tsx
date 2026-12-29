@@ -49,6 +49,7 @@ export function useSettingsCalendarAvailability(
     savedTopic: calendarAvailabilitySavedTopic,
     savedMessage: { type: "calendar-availability-saved" },
     labels,
+    liveSource: "CalendarSettings",
     onSaved: (saved, before) => {
       if (saved.enabled !== before.enabled) {
         showSuccess(saved.enabled ? labels.sharingOn : labels.sharingOff);

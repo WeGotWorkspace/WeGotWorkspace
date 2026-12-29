@@ -111,9 +111,10 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
-  // An invitation is personal: the server names the invitees (`X-Wgw-Notified`).
+  // An invitation is personal: the server names the invitees (`X-Wgw-Notified`). The inbox has
+  // its own type since #3228; its state also moves when the invitee's event copy does.
   CalendarInvitations: {
-    pushTypes: ["CalendarEvent"],
+    pushTypes: ["CalendarSchedulingNotification"],
     coalesce: { minGapMs: 0 },
     tier0: { kind: "none" },
   },
@@ -148,6 +149,12 @@ const LIVE_PULL_SOURCES = {
     pushTypes: ["Project"],
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
+  },
+  // Personal calendar settings (#3228): only the owner writes them, so no room hears of it.
+  CalendarSettings: {
+    pushTypes: ["WorkingHours", "AvailabilitySettings", "CalendarReplyMailbox"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
   },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 

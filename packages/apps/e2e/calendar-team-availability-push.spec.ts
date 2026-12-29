@@ -1,6 +1,7 @@
 import { expect, test } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, sleep, TEAMMATE } from "./helpers/live-matrix";
+import { saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 /** A far-future week no other spec uses (the teammate shares one calendar across specs), so install seeds, the prefetch window and their events stay out of it. */
 const WEEK = "2034-02-15";
@@ -92,9 +93,7 @@ test("a colleague's new appointment shows up in an untouched Calendar tab on pus
   for (const user of [OWNER, TEAMMATE]) {
     await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
   }
-  expect((await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: true })).status).toBe(
-    200,
-  );
+  await saveCalendarSetting("AvailabilitySettings", { enabled: true }, TEAMMATE);
   const context = await openUser(browser, OWNER);
   let eventId: string | null = null;
   try {
@@ -139,7 +138,7 @@ test("a colleague's new appointment shows up in an untouched Calendar tab on pus
     console.log(`availability bell: block after ${seenAfter} ms, pulls ${pulls.length}`);
   } finally {
     if (eventId) await destroyTeammateEvent(eventId);
-    await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: false });
+    await saveCalendarSetting("AvailabilitySettings", { enabled: false }, TEAMMATE);
     await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
     await context.close();
   }

@@ -187,7 +187,7 @@ describe("useCalendarInvitations", () => {
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes invitations when a CalendarEvent state is pushed, with no timer behind it", async () => {
+  it("refreshes invitations when the inbox state is pushed, with no timer behind it", async () => {
     vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
     const operations = operationsWithList(listSchedulingNotifications);
@@ -198,9 +198,9 @@ describe("useCalendarInvitations", () => {
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
 
     const [types, onChange] = vi.mocked(useJmapStateChange).mock.calls.at(-1)!;
-    expect(types).toEqual(["CalendarEvent"]);
+    expect(types).toEqual(["CalendarSchedulingNotification"]);
     await act(async () => {
-      await onChange({ CalendarEvent: "s2" }, "acc");
+      await onChange({ CalendarSchedulingNotification: "s2" }, "acc");
     });
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(2);
   });
@@ -218,7 +218,7 @@ describe("useCalendarInvitations", () => {
     const [, onChange] = vi.mocked(useJmapStateChange).mock.calls.at(-1)!;
     let confirmed: unknown;
     await act(async () => {
-      confirmed = await onChange({ CalendarEvent: "s2" }, "acc");
+      confirmed = await onChange({ CalendarSchedulingNotification: "s2" }, "acc");
     });
     expect(confirmed).toBe(false);
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
@@ -240,7 +240,7 @@ describe("useCalendarInvitations", () => {
     const [, onChange] = vi.mocked(useJmapStateChange).mock.calls.at(-1)!;
     let confirmed: unknown;
     await act(async () => {
-      confirmed = await onChange({ CalendarEvent: "s2" }, "acc");
+      confirmed = await onChange({ CalendarSchedulingNotification: "s2" }, "acc");
     });
     expect(confirmed).toBe(false);
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(2);
@@ -257,7 +257,7 @@ describe("useCalendarInvitations", () => {
     const [, onChange] = vi.mocked(useJmapStateChange).mock.calls.at(-1)!;
     let confirmed: unknown = "unset";
     await act(async () => {
-      confirmed = await onChange({ CalendarEvent: "s2" }, "acc");
+      confirmed = await onChange({ CalendarSchedulingNotification: "s2" }, "acc");
     });
     expect(confirmed).toBeUndefined();
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
