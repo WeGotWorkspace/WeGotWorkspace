@@ -96,16 +96,19 @@ export function isShellUrl(url: string, shellFiles: ReadonlySet<string>): boolea
   return shellFiles.has(path) || SHELL_DIRECTORIES.some((dir) => path.startsWith(dir));
 }
 
-/** Workbox `manifestTransforms` step: flag shell entries, shell first. */
+/**
+ * Workbox `manifestTransforms` step: flag shell entries, shell first.
+ *
+ * Without an app bundle (`shellFiles` null) it changes nothing: `vite.config.ts`
+ * is also the base of builds that have no `index.html`, such as
+ * `storybook build`, and the dev worker has an empty precache. A worker with no
+ * entry flagged installs its whole precache, as before #3275 (see `src/sw.ts`).
+ */
 export function markShellEntries(
   entries: ManifestEntry[],
   shellFiles: ReadonlySet<string> | null,
 ): ManifestEntry[] {
-  // The dev worker has an empty precache and no app bundle.
-  if (entries.length === 0) return [];
-  if (!shellFiles) {
-    throw new Error("sw-shell-entries: the app bundle was not seen, so the shell is unknown");
-  }
+  if (!shellFiles) return entries;
   const marked = entries.map((entry) =>
     isShellUrl(entry.url, shellFiles) ? { ...entry, shell: true } : entry,
   );

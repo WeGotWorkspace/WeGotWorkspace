@@ -61,13 +61,15 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
 // network and cached on first use, and the background fill below fetches the
 // rest at a calm pace. `precache` knows the whole manifest: it maps URLs to
 // keys, serves navigations, and on activate deletes every key this version does
-// not list, as before. `shellInstall` lists only the shell and only installs.
+// not list, as before. `shellInstall` lists only the shell and only installs;
+// a build that flags nothing (Storybook) installs everything, as before #3275.
 // Workbox injects the manifest at the one place that names it.
 const manifest = self.__WB_MANIFEST;
 const precache = new PrecacheController();
 precache.addToCacheList(manifest);
+const shellEntries = manifest.filter((entry) => entry.shell);
 const shellInstall = new PrecacheController();
-shellInstall.addToCacheList(manifest.filter((entry) => entry.shell));
+shellInstall.addToCacheList(shellEntries.length > 0 ? shellEntries : manifest);
 self.addEventListener("install", (event) => {
   void shellInstall.install(event);
 });
