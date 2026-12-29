@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type {
   JmapCalendar,
   JmapCalendarEvent,
@@ -121,6 +121,8 @@ export class MockJmapServer {
   #idCounter = 0;
   #sessionState = "session-1";
 
+  /** Advertised as `maxCallsInRequest`, as the WGW server does (32). */
+  maxCallsInRequest = 32;
   /** Number of POST requests handled; useful for asserting batching behavior. */
   requestCount = 0;
   /** When set, the next CalendarEvent/set update/create is rejected with this SetError. */
@@ -213,7 +215,10 @@ export class MockJmapServer {
   session(): JmapSession {
     return {
       capabilities: {
-        [CORE_CAPABILITY]: { maxObjectsInGet: MAX_OBJECTS_IN_GET },
+        [CORE_CAPABILITY]: {
+          maxObjectsInGet: MAX_OBJECTS_IN_GET,
+          maxCallsInRequest: this.maxCallsInRequest,
+        },
         [CALENDARS_CAPABILITY]: {},
         [CONTACTS_CAPABILITY]: {},
         [NOTES_CAPABILITY]: {},
@@ -464,11 +469,13 @@ export class MockJmapServer {
       throw new MethodError("unsupportedFilter");
     }
     if (Array.isArray(args.sort) && args.sort.length > 0) throw new MethodError("unsupportedSort");
-    const position = (args.position as number | undefined) ?? 0;
+    const asked = (args.position as number | undefined) ?? 0;
     const limit = args.limit as number | undefined;
     const ids = [...this.#store(type).values()]
       .filter((record) => !(filterName in filter) || matches(record, filter[filterName]))
       .map((record) => record.id);
+    // RFC 8620 §5.5: a negative position counts from the end, clamped to the first id.
+    const position = asked < 0 ? Math.max(0, ids.length + asked) : asked;
     return {
       accountId: ACCOUNT_ID,
       queryState: this.state,

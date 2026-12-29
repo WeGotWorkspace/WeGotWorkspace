@@ -1,6 +1,6 @@
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 
-/** One team's display name, as `/settings/state` lists it under `groups`. */
+/** One team's display name, as `UserSettings` lists it under `groups`. */
 export type TeamDisplayName = { id: string; displayName: string };
 
 /** The domain whose storage policy governs this cache (maps to Drive, see `storage-policy.ts`). */

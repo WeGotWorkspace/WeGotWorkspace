@@ -49,6 +49,7 @@ use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
 use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
 use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
+use App\Services\Jmap\Push\Sources\SettingsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
@@ -101,6 +102,7 @@ final class WgwServiceProvider extends ServiceProvider
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
         MailPushSource::class,
+        SettingsPushSource::class,
         FederationProviderPushSource::class,
         FederationPartnerPushSource::class,
         FederationIdentityPushSource::class,

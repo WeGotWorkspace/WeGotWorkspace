@@ -1,16 +1,19 @@
 import { describe, expect, it, expectTypeOf } from "vitest";
-import type { SettingsStateResponse } from "@wgw/openapi-types/settings-types";
+import type { SettingsUserSettings } from "@wgw/openapi-types/settings-types";
 import { mapWgwSettingsStateToUI } from "@/lib/api/wgw/settings";
+import type { WgwSettingsStateResponse } from "@/lib/api/wgw/types";
+import { settingsStateFromUserSettings } from "@/lib/api/wgw/user-settings-jmap";
 import type { SettingsUIData } from "@/lib/models/settings-types";
 import { assertFieldMappings } from "@/lib/api/contract/contract-assert";
 
-/** Minimal OpenAPI-shaped fixture for settings state round-trip tests. */
-const settingsStateFixture = {
-  user: {
-    username: "alice",
-    displayName: "Alice Example",
-    email: "alice@example.test",
-  },
+/** Minimal OpenAPI-shaped `UserSettings` fixture (JMAP, #3221). */
+const userSettingsFixture = {
+  id: "singleton",
+  username: "alice",
+  displayName: "Alice Example",
+  email: "alice@example.test",
+  origin: "local",
+  projectCollaborator: false,
   groups: [
     { id: "g1", displayName: "Editors", memberCount: 3, isTeamAdmin: true },
     { id: "g2", displayName: "Readers", memberCount: 1, isTeamAdmin: false },
@@ -19,49 +22,50 @@ const settingsStateFixture = {
   logoutUrl: "/api/v1/auth/logout",
   mcpEnabled: true,
   mfa: { enabled: false, recoveryCodesRemaining: 0 },
-} satisfies SettingsStateResponse;
+} satisfies SettingsUserSettings;
+
+/** The settings shape the apps read, built from the JMAP object. */
+const settingsStateFixture = settingsStateFromUserSettings(
+  userSettingsFixture,
+) as unknown as WgwSettingsStateResponse;
 
 describe("settings UI ↔ OpenAPI contract", () => {
   describe("type-level parity", () => {
-    it("maps SettingsStateResponse user fields 1:1 into SettingsUIData.user", () => {
-      type UserFromApi = Pick<SettingsUIData["user"], keyof SettingsStateResponse["user"]>;
-      expectTypeOf<UserFromApi>().toEqualTypeOf<SettingsStateResponse["user"]>();
+    it("maps WgwSettingsStateResponse user fields 1:1 into SettingsUIData.user", () => {
+      type UserFromApi = Pick<SettingsUIData["user"], keyof WgwSettingsStateResponse["user"]>;
+      expectTypeOf<UserFromApi>().toEqualTypeOf<WgwSettingsStateResponse["user"]>();
     });
 
-    it("maps SettingsStateResponse group rows 1:1 into SettingsUIData.groups", () => {
+    it("maps WgwSettingsStateResponse group rows 1:1 into SettingsUIData.groups", () => {
       type GroupFromApi = SettingsUIData["groups"][number];
-      type ApiGroup = SettingsStateResponse["groups"][number];
+      type ApiGroup = WgwSettingsStateResponse["groups"][number];
       expectTypeOf<GroupFromApi>().toEqualTypeOf<ApiGroup>();
     });
 
-    it("includes logoutUrl from SettingsStateResponse on SettingsUIData", () => {
+    it("includes logoutUrl from WgwSettingsStateResponse on SettingsUIData", () => {
       expectTypeOf<SettingsUIData["logoutUrl"]>().toEqualTypeOf<
-        SettingsStateResponse["logoutUrl"]
+        WgwSettingsStateResponse["logoutUrl"]
       >();
     });
 
-    it("includes mcpEnabled from SettingsStateResponse on SettingsUIData", () => {
+    it("includes mcpEnabled from WgwSettingsStateResponse on SettingsUIData", () => {
       expectTypeOf<SettingsUIData["mcpEnabled"]>().toEqualTypeOf<
-        SettingsStateResponse["mcpEnabled"]
+        WgwSettingsStateResponse["mcpEnabled"]
       >();
     });
   });
 
   describe("adapter round-trip", () => {
-    it("maps every required SettingsStateResponse field into SettingsUIData", () => {
+    it("maps every required UserSettings field into SettingsUIData", () => {
       const ui = mapWgwSettingsStateToUI(settingsStateFixture);
 
       assertFieldMappings([
-        { path: "user.username", api: settingsStateFixture.user.username, ui: ui.user.username },
-        {
-          path: "user.displayName",
-          api: settingsStateFixture.user.displayName,
-          ui: ui.user.displayName,
-        },
-        { path: "user.email", api: settingsStateFixture.user.email, ui: ui.user.email },
-        { path: "groups", api: settingsStateFixture.groups, ui: ui.groups },
-        { path: "logoutUrl", api: settingsStateFixture.logoutUrl, ui: ui.logoutUrl },
-        { path: "mcpEnabled", api: settingsStateFixture.mcpEnabled, ui: ui.mcpEnabled },
+        { path: "username", api: userSettingsFixture.username, ui: ui.user.username },
+        { path: "displayName", api: userSettingsFixture.displayName, ui: ui.user.displayName },
+        { path: "email", api: userSettingsFixture.email, ui: ui.user.email },
+        { path: "groups", api: userSettingsFixture.groups, ui: ui.groups },
+        { path: "logoutUrl", api: userSettingsFixture.logoutUrl, ui: ui.logoutUrl },
+        { path: "mcpEnabled", api: userSettingsFixture.mcpEnabled, ui: ui.mcpEnabled },
       ]);
     });
 

@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TimedEventInteractionController } from "./TimedEventInteractionController.js";
 

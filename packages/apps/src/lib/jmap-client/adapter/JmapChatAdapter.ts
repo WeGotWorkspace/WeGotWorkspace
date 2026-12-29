@@ -18,6 +18,15 @@ export type JmapChatAdapterOptions = {
   onRemoteChannel?: (channel: JmapChatChannel) => void;
   onRemoteChannelDestroyed?: (channelId: JmapId) => void;
   onRefetchAll?: (snapshot: { channels: JmapChatChannel[]; messages: JmapChatMessage[] }) => void;
+  /**
+   * The round's own pull, when the caller keeps the cursor (the web app's chat cache,
+   * #3218): it reads from that cursor, writes the cache and leaves the client's states
+   * at the cursor it stored. `reset` lists everything again. The `onRemote*` callbacks
+   * are not used then.
+   */
+  pull?: (options: { reset: boolean }) => Promise<void>;
+  /** With `pull`: the stored cursor, so the adapter starts without a request. */
+  readCursor?: () => Promise<Record<string, string> | null>;
 };
 
 /**
@@ -57,6 +66,15 @@ export class JmapChatAdapter extends JmapInboundAdapter {
   async initialize(): Promise<void> {
     const client = this.#options.client;
     if (!client.isConnected) await client.connect();
+    if (this.#options.pull) {
+      // The caller's cursor: no request. Without one, the first round lists everything.
+      const cursor = (await this.#options.readCursor?.()) ?? null;
+      for (const type of [CHANNEL_TYPE, MESSAGE_TYPE]) {
+        const state = cursor?.[type];
+        if (state) client.setState(this.accountId, type, state);
+      }
+      return;
+    }
     // Empty ids: record envelope state without re-listing every object. Both
     // types in one request (#2986).
     const accountId = this.accountId;
@@ -80,6 +98,10 @@ export class JmapChatAdapter extends JmapInboundAdapter {
 
   /** One request per round: both types' `/changes` and `/get` (#2986). */
   protected async pullChanges(): Promise<void> {
+    if (this.#options.pull) {
+      await this.#options.pull({ reset: false });
+      return;
+    }
     const round = await pullChangesRound({
       client: this.#options.client,
       accountId: this.accountId,
@@ -108,6 +130,10 @@ export class JmapChatAdapter extends JmapInboundAdapter {
 
   /** Full resync after `cannotCalculateChanges` (server pruned the change log). */
   protected async refetchAll(): Promise<void> {
+    if (this.#options.pull) {
+      await this.#options.pull({ reset: true });
+      return;
+    }
     const channels = await this.#chat.getChannels(this.accountId);
     const messages = await this.#chat.getAllMessages(this.accountId);
     if (this.#options.onRefetchAll) {
