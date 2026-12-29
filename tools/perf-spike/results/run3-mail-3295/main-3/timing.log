@@ -1,0 +1,5 @@
+
+Running 1 test using 1 worker
+
+[1/1] measure.spec.ts:275:3 › timing mail
+  1 passed (1.6m)

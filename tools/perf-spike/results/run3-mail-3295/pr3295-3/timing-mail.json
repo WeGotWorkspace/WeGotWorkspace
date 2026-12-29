@@ -1,0 +1,448 @@
+{
+  "mail": {
+    "route": "/mail",
+    "cold": {
+      "readyMs": 1173,
+      "fcp": 432,
+      "lcp": 1048,
+      "cls": 0.053,
+      "nav": {
+        "dcl": 152,
+        "load": 154
+      },
+      "longTasks": 1,
+      "longTaskMs": 138,
+      "maxLongTask": 138,
+      "tbt": 88,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": [],
+      "requests": {
+        "total": 416,
+        "api": 25,
+        "assets": 391,
+        "duplicates": [
+          "11x POST /api/v1/jmap",
+          "4x GET /api/v1/jmap/session",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 14,
+        "groups": [
+          [
+            "GET /jmap/session",
+            4
+          ],
+          [
+            "POST /jmap Mailbox/get",
+            3
+          ],
+          [
+            "POST /jmap Email/query+Email/get",
+            3
+          ],
+          [
+            "POST /jmap Notification/query+Notification/get",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "GET page mail",
+            1
+          ],
+          [
+            "POST /jmap UserSettings/get",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "POST /jmap Notification/localAck",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "POST /jmap Email/get",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "sidebar click": {
+        "wallMs": 3381,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 2,
+        "worstEvent": 64,
+        "p75Event": 64,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap Email/query+Email/get",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 3611,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 4,
+          "api": 4,
+          "assets": 0,
+          "duplicates": [
+            "2x GET /api/v1/jmap/events/*/state/0",
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 2,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              2
+            ],
+            [
+              "POST /jmap Email/query+Email/get",
+              2
+            ]
+          ]
+        }
+      },
+      "type search 'review'": {
+        "wallMs": 1448,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 3,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "POST /jmap Email/query+Email/get",
+              1
+            ]
+          ]
+        }
+      },
+      "clear search": {
+        "wallMs": 815,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "POST /jmap Email/query+Email/get",
+              1
+            ]
+          ]
+        }
+      },
+      "open thread": {
+        "wallMs": 2366,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "POST /jmap Email/get",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap Email/query+Email/get",
+              1
+            ]
+          ]
+        }
+      },
+      "open other thread": {
+        "wallMs": 2368,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "POST /jmap Email/get",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap Email/query+Email/get",
+              1
+            ]
+          ]
+        }
+      },
+      "type 40 chars in compose": {
+        "wallMs": 6556,
+        "longTasks": 1,
+        "longTaskMs": 107,
+        "maxLongTask": 107,
+        "tbt": 57,
+        "interactions": 20,
+        "worstEvent": 144,
+        "p75Event": 32,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [
+            "2x GET /api/v1/jmap/events/*/state/0"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              2
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 1,
+      "requests": {
+        "total": 39,
+        "api": 39,
+        "assets": 0,
+        "duplicates": [
+          "20x POST /api/v1/jmap",
+          "19x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 37,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            19
+          ],
+          [
+            "POST /jmap Email/changes",
+            10
+          ],
+          [
+            "POST /jmap Email/query+Email/get+Email/query",
+            10
+          ]
+        ]
+      },
+      "longTasks": 6,
+      "longTaskMs": 356,
+      "maxLongTask": 78,
+      "tbt": 56,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": []
+    },
+    "warm": {
+      "readyMs": 1188,
+      "fcp": 320,
+      "lcp": 896,
+      "cls": 0.052,
+      "nav": {
+        "dcl": 117,
+        "load": 118
+      },
+      "longTasks": 2,
+      "longTaskMs": 163,
+      "maxLongTask": 103,
+      "tbt": 63,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 0,
+      "rendered": 0,
+      "mounted": 0,
+      "top": [],
+      "requests": {
+        "total": 20,
+        "api": 20,
+        "assets": 0,
+        "duplicates": [
+          "9x POST /api/v1/jmap",
+          "3x GET /api/v1/jmap/session",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 11,
+        "groups": [
+          [
+            "GET /jmap/session",
+            3
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "POST /jmap Notification/query+Notification/get",
+            2
+          ],
+          [
+            "POST /jmap Mailbox/get",
+            2
+          ],
+          [
+            "POST /jmap Email/changes",
+            2
+          ],
+          [
+            "POST /jmap Email/query+Email/get+Email/query",
+            2
+          ],
+          [
+            "POST /jmap UserSettings/get",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&sig&since",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  }
+}

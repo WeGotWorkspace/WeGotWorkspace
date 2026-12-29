@@ -191,3 +191,41 @@ Measured on main; main+wave1 is the same within 1 point. Radix `DropdownMenu`/`M
 - The Docs and Sheets home idle renders are 19% row `DropdownMenu`, so #3269 and #3270 overlap there and should coordinate.
 
 Raw data, tooling and full tables: branch `perf/remeasure-3263`, `REMEASURE.md` and `tools/perf-spike/results/run2/`.
+
+## Follow-up: Mail idle minute on #3295
+
+Not posted on #3295 yet: when measured, its CI was still pending (the review-loop gate was queued, and the CI jobs wait for it). Comment text:
+
+### Mail idle minute: `main` vs #3295
+
+Re-count for #3263, follow-up to the track-4 Mail finding. Setup: the Mail scenario from `tools/perf-spike` (`measure.spec.ts`, timing pass, `SPIKE_ONLY=mail`), with a fresh browser profile per run. It runs against a local test Dovecot built from `docker/dovecot/`, with alice filled by `seed-dev-big-mailbox.php` (5,000 messages, 30 folders). The idle minute is the 60 s after the scenario's interactions, while the background fill is still running.
+
+Builds:
+
+- **main**: `3d71900e`, the base of this PR.
+- **#3295**: `f167469c`, this PR's head.
+
+Both builds ran against the same API on `main` and the same mailbox. The runs alternated between the two builds, 3 per build.
+
+The numbers are relative: one 4-vCPU cloud container, not device timings. Requests count what reached the server.
+
+| Idle API requests per minute | main: mean (runs) | #3295: mean (runs) |
+|---|---:|---:|
+| **Total** | 79 (79 / 79 / 79) | 38 (37 / 39 / 39) |
+| `POST /jmap Mailbox/get` | 20 (20 / 20 / 20) | 0 (0 / 0 / 0) |
+| `POST /jmap Email/query+Email/get+Email/query` | 20 (20 / 20 / 20) | 10 (9 / 10 / 10) |
+| `POST /jmap Email/changes` | 20 (20 / 20 / 20) | 10 (9 / 10 / 10) |
+| `GET /jmap/events/{types}/{closeafter}/{ping}` | 19 (19 / 19 / 19) | 19 (19 / 19 / 19) |
+| API requests, cold load | 27 (27 / 27 / 27) | 25 (25 / 25 / 25) |
+| API requests, warm load | 20 (21 / 20 / 20) | 20 (21 / 20 / 20) |
+| Cold ready ms | 1388 (1819 / 1134 / 1212) | 1157 (1162 / 1135 / 1173) |
+| Idle TBT ms / min | 2 (5 / 0 / 1) | 19 (0 / 0 / 56) |
+
+- **Mail's own idle traffic drops from 60 to 20 requests per minute.**
+  - `Mailbox/get` (20 → 0) is gone.
+  - `Email/changes` and `Email/query` halve from 20 to 10 each.
+  - Together with the push stream (19, unchanged), one idle Mail tab goes from 79 to 38 per minute. It was above the 60-per-minute line and is now under it. This matches the PR's expectation of about 20 plus push.
+- **Cold load:** 27 → 25 API requests. Warm load is unchanged at 20.
+- **Timing:** cold ready and idle TBT are within noise. One #3295 run had a 56 ms idle TBT; the other two had 0.
+
+Raw data: branch `perf/remeasure-3263`, `tools/perf-spike/results/run3-mail-3295/`.
