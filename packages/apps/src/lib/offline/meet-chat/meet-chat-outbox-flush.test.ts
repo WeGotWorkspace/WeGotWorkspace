@@ -28,6 +28,7 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
     deleteChatMessage: vi.fn(),
     toggleChatReaction: vi.fn(),
     putChatReadMarker: vi.fn(),
+    reuploadChatImage: vi.fn(),
     openChatDm: vi.fn(),
   };
 });
@@ -38,6 +39,7 @@ import {
   openChatDm,
   patchChatMessage,
   putChatReadMarker,
+  reuploadChatImage,
   sendChatMessage,
   toggleChatReaction,
   type WgwChatChannel,
@@ -114,6 +116,37 @@ describe("flushMeetChatOutbox", () => {
       "chat-general",
       expect.objectContaining({ id: ULID_A, mentions }),
     );
+  });
+
+  it("uploads a queued image again when its expired blob is refused", async () => {
+    await enqueueChatSend(username, {
+      messageId: ULID_A,
+      channelId: "chat-general",
+      body: "pic",
+      parentId: null,
+      attachments: [
+        {
+          nodeId: "",
+          blobId: "old",
+          name: "a.png",
+          type: "image/png",
+          size: 3,
+          dataUrl: "data:image/png;base64,AAEC",
+        },
+      ],
+    });
+    vi.mocked(sendChatMessage)
+      .mockRejectedValueOnce(new MeetChatRequestError("Unknown blobId", 400))
+      .mockImplementation(async (_channelId, body) => wireMessage(body.id ?? ULID_A, body.body));
+    vi.mocked(reuploadChatImage).mockResolvedValue("fresh");
+
+    const result = await flushMeetChatOutbox(username);
+
+    expect(result).toEqual({ flushed: 1, failed: 0 });
+    expect(reuploadChatImage).toHaveBeenCalledWith("data:image/png;base64,AAEC", "image/png");
+    expect(vi.mocked(sendChatMessage).mock.calls[1]?.[1].attachments).toEqual([
+      { blobId: "fresh", name: "a.png" },
+    ]);
   });
 
   it("replays queued ops oldest-first and clears pendingSync", async () => {

@@ -11,7 +11,7 @@ import {
 } from "@/notifications-core/src/local-acked-store";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 
-/** Same cap as `POST /notifications/local-ack` (and the inbox page size). */
+/** Ids per `Notification/localAck` (the inbox page size). */
 export const LOCAL_ACK_BATCH_MAX = 100;
 
 const LOCAL_ACK_LOCK = "wgw-notifications/local-ack";
@@ -56,7 +56,7 @@ function inMeetCall(store: MeetCallStore | null): boolean {
  * usual.
  *
  * A load costs at most one request whatever the unread count (#1826): every
- * row not yet acked goes in one `POST /notifications/local-ack`, and acked
+ * row not yet acked goes in one `Notification/localAck`, and acked
  * ids are remembered for the browser ({@link LocalAckedStore}), so a reload or
  * a second tab sends nothing for them. Tabs flush one at a time under a Web
  * Lock and re-read that list once they hold it, so two visible tabs never send

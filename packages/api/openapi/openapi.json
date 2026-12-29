@@ -12838,6 +12838,8 @@
       },
       "post": {
         "operationId": "createChatChannel",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set create. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -12887,11 +12889,12 @@
     "/chat/dms": {
       "post": {
         "operationId": "openChatDm",
+        "deprecated": true,
         "tags": [
           "Chat"
         ],
         "summary": "Open (find-or-create) a direct message channel",
-        "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.",
+        "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.\n\nDeprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set create with kind dm. Answers carry `Deprecation` and a `successor-version` link.",
         "security": [
           {
             "bearerAuth": []
@@ -13021,6 +13024,8 @@
       },
       "patch": {
         "operationId": "updateChatChannel",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set update. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13081,6 +13086,8 @@
       },
       "delete": {
         "operationId": "deleteChatChannel",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set destroy. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13205,6 +13212,8 @@
       },
       "post": {
         "operationId": "createChatChannelMessage",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set create. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13273,11 +13282,12 @@
     "/chat/channels/{channelId}/images": {
       "post": {
         "operationId": "createChatChannelImage",
+        "deprecated": true,
         "tags": [
           "Chat"
         ],
         "summary": "Store an uploaded image for a message in this channel",
-        "description": "Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.",
+        "description": "Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.\n\nDeprecated (2026-12-28): the app writes chat over JMAP; use a JMAP blob upload and `attachments: [{blobId}]` on ChatMessage/set create. Answers carry `Deprecation` and a `successor-version` link.",
         "security": [
           {
             "bearerAuth": []
@@ -13406,6 +13416,8 @@
     "/chat/channels/{channelId}/read-marker": {
       "put": {
         "operationId": "updateChatChannelReadMarker",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatChannel/set update `readMarker`. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13513,6 +13525,8 @@
     "/chat/messages/{messageId}": {
       "patch": {
         "operationId": "updateChatMessage",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set update `body`. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13574,6 +13588,8 @@
       },
       "delete": {
         "operationId": "deleteChatMessage",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set destroy. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13615,6 +13631,8 @@
     "/chat/messages/{messageId}/reactions": {
       "post": {
         "operationId": "createChatMessageReaction",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app writes chat over JMAP; use ChatMessage/set update `toggleReaction`. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -16490,6 +16508,8 @@
           "Notifications"
         ],
         "summary": "List inbox notifications",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/query + Notification/get on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16526,7 +16546,8 @@
             "$ref": "#/components/responses/JmapForbidden"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/ack": {
@@ -16536,6 +16557,8 @@
           "Notifications"
         ],
         "summary": "Mark many notifications read at once (and ack their local delivery). One request whatever the number of rows. Ids that are not the caller's rows are ignored.",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16564,7 +16587,7 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notifications ack-all" }
+        "x-wgw-cli": false
       }
     },
     "/notifications/local-ack": {
@@ -16574,6 +16597,8 @@
           "Notifications"
         ],
         "summary": "Ack local delivery for many rows at once: a visible window or a Meet call showed them (skip VAPID push). Ids that are not the caller's rows are ignored.",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16602,7 +16627,7 @@
           }
         },
         "x-wgw-access": "user",
-        "x-wgw-cli": { "name": "notifications local-ack-all" }
+        "x-wgw-cli": false
       }
     },
     "/notifications/{notificationId}/ack": {
@@ -16612,6 +16637,8 @@
           "Notifications"
         ],
         "summary": "Mark a notification as read",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/set (update readAt) on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16651,7 +16678,8 @@
             "$ref": "#/components/responses/JmapNotFound"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/{notificationId}/local-ack": {
@@ -16661,6 +16689,8 @@
           "Notifications"
         ],
         "summary": "Ack local delivery: a visible window or a Meet call showed the row (skip VAPID push)",
+        "description": "Deprecated: the web app reads and changes the inbox over JMAP (urn:wgw:jmap:notifications). Use Notification/localAck on POST /jmap. Kept for older clients and outside probes; responses carry a Deprecation header (RFC 9745).",
+        "deprecated": true,
         "security": [
           {
             "bearerAuth": []
@@ -16691,7 +16721,8 @@
             "$ref": "#/components/responses/JmapNotFound"
           }
         },
-        "x-wgw-access": "user"
+        "x-wgw-access": "user",
+        "x-wgw-cli": false
       }
     },
     "/notifications/push/vapid-public-key": {

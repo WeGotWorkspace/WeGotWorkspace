@@ -9,6 +9,7 @@ export const USING = {
   chat: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:chat"],
   tasks: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"],
   threads: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:threads"],
+  notifications: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:notifications"],
 };
 
 export async function jmap(client, using, calls) {
@@ -94,4 +95,13 @@ export async function threadEntries(client, accountId, subjectType, subjectId) {
     if (e.jmap?.type === "forbidden") return null;
     throw e;
   }
+}
+
+/** The newest 100 rows of a persona's notification inbox, newest first (what the bell and Home read). */
+export async function inboxRows(client, accountId) {
+  const [, [, got]] = await jmap(client, USING.notifications, [
+    ["Notification/query", { accountId, sort: [{ property: "createdAt", isAscending: false }], limit: 100 }, "q"],
+    ["Notification/get", { accountId, "#ids": { resultOf: "q", name: "Notification/query", path: "/ids" } }, "g"],
+  ]);
+  return got.list ?? [];
 }

@@ -106,11 +106,9 @@ server-side clarifications marked **[chunk D]** inline:
    `ChatMessage/changes` — RFC 8620 standard `/get` (`ids: null` = all,
    `ids: []` = state-only envelope) and `/changes` (`sinceState`,
    `created/updated/destroyed`, `newState`, `hasMoreChanges`) argument/response
-   shapes. The client never calls `ChatChannel/set` / `ChatMessage/set`
-   (mutations stay REST). **[chunk D]** The server accordingly ships
-   get/changes only — there are no `/set` methods; a `ChatChannel/set` call
-   returns the standard `unknownMethod` error. (Deviation from the original
-   spec note that `/set` would ship anyway; nothing consumes it.)
+   shapes. Writes are `ChatChannel/set` and `ChatMessage/set` (see
+   [Writes over JMAP](#writes-over-jmap)); chunk D shipped without them and the
+   REST writes were used until 2026-12-28.
    `ChatMessage/query` (filter `inChannel`, `position`/`limit`) lists message
    ids without bodies; the full re-list after `cannotCalculateChanges` pages
    it and fetches explicit-id `/get` chunks of at most `maxObjectsInGet`
@@ -152,6 +150,50 @@ server-side clarifications marked **[chunk D]** inline:
 "cannotCalculateChanges" }` (mirrors `/notes/*/changes`).
 7. **State tokens are opaque strings**; the client stores them per type
    (channels) and per channel (messages, REST path) and never inspects them.
+
+## Writes over JMAP
+
+Every chat write the app sends is one JMAP request (`lib/api/wgw/meet-chat-jmap.ts`,
+called from the unchanged functions in `meet-chat.ts`). The server runs the REST
+FormRequest rules and the same repository calls, so membership, read-only channels,
+guests, Project collaborators and Team default channels answer as before.
+
+| Action               | Before (REST)                                                  | Now (JMAP, `POST /jmap`)                                                             |
+| -------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Send                 | `POST /chat/channels/{id}/messages`                            | `ChatMessage/set` create `{channelId, id, body, …}`                                  |
+| Image                | `POST /jmap/upload` + `POST /chat/channels/{id}/images` + send | `POST /jmap/upload` + send with `attachments: [{blobId, name}]`                      |
+| Edit                 | `PATCH /chat/messages/{id}`                                    | `ChatMessage/set` update `{body}`                                                    |
+| React                | `POST /chat/messages/{id}/reactions`                           | `ChatMessage/set` update `{toggleReaction: "👍"}`                                    |
+| Delete               | `DELETE /chat/messages/{id}`                                   | `ChatMessage/set` destroy                                                            |
+| Open DM              | `POST /chat/dms`                                               | `ChatChannel/set` create `{kind: "dm", principal}`                                   |
+| Create channel       | `POST /chat/channels`                                          | `ChatChannel/set` create                                                             |
+| Rename, share, topic | `PATCH /chat/channels/{id}`                                    | `ChatChannel/set` update                                                             |
+| Delete channel       | `DELETE /chat/channels/{id}`                                   | `ChatChannel/set` destroy                                                            |
+| Read marker          | `PUT /chat/channels/{id}/read-marker`                          | `ChatChannel/set` update `{readMarker: {lastReadTs, lastReadUid, notificationIds?}}` |
+
+The first write of a page also reads `GET /jmap/session` once.
+
+- **Errors:** a SetError becomes a `MeetChatRequestError` whose `status` is what the
+  REST route answered for the same refusal (`notFound` 404, `forbidden` 403,
+  `invalidProperties` 400, `rateLimit` 429, `serverFail` 500), so the outbox and
+  `isMeetChatGone` classify as before. An unreachable server still throws the
+  transport error, so the write queues.
+- **Images:** the upload is the sender's own blob; the send names it and the server
+  stores it in the channel's image folder in the same call. Until the answer names
+  the node, the sender's bubble shows the image from the file kept in this tab
+  (`lib/chat/pending-chat-images.ts`). A queued send replays its `blobId`; blobs
+  expire after `wgw.jmap.blob_ttl_hours` (24 h), so a send queued longer than that
+  loses its image (`invalidProperties ["blobId"]`).
+- **Reactions** stay a toggle (`toggleReaction`), because the server merges
+  concurrent toggles under a row lock and the outbox cancels toggle pairs.
+- **State and push:** every message write goes through the calendar backend, so the
+  channel token moves exactly as before and `ChatMessage` / `ChatChannel` push rings
+  for every member. A read marker moves no token, as before.
+- **Budget:** a `/set` with several objects costs one `wgw-api` hit per object, as
+  the same writes did as separate REST calls.
+
+The REST writes stay for scripts, team-sim and the k6 load tests, marked deprecated
+(`Deprecation` header, `deprecated: true` in OpenAPI).
 
 ## REST contract assumptions (chunks B/C)
 
