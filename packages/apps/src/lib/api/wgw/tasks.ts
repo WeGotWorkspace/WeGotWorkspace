@@ -126,7 +126,7 @@ export async function pullTasksChanges(since: string): Promise<TasksChanges> {
   };
 }
 
-/** Every list and task, and the state they reflect (one request for up to 500 tasks). */
+/** Every list and task, and the state they reflect. */
 export type TasksSnapshot = { taskLists: TaskList[]; tasks: Task[]; state: string };
 
 /** How a cold Tasks load reads the server: the list on screen first, and what has arrived so far. */
