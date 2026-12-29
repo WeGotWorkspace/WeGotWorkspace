@@ -485,11 +485,20 @@ export async function resolveDownloadableFileNode(
   path: string,
   username: string,
   signal?: AbortSignal,
+  opts?: { fresh?: boolean },
 ): Promise<JmapFileNode & { blobId: string }> {
-  const nodeId = await resolveFileNodeId(session, path, username, signal);
-  let node = session.cache.node(nodeId);
+  let nodeId = await resolveFileNodeId(session, path, username, signal);
+  // `fresh`: the in-memory cache only follows this tab's listings, so its blobId can be
+  // an old version, which the download answers with 404.
+  let node = opts?.fresh ? undefined : session.cache.node(nodeId);
   if (!node?.blobId) {
-    const got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    let got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    if (opts?.fresh && got.list.length === 0) {
+      // The cached id is gone (replaced elsewhere): look the path up again, once.
+      session.cache.forgetSubtree(path);
+      nodeId = await resolveFileNodeId(session, path, username, signal);
+      got = await session.fileNodes.getFileNodes(session.accountId, [nodeId], { signal });
+    }
     node = got.list[0];
     if (node) session.cache.remember(path, node);
   }

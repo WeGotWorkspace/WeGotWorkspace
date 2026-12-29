@@ -109,15 +109,16 @@ final class FileNodeStars
     }
 
     /**
-     * Stars or unstars `$node` for the caller. Anyone who may read the node may star it for
-     * themselves; a guest has no stars (the REST route was members only too).
+     * Refuses a star change before anything in the patch is written. Anyone who may read
+     * the node may star it for themselves; a guest has no stars (the REST route was members
+     * only too), and a Drive root cannot be starred.
      *
      * @param  array{username: string, role: string}  $principal
      * @param  array<string, bool>  $rights  the caller's FileNode rights on the node
      *
      * @throws FileNodeSetError
      */
-    public function apply(JmapFileNode $node, array $principal, array $rights, bool $starred): void
+    public function assertMayStar(JmapFileNode $node, array $principal, array $rights, bool $starred): void
     {
         if (strtolower($principal['role']) === 'guest' || ! ($rights['mayRead'] ?? false)) {
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to star this node.']);
@@ -125,7 +126,16 @@ final class FileNodeStars
         if ($node->parent_node_id === null && $starred) {
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'A Drive root cannot be starred.']);
         }
+    }
 
+    /**
+     * Stars or unstars `$node` for the caller, at its path after the rest of the patch
+     * (a move in the same update moves the star with it). Call assertMayStar first.
+     *
+     * @param  array{username: string, role: string}  $principal
+     */
+    public function apply(JmapFileNode $node, array $principal, bool $starred): void
+    {
         $this->stars->setStarred($principal['username'], $this->virtualPath($node), $starred);
         $this->index->recordMetadataChange($node);
     }

@@ -39,8 +39,10 @@ import {
   DRIVE_READ_BLOB_MAX_BYTES,
   DriveFileTooLargeToOpenError,
   DriveTransportError,
+  driveJmapSession,
   FileNodeNotFoundError,
   FileNodeRootUnavailableError,
+  resolveDownloadableFileNode,
   UnsupportedDrivePathError,
 } from "@/lib/api/wgw/drive-jmap";
 import { stubAnchorClicks } from "@/lib/api/wgw/native-download.fixtures";
@@ -51,11 +53,14 @@ const DOCS_ID = "fn-docs";
 const FILE_ID = "fn-readme";
 const SHARE_ROOT_ID = "fn-share-root";
 const SHARE_CHILD_ID = "fn-share-plan";
+const README_DIR_ID = "fn-readme-dir";
+const TRASHED_README_ID = "fn-trashed-readme";
 let sharedRootPath = "/users/alice/workspace";
 let hideHomeNode = false;
 let uploadStatus = 201;
 let downloadStatus = 200;
 let readmeSize = 12;
+let readmeBlobId = "fnb-fn-readme-aaaaaaaa";
 
 function jmapSessionBody() {
   return {
@@ -128,7 +133,7 @@ function fileNode() {
     id: FILE_ID,
     parentId: HOME_ID,
     nodeType: "file",
-    blobId: "fnb-fn-readme-aaaaaaaa",
+    blobId: readmeBlobId,
     name: "readme.md",
     size: readmeSize,
     type: "text/markdown",
@@ -159,7 +164,33 @@ function shareChildNode() {
   };
 }
 
+/** A folder whose name matches a search, and a trashed file whose name does too. */
+function searchOnlyNodes() {
+  return [
+    {
+      id: README_DIR_ID,
+      parentId: HOME_ID,
+      nodeType: "directory",
+      blobId: null,
+      name: "Readme notes",
+      size: null,
+      type: null,
+    },
+    {
+      id: TRASHED_README_ID,
+      parentId: HOME_ID,
+      nodeType: "file",
+      blobId: "fnb-fn-trashed-cccccccc",
+      name: "readme-old.md",
+      size: 3,
+      type: "text/markdown",
+    },
+  ];
+}
+
 const NODE_PATHS: Record<string, string> = {
+  [README_DIR_ID]: "/users/bob/Readme notes",
+  [TRASHED_README_ID]: "/users/bob/.Trash/readme-old.md",
   [FILE_ID]: "/users/bob/readme.md",
   [SHARE_CHILD_ID]: "/users/alice/workspace/plan.md",
 };
@@ -181,6 +212,7 @@ function handleJmap(body: JmapRequest) {
     [FILE_ID, fileNode()],
     [SHARE_ROOT_ID, shareRootNode()],
     [SHARE_CHILD_ID, shareChildNode()],
+    ...searchOnlyNodes().map((node) => [node.id, node] as const),
   ]);
   let lastQueryIds: string[] = [];
   // A stars or name search query answers nodes with their tree `path`.
@@ -198,7 +230,12 @@ function handleJmap(body: JmapRequest) {
       withPaths = filter.isStarred === true || filter.nameMatch !== undefined;
       if (filter.isStarred === true) ids = [FILE_ID, SHARE_CHILD_ID];
       else if (filter.nameMatch !== undefined)
-        ids = "readme.md".includes(filter.nameMatch.replaceAll("*", "")) ? [FILE_ID] : [];
+        ids = [TRASHED_README_ID, FILE_ID, README_DIR_ID].filter((nodeId) =>
+          byId
+            .get(nodeId)!
+            .name.toLowerCase()
+            .includes(filter.nameMatch!.replaceAll("*", "").replaceAll("\\", "").toLowerCase()),
+        );
       else if (filter.isTopLevel) ids = hideHomeNode ? [] : [HOME_ID];
       else if (filter.parentId === HOME_ID && filter.name === "Docs") ids = [DOCS_ID];
       else if (filter.parentId === HOME_ID && filter.name === "readme.md") ids = [FILE_ID];
@@ -308,6 +345,7 @@ describe("createWgwDriveOperations FileNode cutover", () => {
     uploadStatus = 201;
     downloadStatus = 200;
     readmeSize = 12;
+    readmeBlobId = "fnb-fn-readme-aaaaaaaa";
     resetDriveJmapSessionForTests();
     wgwIsGuestSession.mockReturnValue(false);
     wgwGuestSharePath.mockReturnValue(null);
@@ -563,8 +601,13 @@ describe("createWgwDriveOperations FileNode cutover", () => {
   it("signed-in search is a FileNode/query on the name, with the glob characters escaped", async () => {
     const ops = createWgwDriveOperations("/users/bob");
     const found = await ops.search("readme", { limit: 20 });
-    expect(found.map((entry) => entry.path)).toEqual(["/users/bob/readme.md"]);
-    expect(found[0]?.nodeId).toBe(FILE_ID);
+    // Folders match too (as the REST search did), first among names that start with
+    // the query; the trashed match never shows.
+    expect(found.map((entry) => entry.path)).toEqual([
+      "/users/bob/Readme notes",
+      "/users/bob/readme.md",
+    ]);
+    expect(found[1]?.nodeId).toBe(FILE_ID);
 
     await ops.search("a*b");
     const queries = wgwFetch.mock.calls
@@ -572,12 +615,39 @@ describe("createWgwDriveOperations FileNode cutover", () => {
       .flatMap((call) => (JSON.parse(String(call[1]?.body)) as JmapRequest).methodCalls)
       .filter(([name]) => name === "FileNode/query")
       .map(([, args]) => args as { filter: Record<string, unknown>; limit?: number });
-    expect(queries[0]).toMatchObject({
-      filter: { nodeType: "file", nameMatch: "*readme*" },
-      limit: 20,
-    });
+    expect(queries[0]?.filter).toEqual({ nameMatch: "*readme*" });
     expect(queries[1]?.filter.nameMatch).toBe("*a\\*b*");
     expect(await ops.search("r")).toEqual([]);
+  });
+
+  it("a fresh download lookup reads the current blobId, not the one this tab listed", async () => {
+    const ops = createWgwDriveOperations("/users/bob");
+    await ops.listDirectory("/users/bob");
+    // Another device saves a new version; this tab's cache still holds the old blobId.
+    readmeBlobId = "fnb-fn-readme-bbbbbbbb";
+    const session = await driveJmapSession();
+    const cached = await resolveDownloadableFileNode(session, "/users/bob/readme.md", "bob");
+    expect(cached.blobId).toBe("fnb-fn-readme-aaaaaaaa");
+    const fresh = await resolveDownloadableFileNode(
+      session,
+      "/users/bob/readme.md",
+      "bob",
+      undefined,
+      { fresh: true },
+    );
+    expect(fresh.blobId).toBe("fnb-fn-readme-bbbbbbbb");
+  });
+
+  it("signed-in search drops hidden matches before it applies the limit", async () => {
+    const ops = createWgwDriveOperations("/users/bob");
+    // The trashed match comes first from the server; one visible slot still holds a visible hit.
+    const found = await ops.search("readme", { limit: 1 });
+    expect(found.map((entry) => entry.path)).toEqual(["/users/bob/Readme notes"]);
+    const query = wgwFetch.mock.calls
+      .filter((call) => String(call[0]) === "/jmap")
+      .flatMap((call) => (JSON.parse(String(call[1]?.body)) as JmapRequest).methodCalls)
+      .find(([name]) => name === "FileNode/query");
+    expect((query?.[1] as { limit?: number }).limit).toBeGreaterThan(1);
   });
 
   it("lists, resolves and sets stars over FileNode, in one request for the starred view", async () => {

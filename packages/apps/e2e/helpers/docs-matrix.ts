@@ -2,7 +2,7 @@
 // server holds for one Doc as each user sees it, what a tab holds in its
 // offline cache, and "does every tab match the server". Users, API calls and
 // per-tab offline live in `live-matrix.ts`.
-import { setStarOverJmap, starredPathsOverJmap, type JmapSend } from "./drive-stars-jmap";
+import { setStarOverJmap, starredPathsOverJmap, type JmapCaller } from "./drive-stars-jmap";
 import { api, passwordFor, type Tab } from "./live-matrix";
 
 export { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./live-matrix";
@@ -93,9 +93,9 @@ export async function serverStars(user: string): Promise<string[]> {
   return (await starredPathsOverJmap(jmapAs(user))).map(normalizePath);
 }
 
-/** Sends JMAP as `user`. */
-function jmapAs(user: string): JmapSend {
-  return (body) => api(user, "POST", "/jmap", body);
+/** JMAP as `user`, whose account id is the username. */
+function jmapAs(user: string): JmapCaller {
+  return { send: (body) => api(user, "POST", "/jmap", body), accountId: user };
 }
 
 export function normalizePath(apiPath: string): string {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use App\Models\GroupMember;
+use App\Models\JmapFileNodeTag;
 use App\Models\Principal;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\DB;
@@ -128,6 +129,20 @@ final class JmapFileNodeStarsTest extends WgwDatabaseTestCase
         $this->seedPrivateFile('bob', 'doc.md');
 
         $this->assertStarRefused($token, 'bob', '/users/bob', true, 'forbidden');
+    }
+
+    public function test_a_refused_star_leaves_the_rest_of_the_patch_unwritten(): void
+    {
+        $token = $this->userBearerToken();
+        $this->seedPrivateFile('bob', 'doc.md');
+        $root = $this->nodeIdAtPath('/users/bob');
+
+        $set = $this->starJmap($token, [
+            ['FileNode/set', ['accountId' => 'bob', 'update' => [$root => ['isStarred' => true, 'tagsAdd' => ['kept-out']]]], 's0'],
+        ])->assertOk()->json('methodResponses.0.1');
+
+        $this->assertSame('forbidden', $set['notUpdated'][$root]['type'] ?? null);
+        $this->assertSame(0, JmapFileNodeTag::query()->where('node_id', $root)->count());
     }
 
     public function test_starred_filter_omits_paths_after_group_access_is_lost(): void

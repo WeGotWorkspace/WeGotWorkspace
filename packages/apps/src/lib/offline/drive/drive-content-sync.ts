@@ -139,11 +139,14 @@ async function fetchFileBlob(apiPath: string, signal?: AbortSignal): Promise<Blo
   const session = await driveJmapSession();
   let node: Awaited<ReturnType<typeof resolveDownloadableFileNode>>;
   try {
+    // Fresh: another device may have changed the file since this tab listed its folder,
+    // and only the current blobId downloads.
     node = await resolveDownloadableFileNode(
       session,
       normalized,
       session.driveUser.username,
       signal,
+      { fresh: true },
     );
   } catch (error) {
     // The path no longer names a readable file: a refusal of the file itself.

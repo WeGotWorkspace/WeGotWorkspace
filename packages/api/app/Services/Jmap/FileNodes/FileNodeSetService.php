@@ -339,6 +339,9 @@ final class FileNodeSetService
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the modification time.']);
         }
         $starred = $this->starsExtension->requested($patch);
+        if ($starred !== null) {
+            $this->starsExtension->assertMayStar($node, $principal, $this->mapper->rightsFor((string) $node->storage_key, $principal), $starred);
+        }
         $tagDelta = $this->tags->patch($patch);
         if ($tagDelta !== null && ! $this->mayChangeTags((string) $node->storage_key, $principal)) {
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the tags of this node.']);
@@ -485,7 +488,7 @@ final class FileNodeSetService
             $this->index->recordMetadataChange($node);
         }
         if ($starred !== null) {
-            $this->starsExtension->apply($node, $principal, $this->mapper->rightsFor((string) $node->storage_key, $principal), $starred);
+            $this->starsExtension->apply($node, $principal, $starred);
         }
 
         return $serverSet === [] ? null : $serverSet;

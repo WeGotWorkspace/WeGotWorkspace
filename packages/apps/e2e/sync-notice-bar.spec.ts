@@ -266,7 +266,10 @@ test("Calendar: a new event that cannot sync shows Retry in every tab until it l
 // --- Drive and Docs home --------------------------------------------------------------------------
 
 async function serverStarred(fileName: string): Promise<boolean> {
-  const paths = await starredPathsOverJmap((body) => api(OWNER, "POST", "/jmap", body));
+  const paths = await starredPathsOverJmap({
+    send: (body) => api(OWNER, "POST", "/jmap", body),
+    accountId: OWNER,
+  });
   return paths.some((path) => path.endsWith(`/${fileName}`));
 }
 

@@ -7,6 +7,8 @@
 const USING = [
   "urn:ietf:params:jmap:core",
   "urn:ietf:params:jmap:filenode",
+  // FileNode/get returns `path` only with the tree extension.
+  "https://wegotworkspace.org/jmap/filenode-tree",
   "https://wegotworkspace.org/jmap/filenode-stars",
 ];
 
@@ -15,7 +17,10 @@ type Invocation = [string, Record<string, unknown>, string];
 /** Posts one JMAP request body to `/api/v1/jmap` as some user; answers status and JSON. */
 export type JmapSend = (body: unknown) => Promise<{ status: number; json: unknown }>;
 
-async function call(send: JmapSend, methodCalls: Invocation[]): Promise<Invocation[]> {
+/** Who the calls run as: the transport and the JMAP account id (the username). */
+export type JmapCaller = { send: JmapSend; accountId: string };
+
+async function call({ send }: JmapCaller, methodCalls: Invocation[]): Promise<Invocation[]> {
   const res = await send({ using: USING, methodCalls });
   if (res.status !== 200) throw new Error(`JMAP stars: ${res.status} ${JSON.stringify(res.json)}`);
   const responses = (res.json as { methodResponses: Invocation[] }).methodResponses;
@@ -35,12 +40,17 @@ export function virtualPath(apiPath: string): string {
 }
 
 /** The paths the caller has starred: `FileNode/query { isStarred: true }` and the nodes. */
-export async function starredPathsOverJmap(send: JmapSend): Promise<string[]> {
-  const responses = await call(send, [
-    ["FileNode/query", { filter: { isStarred: true } }, "q"],
+export async function starredPathsOverJmap(caller: JmapCaller): Promise<string[]> {
+  const { accountId } = caller;
+  const responses = await call(caller, [
+    ["FileNode/query", { accountId, filter: { isStarred: true } }, "q"],
     [
       "FileNode/get",
-      { "#ids": { resultOf: "q", name: "FileNode/query", path: "/ids" }, properties: ["path"] },
+      {
+        accountId,
+        "#ids": { resultOf: "q", name: "FileNode/query", path: "/ids" },
+        properties: ["path"],
+      },
       "g",
     ],
   ]);
@@ -49,25 +59,34 @@ export async function starredPathsOverJmap(send: JmapSend): Promise<string[]> {
 
 /** Stars or unstars the node at `apiPath`, found by its name and then its exact path. */
 export async function setStarOverJmap(
-  send: JmapSend,
+  caller: JmapCaller,
   apiPath: string,
   starred: boolean,
 ): Promise<void> {
   const target = virtualPath(apiPath);
   const name = target.split("/").pop() ?? "";
-  const found = await call(send, [
-    ["FileNode/query", { filter: { nameMatch: name.replace(/[\\*?[\]]/g, "\\$&") } }, "q"],
+  const { accountId } = caller;
+  const found = await call(caller, [
+    [
+      "FileNode/query",
+      { accountId, filter: { nameMatch: name.replace(/[\\*?[\]]/g, "\\$&") } },
+      "q",
+    ],
     [
       "FileNode/get",
-      { "#ids": { resultOf: "q", name: "FileNode/query", path: "/ids" }, properties: ["path"] },
+      {
+        accountId,
+        "#ids": { resultOf: "q", name: "FileNode/query", path: "/ids" },
+        properties: ["path"],
+      },
       "g",
     ],
   ]);
   const node = listOf(found, "g").find((candidate) => candidate.path === target);
   if (!node) throw new Error(`JMAP stars: no node at ${target}`);
   const id = String(node.id);
-  const set = await call(send, [
-    ["FileNode/set", { update: { [id]: { isStarred: starred } } }, "s"],
+  const set = await call(caller, [
+    ["FileNode/set", { accountId, update: { [id]: { isStarred: starred } } }, "s"],
   ]);
   const refused = (set[0][1].notUpdated as Record<string, unknown> | null | undefined)?.[id];
   if (refused) throw new Error(`JMAP stars: ${target} refused: ${JSON.stringify(refused)}`);

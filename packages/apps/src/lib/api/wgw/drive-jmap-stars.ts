@@ -61,9 +61,17 @@ function escapeGlob(text: string): string {
 }
 
 /**
- * Files whose name contains `query`, across every drive the caller can read (#3222):
- * `FileNode/query { nodeType: "file", nameMatch: "*query*" }`. Replaces `GET /files?search=`.
- * Like the old search, fewer than two characters find nothing.
+ * How many matches one search reads before hidden paths are dropped: the old REST
+ * search's cap (400), below the server's maxObjectsInGet (500).
+ */
+const SEARCH_CANDIDATES = 400;
+
+/**
+ * Files and folders whose name contains `query`, across every drive the caller can read
+ * (#3222): `FileNode/query { nameMatch: "*query*" }`. Replaces `GET /files?search=`.
+ * Like the old search: fewer than two characters find nothing, hidden paths are
+ * dropped before `limit` is applied, and names that start with the query come first,
+ * then folders, then by name.
  */
 export async function searchFileNodeEntries(
   query: string,
@@ -73,9 +81,20 @@ export async function searchFileNodeEntries(
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
   const session = await driveJmapSession();
-  return queryEntries(
+  const entries = await queryEntries(
     session,
-    { nodeType: "file", nameMatch: `*${escapeGlob(trimmed)}*` },
-    { signal: opts?.signal, limit: Math.max(1, limit) },
+    { nameMatch: `*${escapeGlob(trimmed)}*` },
+    { signal: opts?.signal, limit: SEARCH_CANDIDATES },
   );
+  const needle = trimmed.toLowerCase();
+  const rank = (entry: WgwDriveDirectoryEntry) =>
+    entry.name.toLowerCase().startsWith(needle) ? 0 : 1;
+  return entries
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.type === b.type ? 0 : a.type === "dir" ? -1 : 1) ||
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+    )
+    .slice(0, Math.max(1, limit));
 }

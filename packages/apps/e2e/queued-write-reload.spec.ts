@@ -5,7 +5,7 @@
 import { tasksOnList, writeNewTask } from "./helpers/tasks-jmap";
 import { expect, test, type Page } from "./helpers/live-test";
 import { putDriveFile } from "./helpers/drive-seed";
-import { setStarOverJmap, starredPathsOverJmap, type JmapSend } from "./helpers/drive-stars-jmap";
+import { setStarOverJmap, starredPathsOverJmap, type JmapCaller } from "./helpers/drive-stars-jmap";
 import { E2E_USERNAME } from "./helpers/notes-live";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -35,8 +35,8 @@ function rowOf(page: Page, name: string) {
 }
 
 /** JMAP as the signed-in page's user. */
-function jmapAsPage(page: Page): JmapSend {
-  return async (body) => {
+function jmapAsPage(page: Page): JmapCaller {
+  const send = async (body: unknown) => {
     const token = await page.evaluate(() => localStorage.getItem("wgw.api.access_token"));
     const res = await fetch(`${API}/api/v1/jmap`, {
       method: "POST",
@@ -45,6 +45,7 @@ function jmapAsPage(page: Page): JmapSend {
     });
     return { status: res.status, json: await res.json().catch(() => null) };
   };
+  return { send, accountId: E2E_USERNAME };
 }
 
 async function isStarredOnServer(page: Page, name: string): Promise<boolean> {
