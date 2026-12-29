@@ -1,3 +1,4 @@
+import { inboxRows } from "../client/jmap.mjs";
 import { convergenceOracle } from "./convergence.mjs";
 import { coverageOracle } from "./coverage.mjs";
 import { davParityOracle } from "./davparity.mjs";
@@ -71,9 +72,9 @@ export async function runOracles(input) {
 
 /** A persona's notifications created since the night started. */
 async function inbox(c, since) {
-  const res = await c.request("GET", "/api/v1/notifications");
-  if (!res.ok) throw new Error(`notifications for ${c.username ?? "?"}: HTTP ${res.status}`);
-  const all = res.json?.list ?? res.json?.data ?? res.json ?? [];
+  const all = await inboxRows(c, c.username).catch((e) => {
+    throw new Error(`notifications for ${c.username ?? "?"}: ${e.message}`);
+  });
   const list = all.filter((n) => n.createdAt >= since);
   list.capped = all.length >= 100 && all.every((n) => n.createdAt >= since);
   return list;

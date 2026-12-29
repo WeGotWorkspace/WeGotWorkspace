@@ -50,17 +50,25 @@ export async function dmChannel(
   return ((await dm.json()) as { id: string }).id;
 }
 
+/** `mentions` names users the message mentions (`chat.mentioned` instead of a plain DM row). */
 export async function postDm(
   context: BrowserContext,
   senderToken: string,
   channelId: string,
   text: string,
+  mentions: readonly string[] = [],
 ): Promise<void> {
   const posted = await context.request.post(
     `${API}/api/v1/chat/channels/${encodeURIComponent(channelId)}/messages`,
     {
       headers: { Authorization: `Bearer ${senderToken}` },
-      data: { id: ulid(), body: text },
+      data: {
+        id: ulid(),
+        body: text,
+        ...(mentions.length > 0
+          ? { mentions: mentions.map((id) => ({ id, displayName: id })) }
+          : {}),
+      },
     },
   );
   expect(posted.ok(), await posted.text()).toBeTruthy();

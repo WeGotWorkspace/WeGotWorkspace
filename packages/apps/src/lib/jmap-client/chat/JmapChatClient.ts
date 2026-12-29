@@ -11,8 +11,9 @@ const MESSAGE_TYPE = "ChatMessage";
 export const CHAT_USING = [CORE_CAPABILITY, CHAT_CAPABILITY];
 
 /**
- * Typed ChatChannel / ChatMessage methods over {@link JmapClient}. Inbound-only:
- * mutations stay on REST `/chat/*` (mirrors `JmapNotesClient` for the Notes flow).
+ * Typed ChatChannel / ChatMessage read methods over {@link JmapClient}. Writes are
+ * `ChatMessage/set` / `ChatChannel/set` in `lib/api/wgw/meet-chat-jmap.ts`, which keeps
+ * the REST status of each refusal for the offline outbox.
  *
  * Contract assumptions against the not-yet-built chunk D methods are documented
  * in `packages/apps/docs/meet-chat-client.md`.
