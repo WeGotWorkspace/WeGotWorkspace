@@ -30,6 +30,10 @@ final class JmapCliHints
         'FileNode' => ['name' => 'files nodes', 'columns' => ['nodeType', 'name', 'size', 'modified', 'id']],
         'TeamMember' => ['name' => 'teams members'],
         'Mailbox' => ['name' => 'mail mailboxes'],
+        'Project' => ['name' => 'projects', 'columns' => ['name', 'teamSlug', 'isDefault', 'archived', 'id']],
+        'ProjectCollaborator' => ['name' => 'projects collaborators', 'columns' => ['displayName', 'status', 'projectId', 'id']],
+        'ProjectPerson' => ['name' => 'projects people', 'columns' => ['displayName', 'origin', 'id']],
+        'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],

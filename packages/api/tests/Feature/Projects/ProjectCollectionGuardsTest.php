@@ -116,7 +116,7 @@ final class ProjectCollectionGuardsTest extends WgwDatabaseTestCase
     {
         $project = $this->createProject('bob', 't1', 'Launch');
 
-        $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch', 'color' => '#3b82f6'])->assertOk();
+        $this->asUser('bob')->projects()->patch($project['id'], ['name' => 'Big launch', 'color' => '#3b82f6'])->assertOk();
 
         $list = $this->tasksAs('dave')->taskList($project['resources']['taskListId'])->assertSucceeded();
         $list->assertJsonPath('name', 'Big launch');

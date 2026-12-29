@@ -1,53 +1,167 @@
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import type { NotificationInboxList } from "@/lib/models/notifications-types";
-import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import type {
+  NotificationInboxItem,
+  NotificationInboxList,
+} from "@/lib/models/notifications-types";
+import { wgwApiBaseUrl, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import {
+  CORE_CAPABILITY,
+  JmapClient,
+  JmapRequestError,
+  NOTIFICATIONS_CAPABILITY,
+  type JmapInvocation,
+  type JmapMethodErrorArgs,
+} from "@/lib/jmap-client";
 import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 
+/** The bell's page: the newest rows, like the REST list before it. */
+export const INBOX_PAGE_SIZE = 100;
+
+const USING = [CORE_CAPABILITY, NOTIFICATIONS_CAPABILITY];
+const NEWEST_FIRST = [{ property: "createdAt", isAscending: false }];
+
+function toApiRelativePath(input: string): string {
+  const base = wgwApiBaseUrl();
+  const url = new URL(input, globalThis.location?.origin ?? "http://localhost");
+  const path = url.pathname + url.search;
+  return path.startsWith(base) ? path.slice(base.length) : path;
+}
+
+let cachedClient: JmapClient | null = null;
+
+/** The inbox's JMAP client (urn:wgw:jmap:notifications); the session is read once per page. */
+function notificationsJmapClient(): JmapClient {
+  cachedClient ??= new JmapClient({
+    sessionUrl: "/jmap/session",
+    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
+  });
+  return cachedClient;
+}
+
+/** Test-only: drop the memoized client (and its session). */
+export function resetNotificationsJmapClientForTests(): void {
+  cachedClient = null;
+}
+
+/**
+ * One JMAP request over the inbox. A failure of the whole request, or a
+ * method error, throws a {@link WgwRequestError} with an HTTP-like status,
+ * so callers keep classifying on `status`: the read-ack queue retries 5xx
+ * and network errors, and gives up on 4xx.
+ */
+async function inboxRequest(
+  what: string,
+  calls: (accountId: string) => JmapInvocation[],
+  init?: { signal?: AbortSignal; headers?: Record<string, string> },
+): Promise<Record<string, unknown>[]> {
+  const client = notificationsJmapClient();
+  try {
+    if (!client.isConnected) await client.connect();
+    const accountId = client.primaryAccountId(NOTIFICATIONS_CAPABILITY);
+    const response = await client.request(calls(accountId), USING, init);
+    return response.methodResponses.map(([name, args]) => {
+      if (name === "error") {
+        const error = args as JmapMethodErrorArgs;
+        const status = error.type === "serverFail" ? 500 : 400;
+        throw new WgwRequestError(`${what} failed (${error.type})`, status, error.type);
+      }
+      return args;
+    });
+  } catch (error) {
+    if (error instanceof JmapRequestError) {
+      throw new WgwRequestError(`${what} failed (${error.status ?? 0})`, error.status ?? 0);
+    }
+    throw error;
+  }
+}
+
+/**
+ * The inbox, newest first, at most {@link INBOX_PAGE_SIZE} rows: the unread
+ * rows for the bell, or every row. One `Notification/query` + `Notification/get`
+ * in one request; `unreadCount` is the unread query's `total`.
+ */
 export async function listNotifications(opts?: {
   unread?: boolean;
   signal?: AbortSignal;
   /**
-   * The list is on screen waiting for this read (page load, tab shown, a pushed state): the
-   * traffic governor lets it through at once. The backup poll leaves it off and takes its turn.
+   * The list is on screen waiting for this read (page load, tab shown, a pushed state). The
+   * backup poll leaves it off: it is marked `background`, so the traffic governor paces it.
    */
   foreground?: boolean;
 }): Promise<NotificationInboxList> {
-  const query = opts?.unread ? "?unread=1" : "";
-  const res = await wgwFetch(`/notifications${query}`, {
-    signal: opts?.signal,
-    ...(opts?.foreground ? { headers: { [TRAFFIC_CLASS_HEADER]: "foreground" } } : {}),
-  });
-  if (!res.ok) throw new WgwRequestError(`GET /notifications failed (${res.status})`, res.status);
-  return (await wgwReadJson(res)) as NotificationInboxList;
+  const unread = opts?.unread === true;
+  const [query, get, unreadQuery] = await inboxRequest(
+    "Notification/query",
+    (accountId) => [
+      [
+        "Notification/query",
+        {
+          accountId,
+          ...(unread ? { filter: { isUnread: true } } : {}),
+          sort: NEWEST_FIRST,
+          limit: INBOX_PAGE_SIZE,
+          calculateTotal: true,
+        },
+        "q",
+      ],
+      [
+        "Notification/get",
+        { accountId, "#ids": { resultOf: "q", name: "Notification/query", path: "/ids" } },
+        "g",
+      ],
+      // The whole inbox still needs the unread count.
+      ...(unread
+        ? []
+        : ([
+            [
+              "Notification/query",
+              {
+                accountId,
+                filter: { isUnread: true },
+                sort: NEWEST_FIRST,
+                limit: 1,
+                calculateTotal: true,
+              },
+              "u",
+            ],
+          ] as JmapInvocation[])),
+    ],
+    {
+      ...(opts?.signal ? { signal: opts.signal } : {}),
+      ...(opts?.foreground !== true ? { headers: { [TRAFFIC_CLASS_HEADER]: "background" } } : {}),
+    },
+  );
+  const list = (get?.list ?? []) as NotificationInboxItem[];
+  const total = (unread ? query : unreadQuery)?.total;
+  return { list, unreadCount: typeof total === "number" ? total : 0 };
 }
 
 /**
- * Mark inbox rows read (and skip their push) in one request. At most 100 ids;
- * ids that are not the user's rows are ignored (#2154).
+ * Mark inbox rows read (and skip their push) in one `Notification/set`. At most
+ * 100 ids; ids that are not the user's rows are ignored (#2154).
  */
 export async function ackNotifications(ids: readonly string[]): Promise<void> {
-  const res = await wgwFetch("/notifications/ack", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
-  });
-  if (!res.ok)
-    throw new WgwRequestError(`POST /notifications/ack failed (${res.status})`, res.status);
+  if (ids.length === 0) return;
+  const readAt = new Date().toISOString();
+  await inboxRequest("Notification/set", (accountId) => [
+    [
+      "Notification/set",
+      { accountId, update: Object.fromEntries(ids.map((id) => [id, { readAt }])) },
+      "s",
+    ],
+  ]);
 }
 
 /**
  * Tell the server a visible window (or a Meet call) showed these rows, so the
- * VAPID sweep skips push for them. At most 100 ids; ids that are not the
- * user's rows are ignored.
+ * VAPID sweep skips push for them (`Notification/localAck`, no state change).
+ * At most 100 ids; ids that are not the user's rows are ignored.
  */
 export async function ackLocalNotifications(ids: readonly string[]): Promise<void> {
-  const res = await wgwFetch("/notifications/local-ack", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
-  });
-  if (!res.ok)
-    throw new WgwRequestError(`POST /notifications/local-ack failed (${res.status})`, res.status);
+  if (ids.length === 0) return;
+  await inboxRequest("Notification/localAck", (accountId) => [
+    ["Notification/localAck", { accountId, ids: [...ids] }, "a"],
+  ]);
 }
 
 export async function fetchVapidPublicKey(): Promise<string> {

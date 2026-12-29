@@ -16,7 +16,7 @@ export type TeamOwnerOption = {
   isTeamAdmin?: boolean;
 };
 
-/** `settings/state` groups → owner options, keeping the team-admin flag. */
+/** `UserSettings` groups → owner options, keeping the team-admin flag. */
 export function mapSettingsGroupsToTeamOptions(
   groups: readonly { id: string; displayName: string; isTeamAdmin?: boolean }[],
 ): TeamOwnerOption[] {

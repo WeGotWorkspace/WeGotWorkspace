@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { describe, expect, it } from "vitest";
 import type { ContactBirthday } from "@/lib/contacts-birthdays/contact-birthdays";
 import { birthdayRows, localDate } from "@/wegotworkspace/src/dashboard/dashboard-birthdays";

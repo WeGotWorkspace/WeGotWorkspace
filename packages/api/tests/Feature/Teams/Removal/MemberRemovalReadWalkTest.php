@@ -6,6 +6,7 @@ namespace Tests\Feature\Teams\Removal;
 
 use App\Services\Teams\TeamMembershipReader;
 use Illuminate\Support\Facades\Cache;
+use Tests\Support\Projects\ProjectsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -15,6 +16,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class MemberRemovalReadWalkTest extends WgwDatabaseTestCase
 {
+    use ProjectsOverJmap;
     use ReadsTeamContent;
     use TeamRemovalWorld;
 
@@ -57,7 +59,7 @@ final class MemberRemovalReadWalkTest extends WgwDatabaseTestCase
         $this->addToTeam('fred');
         $this->removeFromTeam('fred');
 
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
+        $this->asUser('bob')->projects()->archive($this->project['id'])->assertOk();
 
         foreach (['bob', 'dave', 'fred', 'erin'] as $user) {
             $this->assertAll(false, $this->projectReads($user), 'archived, '.$user);
@@ -70,8 +72,8 @@ final class MemberRemovalReadWalkTest extends WgwDatabaseTestCase
 
     public function test_purging_the_project_leaves_nothing_reachable_and_the_slug_is_free(): void
     {
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertNoContent();
+        $this->asUser('bob')->projects()->archive($this->project['id'])->assertOk();
+        $this->asUser('bob')->projects()->purge($this->project['id'])->assertNoContent();
 
         foreach (['bob', 'dave', 'fred', 'erin'] as $user) {
             $reads = $this->projectReads($user);

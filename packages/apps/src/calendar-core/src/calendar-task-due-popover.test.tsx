@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { TooltipProvider } from "@/ui/tooltip";
 import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
 import type { TaskDueOverlayMarker } from "@/calendar-core/src/calendar-task-due-overlay";

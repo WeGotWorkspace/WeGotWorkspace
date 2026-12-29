@@ -4,7 +4,7 @@ import { ackNotifications } from "@/lib/api/wgw/notifications";
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
 import type { NotificationCarrier } from "@/lib/notifications/notification-consumers";
 
-/** Same cap as `POST /notifications/ack` (and the inbox page size). */
+/** Ids per `Notification/set` (the inbox page size). */
 export const READ_ACK_BATCH_MAX = 100;
 
 /** Pause before each retry of a failed read ack; the last delay repeats until the server confirms. */
@@ -56,7 +56,7 @@ function isPermanent(error: unknown): boolean {
  * unread mentions used to send 32 `POST /notifications/{id}/ack` at once and
  * drop every failure; on a server with five PHP workers that kept chat from
  * loading. Now every row the user marked read waits in one queue: it goes out
- * in one `POST /notifications/ack`, a failure stays queued and is retried with
+ * in one `Notification/set`, a failure stays queued and is retried with
  * a backoff and on the next inbox refresh, and until the server confirms it
  * the row stays out of the tray, so it does not pop back as unread.
  *

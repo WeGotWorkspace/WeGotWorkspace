@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarAvailabilityTeamMemberWorkingHours } from "@wgw/openapi-types/calendars-types";
 
 /** A teammate's working hours as `TeamMember/get` lists them (#2933). */

@@ -58,8 +58,18 @@ export class JmapClient {
       headers: { Accept: "application/json", ...this.#options.headers },
     });
     if (!response.ok) {
+      let detail: unknown;
+      let problemType: string | undefined;
+      try {
+        detail = await response.json();
+        problemType = (detail as { type?: string }).type;
+      } catch {
+        // Non-JSON error body; status alone is enough context.
+      }
       throw new JmapRequestError(`Failed to fetch JMAP session (${response.status})`, {
         status: response.status,
+        problemType,
+        detail,
       });
     }
     const session = (await response.json()) as JmapSession;
@@ -140,7 +150,7 @@ export class JmapClient {
   async request(
     methodCalls: JmapInvocation[],
     using: string[] = [CORE_CAPABILITY, CALENDARS_CAPABILITY],
-    init?: { signal?: AbortSignal },
+    init?: { signal?: AbortSignal; headers?: Record<string, string> },
   ): Promise<JmapResponse> {
     const body: JmapRequest = { using, methodCalls };
     const response = await this.#fetch(this.session.apiUrl, {
@@ -149,6 +159,7 @@ export class JmapClient {
         "Content-Type": "application/json",
         Accept: "application/json",
         ...this.#options.headers,
+        ...init?.headers,
       },
       body: JSON.stringify(body),
       ...(init?.signal ? { signal: init.signal } : {}),
