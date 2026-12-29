@@ -41,6 +41,7 @@ final class JmapCapabilitySet
         MailCapabilityProvider::class,
         MailIetfCapabilityProvider::class,
         SubmissionCapabilityProvider::class,
+        NotificationsCapabilityProvider::class,
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
@@ -49,6 +50,7 @@ final class JmapCapabilitySet
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
+        SettingsCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */
