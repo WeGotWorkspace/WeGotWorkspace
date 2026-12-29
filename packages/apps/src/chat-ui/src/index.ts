@@ -45,7 +45,6 @@ export type {
   ChatDaySection,
   ChatMessageGroup,
 } from "@/chat-ui/src/chat-message-group";
-export { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
 export type {
   ChatAuthorPresence,
   ChatAuthorPresenceMap,

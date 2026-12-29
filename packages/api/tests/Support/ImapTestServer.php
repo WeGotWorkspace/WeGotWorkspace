@@ -12,6 +12,8 @@ namespace Tests\Support;
  * - `WGW_TEST_IMAP_HOST` (default `127.0.0.1`): host or IP to connect to
  * - `WGW_TEST_IMAP_PORT` (default `1993`): implicit TLS (container port 993)
  * - `WGW_TEST_IMAP_STARTTLS_PORT` (default `1143`): STARTTLS (container port 143)
+ * - `WGW_TEST_SMTP_PORT` (default `1465`): submission with implicit TLS (container
+ *   port 465); it delivers to the local test users (`docker/dovecot/smtp-relay.py`)
  *
  * The certificate is self-signed for `imap.wgw.test`, `localhost` and
  * `127.0.0.1`: connect without certificate verification.
@@ -26,6 +28,7 @@ final readonly class ImapTestServer
         public string $connectIp,
         public int $tlsPort,
         public int $starttlsPort,
+        public int $smtpPort = 1465,
     ) {}
 
     public static function fromEnvironment(): self
@@ -38,6 +41,7 @@ final readonly class ImapTestServer
             connectIp: $ip,
             tlsPort: (int) (self::env('WGW_TEST_IMAP_PORT') ?? '1993'),
             starttlsPort: (int) (self::env('WGW_TEST_IMAP_STARTTLS_PORT') ?? '1143'),
+            smtpPort: (int) (self::env('WGW_TEST_SMTP_PORT') ?? '1465'),
         );
     }
 
@@ -59,6 +63,12 @@ final readonly class ImapTestServer
             'bob' => new ImapTestAccount('bob@example.test', 'bob-imap-test', 'Bob Example'),
             default => throw new \InvalidArgumentException('Unknown IMAP test account: '.$name),
         };
+    }
+
+    /** True when the submission port accepts a connection (an older image has none). */
+    public function smtpReachable(float $timeoutSeconds = 1.0): bool
+    {
+        return $this->portOpen($this->smtpPort, $timeoutSeconds);
     }
 
     private function greets(int $port, float $timeoutSeconds): bool

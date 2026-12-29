@@ -581,22 +581,11 @@
  * starts at the top of the editor and the sheet scrolls under the pill.
  */
 @media (min-width: 768px) {
-  .docs-workspace__editor .text-editor:not(.text-editor--view-source) {
-    position: relative;
-  }
-
-  .docs-workspace__editor .text-editor:not(.text-editor--view-source) > .text-editor-format-bar {
-    @apply format-bar-top absolute;
-    top: 1.5rem;
-    left: 50%;
-    translate: -50% 0;
-  }
-
-  /* The pill is bare: the text fades out behind its buttons (pill: 24px + ~52px tall). */
-
-  .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill {
-    mask-image: linear-gradient(to bottom, transparent 1.625rem, black 11.625rem);
-  }
+  /*
+   * The pill over the sheet is the editor's shared floating bar (text-editor.css,
+   * `.editor-floating-bar`, which the Docs pane sets from md). Its defaults are Docs':
+   * 1.5rem from the top, the text gone above 1.625rem and whole from 11.625rem.
+   */
 
   /* Clear the pill (40px controls + pads) plus the usual desk gap. */
   .docs-workspace {
@@ -615,7 +604,6 @@
       100% - var(--docs-sheet-canvas-padding-block-start) -
         var(--docs-sheet-canvas-padding-block-end)
     );
-    mask-image: none;
   }
 
   .docs-workspace__editor

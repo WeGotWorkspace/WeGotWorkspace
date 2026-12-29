@@ -65,6 +65,27 @@ describe("DriveFolderPicker", () => {
     expect(personalRow?.querySelector(".lucide-folder")).toBeNull();
   });
 
+  it("leaves the personal Drive off the top level when asked", () => {
+    render(
+      <DriveFolderPicker
+        labels={driveLabels}
+        files={[]}
+        groupPaths={["Groups/design"]}
+        moveIds={[]}
+        initialBrowsePath={DRIVE_FOLDER_PICKER_ROOT}
+        currentUsername="alice"
+        groupRootNames={new Set(["design"])}
+        rootLabels={{ "Groups/design": "Design" }}
+        hidePersonalRoot
+        onDestinationChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Design")).toBeTruthy();
+    expect(screen.queryByText("Personal")).toBeNull();
+    expect(screen.queryByText("My Drive")).toBeNull();
+  });
+
   it("keeps a chosen drive when moveIds is a new array and nothing is preselected", () => {
     const onDestinationChange = vi.fn();
     const props = {
@@ -89,9 +110,7 @@ describe("DriveFolderPicker", () => {
 
     view.rerender(<DriveFolderPicker {...props} moveIds={[]} />);
 
-    expect(screen.getByText("Personal").closest("tr")?.className).toContain(
-      "drive-list-row--selected",
-    );
+    expect(screen.getByText("Personal").closest("tr")?.getAttribute("aria-selected")).toBe("true");
     expect(onDestinationChange).toHaveBeenLastCalledWith("My Drive");
   });
 
@@ -117,7 +136,7 @@ describe("DriveFolderPicker", () => {
 
     expect(onDestinationChange).toHaveBeenCalledWith("Groups/engineering");
     const row = screen.getByText("engineering").closest("tr");
-    expect(row?.className).toContain("drive-list-row--selected");
+    expect(row?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("sets Docs listing theme only when requested", () => {
@@ -175,7 +194,7 @@ describe("DriveFolderPicker", () => {
       </TooltipProvider>,
     );
 
-    expect(document.querySelector(".drive-list-table")).toBeTruthy();
+    expect(document.querySelector(".destination-picker-list")).toBeTruthy();
     expect(document.querySelector(".drive-grid")).toBeNull();
     expect(screen.getByText("Studio Assets")).toBeTruthy();
     expect(screen.getByText("Cover-Photo-Granite.jpg")).toBeTruthy();

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatListDateTime,
+  formatListDay,
+  formatListTime,
   formatRelativeDay,
   parseTimestamp,
 } from "@/lib/datetime/format-list-date";
@@ -100,5 +102,29 @@ describe("formatRelativeDay", () => {
 
   it("keeps the case for use inside a phrase", () => {
     expect(formatRelativeDay(day(3), now, { capitalised: false })).toBe(relative.format(3, "day"));
+  });
+});
+
+describe("formatListDay", () => {
+  const now = new Date(2026, 5, 15, 12, 0);
+
+  it("names today and yesterday, and dates the days before", () => {
+    const today = formatListDay(new Date(2026, 5, 15, 8, 0).getTime(), now);
+    const yesterday = formatListDay(new Date(2026, 5, 14, 23, 0).getTime(), now);
+    expect(today).not.toBe(yesterday);
+    expect(today.charAt(0)).toBe(today.charAt(0).toUpperCase());
+    expect(formatListDay(new Date(2026, 2, 3).getTime(), now)).toBe(
+      formatSameYearDate(new Date(2026, 2, 3)),
+    );
+    expect(formatListDay(new Date(2024, 2, 3).getTime(), now)).toBe(
+      formatOtherYearDate(new Date(2024, 2, 3)),
+    );
+  });
+});
+
+describe("formatListTime", () => {
+  it("shows the clock time in the viewer's locale", () => {
+    const d = new Date(2026, 5, 15, 14, 20);
+    expect(formatListTime(d.getTime())).toBe(formatTime(d));
   });
 });
