@@ -9,6 +9,9 @@ use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
 use App\Services\Jmap\Methods\AddressBookSetMethod;
+use App\Services\Jmap\Methods\AvailabilitySettingsChangesMethod;
+use App\Services\Jmap\Methods\AvailabilitySettingsGetMethod;
+use App\Services\Jmap\Methods\AvailabilitySettingsSetMethod;
 use App\Services\Jmap\Methods\BlobAssemblyAppendMethod;
 use App\Services\Jmap\Methods\BlobAssemblyFinishMethod;
 use App\Services\Jmap\Methods\BlobAssemblyGetMethod;
@@ -22,7 +25,22 @@ use App\Services\Jmap\Methods\CalendarEventQueryChangesMethod;
 use App\Services\Jmap\Methods\CalendarEventQueryMethod;
 use App\Services\Jmap\Methods\CalendarEventSetMethod;
 use App\Services\Jmap\Methods\CalendarGetMethod;
+use App\Services\Jmap\Methods\CalendarInviteeGetMethod;
+use App\Services\Jmap\Methods\CalendarReplyMailboxChangesMethod;
+use App\Services\Jmap\Methods\CalendarReplyMailboxGetMethod;
+use App\Services\Jmap\Methods\CalendarReplyMailboxSetMethod;
+use App\Services\Jmap\Methods\CalendarReplyMailboxTestMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationChangesMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationGetMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationQueryChangesMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationQueryMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationRespondMethod;
+use App\Services\Jmap\Methods\CalendarSchedulingNotificationSetMethod;
 use App\Services\Jmap\Methods\CalendarSetMethod;
+use App\Services\Jmap\Methods\CalendarSubscriptionChangesMethod;
+use App\Services\Jmap\Methods\CalendarSubscriptionGetMethod;
+use App\Services\Jmap\Methods\CalendarSubscriptionRefreshMethod;
+use App\Services\Jmap\Methods\CalendarSubscriptionSetMethod;
 use App\Services\Jmap\Methods\ChatChannelChangesMethod;
 use App\Services\Jmap\Methods\ChatChannelGetMethod;
 use App\Services\Jmap\Methods\ChatChannelSetMethod;
@@ -118,6 +136,9 @@ use App\Services\Jmap\Methods\ThreadGetMethod;
 use App\Services\Jmap\Methods\UserSettingsChangesMethod;
 use App\Services\Jmap\Methods\UserSettingsGetMethod;
 use App\Services\Jmap\Methods\UserSettingsSetMethod;
+use App\Services\Jmap\Methods\WorkingHoursChangesMethod;
+use App\Services\Jmap\Methods\WorkingHoursGetMethod;
+use App\Services\Jmap\Methods\WorkingHoursSetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -147,6 +168,29 @@ final class JmapMethodDispatcher
         CalendarEventSetMethod::class,
         CalendarEventQueryMethod::class,
         CalendarEventQueryChangesMethod::class,
+        // urn:wgw:jmap:calendar-inbox (vendor scheduling inbox, #3228)
+        CalendarSchedulingNotificationGetMethod::class,
+        CalendarSchedulingNotificationChangesMethod::class,
+        CalendarSchedulingNotificationSetMethod::class,
+        CalendarSchedulingNotificationQueryMethod::class,
+        CalendarSchedulingNotificationQueryChangesMethod::class,
+        CalendarSchedulingNotificationRespondMethod::class,
+        // urn:wgw:jmap:calendar-settings (vendor calendar settings, #3228)
+        CalendarSubscriptionGetMethod::class,
+        CalendarSubscriptionChangesMethod::class,
+        CalendarSubscriptionSetMethod::class,
+        CalendarSubscriptionRefreshMethod::class,
+        WorkingHoursGetMethod::class,
+        WorkingHoursChangesMethod::class,
+        WorkingHoursSetMethod::class,
+        AvailabilitySettingsGetMethod::class,
+        AvailabilitySettingsChangesMethod::class,
+        AvailabilitySettingsSetMethod::class,
+        CalendarReplyMailboxGetMethod::class,
+        CalendarReplyMailboxChangesMethod::class,
+        CalendarReplyMailboxSetMethod::class,
+        CalendarReplyMailboxTestMethod::class,
+        CalendarInviteeGetMethod::class,
         // urn:ietf:params:jmap:contacts (RFC 9610)
         AddressBookGetMethod::class,
         AddressBookChangesMethod::class,

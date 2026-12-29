@@ -192,13 +192,15 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
         $this->seedEventViaPdo('bob', 'review.ics', $this->sampleIcs('Review'));
 
         $second = $this->readEventSource($token, '*', $first['id']);
-        $this->assertSame(['CalendarEvent', 'Calendar'], array_keys($this->changedStates($second, 'bob')));
+        // An own calendar holds the copies of invitations, so the scheduling inbox moves with it (#3228).
+        $changedTypes = ['CalendarEvent', 'Calendar', 'CalendarSchedulingNotification'];
+        $this->assertSame($changedTypes, array_keys($this->changedStates($second, 'bob')));
         $this->assertIsString($second['id']);
 
         $before = $this->eventIdHashes($first['id']);
         $after = $this->eventIdHashes($second['id']);
         foreach (app(PushSourceRegistry::class)->types() as $type) {
-            if (in_array($type, ['CalendarEvent', 'Calendar'], true)) {
+            if (in_array($type, $changedTypes, true)) {
                 $this->assertNotSame($before[$type], $after[$type], $type);
             } else {
                 $this->assertSame($before[$type], $after[$type], $type);

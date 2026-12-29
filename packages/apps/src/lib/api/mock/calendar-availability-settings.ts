@@ -43,11 +43,11 @@ export function mockCalendarAvailabilitySettings(
 }
 
 function unprocessable(description: string): WgwRequestError {
-  return new WgwRequestError(`PUT /calendars/availability failed (422): ${description}`, 422);
+  return new WgwRequestError(`AvailabilitySettings/set failed (422): ${description}`, 422);
 }
 
 /**
- * In-memory stand-in for `GET|PUT /api/v1/calendars/availability`, with the server's 422 rules:
+ * In-memory stand-in for `AvailabilitySettings/get|set` (#3228), with the server's 422 rules:
  * an unknown calendar or `details` on a Team calendar writes nothing.
  */
 export function createMockCalendarAvailabilitySettingsOperations(

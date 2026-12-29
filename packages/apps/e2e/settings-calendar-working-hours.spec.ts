@@ -4,7 +4,8 @@
 // re-reads without a reload (BroadcastChannel). A reload reads the same state back from the
 // server. A change while offline shows an error toast and stores nothing.
 import { expect, test, type Page } from "./helpers/live-test";
-import { api, openUser, OWNER, setTabOffline, type Tab } from "./helpers/live-matrix";
+import { openUser, OWNER, setTabOffline, type Tab } from "./helpers/live-matrix";
+import { readCalendarSetting, saveCalendarSetting } from "./helpers/calendar-settings-jmap";
 
 type WorkingHours = {
   enabled: boolean;
@@ -22,15 +23,12 @@ const DEFAULTS: WorkingHours = {
 };
 
 async function loadSettings(): Promise<WorkingHours> {
-  const res = await api(OWNER, "GET", "/calendars/working-hours");
-  expect(res.status, "GET /calendars/working-hours").toBe(200);
-  return res.json as WorkingHours;
+  return (await readCalendarSetting("WorkingHours")) as WorkingHours;
 }
 
 /** Back to the defaults, so other live specs start with the switch off. */
 async function resetSettings(): Promise<void> {
-  const res = await api(OWNER, "PUT", "/calendars/working-hours", DEFAULTS);
-  expect(res.status, "PUT /calendars/working-hours").toBe(200);
+  await saveCalendarSetting("WorkingHours", DEFAULTS);
 }
 
 async function expectCard(page: Page) {

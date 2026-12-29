@@ -199,6 +199,7 @@ export const liveTierSpecs = [
   "server-outage",
   "settings-calendar-availability",
   "settings-calendar-working-hours",
+  "settings-calendar-working-hours-push",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
   "settings-offline-mode",

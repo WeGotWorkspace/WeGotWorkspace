@@ -155,7 +155,7 @@ export function classifyRequest(
   if (verb === "HEAD") return "foreground";
   const path = url.pathname;
   if (COALESCE_PATHS.some((pattern) => pattern.test(path))) return "coalesce";
-  // Only the inbox poll: `calendars/scheduling/notifications` is a list the user waits for.
+  // Only the bell inbox poll is paced by path.
   if (path === `${apiPrefix}/notifications`) return "background";
   if (BACKGROUND_PATHS.some((pattern) => pattern.test(path))) return "background";
   return "foreground";
