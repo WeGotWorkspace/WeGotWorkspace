@@ -33,7 +33,6 @@ import type { DriveShareMutationOpts, DriveShareOperations } from "@/lib/files/d
  * `WgwRequestError` (status and code) the REST route threw.
  */
 
-const USING = [CORE_CAPABILITY, FILESHARE_CAPABILITY];
 const MAX_OBJECTS_IN_GET = 500;
 
 /** A FileShare as FileShare/get returns it. */
@@ -113,7 +112,9 @@ async function shareRequest(
   try {
     if (!client.isConnected) await client.connect();
     const accountId = client.primaryAccountId(FILESHARE_CAPABILITY);
-    const response = await client.request(calls(accountId), USING, signal ? { signal } : undefined);
+    // Read here, not at module load: modules that only import this one may mock the client.
+    const using = [CORE_CAPABILITY, FILESHARE_CAPABILITY];
+    const response = await client.request(calls(accountId), using, signal ? { signal } : undefined);
     return response.methodResponses.map(([name, args]) => {
       if (name === "error") {
         const error = args as { type: string; description?: string };
