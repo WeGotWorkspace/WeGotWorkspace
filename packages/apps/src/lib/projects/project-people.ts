@@ -1,21 +1,20 @@
-import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
-import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import { wgwProjectsJmapDeps } from "@/lib/api/wgw/projects";
+import { projectsJmap } from "@/lib/api/wgw/projects-jmap";
 import type { CalendarInvitee } from "@/lib/models/calendar-attendees";
 import type { ProjectPerson } from "@wgw/openapi-types/projects-types";
 
 export type { ProjectPerson };
 
 /**
- * `GET /projects/{id}/people` (#2841): the people inside one Project, the Team's members plus
- * the Project's collaborators from outside. Pickers inside the Project's items offer them, to a
- * member and to a collaborator alike.
+ * `ProjectPerson/get` (#2841, over JMAP since #3226): the people inside one Project, the Team's
+ * members plus the Project's collaborators from outside. Pickers inside the Project's items
+ * offer them, to a member and to a collaborator alike.
  */
 export async function fetchProjectPeople(projectId: string): Promise<ProjectPerson[]> {
-  const res = await wgwFetch(`/projects/${encodeURIComponent(projectId)}/people`);
-  if (!res.ok)
-    throw new WgwRequestError(`Could not load the Project's people (${res.status})`, res.status);
-  const body = (await wgwReadJson(res)) as { list?: unknown };
-  return Array.isArray(body.list) ? (body.list as ProjectPerson[]) : [];
+  const [answer] = await projectsJmap(wgwProjectsJmapDeps, "Could not load the Project's people", [
+    ["ProjectPerson/get", { projectId, ids: null }, "p"],
+  ]);
+  return Array.isArray(answer?.list) ? (answer.list as ProjectPerson[]) : [];
 }
 
 /** Someone from outside the organization: an invited guest or a federated user. */

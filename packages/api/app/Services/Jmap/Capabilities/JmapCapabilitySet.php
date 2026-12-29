@@ -37,6 +37,7 @@ final class JmapCapabilitySet
         FilesCapabilityProvider::class,
         FileShareCapabilityProvider::class,
         NotesCapabilityProvider::class,
+        ProjectsCapabilityProvider::class,
         ChatCapabilityProvider::class,
         AvailabilityCapabilityProvider::class,
         MailCapabilityProvider::class,

@@ -12,6 +12,7 @@ import {
   createdShare,
   FILE_SHARE_JMAP_PATH,
 } from "./file-shares-jmap";
+import { getProject } from "./projects-jmap";
 
 /**
  * Room wakes from the apps (#2983), with four people:
@@ -245,7 +246,7 @@ export async function openWakeWorld(
   const own = (who: "lead" | Receiver) => options.browserFor?.[who] ?? browser;
   const base = await collaboratorWorld();
   const { run, lead, mate, project } = base;
-  const full = (await ok(api(lead, "GET", `/projects/${project.id}`))) as {
+  const full = (await ok(getProject(lead, project.id))) as {
     resources: { taskListId: string; channelId: string; driveFolderPath: string };
   };
   const taskTitle = `Wake task ${run}`;
