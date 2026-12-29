@@ -1,6 +1,6 @@
 import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import { JmapClient, type JmapSetError } from "@/lib/jmap-client";
-import { JmapThreadsClient } from "@/lib/jmap-client/threads/JmapThreadsClient";
+import type { JmapThreadsClient } from "@/lib/jmap-client/threads/JmapThreadsClient";
 import { threadFailure, threadSetErrorStatus } from "@/lib/jmap-client/threads/thread-errors";
 
 /** Builds the domain error a thread caller classifies on (status and API code). */
@@ -59,8 +59,12 @@ export async function withThreads<T>(
 ): Promise<T> {
   const client = threadsJmapClient();
   try {
-    if (!client.isConnected) await client.connect();
-    return await run(new JmapThreadsClient(client));
+    // Loaded on the first thread exchange, so an app's route chunk does not carry it.
+    const [{ JmapThreadsClient: Threads }] = await Promise.all([
+      import("@/lib/jmap-client/threads/JmapThreadsClient"),
+      client.isConnected ? undefined : client.connect(),
+    ]);
+    return await run(new Threads(client));
   } catch (error) {
     throw asThreadsError(error, toError);
   }
