@@ -21,7 +21,6 @@ import type {
   WgwSettingsUserProfile,
 } from "@/lib/api/wgw/types";
 import type { SettingsUIData, SettingsMcpGrant } from "@/lib/models/settings-types";
-import { destroyAccountSecurity, listAccountSecurity } from "@/lib/api/wgw/account-security-jmap";
 
 function toUser(raw: WgwSettingsUserProfile): SettingsUIData["user"] {
   return {
@@ -107,9 +106,11 @@ export async function saveSettingsProfile(
 }
 
 /** The AI assistants the caller connected: the JMAP type `McpGrant` (#3229). */
-export function listSettingsMcpGrants(opts?: {
+export async function listSettingsMcpGrants(opts?: {
   signal?: AbortSignal;
 }): Promise<SettingsMcpGrant[]> {
+  // The JMAP client loads on first use, out of the app entry.
+  const { listAccountSecurity } = await import("@/lib/api/wgw/account-security-jmap");
   return listAccountSecurity<SettingsMcpGrant>("McpGrant", opts);
 }
 
@@ -118,5 +119,6 @@ export async function revokeSettingsMcpGrant(
   clientId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
+  const { destroyAccountSecurity } = await import("@/lib/api/wgw/account-security-jmap");
   await destroyAccountSecurity("McpGrant", clientId, opts);
 }

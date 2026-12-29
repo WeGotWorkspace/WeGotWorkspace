@@ -1,10 +1,3 @@
-import {
-  type AccountSecuritySetError,
-  destroyAccountSecurity,
-  listAccountSecurity,
-  setAccountSecurity,
-  setErrorStatus,
-} from "@/lib/api/wgw/account-security-jmap";
 import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
@@ -84,36 +77,14 @@ export async function settingsRequestFailure(
   return new WgwRequestError(message, res.status, code);
 }
 
-/** The error a refused `AppPassword/set` create throws: 429 carries `retryAfter`, the rest status + code. */
-export function appPasswordSetFailure(error: AccountSecuritySetError): WgwRequestError {
-  const status = setErrorStatus(error);
-  const code = error.code ?? error.type;
-  const message = `AppPassword/set create failed (${status}): ${error.description ?? error.type}`;
-  if (status === 429) {
-    const seconds = Number(error.retryAfter);
-    return new AppPasswordThrottledError(
-      message,
-      Number.isFinite(seconds) && seconds > 0 ? seconds : null,
-      code,
-    );
-  }
-  return new WgwRequestError(message, status, code, error.description);
-}
+/** The JMAP client loads on first use, out of the app entry. */
+const accountSecurity = () => import("@/lib/api/wgw/account-security-jmap");
 
 export function createWgwAppPasswordOperations(): AppPasswordOperations {
   return {
-    list: () => listAccountSecurity<AppPassword>("AppPassword"),
-    create: async (input) => {
-      const answer = await setAccountSecurity<AppPasswordCreated>("AppPassword", {
-        create: { new: input },
-      });
-      const created = answer.created.new;
-      if (created) return created;
-      throw appPasswordSetFailure(
-        answer.notCreated.new ?? { type: "serverFail", description: "No answer for the create." },
-      );
-    },
-    revoke: (id) => destroyAccountSecurity("AppPassword", id),
+    list: async () => (await accountSecurity()).listAccountSecurity<AppPassword>("AppPassword"),
+    create: async (input) => (await accountSecurity()).createAppPassword(input),
+    revoke: async (id) => (await accountSecurity()).destroyAccountSecurity("AppPassword", id),
   };
 }
 

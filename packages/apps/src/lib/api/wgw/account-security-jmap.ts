@@ -7,6 +7,11 @@ import {
   JmapRequestError,
 } from "@/lib/jmap-client";
 import type { JmapSetError } from "@/lib/jmap-client";
+import {
+  AppPasswordThrottledError,
+  type AppPasswordCreated,
+  type AppPasswordCreateInput,
+} from "@/lib/api/wgw/app-passwords";
 
 /**
  * The account-security JMAP types (#3229): AppPassword, Device and McpGrant, the
@@ -213,4 +218,34 @@ export function setErrorStatus(error: AccountSecuritySetError): number {
     default:
       return 500;
   }
+}
+
+/** The error a refused `AppPassword/set` create throws: 429 carries `retryAfter`, the rest status + code. */
+export function appPasswordSetFailure(error: AccountSecuritySetError): WgwRequestError {
+  const status = setErrorStatus(error);
+  const code = error.code ?? error.type;
+  const message = `AppPassword/set create failed (${status}): ${error.description ?? error.type}`;
+  if (status === 429) {
+    const seconds = Number(error.retryAfter);
+    return new AppPasswordThrottledError(
+      message,
+      Number.isFinite(seconds) && seconds > 0 ? seconds : null,
+      code,
+    );
+  }
+  return new WgwRequestError(message, status, code, error.description);
+}
+
+/** One `AppPassword/set` create: the new password with its secret, or the refusal as an error. */
+export async function createAppPassword(
+  input: AppPasswordCreateInput,
+): Promise<AppPasswordCreated> {
+  const answer = await setAccountSecurity<AppPasswordCreated>("AppPassword", {
+    create: { new: input },
+  });
+  const created = answer.created.new;
+  if (created) return created;
+  throw appPasswordSetFailure(
+    answer.notCreated.new ?? { type: "serverFail", description: "No answer for the create." },
+  );
 }
