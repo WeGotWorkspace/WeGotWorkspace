@@ -666,6 +666,7 @@ export function CalendarWorkspace({
   const closeEventDetail = eventPreview?.interactiveEdit
     ? closeInteractiveEditor
     : closeEventPreview;
+  /** Search lives in list mode only (the floating bar over the list). */
   const searching = listLayout && searchActive;
   const {
     workspaceRef: listWorkspaceRef,
@@ -693,6 +694,7 @@ export function CalendarWorkspace({
     closeEventDetail,
     requestConfirm,
   });
+  /** Wide list mode: the list header has room for the full range title. */
   const wideList = listLayout && !detailOverlay;
   const listEvents = overlays.listEvents;
   const periodDays = useMemo(
