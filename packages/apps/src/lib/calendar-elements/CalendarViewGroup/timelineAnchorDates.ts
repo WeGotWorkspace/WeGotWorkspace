@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 
 /**
  * Pure mapping from the view group's month/year integers to the timeline month-mode anchor:

@@ -1,5 +1,5 @@
 import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   COMMON_EVENT_TIME_ZONES,
   timeZoneOptions,

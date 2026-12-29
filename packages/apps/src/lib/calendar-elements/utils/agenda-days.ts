@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEvent } from "@/lib/calendar-engine";
 import { resolvedDataEnd } from "../domain/events-api/eventMapBridge.js";
 import { eventOccurrenceInDisplayZone } from "./event-display-time.js";
