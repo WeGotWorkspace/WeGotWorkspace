@@ -53,13 +53,20 @@ export function watchMeetSharePause(host: MeetSharePauseHost): () => void {
   return () => doc.removeEventListener("visibilitychange", apply);
 }
 
-/** Keep the pause in the call store, and tell the sharer when they are back. */
+/**
+ * Keep the pause in the call store, post it as HTTP media too, and tell the
+ * sharer when they are back. The HTTP post lands after the share start in each
+ * peer's mailbox, so an older media message cannot clear the pause on their
+ * next poll (the data channel alone does not order against HTTP).
+ */
 export function applyMeetSharePause(
   paused: boolean,
   setScreenPaused: (paused: boolean) => void,
   toast: Pick<AppToastApi, "show">,
+  announce?: () => void,
 ): void {
   setScreenPaused(paused);
+  announce?.();
   if (paused) return;
   toast.show(meetLabels.sharePausedForSharer, {
     severity: "info",

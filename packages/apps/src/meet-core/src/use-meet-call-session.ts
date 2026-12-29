@@ -208,7 +208,8 @@ export function useMeetCallSession({
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
     onCameraStopped: stoppedCamera.onStopped,
-    onSharePaused: (paused) => applyMeetSharePause(paused, room.setScreenPaused, toast),
+    onSharePaused: (on) =>
+      applyMeetSharePause(on, room.setScreenPaused, toast, stoppedCamera.announceNow),
     onVideoLimits: (limits) =>
       applyMeetVideoLimits(limits, cameraBlockedRef, setCameraSendingDisabled, room.setVideoOn),
   });

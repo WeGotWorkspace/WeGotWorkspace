@@ -40,11 +40,11 @@ export function applyMeetVideoLimits(
  * (mini-player) and no effect is left to do it.
  */
 export function useMeetStoppedCamera(
-  room: Pick<MeetRoomState, "cameraStoppedRef" | "setCameraStopped" | "micOnRef">,
+  room: Pick<MeetRoomState, "cameraStoppedRef" | "setCameraStopped" | "micOnRef" | "videoOnRef">,
   blockedRef: { current: boolean },
 ) {
   const announceRef = useRef<Announce | null>(null);
-  const { cameraStoppedRef, setCameraStopped, micOnRef } = room;
+  const { cameraStoppedRef, setCameraStopped, micOnRef, videoOnRef } = room;
   const gate = useMemo(
     () => meetCameraGate(blockedRef, cameraStoppedRef),
     [blockedRef, cameraStoppedRef],
@@ -53,5 +53,9 @@ export function useMeetStoppedCamera(
     setCameraStopped(true);
     void announceRef.current?.(micOnRef.current, false);
   }, [micOnRef, setCameraStopped]);
-  return { gate, onStopped, announceRef };
+  /** Post our current media over HTTP, also after Meet unmounted (#2938 share pause). */
+  const announceNow = useCallback(() => {
+    void announceRef.current?.(micOnRef.current, videoOnRef.current);
+  }, [micOnRef, videoOnRef]);
+  return { gate, onStopped, announceNow, announceRef };
 }

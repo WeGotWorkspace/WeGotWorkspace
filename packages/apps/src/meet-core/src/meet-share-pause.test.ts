@@ -85,6 +85,15 @@ describe("applyMeetSharePause", () => {
     expect(setScreenPaused).toHaveBeenLastCalledWith(false);
     expect(show).toHaveBeenCalledWith(meetLabels.sharePausedForSharer, expect.anything());
   });
+
+  it("posts the pause and the resume as HTTP media after storing it", () => {
+    const order: string[] = [];
+    const setScreenPaused = (paused: boolean) => order.push(`store:${paused}`);
+    const announce = () => order.push("announce");
+    applyMeetSharePause(true, setScreenPaused, { show: vi.fn() }, announce);
+    applyMeetSharePause(false, setScreenPaused, { show: vi.fn() }, announce);
+    expect(order).toEqual(["store:true", "announce", "store:false", "announce"]);
+  });
 });
 
 describe("meetSharePausesWhenHidden", () => {

@@ -10,6 +10,7 @@ function room() {
     cameraStoppedRef: { current: false },
     setCameraStopped: vi.fn(),
     micOnRef: { current: true },
+    videoOnRef: { current: true },
   };
 }
 
@@ -47,5 +48,15 @@ describe("useMeetStoppedCamera (#2959)", () => {
     applyMeetVideoLimits({ maxVideoProfile: "p720" } as never, blocked, disabled, setVideoOn);
     expect(blocked.current).toBe(false);
     expect(setVideoOn).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces our current media now, through the latest announce", () => {
+    const r = room();
+    const { result } = renderHook(() => useMeetStoppedCamera(r, { current: false }));
+    const announce = vi.fn().mockResolvedValue(undefined);
+    result.current.announceNow();
+    result.current.announceRef.current = announce;
+    result.current.announceNow();
+    expect(announce).toHaveBeenCalledWith(true, true);
   });
 });

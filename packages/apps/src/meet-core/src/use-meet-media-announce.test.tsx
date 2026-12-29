@@ -29,7 +29,7 @@ function setup(
       sessionKey: () => null,
     }),
   );
-  return { announce: hook.result.current, chat };
+  return { announce: hook.result.current, chat, room };
 }
 
 const posted = (chat: ReturnType<typeof setup>["chat"]) =>
@@ -67,6 +67,29 @@ describe("useMeetMediaAnnounce while the share is paused (#2938)", () => {
     const { announce, chat } = setup(false, { on: true, paused: true });
     await announce(true, false, false);
     expect(posted(chat)).toEqual({ kind: "media", mic: true, camera: false, screen: false });
+  });
+
+  it("posts one at a time, and reads the pause when a post goes out", async () => {
+    const { announce, chat, room } = setup(false, { on: true, paused: false });
+    let release: () => void = () => {};
+    chat.mockImplementationOnce(
+      (_input) => new Promise((resolve) => (release = () => resolve({}))),
+    );
+    const first = announce(true, false);
+    const second = announce(true, false);
+    await Promise.resolve();
+    expect(chat).toHaveBeenCalledTimes(1);
+    room.screenPausedRef.current = true;
+    release();
+    await Promise.all([first, second]);
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(posted(chat)).toEqual({
+      kind: "media",
+      mic: true,
+      camera: false,
+      screen: true,
+      screenPaused: true,
+    });
   });
 });
 
