@@ -38,8 +38,7 @@ export type MailFullWindow = "1m" | "3m" | "1y" | "all";
 export type MailWindows = { previews: MailPreviewWindow; full: MailFullWindow };
 export const MAIL_PREVIEW_WINDOWS: readonly MailPreviewWindow[] = ["1y", "2y", "5y", "10y", "all"];
 export const MAIL_FULL_WINDOWS: readonly MailFullWindow[] = ["1m", "3m", "1y", "all"];
-export const DEFAULT_PERSONAL_MAIL_WINDOWS: MailWindows = { previews: "all", full: "3m" };
-export const DEFAULT_TEAM_MAIL_WINDOWS: MailWindows = { previews: "1y", full: "1m" };
+export const DEFAULT_MAIL_WINDOWS: MailWindows = { previews: "all", full: "3m" };
 
 export type StoragePolicy = {
   app: StorageApp;
@@ -400,18 +399,14 @@ export function mailboxBudgetKey(mailAccountId: string): string {
 }
 
 /**
- * What this device keeps of one mailbox (#401). A Team mailbox starts smaller than the
- * personal one. Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
+ * What this device keeps of one mailbox (#401). Every mailbox, personal or Team, starts
+ * with `DEFAULT_MAIL_WINDOWS`. Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
  */
 export function mailWindows(
   mailAccountId: string,
-  kind: "personal" | "team",
   state: StoragePolicyState = readStoragePolicyState(),
 ): MailWindows {
-  return (
-    state.mailboxes?.[mailboxBudgetKey(mailAccountId)] ??
-    (kind === "team" ? DEFAULT_TEAM_MAIL_WINDOWS : DEFAULT_PERSONAL_MAIL_WINDOWS)
-  );
+  return state.mailboxes?.[mailboxBudgetKey(mailAccountId)] ?? DEFAULT_MAIL_WINDOWS;
 }
 
 /** Set one mailbox's windows; the caller owns the confirm and the wipe when one shrinks. */
