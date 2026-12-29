@@ -125,6 +125,15 @@ function remember<T extends FileVersion>(records: T[]): T[] {
   });
 }
 
+/** `maxObjectsInGet` of the JMAP session: ids one `get` call may carry. */
+const MAX_OBJECTS_IN_GET = 500;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 function setFailure(what: string, error: JmapSetError | undefined): FileVersionsRequestError {
   return fromErrorArgs(what, error ?? { type: "serverFail" });
 }
@@ -141,22 +150,28 @@ export async function fetchFileVersions(
   const position = Math.max(0, Number.parseInt(options.before ?? "0", 10) || 0);
   const limit = options.limit ?? FILE_VERSIONS_PAGE_SIZE;
   return versionCall("FileVersion/query", async (session) => {
+    const queryCall = [
+      "FileVersion/query",
+      { accountId: session.accountId, filter: { nodeId }, position, limit },
+      "q",
+    ] as const;
+    // The get chains off the query while one call can carry its ids; a longer
+    // page (a push reload of a long history) is fetched in chunks after it.
+    const chained = limit <= MAX_OBJECTS_IN_GET;
     const response = await session.client.request(
-      [
-        [
-          "FileVersion/query",
-          { accountId: session.accountId, filter: { nodeId }, position, limit },
-          "q",
-        ],
-        [
-          "FileVersion/get",
-          {
-            accountId: session.accountId,
-            "#ids": { resultOf: "q", name: "FileVersion/query", path: "/ids" },
-          },
-          "g",
-        ],
-      ],
+      chained
+        ? [
+            [...queryCall],
+            [
+              "FileVersion/get",
+              {
+                accountId: session.accountId,
+                "#ids": { resultOf: "q", name: "FileVersion/query", path: "/ids" },
+              },
+              "g",
+            ],
+          ]
+        : [[...queryCall]],
       USING,
       options.signal ? { signal: options.signal } : undefined,
     );
@@ -164,17 +179,37 @@ export async function fetchFileVersions(
     if (queryName === "error") {
       throw new JmapMethodError("FileVersion/query", "q", queryArgs as { type: string });
     }
-    const [getName, getArgs] = response.methodResponses[1] ?? [];
-    if (getName === "error") {
-      throw new JmapMethodError("FileVersion/get", "g", getArgs as { type: string });
-    }
     const query = queryArgs as { ids?: unknown; total?: unknown } | undefined;
-    const list = (getArgs as { list?: unknown } | undefined)?.list;
-    if (!Array.isArray(query?.ids) || !Array.isArray(list)) {
+    if (!Array.isArray(query?.ids)) {
       throw new UnexpectedApiResponseError("FileVersion/query returned no versions");
     }
+    const records: FileVersionRecord[] = [];
+    const gets = chained
+      ? [response.methodResponses[1]]
+      : (
+          await Promise.all(
+            chunk(query.ids as string[], MAX_OBJECTS_IN_GET).map(async (ids, i) => {
+              const got = await session.client.request(
+                [["FileVersion/get", { accountId: session.accountId, ids }, `g${i}`]],
+                USING,
+                options.signal ? { signal: options.signal } : undefined,
+              );
+              return got.methodResponses[0];
+            }),
+          )
+        ).map((r) => r);
+    for (const [getName, getArgs] of gets.map((r) => r ?? [])) {
+      if (getName === "error") {
+        throw new JmapMethodError("FileVersion/get", "g", getArgs as { type: string });
+      }
+      const list = (getArgs as { list?: unknown } | undefined)?.list;
+      if (!Array.isArray(list)) {
+        throw new UnexpectedApiResponseError("FileVersion/query returned no versions");
+      }
+      records.push(...(list as FileVersionRecord[]));
+    }
     // The order is the query's; get answers in the order of its ids, minus any it could not find.
-    const byId = new Map((list as FileVersionRecord[]).map((record) => [record.versionId, record]));
+    const byId = new Map(records.map((record) => [record.versionId, record]));
     const versions = remember(
       (query.ids as string[]).flatMap((id) => {
         const record = byId.get(id);

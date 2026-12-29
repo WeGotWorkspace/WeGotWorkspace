@@ -138,4 +138,66 @@ describe("useFileVersions", () => {
     expect(result.current.versions.at(-1)?.versionId).toBe(`v${all.length - 1}`);
     expect(result.current.hasMore).toBe(false);
   });
+
+  it("keeps the previously listed rows when a push puts a newer version at the front", async () => {
+    let all = Array.from({ length: FILE_VERSIONS_PAGE_SIZE + 5 }, (_, i) => ({
+      ...mockFileVersions[0]!,
+      versionId: `v${i}`,
+      id: `v${i}`,
+    }));
+    const list = vi.fn(
+      async (_node: string, before: string | null, _s?: AbortSignal, limit?: number) => {
+        const start = Number(before ?? 0);
+        const versions = all.slice(start, start + (limit ?? FILE_VERSIONS_PAGE_SIZE));
+        const next = start + versions.length;
+        return { versions, nextBefore: next < all.length ? String(next) : null };
+      },
+    );
+    const original = { ...liveFileVersionsSource };
+    Object.assign(liveFileVersionsSource, { ...mockFileVersionsSource, list });
+    onTestFinished(() => void Object.assign(liveFileVersionsSource, original));
+    const { result } = renderHook(() => useFileVersions(NODE, { source: liveFileVersionsSource }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(() => result.current.loadMore());
+    const lastId = `v${all.length - 1}`;
+    all = [{ ...all[0]!, versionId: "new", id: "new" }, ...all];
+
+    await act(async () => {
+      await livePull.current?.();
+    });
+
+    expect(result.current.versions[0]?.versionId).toBe("new");
+    expect(result.current.versions.at(-1)?.versionId).toBe(lastId);
+    expect(result.current.versions).toHaveLength(all.length);
+  });
+
+  it("reloads more than 500 listed versions on a push", async () => {
+    const all = Array.from({ length: 520 }, (_, i) => ({
+      ...mockFileVersions[0]!,
+      versionId: `v${i}`,
+      id: `v${i}`,
+    }));
+    const list = vi.fn(
+      async (_node: string, before: string | null, _s?: AbortSignal, limit?: number) => {
+        const start = Number(before ?? 0);
+        const versions = all.slice(start, start + (limit ?? FILE_VERSIONS_PAGE_SIZE));
+        const next = start + versions.length;
+        return { versions, nextBefore: next < all.length ? String(next) : null };
+      },
+    );
+    const original = { ...liveFileVersionsSource };
+    Object.assign(liveFileVersionsSource, { ...mockFileVersionsSource, list });
+    onTestFinished(() => void Object.assign(liveFileVersionsSource, original));
+    const { result } = renderHook(() => useFileVersions(NODE, { source: liveFileVersionsSource }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    while (result.current.hasMore) await act(() => result.current.loadMore());
+    expect(result.current.versions).toHaveLength(520);
+
+    await act(async () => {
+      await livePull.current?.();
+    });
+
+    expect(result.current.status).toBe("ready");
+    expect(result.current.versions).toHaveLength(520);
+  });
 });

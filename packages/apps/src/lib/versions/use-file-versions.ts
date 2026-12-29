@@ -82,31 +82,56 @@ export function useFileVersions(
   const generation = useRef(0);
   const localGeneration = useRef(0);
 
+  // Kept in step with every update, so a push never reads a shorter, stale list.
   const loadedRef = useRef(loaded);
-  useEffect(() => {
-    loadedRef.current = loaded;
-  }, [loaded]);
+  const update = useCallback((next: Loaded | ((prev: Loaded) => Loaded)) => {
+    loadedRef.current = typeof next === "function" ? next(loadedRef.current) : next;
+    setLoaded(loadedRef.current);
+  }, []);
 
-  /** `keepRange` reloads every server version already shown, quietly (a push). */
+  /**
+   * `keepRange` reloads quietly (a push): from position 0 until every server
+   * version already shown is listed again, however many a new one pushed down.
+   */
   const loadFirstPage = useCallback(
     async (keepRange = false) => {
       if (!nodeId || !enabled) return;
       const run = ++generation.current;
       const shown = loadedRef.current;
-      const limit = keepRange
-        ? Math.max(FILE_VERSIONS_PAGE_SIZE, shown.source === "server" ? shown.versions.length : 0)
-        : undefined;
-      if (!keepRange) setLoaded((prev) => ({ ...prev, status: "loading", error: null }));
+      const shownIds =
+        keepRange && shown.source === "server" ? shown.versions.map((v) => v.versionId) : [];
+      const limit = keepRange ? Math.max(FILE_VERSIONS_PAGE_SIZE, shownIds.length) : undefined;
+      if (!keepRange) update((prev) => ({ ...prev, status: "loading", error: null }));
       try {
-        const page = await loadFileHistoryPage({
+        let page = await loadFileHistoryPage({
           file: { nodeId, path },
           before: null,
           online,
           source,
           ...(limit ? { limit } : {}),
         });
+        if (page.source === "server" && shownIds.length > 0) {
+          let versions = page.versions;
+          let nextBefore = page.nextBefore;
+          const missing = () => {
+            const listed = new Set(versions.map((v) => v.versionId));
+            return shownIds.some((id) => !listed.has(id));
+          };
+          while (nextBefore !== null && missing()) {
+            if (run !== generation.current) return;
+            const more = await loadFileHistoryPage({
+              file: { nodeId, path },
+              before: nextBefore,
+              online,
+              source,
+            });
+            versions = appendNew(versions, more.versions);
+            nextBefore = more.nextBefore;
+          }
+          page = { ...page, versions, nextBefore };
+        }
         if (run !== generation.current) return;
-        setLoaded({
+        update({
           versions: page.versions,
           source: page.source,
           offlineContentIds: page.offlineContentIds,
@@ -116,10 +141,13 @@ export function useFileVersions(
           error: null,
         });
       } catch (error) {
-        if (run === generation.current) setLoaded((prev) => ({ ...prev, status: "error", error }));
+        // A failed quiet reload keeps the list that was fine.
+        if (run === generation.current && !keepRange) {
+          update((prev) => ({ ...prev, status: "error", error }));
+        }
       }
     },
-    [enabled, nodeId, online, path, source],
+    [enabled, nodeId, online, path, source, update],
   );
 
   const loadLocal = useCallback(async () => {
@@ -131,11 +159,11 @@ export function useFileVersions(
   }, [enabled, nodeId]);
 
   useEffect(() => {
-    setLoaded(EMPTY);
+    update(EMPTY);
     setLocalCheckpoints([]);
     void loadFirstPage();
     void loadLocal();
-  }, [loadFirstPage, loadLocal]);
+  }, [loadFirstPage, loadLocal, update]);
 
   useEffect(
     () =>
@@ -166,14 +194,14 @@ export function useFileVersions(
       source,
     });
     if (run !== generation.current) return;
-    setLoaded((prev) => ({
+    update((prev) => ({
       ...prev,
       // Pages are positions: a version sealed meanwhile shifts the list by one.
       versions: appendNew(prev.versions, page.versions),
       hasMore: page.nextBefore !== null,
       nextBefore: page.nextBefore,
     }));
-  }, [loaded.nextBefore, loaded.source, nodeId, online, path, source]);
+  }, [loaded.nextBefore, loaded.source, nodeId, online, path, source, update]);
 
   const refresh = useCallback(async () => {
     await Promise.all([loadFirstPage(), loadLocal()]);
