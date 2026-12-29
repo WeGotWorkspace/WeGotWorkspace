@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -36,6 +37,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use FederationHostFixtures;
     use GuestTestFixtures;
     use ProjectsWorld;
@@ -281,7 +283,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
         $marker = $this->marker('t1');
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/users/'.$guest->username)->assertSuccessful();
+        $this->assertAdminSetOk($this->adminDestroyUser($this->orgAdminToken(), 'alice', $guest->username));
 
         $this->assertFalse(ProjectCollaborator::query()->where('username', $guest->username)->exists());
         $this->asUser('bob')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->assertJsonPath('list', []);
@@ -387,7 +389,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
 
-        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+        $this->assertAdminSetOk($this->adminDestroyTeam($this->orgAdminToken(), 'alice', 't1'));
 
         $this->assertSame(0, ProjectCollaborator::query()->count());
     }
@@ -457,5 +459,10 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
     private function marker(string $team): int
     {
         return (int) ProjectMarker::query()->where('group_slug', $team)->value('marker');
+    }
+
+    private function orgAdminToken(): string
+    {
+        return $this->tokens['alice'] ??= $this->issueBearerTokenFor('alice');
     }
 }

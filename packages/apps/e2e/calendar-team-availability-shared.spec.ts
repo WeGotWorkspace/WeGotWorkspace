@@ -4,6 +4,13 @@
 import { expect, test } from "./helpers/live-test";
 import type { Page } from "./helpers/live-test";
 import { api, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminDeleteTeam,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-02-16";
@@ -23,13 +30,13 @@ async function jmap(user: string, using: string[], methodCalls: unknown[]) {
 
 async function makeUser(prefix: string): Promise<string> {
   const username = `${prefix}-${Date.now().toString(36)}`;
-  const { status, json } = await api(OWNER, "POST", "/admin/users", {
+  const created = await adminCreateUser(OWNER, {
     username,
     password: passwordFor(username),
     displayName: username,
     email: `${username}@example.test`,
   });
-  if (status >= 300) throw new Error(`create user ${status} ${JSON.stringify(json)}`);
+  ensureAdmin(created, "create user");
   return username;
 }
 
@@ -121,9 +128,9 @@ test.describe("Calendar team availability on a shared device (live app)", () => 
     browser,
   }) => {
     const viewer = await makeUser("e2e-tas");
-    await api(OWNER, "POST", "/admin/groups", TEAM);
+    await adminCreateTeam(OWNER, TEAM.slug, TEAM.displayName);
     for (const user of [viewer, TEAMMATE]) {
-      await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
+      await adminAddTeamMember(OWNER, TEAM.slug, user);
     }
     const sharing = await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: true });
     expect(sharing.status).toBe(200);
@@ -174,7 +181,7 @@ test.describe("Calendar team availability on a shared device (live app)", () => 
         [["CalendarEvent/set", { accountId: TEAMMATE, destroy: [eventId] }, "d"]],
       );
       await api(TEAMMATE, "PUT", "/calendars/availability", { enabled: false });
-      await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
+      await adminDeleteTeam(OWNER, TEAM.slug);
     }
   });
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap;
 
+use App\Services\Jmap\Admin\AdminJmapGate;
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 
 /**
@@ -124,6 +125,13 @@ final class JmapCapabilities
      * type describes task changes only (docs/architecture/notifications.md, "JMAP").
      */
     public const NOTIFICATIONS = 'urn:wgw:jmap:notifications';
+
+    /**
+     * Vendor admin capability: the organization admin's view of the site (#3230 users and
+     * Teams; #3231 settings; #3232 federation). Only an admin's Session has it
+     * ({@see AdminJmapGate}).
+     */
+    public const ADMIN = 'urn:wgw:jmap:admin';
 
     /**
      * Session document version, used as the prefix of the derived session

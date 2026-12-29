@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
@@ -29,6 +30,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class ExternalUserGateTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
@@ -221,7 +223,9 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     public function test_row_7_no_team_or_project_creation(): void
     {
         $this->asGuest()->postJson('/api/v1/projects', ['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/admin/groups', ['name' => 'X'])->assertForbidden();
+        $this->adminJmap($this->guestToken, [['AdminTeam/set', ['accountId' => $this->guest->username, 'create' => ['t' => ['name' => 'x']]], 'c']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
 
     public function test_row_8_no_mcp_or_ai_connectors(): void

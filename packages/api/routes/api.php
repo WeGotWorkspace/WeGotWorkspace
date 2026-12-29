@@ -3,10 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\AppUrlController as AdminAppUrlController;
-use App\Http\Controllers\Api\V1\Admin\GroupMemberController as AdminGroupMemberController;
-use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
 use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
-use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsController;
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
 use App\Http\Controllers\Api\V1\Admin\SecurityPolicyController as AdminSecurityPolicyController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
@@ -18,7 +15,6 @@ use App\Http\Controllers\Api\V1\Admin\UpdateJobController as AdminUpdateJobContr
 use App\Http\Controllers\Api\V1\Admin\UpdateLogController as AdminUpdateLogController;
 use App\Http\Controllers\Api\V1\Admin\UpdateProgressController as AdminUpdateProgressController;
 use App\Http\Controllers\Api\V1\Admin\UpdateStateController as AdminUpdateStateController;
-use App\Http\Controllers\Api\V1\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Api\V1\Auth\ConsumePasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\ForkController;
 use App\Http\Controllers\Api\V1\Auth\JwksController;
@@ -567,18 +563,7 @@ Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-external'])->prefix('admin')->group(function (): void {
     Route::get('state', AdminStateController::class);
     Route::get('storage', AdminStorageController::class);
-    Route::post('users', [AdminUsersController::class, 'store']);
-    Route::patch('users/{username}', [AdminUsersController::class, 'update'])
-        ->where('username', '[a-z0-9_-]+');
-    Route::delete('users/{username}', [AdminUsersController::class, 'destroy'])
-        ->where('username', '[a-z0-9_-]+');
-    Route::post('users/{username}/mfa-resets', AdminMfaResetsController::class)
-        ->where('username', '[a-z0-9_-]+');
-    Route::post('groups', [AdminGroupsController::class, 'store']);
-    Route::patch('groups/{groupSlug}', [AdminGroupsController::class, 'update'])
-        ->where('groupSlug', '[a-z0-9_-]+');
-    Route::delete('groups/{groupSlug}', [AdminGroupsController::class, 'destroy'])
-        ->where('groupSlug', '[a-z0-9_-]+');
+    // Users and Teams are AdminUser and AdminTeam on urn:wgw:jmap:admin (#3230).
     Route::put('settings/app-url', AdminAppUrlController::class);
     Route::put('settings', AdminSettingsController::class);
     Route::get('security-policy', [AdminSecurityPolicyController::class, 'show']);
@@ -599,6 +584,4 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('jobId', '[a-z0-9_-]+');
     Route::get('backups/{name}', [AdminUpdateBackupController::class, 'show']);
     Route::delete('backups/{name}', [AdminUpdateBackupController::class, 'destroy']);
-    Route::put('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'store']);
-    Route::delete('groups/{groupSlug}/members/{username}', [AdminGroupMemberController::class, 'destroy']);
 });

@@ -32,6 +32,8 @@ final class JmapCliHints
         'Mailbox' => ['name' => 'mail mailboxes'],
         'Notification' => ['name' => 'notifications', 'columns' => ['createdAt', 'title', 'readAt', 'id']],
         'Quota' => ['name' => 'files quota', 'columns' => ['name', 'used', 'hardLimit', 'id']],
+        'AdminUser' => ['name' => 'admin users', 'columns' => ['username', 'displayName', 'email', 'enabled', 'isAdmin']],
+        'AdminTeam' => ['name' => 'admin teams', 'columns' => ['name', 'displayName', 'projectCount']],
         // Read mirrors for sync; REST owns these (wgw notes, wgw chat).
         'Note' => ['hidden' => true],
         'Notebook' => ['hidden' => true],

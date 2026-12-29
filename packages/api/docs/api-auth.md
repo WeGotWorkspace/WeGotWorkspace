@@ -235,11 +235,11 @@ curl -X PROPFIND "${BASE_URL}/calendars/${DAV_USER}/" -H "Depth: 0" \
 | `DELETE /api/v1/settings/totp` | `code` | `{ ok: true }`, two-factor off; 409 `mfa_not_enabled` |
 | `POST /api/v1/settings/totp/recovery-codes` | `code` | ten new `recovery_codes`; the old set stops working |
 
-`GET /api/v1/me` and `GET /api/v1/settings/state` carry `mfa: { enabled, recoveryCodesRemaining }`; the admin user list carries `mfaEnabled`.
+`GET /api/v1/me` and `GET /api/v1/settings/state` carry `mfa: { enabled, recoveryCodesRemaining }`; `AdminUser` carries `mfaEnabled`.
 
 ### Reset (lost phone)
 
-An admin: `POST /api/v1/admin/users/{username}/mfa-resets`. On the server:
+An admin: `AdminUser/set` with `mfaEnabled: false` on the user (`urn:wgw:jmap:admin`, #3230). On the server:
 
 ```bash
 php artisan wgw:mfa:reset USERNAME

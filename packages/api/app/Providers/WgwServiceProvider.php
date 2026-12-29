@@ -33,6 +33,8 @@ use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\JmapRequestContext;
 use App\Services\Jmap\Push\PushSourceRegistry;
 use App\Services\Jmap\Push\PushStateSource;
+use App\Services\Jmap\Push\Sources\AdminTeamsPushSource;
+use App\Services\Jmap\Push\Sources\AdminUsersPushSource;
 use App\Services\Jmap\Push\Sources\CalendarsPushSource;
 use App\Services\Jmap\Push\Sources\ChatPushSource;
 use App\Services\Jmap\Push\Sources\ContactsPushSource;
@@ -96,6 +98,8 @@ final class WgwServiceProvider extends ServiceProvider
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
         MailPushSource::class,
+        AdminUsersPushSource::class,
+        AdminTeamsPushSource::class,
     ];
 
     public function register(): void

@@ -34,6 +34,12 @@ import {
   type TrafficReport,
 } from "./helpers/traffic-meter";
 import { collaboratorWorld } from "./helpers/project-collaborators";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminDeleteTeam,
+} from "./helpers/admin-jmap";
 
 /**
  * Shared hosting traffic budget: how many requests one browser of one user
@@ -828,9 +834,9 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     });
     return (res.json as { methodResponses: [string, Record<string, unknown>][] }).methodResponses;
   };
-  await api(OWNER, "POST", "/admin/groups", { slug, displayName: "E2E availability traffic" });
+  await adminCreateTeam(OWNER, slug, "E2E availability traffic");
   for (const [index, user] of colleagues.entries()) {
-    await api(OWNER, "POST", "/admin/users", {
+    await adminCreateUser(OWNER, {
       username: user,
       password: passwordFor(user),
       displayName: `Avail Mate ${index + 1}`,
@@ -838,7 +844,7 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     });
   }
   for (const user of [OWNER, ...colleagues]) {
-    await api(OWNER, "PUT", `/admin/groups/${slug}/members/${user}`);
+    await adminAddTeamMember(OWNER, slug, user);
   }
   for (const user of colleagues)
     await api(user, "PUT", "/calendars/availability", { enabled: true });
@@ -923,6 +929,6 @@ test("Calendar with three colleagues ticked: active, idle, hidden, colleague wri
     await measure("hidden", () => sleep(10_000));
   } finally {
     await context.close();
-    await api(OWNER, "DELETE", `/admin/groups/${slug}`);
+    await adminDeleteTeam(OWNER, slug);
   }
 });

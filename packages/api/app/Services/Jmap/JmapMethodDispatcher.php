@@ -9,6 +9,16 @@ use App\Services\Jmap\Blobs\StorageFullException;
 use App\Services\Jmap\Methods\AddressBookChangesMethod;
 use App\Services\Jmap\Methods\AddressBookGetMethod;
 use App\Services\Jmap\Methods\AddressBookSetMethod;
+use App\Services\Jmap\Methods\AdminTeamChangesMethod;
+use App\Services\Jmap\Methods\AdminTeamGetMethod;
+use App\Services\Jmap\Methods\AdminTeamQueryChangesMethod;
+use App\Services\Jmap\Methods\AdminTeamQueryMethod;
+use App\Services\Jmap\Methods\AdminTeamSetMethod;
+use App\Services\Jmap\Methods\AdminUserChangesMethod;
+use App\Services\Jmap\Methods\AdminUserGetMethod;
+use App\Services\Jmap\Methods\AdminUserQueryChangesMethod;
+use App\Services\Jmap\Methods\AdminUserQueryMethod;
+use App\Services\Jmap\Methods\AdminUserSetMethod;
 use App\Services\Jmap\Methods\BlobAssemblyAppendMethod;
 use App\Services\Jmap\Methods\BlobAssemblyFinishMethod;
 use App\Services\Jmap\Methods\BlobAssemblyGetMethod;
@@ -214,6 +224,17 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:admin (#3230): only an admin's Session has it.
+        AdminUserGetMethod::class,
+        AdminUserChangesMethod::class,
+        AdminUserQueryMethod::class,
+        AdminUserQueryChangesMethod::class,
+        AdminUserSetMethod::class,
+        AdminTeamGetMethod::class,
+        AdminTeamChangesMethod::class,
+        AdminTeamQueryMethod::class,
+        AdminTeamQueryChangesMethod::class,
+        AdminTeamSetMethod::class,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */

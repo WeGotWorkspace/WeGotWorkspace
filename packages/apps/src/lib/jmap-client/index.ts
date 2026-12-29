@@ -52,6 +52,7 @@ export { JmapMethodError, JmapRequestError, JmapSetItemError } from "./core/erro
 export type { JmapClientOptions, JmapFetch } from "./core/JmapClient.js";
 export { JmapClient } from "./core/JmapClient.js";
 export {
+  ADMIN_CAPABILITY,
   BLOB_ASSEMBLY_CAPABILITY,
   BLOB_CAPABILITY,
   CALENDARS_CAPABILITY,

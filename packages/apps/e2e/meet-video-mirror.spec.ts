@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import { adminCreateTeam, ensureAdmin } from "./helpers/admin-jmap";
 
 /**
  * Only your own camera self-view is mirrored (#2133, #1216). Remote cameras and
@@ -74,17 +75,10 @@ test("only your own camera is mirrored, before, during and after a screen share"
 
 /** A fresh Team of owner + teammate, and a channel in it. */
 async function setUp(group: string): Promise<string> {
-  const steps = [
-    ["POST", "/admin/groups", { slug: group, displayName: group }],
-    ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
-    ["PUT", `/admin/groups/${group}/members/${TEAMMATE}`, undefined],
-    // A named Team channel is added by a team admin of that Team.
-    ["PUT", `/teams/${group}/admins/${OWNER}`, undefined],
-  ] as const;
-  for (const [method, path, body] of steps) {
-    const res = await api(OWNER, method, path, body);
-    if (res.status >= 300) throw new Error(`${method} ${path} ${res.status}`);
-  }
+  ensureAdmin(await adminCreateTeam(OWNER, group, group, [OWNER, TEAMMATE]), "create Team");
+  // A named Team channel is added by a team admin of that Team.
+  const admin = await api(OWNER, "PUT", `/teams/${group}/admins/${OWNER}`);
+  if (admin.status >= 300) throw new Error(`PUT /teams/${group}/admins/${OWNER} ${admin.status}`);
   const created = await api(OWNER, "POST", "/chat/channels", {
     name: group,
     kind: "channel",

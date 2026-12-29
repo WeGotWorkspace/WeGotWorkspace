@@ -6,6 +6,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use App\Services\Auth\AuthTokenService;
+use Tests\Support\AdminOverJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -16,6 +17,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class AccessTokenEpochTwoFactorTest extends WgwDatabaseTestCase
 {
+    use AdminOverJmap;
     use TwoFactorTestHelpers;
 
     protected function setUp(): void
@@ -66,8 +68,7 @@ final class AccessTokenEpochTwoFactorTest extends WgwDatabaseTestCase
         $old = $this->accessTokenFor('bob');
         $before = $this->epochOf('bob');
 
-        $this->withBearer($this->accessTokenFor('alice'))
-            ->postJson('/api/v1/admin/users/bob/mfa-resets')->assertNoContent();
+        $this->assertAdminSetOk($this->adminResetMfa($this->accessTokenFor('alice'), 'alice', 'bob'));
 
         $this->assertSame($before + 1, $this->epochOf('bob'));
         $this->assertRefused($old);

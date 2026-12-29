@@ -7,6 +7,14 @@
 import { expect, test, type Page } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminDeleteTeam,
+  adminDeleteUser,
+  describeAdmin,
+} from "./helpers/admin-jmap";
 
 /** A far-future Wednesday no other spec uses, so the week holds no events of its own. */
 const WEEK = "2035-03-14";
@@ -14,13 +22,13 @@ const TEAM = { slug: "e2e-availability-off-hours", displayName: "E2E off-hours" 
 
 async function makeTeammate(): Promise<string> {
   const username = `offhours-${Date.now().toString(36)}`;
-  const { status, json } = await api(OWNER, "POST", "/admin/users", {
+  const created = await adminCreateUser(OWNER, {
     username,
     password: passwordFor(username),
     displayName: username,
     email: `${username}@example.test`,
   });
-  expect(status, `create user ${JSON.stringify(json)}`).toBeLessThan(300);
+  expect(created.ok, `create user ${describeAdmin(created)}`).toBe(true);
   return username;
 }
 
@@ -45,9 +53,9 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test("a teammate's evenings and weekend are shaded while they are ticked", async ({ browser }) => {
   test.setTimeout(120_000);
   const teammate = await makeTeammate();
-  await api(OWNER, "POST", "/admin/groups", TEAM);
+  await adminCreateTeam(OWNER, TEAM.slug, TEAM.displayName);
   for (const user of [OWNER, teammate]) {
-    await api(OWNER, "PUT", `/admin/groups/${TEAM.slug}/members/${user}`);
+    await adminAddTeamMember(OWNER, TEAM.slug, user);
   }
   expect((await api(teammate, "PUT", "/calendars/availability", { enabled: true })).status).toBe(
     200,
@@ -100,8 +108,8 @@ test("a teammate's evenings and weekend are shaded while they are ticked", async
   } finally {
     await api(OWNER, "PUT", "/calendars/working-hours", ownerBefore.hours);
     await api(OWNER, "PUT", "/calendars/availability", ownerBefore.availability);
-    await api(OWNER, "DELETE", `/admin/groups/${TEAM.slug}`);
-    await api(OWNER, "DELETE", `/admin/users/${teammate}`);
+    await adminDeleteTeam(OWNER, TEAM.slug);
+    await adminDeleteUser(OWNER, teammate);
     await context.close();
   }
 });

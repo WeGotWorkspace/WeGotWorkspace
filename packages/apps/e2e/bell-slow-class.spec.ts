@@ -14,6 +14,13 @@ import {
   type WakeWorld,
 } from "./helpers/room-wake-world";
 import { TrafficMeter } from "./helpers/traffic-meter";
+import {
+  adminAddTeamMember,
+  adminCreateTeam,
+  adminCreateUser,
+  adminRemoveTeamMember,
+  ensureAdmin,
+} from "./helpers/admin-jmap";
 
 /**
  * The doorbell's slow class (#2984, Epic #2980): on the `shared` profile a browser linked to
@@ -366,29 +373,29 @@ async function officeUsers(team: string, prefix: string, count: number): Promise
     (_, index) => `${prefix}${String(index + 1).padStart(2, "0")}`,
   );
   for (const user of users) {
-    ensureCreated(
-      await api(OWNER, "POST", "/admin/users", {
+    ensureAdmin(
+      await adminCreateUser(OWNER, {
         username: user,
         password: passwordFor(user),
         displayName: `Bell ${user.slice(-2)}`,
         email: `${user}@example.test`,
       }),
       `create ${user}`,
+      { allowExisting: true },
     );
   }
-  ensureCreated(
-    await api(OWNER, "POST", "/admin/groups", { slug: team, displayName: team }),
-    "create Team",
-  );
+  ensureAdmin(await adminCreateTeam(OWNER, team, team), "create Team", { allowExisting: true });
   for (const user of users) {
-    ensureCreated(await api(OWNER, "PUT", `/admin/groups/${team}/members/${user}`), `add ${user}`);
+    ensureAdmin(await adminAddTeamMember(OWNER, team, user), `add ${user}`, {
+      allowExisting: true,
+    });
   }
   return users;
 }
 
 /** A fresh channel in the Team; the admin joins to add it and leaves, so its polls skew nothing. */
 async function teamChannel(team: string, name: string): Promise<string> {
-  ensureCreated(await api(OWNER, "PUT", `/admin/groups/${team}/members/${OWNER}`), "admin in");
+  ensureAdmin(await adminAddTeamMember(OWNER, team, OWNER), "admin in", { allowExisting: true });
   ensureCreated(await api(OWNER, "PUT", `/teams/${team}/admins/${OWNER}`), "Team admin");
   const created = await api(OWNER, "POST", "/chat/channels", {
     name,
@@ -397,7 +404,7 @@ async function teamChannel(team: string, name: string): Promise<string> {
   });
   if (created.status !== 201)
     throw new Error(`Create channel ${created.status}: ${JSON.stringify(created.json)}`);
-  await api(OWNER, "DELETE", `/admin/groups/${team}/members/${OWNER}`);
+  await adminRemoveTeamMember(OWNER, team, OWNER);
   return (created.json as { id: string }).id;
 }
 
