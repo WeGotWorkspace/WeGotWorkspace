@@ -72,9 +72,9 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
-        'apppasswords', 'devices', 'mcpgrants', 'versions', 'calendarinbox', 'calendarsubscriptions',
-        'calendarsettings', 'teams',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'versions',
+        'settings', 'calendarinbox', 'calendarsubscriptions', 'calendarsettings', 'apppasswords', 'devices',
+        'mcpgrants', 'teams',
     ];
 
     protected function setUp(): void
