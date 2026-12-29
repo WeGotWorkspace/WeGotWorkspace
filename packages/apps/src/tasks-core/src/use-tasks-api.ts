@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { createElement } from "react";
 import { Check } from "lucide-react";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -25,7 +25,7 @@ import { subscribeTaskWriteRefused } from "@/lib/offline/tasks/tasks-refused-wri
 import { useOfflineConflictQueue } from "@/lib/offline/core/use-offline-conflict-queue";
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
-import type { TasksUIData } from "@/lib/models/tasks-types";
+import type { TasksAPIOperations, TasksUIData } from "@/lib/models/tasks-types";
 import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { useTasksLiveInbound } from "@/lib/offline/tasks/use-tasks-live-inbound";
 import {
@@ -44,6 +44,34 @@ export type UseTasksAPIOptions = {
   onWriteRefused?: (taskId: string) => void;
 };
 
+const WRITES = [
+  "createTask",
+  "patchTask",
+  "deleteTask",
+  "moveTaskToList",
+  "createTaskList",
+  "patchTaskList",
+  "deleteTaskList",
+  "importTasks",
+] as const;
+
+/** The same operations; a write sets `edited`. */
+function markEdits(
+  operations: TasksAPIOperations,
+  edited: MutableRefObject<boolean>,
+): TasksAPIOperations {
+  const marked: TasksAPIOperations = { ...operations };
+  for (const name of WRITES) {
+    const write = operations[name] as ((...args: unknown[]) => unknown) | undefined;
+    if (!write) continue;
+    (marked as Record<string, unknown>)[name] = (...args: unknown[]) => {
+      edited.current = true;
+      return write(...args);
+    };
+  }
+  return marked;
+}
+
 export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOptions) {
   const { online } = useConnectivity();
   const resolvedSource = useMemo(() => source ?? createDefaultTasksApiSource(), [source]);
@@ -57,9 +85,23 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
 
   // Kept from the first render: a new view must not start the load again.
   const [firstListId] = useState(options?.firstListId);
+  // A write made while the other lists load: later progress would put back the
+  // snapshot's older copy of what it changed, so progress stops (the final result stays).
+  const editedDuringLoad = useRef(false);
   const runBootstrap = useCallback(
-    (onProgress?: (partial: TasksAppBootstrap) => void) =>
-      resolvedSource.loadBootstrap(onProgress ? { firstListId, onProgress } : undefined),
+    (onProgress?: (partial: TasksAppBootstrap) => void) => {
+      editedDuringLoad.current = false;
+      return resolvedSource.loadBootstrap(
+        onProgress
+          ? {
+              firstListId,
+              onProgress: (partial) => {
+                if (!editedDuringLoad.current) onProgress(partial);
+              },
+            }
+          : undefined,
+      );
+    },
     [resolvedSource, firstListId],
   );
   const readCache = useCallback(async () => {
@@ -83,10 +125,10 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
 
   const operations = useMemo(() => {
     const fromSource = resolvedSource.createOperations(data ?? undefined);
-    if (fromSource) return fromSource;
+    if (fromSource) return markEdits(fromSource, editedDuringLoad);
     const username = resolveTasksOfflineUsername(data?.session.user.username);
     if (!username) return undefined;
-    return createHybridTasksOperations(username);
+    return markEdits(createHybridTasksOperations(username), editedDuringLoad);
   }, [resolvedSource, data]);
 
   const offlineUsername = useMemo(
@@ -124,7 +166,8 @@ export function useTasksAPI(source?: TasksApiSource, options?: UseTasksAPIOption
   }, [offlineUsername, onWriteRefused, patchFromCache, showError]);
 
   const reconnectSyncing = useOfflineReconnectFlush({
-    enabled: Boolean(offlineUsername),
+    // Not before the snapshot is in: a pull with no stored state would read a second one.
+    enabled: Boolean(offlineUsername) && complete,
     flush: async () => {
       if (!offlineUsername) return;
       await getTasksSyncRunner(offlineUsername).flush();

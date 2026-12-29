@@ -296,6 +296,21 @@ describe("JmapTasksClient.snapshot with the list on screen first (#3271)", () =>
     expect(snapshot.tasks).toHaveLength(1540);
     expect(posts).toBe(6);
   });
+
+  it("keeps reading when the result set changes after the list is painted", async () => {
+    const server = threeLists();
+    const original = server.fetch;
+    let posts = 0;
+    server.fetch = async (input, init) => {
+      if (input === API_URL && ++posts >= 2 && posts <= 4) server.queryState = `q${posts}`;
+      return original(input, init);
+    };
+    const snapshot = await (
+      await connect(server)
+    ).snapshot({ firstListId: "work", onProgress: () => undefined });
+    expect(new Set(snapshot.tasks.map((t) => t.id)).size).toBe(1540);
+    expect(snapshot.state).toBe("s1");
+  });
 });
 
 describe("JmapTasksClient.changes", () => {

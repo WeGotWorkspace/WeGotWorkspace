@@ -191,7 +191,9 @@ export class JmapTasksClient {
       listsCall,
     ) as unknown as GetResponse<JmapTaskList>;
     const firstPage = this.#readPage(response, first);
-    const queryState = firstPage.query.queryState;
+    let queryState = firstPage.query.queryState;
+    let painted = false;
+    let rereads = 0;
     // By id: a task in two lists comes once.
     const tasks = new Map<JmapId, JmapTask>();
     const take = (page: JmapTask[]) => {
@@ -218,15 +220,38 @@ export class JmapTasksClient {
 
     for (const group of [[head], others]) {
       while (group.some(unread)) {
-        onProgress?.(snapshot());
+        if (onProgress) {
+          painted = true;
+          onProgress(snapshot());
+        }
         const pages = this.#nextPages(accountId, group, pagesPerRequest, pageSize);
         const more = await this.client.request(
           pages.flatMap(({ calls }) => calls.calls),
           TASKS_USING,
         );
-        for (const { stream, position, calls } of pages) {
-          const read = this.#readPage(more, calls);
-          if (read.query.queryState !== queryState) return null;
+        const reads = pages.map(({ calls }) => this.#readPage(more, calls));
+        const moved = reads.find((read) => read.query.queryState !== queryState);
+        if (moved) {
+          // Nothing on screen yet: start again. After a paint, a write elsewhere (this
+          // tab, another device, a collaborator) must not end the load: the streams of
+          // this request are read again from the start at the new state, and the pull
+          // from `lists.state` that follows brings in what changed.
+          if (!painted) return null;
+          // A busy account stops being chased after a few rereads: what moved later is
+          // in the pull too.
+          if (rereads < MAX_SNAPSHOT_ATTEMPTS * 4) {
+            rereads++;
+            queryState = moved.query.queryState;
+            for (const { stream } of pages) {
+              stream.position = 0;
+              stream.total = null;
+            }
+            for (const read of reads) take(read.tasks);
+            continue;
+          }
+        }
+        for (const [index, { stream, position }] of pages.entries()) {
+          const read = reads[index]!;
           stream.total = read.query.total ?? position + read.query.ids.length;
           // Fewer tasks than the total said: the result set moved.
           if (read.query.ids.length === 0 && position < stream.total) return null;
