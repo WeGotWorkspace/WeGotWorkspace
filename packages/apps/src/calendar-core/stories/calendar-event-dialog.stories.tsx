@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { CalendarEventDialog } from "@/calendar-core/src/calendar-event-dialog";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   createIntentToForm,
   emptyCalendarEventForm,

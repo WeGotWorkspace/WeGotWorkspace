@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { EventsAPI, expandEvents, type CalendarEvent } from "@/lib/calendar-engine";
 import { resolveEventMapKey, shouldAskSeriesScope } from "./resolveEventMapKey.js";
 

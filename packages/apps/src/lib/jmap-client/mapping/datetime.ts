@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { parseRecurrenceId, toRecurrenceId } from "@/lib/calendar-engine";
 import type { JSCalendarDuration, JSCalendarLocalDateTime } from "../jscalendar/types.js";
 

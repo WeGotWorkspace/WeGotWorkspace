@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { contactPersonName, findBirthAnniversary } from "@/lib/models/contacts-display";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
