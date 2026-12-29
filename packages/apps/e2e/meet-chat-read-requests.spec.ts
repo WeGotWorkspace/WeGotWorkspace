@@ -181,11 +181,13 @@ test(`chat reads: open Meet and receive one message (${CHANNELS} channels)`, asy
           entry.route !== "GET /chat/dm-people",
       );
     expect(restReads(firstVisit), "REST chat reads on a first visit").toEqual([]);
-    // A snapshot, then every channel's history window in one request.
+    // The snapshot (one channel page per 100), then the history windows (16 channels a
+    // request). The reader also has the Team default channel and a DM.
+    const listed = CHANNELS + 2;
     expect(
       firstVisit.filter((entry) => entry.chatJmap).length,
       "JMAP chat reads on a first visit",
-    ).toBeLessThanOrEqual(2);
+    ).toBeLessThanOrEqual(Math.ceil(listed / 100) + Math.ceil(listed / 16));
     expect(restReads(reopen), "REST chat reads on open").toEqual([]);
     expect(restReads(receive), "REST chat reads on receive").toEqual([]);
     expect(reopen.filter((entry) => entry.chatJmap)).toHaveLength(1);
