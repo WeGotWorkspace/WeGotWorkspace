@@ -196,6 +196,7 @@ export const liveTierSpecs = [
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
   "settings-offline-mode",
+  "settings-team-members-push",
   "sheets-a11y",
   "sheets-app",
   "sheets-cell-type",

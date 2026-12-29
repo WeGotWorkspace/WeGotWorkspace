@@ -41,13 +41,13 @@ describe("useTeamMembers and the Team push type", () => {
     );
     expect(listMembers).toHaveBeenCalledTimes(1);
 
-    // The first ring of the page only records the state: no second read at boot.
+    // The first ring may carry a change made after the read: it reads again, once.
     ring("1:4:10");
     ring("1:4:10");
-    expect(listMembers).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(listMembers).toHaveBeenCalledTimes(2));
 
     ring("1:4:11");
-    await waitFor(() => expect(listMembers).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listMembers).toHaveBeenCalledTimes(3));
     expect(first.result.current).toEqual([{ username: "t1-a", displayName: "A" }]);
   });
 

@@ -122,11 +122,17 @@ final class TeamSetMethod implements JmapMethodInterface
         foreach ($ops['appoint'] as $username => $path) {
             $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, true));
         }
-        foreach ($ops['dismiss'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, false));
-        }
-        foreach ($ops['remove'] as $username => $path) {
-            $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, false));
+        // The caller's own dismissal and removal go last: once they lose the right to manage
+        // members, every later write of this update would be refused after earlier ones landed.
+        $others = fn (array $paths): array => array_diff_key($paths, [$viewer => true]);
+        $own = fn (array $paths): array => array_intersect_key($paths, [$viewer => true]);
+        foreach ([$others, $own] as $part) {
+            foreach ($part($ops['dismiss']) as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setTeamAdmin($viewer, $slug, $username, false));
+            }
+            foreach ($part($ops['remove']) as $username => $path) {
+                $this->apply($path, fn () => $this->directory->setMembership($viewer, $slug, $username, false));
+            }
         }
     }
 

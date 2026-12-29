@@ -32,17 +32,15 @@ function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
 
 /**
  * Drops the cached rosters when the `Team` state moved, and returns the roster generation. The
- * first ring of the page only records the state, so opening the app costs no second read.
+ * first ring drops them too: the hub does not replay state, so it may carry a change made after
+ * the roster was read, and the read does not return the state it was taken at.
  */
 function takeTeamRing({ states }: LiveRing): number {
   const state = states.Team;
   if (state === undefined || state === seenTeamState) return rosterGeneration;
-  const first = seenTeamState === null;
   seenTeamState = state;
-  if (!first) {
-    cache.clear();
-    rosterGeneration += 1;
-  }
+  cache.clear();
+  rosterGeneration += 1;
   return rosterGeneration;
 }
 
