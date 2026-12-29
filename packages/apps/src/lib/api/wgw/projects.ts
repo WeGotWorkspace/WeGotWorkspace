@@ -11,7 +11,11 @@ import {
   queryAll,
   type ProjectsJmapDeps,
 } from "@/lib/api/wgw/projects-jmap";
-import type { AccountRead, SharedAccountRead } from "@/lib/api/wgw/shared-account-read";
+import type {
+  AccountRead,
+  AccountReadView,
+  SharedAccountRead,
+} from "@/lib/api/wgw/shared-account-read";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   Project,
@@ -79,7 +83,7 @@ function sharedJson(result: AccountRead, label: string): unknown {
 }
 
 export function createWgwProjectOperations(
-  reads: { projects: SharedAccountRead; settings: SharedAccountRead } = {
+  reads: { projects: SharedAccountRead; settings: AccountReadView } = {
     projects: wgwProjectsRead,
     settings: wgwSettingsStateRead,
   },
@@ -121,11 +125,13 @@ export function createWgwProjectOperations(
         : reads.projects.read());
       return (sharedJson(result, "Read projects") as { list: Project[] }).list;
     },
-    listTeams: async (opts) => {
-      const result = await (opts?.state
-        ? reads.settings.readForState(opts.state)
-        : reads.settings.read());
-      const body = sharedJson(result, "GET /settings/state") as SettingsStateGroups;
+    // The Teams ride UserSettings (#3221): a Team join moves its state, so the kept answer is
+    // current while push is healthy and a Project ring needs no settings read of its own.
+    listTeams: async () => {
+      const body = sharedJson(
+        await reads.settings.read(),
+        "UserSettings/get",
+      ) as SettingsStateGroups;
       return {
         username: body.user?.username ?? "",
         teams: (body.groups ?? []).map((group) => ({

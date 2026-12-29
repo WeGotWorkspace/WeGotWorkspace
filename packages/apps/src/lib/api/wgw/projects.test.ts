@@ -26,17 +26,27 @@ let answer: (
   name: string,
   args: Record<string, unknown>,
 ) => Record<string, unknown> | ["error", Record<string, unknown>];
-/** Every request, as `/settings/state` or the method names of one `/jmap` batch joined by `+`. */
+/** Every request, as the method names of one `/jmap` batch joined by `+`. */
 let sent: string[] = [];
 let calls: Call[] = [];
+/** The Teams `UserSettings/get` (JMAP, #3221) answers with. */
+let groups: unknown[] = [];
 
 function serve(path: string, init?: RequestInit): Response {
-  if (path === "/settings/state") {
-    sent.push(path);
-    return json({ user: { username: who }, groups: [] });
-  }
   expect(path).toBe("/jmap");
   const body = JSON.parse(String(init?.body)) as { using: string[]; methodCalls: Call[] };
+  if (body.methodCalls[0]?.[0] === "UserSettings/get") {
+    sent.push("UserSettings/get");
+    return json({
+      methodResponses: [
+        [
+          "UserSettings/get",
+          { state: "u1", list: [{ id: "singleton", username: who, groups }] },
+          body.methodCalls[0][2],
+        ],
+      ],
+    });
+  }
   expect(body.using).toContain("urn:wgw:jmap:projects");
   sent.push(body.methodCalls.map(([name]) => name).join("+"));
   calls.push(...body.methodCalls);
@@ -95,6 +105,7 @@ beforeEach(() => {
   who = "ada";
   sent = [];
   calls = [];
+  groups = [];
   answer = defaultAnswer;
   window.localStorage.clear();
   resetCrossTabLockForTests();
@@ -118,16 +129,11 @@ describe("createWgwProjectOperations", () => {
     expect(queries[1]).toMatchObject({ filter: { archived: true }, position: 0, limit: 100 });
   });
 
-  it("reads Team slugs, names and role from the settings state", async () => {
-    wgwFetch.mockImplementation(async () =>
-      json({
-        user: { username: "ada" },
-        groups: [
-          { id: "principals/groups/design", displayName: "Design", isTeamAdmin: true },
-          { id: "principals/groups/sales/", displayName: "Sales" },
-        ],
-      }),
-    );
+  it("reads Team slugs, names and role from UserSettings", async () => {
+    groups = [
+      { id: "principals/groups/design", displayName: "Design", isTeamAdmin: true },
+      { id: "principals/groups/sales/", displayName: "Sales" },
+    ];
     expect(await operationsWith().listTeams()).toEqual({
       username: "ada",
       teams: [
@@ -197,12 +203,20 @@ describe("createWgwProjectOperations", () => {
   });
 
   describe("shared list reads", () => {
-    it("reads the Projects and /settings/state once for any number of callers", async () => {
+    it("reads the Projects and UserSettings once for any number of callers", async () => {
       const operations = operationsWith();
       await Promise.all([1, 2, 3, 4, 5].map(() => operations.list()));
       await Promise.all([1, 2, 3].map(() => operations.listTeams()));
       await operations.list();
-      expect(sent.sort()).toEqual(["/settings/state", "Project/query+Project/get"]);
+      expect(sent.sort()).toEqual(["Project/query+Project/get", "UserSettings/get"]);
+    });
+
+    it("a Project ring reads the Projects again, never the settings (#3221)", async () => {
+      const operations = operationsWith();
+      await operations.listTeams();
+      await operations.listTeams({ state: "S1" });
+      await operations.listTeams({ state: "S2" });
+      expect(sent).toEqual(["UserSettings/get"]);
     });
 
     it("serves the push state the list was read for, and asks only what changed for a newer one", async () => {

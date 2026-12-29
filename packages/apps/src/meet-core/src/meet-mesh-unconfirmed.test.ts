@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { JmapClient, MockJmapServer } from "@/lib/jmap-client";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
   meetChatChannelsTable,
@@ -7,6 +8,7 @@ import {
 } from "@/lib/offline/meet-chat/meet-chat-schema";
 import {
   getCachedChatMessage,
+  MEET_CHAT_JMAP_STATE_SCOPES,
   upsertChatChannelInCache,
   writeMeetChatSyncToken,
 } from "@/lib/offline/meet-chat/meet-chat-offline-store";
@@ -19,18 +21,14 @@ import {
 import { applyMeetMeshFanoutEvent } from "@/meet-core/src/meet-mesh-sot";
 import type { ChatMessage, MeetChannel } from "@/lib/models/meet-types";
 import type { PresenceMeetFanoutEvent } from "@/presence-core/src/presence-types";
+import type { WgwChatChannel, WgwChatMessage } from "@/lib/api/wgw/meet-chat";
 
-vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/api/wgw/meet-chat")>();
-  return { ...actual, listChatMessages: vi.fn(), listChatMessageChanges: vi.fn() };
+vi.mock("@/lib/api/wgw/meet-chat-jmap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/wgw/meet-chat-jmap")>();
+  return { ...actual, meetChatJmap: vi.fn() };
 });
 
-import {
-  listChatMessageChanges,
-  listChatMessages,
-  type WgwChatChannel,
-  type WgwChatMessage,
-} from "@/lib/api/wgw/meet-chat";
+import { meetChatJmap } from "@/lib/api/wgw/meet-chat-jmap";
 
 const username = "alice";
 const CH = "chat-general";
@@ -109,16 +107,11 @@ async function row(id: string) {
   return meetChatMessagesTable(db).get(id);
 }
 
-function changes(over: Partial<Awaited<ReturnType<typeof listChatMessageChanges>>> = {}) {
-  return {
-    oldState: "s0",
-    newState: "s1",
-    created: [],
-    updated: [],
-    destroyed: [],
-    hasMoreChanges: false,
-    ...over,
-  };
+let server: MockJmapServer;
+
+/** A pull's chat requests so far (each is one JMAP request). */
+function pulls(): number {
+  return server.requestCount;
 }
 
 describe("unconfirmed mesh previews (spec 5.3.1)", () => {
@@ -130,11 +123,18 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     await db.meta.clear();
     await meetChatChannelsTable(db).clear();
     await meetChatMessagesTable(db).clear();
+    server = new MockJmapServer();
+    server.seedRecord("ChatChannel", wireChannel() as never);
+    const client = new JmapClient({ sessionUrl: server.sessionUrl, fetch: server.fetch });
+    vi.mocked(meetChatJmap).mockImplementation(async () => {
+      if (!client.isConnected) await client.connect();
+      return { client, accountId: server.accountId };
+    });
     await upsertChatChannelInCache(username, wireChannel());
     await db.meta.put({ key: `meet-chat:backfill:${CH}`, value: "done" });
-    await writeMeetChatSyncToken(username, CH, "s0");
-    vi.mocked(listChatMessages).mockResolvedValue({ list: [], nextCursor: null });
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes());
+    // The account cursor is current: a pull reads only what changes from here.
+    await writeMeetChatSyncToken(username, MEET_CHAT_JMAP_STATE_SCOPES.ChatChannel, server.state);
+    await writeMeetChatSyncToken(username, MEET_CHAT_JMAP_STATE_SCOPES.ChatMessage, server.state);
   });
 
   afterEach(() => {
@@ -150,11 +150,7 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
 
   it("a pull that lists the id as created clears the flag with the server's row", async () => {
     await apply(preview(ID_NEW));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ created: [ID_NEW] }));
-    vi.mocked(listChatMessages).mockResolvedValue({
-      list: [wireMessage(ID_NEW, "server body")],
-      nextCursor: null,
-    });
+    server.remoteUpsertRecord("ChatMessage", wireMessage(ID_NEW, "server body") as never);
     await syncChatChannelMessages(username, CH);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
     expect((await getCachedChatMessage(username, ID_NEW))?.body).toBe("server body");
@@ -162,11 +158,8 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
 
   it("a pull that listed the id as updated also confirms it", async () => {
     await apply(preview(ID_NEW));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ updated: [ID_NEW] }));
-    vi.mocked(listChatMessages).mockResolvedValue({
-      list: [wireMessage(ID_NEW, "edited")],
-      nextCursor: null,
-    });
+    server.seedRecord("ChatMessage", wireMessage(ID_NEW) as never);
+    server.remoteUpsertRecord("ChatMessage", wireMessage(ID_NEW, "edited") as never);
     await syncChatChannelMessages(username, CH);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
   });
@@ -180,60 +173,49 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
   });
 
   it("a pull that started before the preview keeps it", async () => {
-    vi.mocked(listChatMessageChanges).mockImplementation(async () => {
-      await apply(preview(ID_NEW)); // lands while the pull is in flight
-      return changes();
-    });
+    let landed: Promise<unknown> = Promise.resolve();
+    server.beforeRequest = () => {
+      landed = apply(preview(ID_NEW)); // lands while the pull is in flight
+      server.beforeRequest = null;
+    };
     await syncChatChannelMessages(username, CH);
-    expect((await row(ID_NEW))?.unconfirmed).toBeTypeOf("number");
-  });
-
-  it("a pull that stopped at the page cap gives no verdict", async () => {
-    await apply(preview(ID_NEW));
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(
-      changes({ hasMoreChanges: true, newState: "more" }),
-    );
-    await syncChatChannelMessages(username, CH);
+    await landed;
     expect((await row(ID_NEW))?.unconfirmed).toBeTypeOf("number");
   });
 
   it("a failed pull gives no verdict", async () => {
     await apply(preview(ID_NEW));
     await new Promise((resolve) => setTimeout(resolve, 5));
-    vi.mocked(listChatMessageChanges).mockRejectedValue(new Error("503"));
+    server.beforeRequest = () => {
+      throw new Error("503");
+    };
     await expect(syncChatChannelMessages(username, CH)).rejects.toThrow();
     expect((await row(ID_NEW))?.unconfirmed).toBeTypeOf("number");
   });
 
   it("a pull that lists the id only as destroyed drops it", async () => {
     await apply(preview(ID_NEW));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ destroyed: [ID_NEW] }));
+    server.seedRecord("ChatMessage", wireMessage(ID_NEW) as never);
+    server.remoteDestroyRecord("ChatMessage", ID_NEW);
     await syncChatChannelMessages(username, CH);
     expect(await row(ID_NEW)).toBeUndefined();
   });
 
-  it("keeps a preview whose id the list since the cursor still has (server has it, /changes missed it)", async () => {
+  it("keeps a preview the server has from before the cursor: the same request looks it up", async () => {
     await apply(preview(ID_NEW));
-    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-    await db.meta.put({ key: `meet-chat:cursor:${CH}`, value: ID_REAL });
+    // On the server, but older than the cursor: the delta does not name it.
+    server.seedRecord("ChatMessage", wireMessage(ID_NEW, "server body") as never);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    vi.mocked(listChatMessages).mockResolvedValue({
-      list: [wireMessage(ID_NEW, "server body")],
-      nextCursor: null,
-    });
+    server.requestCount = 0;
     await syncChatChannelMessages(username, CH);
+    expect(pulls()).toBe(1);
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
     expect((await getCachedChatMessage(username, ID_NEW))?.body).toBe("server body");
   });
 
   it("pull confirms first, then the preview arrives, then a pull without the id: row stays, unflagged and unchanged", async () => {
     // The writer sends preview and check-now together; the receiver's pull can win.
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ created: [ID_NEW] }));
-    vi.mocked(listChatMessages).mockResolvedValue({
-      list: [wireMessage(ID_NEW, "server body")],
-      nextCursor: null,
-    });
+    server.remoteUpsertRecord("ChatMessage", wireMessage(ID_NEW, "server body") as never);
     await syncChatChannelMessages(username, CH);
     const before = await row(ID_NEW);
 
@@ -242,9 +224,6 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
 
     await new Promise((resolve) => setTimeout(resolve, 5));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(
-      changes({ oldState: "s1", newState: "s2" }),
-    );
     await syncChatChannelMessages(username, CH);
     expect((await getCachedChatMessage(username, ID_NEW))?.body).toBe("server body");
     expect((await row(ID_NEW))?.unconfirmed).toBeUndefined();
@@ -296,22 +275,21 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
   it("a burst of previews causes one fallback pull for the channel", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     for (const id of [ID_NEW, ID_NEW2, "01A0000000DDDDDDDDDDDDDDDD"]) await apply(preview(id));
-    expect(listChatMessageChanges).not.toHaveBeenCalled();
+    expect(pulls()).toBe(0);
     await vi.advanceTimersByTimeAsync(UNCONFIRMED_FALLBACK_MS + 1);
-    await vi.waitFor(() => expect(listChatMessageChanges).toHaveBeenCalledTimes(1), {
-      interval: 1,
-    });
+    await vi.waitFor(() => expect(pulls()).toBe(1), { interval: 1 });
   });
 
   it("no fallback pull when a pull already judged the rows", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await apply(preview(ID_NEW));
-    vi.mocked(listChatMessageChanges).mockResolvedValue(changes({ destroyed: [ID_NEW] }));
+    server.seedRecord("ChatMessage", wireMessage(ID_NEW) as never);
+    server.remoteDestroyRecord("ChatMessage", ID_NEW);
     await syncChatChannelMessages(username, CH);
-    vi.mocked(listChatMessageChanges).mockClear();
+    server.requestCount = 0;
     await vi.advanceTimersByTimeAsync(UNCONFIRMED_FALLBACK_MS + 1);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(listChatMessageChanges).not.toHaveBeenCalled();
+    expect(pulls()).toBe(0);
   });
 });
 

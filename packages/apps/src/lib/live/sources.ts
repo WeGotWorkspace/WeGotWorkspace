@@ -152,6 +152,13 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // The caller's own profile and settings (#3221). Personal: a save in another tab or device,
+  // an admin's role change or a Team join reaches it through the bell; no peer wakes it.
+  UserSettings: {
+    pushTypes: ["UserSettings"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

@@ -105,6 +105,9 @@ use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
 use App\Services\Jmap\Methods\ThreadChangesMethod;
 use App\Services\Jmap\Methods\ThreadGetMethod;
+use App\Services\Jmap\Methods\UserSettingsChangesMethod;
+use App\Services\Jmap\Methods\UserSettingsGetMethod;
+use App\Services\Jmap\Methods\UserSettingsSetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -237,6 +240,10 @@ final class JmapMethodDispatcher
         QuotaChangesMethod::class,
         QuotaQueryMethod::class,
         QuotaQueryChangesMethod::class,
+        // urn:wgw:jmap:settings (vendor; the caller's own profile and settings, #3221)
+        UserSettingsGetMethod::class,
+        UserSettingsChangesMethod::class,
+        UserSettingsSetMethod::class,
     ];
 
     /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */
