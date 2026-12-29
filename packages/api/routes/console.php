@@ -51,6 +51,7 @@ use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
 use App\Services\Tasks\DefaultMixedCalendarMigrator;
 use App\Services\Tasks\InboxTaskListProvisioner;
+use App\Services\Tasks\TaskQueryIndex;
 use App\Support\Cache\ExpiredCacheEntryPruner;
 use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
@@ -655,11 +656,12 @@ Artisan::command('wgw:notify:prune', function (NotificationRetention $retention)
     return Command::SUCCESS;
 })->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
 
-Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms): int {
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds, CardTextIndex $texts, AlarmChecks $alarms, TaskQueryIndex $taskQuery): int {
     $this->info(sprintf(
-        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the kinds of %d and the search text of %d deleted card(s).',
+        'Removed the lookup rows of %d deleted calendar object(s), %d alarm check(s), the task query rows of %d deleted task object(s), the kinds of %d and the search text of %d deleted card(s).',
         $facts->prune(),
         $alarms->prune(),
+        $taskQuery->prune(),
         $kinds->prune(),
         $texts->prune(),
     ));

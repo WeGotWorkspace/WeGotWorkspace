@@ -6,6 +6,7 @@ namespace App\Services\Tasks;
 
 use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Exceptions\ApiHttpException;
+use App\Http\Support\OptimisticConcurrency;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\JmapTaskState;
@@ -33,6 +34,8 @@ final class JmapTaskReader
         private readonly WgwCalendarBackendFactory $backends,
         private readonly TaskMapper $mapper,
         private readonly JmapTaskStateService $states,
+        private readonly TaskLocator $locator,
+        private readonly TaskQueryIndex $queryIndex,
     ) {}
 
     /**
@@ -73,6 +76,82 @@ final class JmapTaskReader
     }
 
     /**
+     * Every task in one list as Task/query reads it (#3304): from the stored
+     * index, not the VTODOs, with the list's id in `taskListIds`. Each comes
+     * with the REST fields its state row needs once it is handed out.
+     *
+     * @return list<array{task: array<string, mixed>, rest: array{id: string, taskListId: string, etag: string|null}}>
+     */
+    public function queryTasksInList(string $username, string $taskListId): array
+    {
+        $instance = $this->taskLists->findAccessibleTaskList($username, $taskListId);
+        if ($instance === null) {
+            throw new ApiHttpException(404, 'Task list not found.', 'not_found');
+        }
+
+        return array_map(static fn (array $indexed): array => [
+            'task' => ['taskListIds' => [$taskListId => true]] + $indexed['task'],
+            'rest' => [
+                'id' => (string) $indexed['task']['id'],
+                'taskListId' => $taskListId,
+                'etag' => OptimisticConcurrency::formatEtag($indexed['etag']),
+            ],
+        ], $this->queryIndex->tasks((int) $instance->calendarid));
+    }
+
+    /**
+     * Records the state rows of the tasks a Task/query page hands out.
+     *
+     * @param  list<array<string, mixed>>  $restTasks  each with `id`, `taskListId` and `etag`
+     */
+    public function recordHandedOut(string $username, array $restTasks): void
+    {
+        $this->states->recordMany($username, $restTasks);
+    }
+
+    /**
+     * Many tasks by id (#3304), as {@see task()} reads each: the ids are
+     * resolved in one batch, so list access is computed once per request,
+     * not once per id. An id the caller cannot see (or over the payload
+     * bounds) is null. Keyed by id, in the order asked.
+     *
+     * @param  list<string>  $taskIds
+     * @return array<string, array<string, mixed>|null>
+     */
+    public function tasksByIds(string $username, array $taskIds): array
+    {
+        $located = $this->locator->findMany($username, $taskIds);
+        $mapper = $this->mapper->forViewer($username);
+        $rest = [];
+        foreach ($taskIds as $taskId) {
+            if (array_key_exists($taskId, $rest)) {
+                continue;
+            }
+            $found = $located[$taskId] ?? null;
+            $rest[$taskId] = $found === null ? null : $this->restTask($mapper, $found);
+        }
+        $this->states->recordMany($username, array_values(array_filter($rest)));
+
+        return array_map(static fn (?array $task): ?array => $task === null ? null : self::jmapShape($task), $rest);
+    }
+
+    /**
+     * @param  array{object: CalendarObject, instance: CalendarInstance, vtodoUid: string|null}  $found
+     * @return array<string, mixed>|null
+     */
+    private function restTask(TaskMapper $mapper, array $found): ?array
+    {
+        try {
+            return $mapper->toTask($found['object'], $this->taskLists->apiIdForInstance($found['instance']), $found['vtodoUid']);
+        } catch (ApiHttpException $e) {
+            if ($e->getStatusCode() === 404 || VObjectPayloadGuard::isPayloadBoundError($e)) {
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * One task, or null when the caller cannot see it (or it is over the payload bounds).
      *
      * @return array<string, mixed>|null
@@ -98,6 +177,16 @@ final class JmapTaskReader
     public function toJmap(string $username, array $restTask, ?JmapTaskState $known = null): array
     {
         $this->states->record($username, $restTask, $known);
+
+        return self::jmapShape($restTask);
+    }
+
+    /**
+     * @param  array<string, mixed>  $restTask
+     * @return array<string, mixed>
+     */
+    private static function jmapShape(array $restTask): array
+    {
         $task = JmapTaskMapper::fromRest($restTask);
         $task['wgw:etag'] = is_string($restTask['etag'] ?? null) ? $restTask['etag'] : null;
 
