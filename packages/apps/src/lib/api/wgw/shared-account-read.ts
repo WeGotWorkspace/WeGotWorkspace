@@ -1,6 +1,12 @@
 import { settleAccountOrigin } from "@/lib/api/wgw/external-account";
 import { withCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
 import { crossTabTopic } from "@/lib/offline/core/cross-tab-topic";
+import { readPushHealthy } from "@/lib/offline/core/push-health";
+import {
+  meFromUserSettings,
+  readUserSettings,
+  settingsStateFromUserSettings,
+} from "@/lib/api/wgw/user-settings-jmap";
 
 /** The answer of one GET: `json` only when the server said OK. */
 export type AccountRead =
@@ -10,7 +16,8 @@ export type AccountRead =
  * Safety net, not the freshness rule. A write, a sign-out or a sign-in as
  * another user drops the shared value at once. This only bounds how long a
  * change made elsewhere (an admin turning an app off for this account) can go
- * unseen by a browser that never wrote anything itself.
+ * unseen by a browser that never wrote anything itself. `UserSettings` uses it
+ * only while push is down: a healthy stream rings when they change (#3221).
  */
 export const ACCOUNT_READ_MAX_AGE_MS = 60_000;
 
@@ -36,7 +43,7 @@ function isMessage(value: unknown): value is Message {
 }
 
 export type SharedAccountReadOptions = {
-  /** Names the stored copy and the cross-tab channel, e.g. `settings-state`. */
+  /** Names the stored copy and the cross-tab channel, e.g. `user-settings`. */
   name: string;
   /** One network read. Runs at most once per browser while the shared value is fresh. */
   load: () => Promise<AccountRead>;
@@ -50,7 +57,8 @@ export type SharedAccountReadOptions = {
    * Lets the first read of a start serve the first push state instead of a second read.
    */
   stateOf?: (json: Record<string, unknown>) => string | null;
-  maxAgeMs?: number;
+  /** How long a plain read may serve the kept answer; a function is asked at every read. */
+  maxAgeMs?: number | (() => number);
   now?: () => number;
 };
 
@@ -66,11 +74,16 @@ export type SharedAccountRead = {
   readForState: (state: string) => Promise<AccountRead>;
   /** Read again from the server (the account changed in a way the client cannot see). */
   readFresh: () => Promise<AccountRead>;
-  /** A write returned the new value: every open tab uses it from now on. */
-  set: (json: Record<string, unknown>) => void;
+  /**
+   * {@link readForState} for a push ring: listeners hear the answer when it differs from the
+   * value this tab held before (each tab hears the ring itself, so nothing is sent to others).
+   */
+  refreshForState: (state: string) => Promise<AccountRead>;
+  /** A write returned the new value: every open tab uses it from now on. `state`: its push state. */
+  set: (json: Record<string, unknown>, state?: string | null) => void;
   /** Drop the shared value in every tab; the next read asks the server. */
   invalidate: () => void;
-  /** Hear a value another tab (or this one) just set. */
+  /** Hear a value another tab (or this one) just set, or a push ring brought. */
   subscribe: (listener: (json: Record<string, unknown>) => void) => () => void;
   /** Forget everything held in memory and storage. For unit tests only. */
   resetForTests: () => void;
@@ -85,15 +98,18 @@ function storage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
 }
 
 /**
- * One request per browser for an account-level GET every app needs
- * (`/settings/state`, `/me`): a request already in flight is joined, a Web
+ * One request per browser for an account-level read every app needs
+ * (`UserSettings`, `/projects`): a request already in flight is joined, a Web
  * Lock stops a second tab from asking at the same moment, and the answer is
  * kept (memory + localStorage, keyed by who is signed in) until a write sets
  * it, something invalidates it, or it ages out.
  */
 export function createSharedAccountRead(options: SharedAccountReadOptions): SharedAccountRead {
-  const maxAge = options.maxAgeMs ?? ACCOUNT_READ_MAX_AGE_MS;
-  const now = options.now ?? Date.now;
+  const maxAge = (): number => {
+    const value = options.maxAgeMs ?? ACCOUNT_READ_MAX_AGE_MS;
+    return typeof value === "function" ? value() : value;
+  };
+  const now = (): number => (options.now ? options.now() : Date.now());
   const storageKey = `${STORAGE_PREFIX}${options.name}`;
   const topic = crossTabTopic<Message>(`${CHANNEL_PREFIX}${options.name}`, isMessage);
   const listeners = new Set<(json: Record<string, unknown>) => void>();
@@ -119,7 +135,7 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
   ): entry is Stored => {
     if (!entry || identity === null || entry.identity !== identity) return false;
     if (state !== null) return entry.state === state || options.stateOf?.(entry.json) === state;
-    return now() - entry.at < maxAge;
+    return now() - entry.at < maxAge();
   };
 
   const readStored = (): Stored | null => {
@@ -227,6 +243,15 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
     topic.publish({ type: "clear" }, { otherTabsOnly: true });
   };
 
+  const readForState = (state: string): Promise<AccountRead> => {
+    ensureSubscribed();
+    const identity = options.identity();
+    if (fresh(memory, identity, state)) {
+      return Promise.resolve({ ok: true, status: 200, json: memory.json });
+    }
+    return start(identity, state);
+  };
+
   return {
     read() {
       ensureSubscribed();
@@ -235,25 +260,27 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
         return Promise.resolve({ ok: true, status: 200, json: memory.json });
       return start(identity);
     },
-    readForState(state) {
-      ensureSubscribed();
-      const identity = options.identity();
-      if (fresh(memory, identity, state)) {
-        return Promise.resolve({ ok: true, status: 200, json: memory.json });
-      }
-      return start(identity, state);
-    },
+    readForState,
     readFresh() {
       invalidate();
       inflight = null;
       return start(options.identity());
     },
-    set(json) {
+    async refreshForState(state) {
+      ensureSubscribed();
+      const before = memory?.json ?? readStored()?.json ?? null;
+      const result = await readForState(state);
+      if (result.ok && JSON.stringify(result.json) !== JSON.stringify(before)) {
+        for (const listener of listeners) listener(result.json);
+      }
+      return result;
+    },
+    set(json, state = null) {
       ensureSubscribed();
       const identity = options.identity();
       if (identity === null) return;
-      const entry = store(identity, json, null);
-      const message: Message = { type: "set", identity, at: entry.at, state: null, json };
+      const entry = store(identity, json, state);
+      const message: Message = { type: "set", identity, at: entry.at, state, json };
       adopt(message);
       topic.publish(message, { otherTabsOnly: true });
     },
@@ -274,9 +301,37 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
   };
 }
 
+/** A read of another one's answer in a different shape (`settings`, `me`); it holds nothing itself. */
+export type AccountReadView = Omit<SharedAccountRead, "set">;
+
+function viewOf(
+  base: SharedAccountRead,
+  project: (json: Record<string, unknown>) => Record<string, unknown>,
+): AccountReadView {
+  const map = (result: AccountRead): AccountRead =>
+    result.ok ? { ...result, json: project(result.json) } : result;
+  return {
+    read: () => base.read().then(map),
+    readForState: (state) => base.readForState(state).then(map),
+    readFresh: () => base.readFresh().then(map),
+    refreshForState: (state) => base.refreshForState(state).then(map),
+    invalidate: () => base.invalidate(),
+    subscribe: (listener) => base.subscribe((json) => listener(project(json))),
+    resetForTests: () => base.resetForTests(),
+  };
+}
+
 export type AccountReads = {
-  settings: SharedAccountRead;
-  me: SharedAccountRead;
+  /**
+   * The JMAP `UserSettings` singleton plus its `state` (#3221): one read for the profile,
+   * Teams, roles and account flags. A `UserSettings` push ring reads it again
+   * (`UserSettingsSync`); while push is healthy nothing else does.
+   */
+  userSettings: SharedAccountRead;
+  /** `userSettings` in the shape of the former `GET /settings/state`. */
+  settings: AccountReadView;
+  /** `userSettings` in the shape of the former `GET /me`. */
+  me: AccountReadView;
   /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
   projects: SharedAccountRead;
   /**
@@ -294,10 +349,17 @@ export const INVITEES_READ_MAX_AGE_MS = 10_000;
 
 /** The account-level reads every app needs (settings, me, Projects, invitees), each shared per browser. */
 export function createAccountReads(deps: {
-  fetch: (path: string) => Promise<Response>;
+  fetch: (path: string, init?: RequestInit) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;
   identity: () => string | null;
+  /**
+   * The push stream is healthy (#2296): a `UserSettings` ring then says when the settings
+   * changed, so the kept answer does not age out. Without it they age out after
+   * `ACCOUNT_READ_MAX_AGE_MS`, as before push.
+   */
+  pushHealthy?: () => boolean;
 }): AccountReads {
+  const pushHealthy = deps.pushHealthy ?? readPushHealthy;
   const load = (path: string) => async (): Promise<AccountRead> => {
     const res = await deps.fetch(path);
     if (!res.ok) return { ok: false, status: res.status };
@@ -308,18 +370,22 @@ export function createAccountReads(deps: {
       json: json && typeof json === "object" ? (json as Record<string, unknown>) : {},
     };
   };
-  const settings = createSharedAccountRead({
-    name: "settings-state",
-    load: load("/settings/state"),
+  const postJmap = (body: object) =>
+    deps.fetch("/jmap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  // Every answer carries the account's origin (Epic #2840): the device-copy rules read it.
+  const userSettings = createSharedAccountRead({
+    name: "user-settings",
+    load: () => settleAccountOrigin(readUserSettings(postJmap, deps.readJson, deps.identity())),
     identity: deps.identity,
+    stateOf: (json) => (typeof json.state === "string" ? json.state : null),
+    maxAgeMs: () => (pushHealthy() ? Number.POSITIVE_INFINITY : ACCOUNT_READ_MAX_AGE_MS),
   });
-  const loadMe = load("/me");
-  // Every `/me` answer carries the account's origin (Epic #2840): the device-copy rules read it.
-  const me = createSharedAccountRead({
-    name: "me",
-    load: () => settleAccountOrigin(loadMe()),
-    identity: deps.identity,
-  });
+  const settings = viewOf(userSettings, settingsStateFromUserSettings);
+  const me = viewOf(userSettings, meFromUserSettings);
   const projects = createSharedAccountRead({
     name: "projects",
     load: load("/projects"),
@@ -333,19 +399,18 @@ export function createAccountReads(deps: {
     maxAgeMs: INVITEES_READ_MAX_AGE_MS,
   });
   return {
+    userSettings,
     settings,
     me,
     projects,
     invitees,
     invalidateAll: () => {
-      settings.invalidate();
-      me.invalidate();
+      userSettings.invalidate();
       projects.invalidate();
       invitees.invalidate();
     },
     resetForTests: () => {
-      settings.resetForTests();
-      me.resetForTests();
+      userSettings.resetForTests();
       projects.resetForTests();
       invitees.resetForTests();
     },

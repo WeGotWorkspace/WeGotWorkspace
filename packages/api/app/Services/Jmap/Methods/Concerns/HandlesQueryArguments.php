@@ -58,9 +58,11 @@ trait HandlesQueryArguments
      */
     private function queryWindowArguments(array $args): array
     {
+        // RFC 8620 §5.5: a negative position counts from the end of the results
+        // (queryResponse resolves it), so a client reads the newest window first.
         $position = $args['position'] ?? 0;
-        if (! is_int($position) || $position < 0) {
-            throw new JmapMethodException('invalidArguments', 'position must be a non-negative integer.');
+        if (! is_int($position)) {
+            throw new JmapMethodException('invalidArguments', 'position must be an integer.');
         }
         $limit = $args['limit'] ?? null;
         if ($limit !== null && (! is_int($limit) || $limit < 1)) {
@@ -76,6 +78,9 @@ trait HandlesQueryArguments
      */
     private function queryResponse(string $username, string $queryState, array $ids, int $position, ?int $limit): array
     {
+        if ($position < 0) {
+            $position = max(0, count($ids) + $position);
+        }
         $response = [
             'accountId' => $username,
             'queryState' => $queryState,
