@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Tasks;
 
 use App\Models\CalendarObject;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -14,6 +15,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const FIXTURE = __DIR__.'/../../fixtures/Interop/RealClients/apple-reminders-macos26-todo.before.ics';
@@ -33,12 +35,10 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 
     public function test_title_edit_keeps_everything_else_reminders_wrote(): void
     {
-        $url = '/api/v1/tasks/items/'.rawurlencode($this->taskId);
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())
-            ->withHeader('If-Match', $etag)
-            ->patchJson($url, ['title' => 'Renamed in WGW'])
-            ->assertOk();
+        $bob = $this->tasksAs('bob');
+        $etag = $bob->etag($this->taskId);
+        $bob->patch($this->taskId, ['title' => 'Renamed in WGW'], $etag)
+            ->assertSucceeded();
 
         $stored = (string) CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail()->calendardata;
         $this->assertStringContainsString("SUMMARY:Renamed in WGW\r\n", $stored);
@@ -55,31 +55,25 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 
     public function test_sort_order_patch_writes_apple_sort_order_and_other_edits_keep_it(): void
     {
-        $url = '/api/v1/tasks/items/'.rawurlencode($this->taskId);
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())
-            ->withHeader('If-Match', $etag)
-            ->patchJson($url, ['sortOrder' => 4096])
-            ->assertOk()
+        $bob = $this->tasksAs('bob');
+        $etag = $bob->etag($this->taskId);
+        $bob->patch($this->taskId, ['sortOrder' => 4096], $etag)
+            ->assertSucceeded()
             ->assertJsonPath('sortOrder', 4096);
 
         $stored = (string) CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail()->calendardata;
         $this->assertSame(1, substr_count($stored, "X-APPLE-SORT-ORDER:4096\r\n"));
 
         // A later edit that does not name the place keeps it.
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())
-            ->withHeader('If-Match', $etag)
-            ->patchJson($url, ['title' => 'Renamed again'])
-            ->assertOk()
+        $etag = $bob->etag($this->taskId);
+        $bob->patch($this->taskId, ['title' => 'Renamed again'], $etag)
+            ->assertSucceeded()
             ->assertJsonPath('sortOrder', 4096);
 
         // Moving it again replaces the line instead of adding a second one.
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())
-            ->withHeader('If-Match', $etag)
-            ->patchJson($url, ['sortOrder' => 1024])
-            ->assertOk();
+        $etag = $bob->etag($this->taskId);
+        $bob->patch($this->taskId, ['sortOrder' => 1024], $etag)
+            ->assertSucceeded();
         $stored = (string) CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail()->calendardata;
         $this->assertSame(1, substr_count($stored, 'X-APPLE-SORT-ORDER'));
         $this->assertStringContainsString("X-APPLE-SORT-ORDER:1024\r\n", $stored);
@@ -87,13 +81,11 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
 
     public function test_sort_order_patch_rejects_a_negative_or_fractional_place(): void
     {
-        $url = '/api/v1/tasks/items/'.rawurlencode($this->taskId);
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $bob = $this->tasksAs('bob');
+        $etag = $bob->etag($this->taskId);
         foreach ([-1, 1.5, 'first'] as $bad) {
-            $this->withBearer($this->userBearerToken())
-                ->withHeader('If-Match', $etag)
-                ->patchJson($url, ['sortOrder' => $bad])
-                ->assertBadRequest();
+            $bob->patch($this->taskId, ['sortOrder' => $bad], $etag)
+                ->assertSetError('invalidProperties');
         }
     }
 
@@ -102,22 +94,83 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-1\r\nDTSTAMP:20260101T000000Z\r\n"
             ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $taskId = $this->seedTaskViaPdo('bob', 'seq-1.ics', $ics);
-        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
 
-        $this->patchTask($url, ['title' => 'Renamed']);
+        $this->patchTask($taskId, ['title' => 'Renamed']);
         $this->assertStringContainsString("SEQUENCE:3\r\n", $this->storedTodo('seq-1.ics'));
 
-        $this->patchTask($url, ['due' => '2026-06-21']);
+        $this->patchTask($taskId, ['due' => '2026-06-21']);
         $this->assertStringContainsString("SEQUENCE:4\r\n", $this->storedTodo('seq-1.ics'));
+    }
+
+    /**
+     * #3145: an older app sends the rule it read in the legacy form. The same
+     * rule in the other form is no change, so SEQUENCE and the RRULE stay.
+     */
+    public function test_the_same_rule_in_the_legacy_form_is_no_change(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-2\r\nDTSTAMP:20260101T000000Z\r\n"
+            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 'seq-2.ics', $ics);
+
+        $this->patchTask($taskId, ['title' => 'Renamed', 'recurrenceRules' => [
+            ['@type' => 'RecurrenceRule', 'frequency' => 'yearly', 'byDay' => ['-1FR'], 'byMonth' => [3]],
+        ]]);
+
+        $stored = $this->storedTodo('seq-2.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3\r\n", $stored);
+    }
+
+    /**
+     * The legacy form never carries byHour, so echoing it back must not drop BYHOUR.
+     */
+    public function test_the_legacy_form_keeps_byhour_on_patch_and_put(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-3\r\nDTSTAMP:20260101T000000Z\r\n"
+            ."SUMMARY:Seq\r\nDUE;VALUE=DATE:20260620\r\nSEQUENCE:3\r\nRRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 'seq-3.ics', $ics);
+        $rules = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => ['MO']]];
+
+        $this->patchTask($taskId, ['title' => 'Renamed', 'recurrenceRules' => $rules]);
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        $task = (array) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json();
+        $etag = (string) $task['etag'];
+        unset($task['etag'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
+        $task['title'] = 'Renamed again';
+        $task['recurrenceRules'] = $rules;
+        $this->tasksAs('bob')->replace($taskId, $task, $etag)->assertSucceeded();
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        // The web app converts a pre-#3145 cached rule to the RFC 8984 form, still without byHour.
+        $converted = [['@type' => 'RecurrenceRule', 'frequency' => 'weekly', 'byDay' => [['@type' => 'NDay', 'day' => 'mo']]]];
+        $this->patchTask($taskId, ['title' => 'Renamed 3', 'recurrenceRules' => $converted]);
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
+
+        $task = (array) $this->tasksAs('bob')->task($taskId)->assertSucceeded()->json();
+        $etag = (string) $task['etag'];
+        unset($task['etag'], $task['@type'], $task['taskListId'], $task['isDraft'], $task['sortOrder']);
+        $task['title'] = 'Renamed 4';
+        $task['recurrenceRules'] = $converted;
+        $this->tasksAs('bob')->replace($taskId, $task, $etag)->assertSucceeded();
+        $stored = $this->storedTodo('seq-3.ics');
+        $this->assertStringContainsString("SEQUENCE:3\r\n", $stored);
+        $this->assertStringContainsString("RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9\r\n", $stored);
     }
 
     /**
      * @param  array<string, mixed>  $patch
      */
-    private function patchTask(string $url, array $patch): void
+    private function patchTask(string $taskId, array $patch): void
     {
-        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
-        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->patchJson($url, $patch)->assertOk();
+        $bob = $this->tasksAs('bob');
+        $bob->patch($taskId, $patch, $bob->etag($taskId))->assertSucceeded();
     }
 
     private function storedTodo(string $uri): string

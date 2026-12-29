@@ -1,10 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { ProjectFilterSelect } from "@/projects-ui/src/project-filter-select";
 import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AppRailAccountPortal, AppRailAccountSlotContext } from "@/app-rail/src/app-rail-account";
 import { IconButton } from "@/button/src/button";
-import { useConnectivity } from "@/hooks/use-connectivity";
+import { offlineStatusText, useConnectivity } from "@/hooks/use-connectivity";
 import { useNotificationsInbox } from "@/lib/notifications/notifications-inbox-context";
 import { useInboxBadgePulseAttr } from "@/lib/notifications/use-inbox-badge-pulse";
 import { SidebarLogo } from "@/sidebar-logo/src/sidebar-logo";
@@ -151,9 +151,10 @@ export function WorkspaceUserFooter({
   onLogoutClick,
   online: onlineOverride,
 }: WorkspaceUserFooterProps) {
-  const { online: hookOnline } = useConnectivity();
+  const { online: hookOnline, offlineReason } = useConnectivity();
   const online = onlineOverride ?? hookOnline;
-  const connectivityAnnouncement = useConnectivityAnnouncement(online);
+  const offlineText = offlineStatusText(offlineReason);
+  const connectivityAnnouncement = useConnectivityAnnouncement(online, offlineText);
   // Beside the app rail the account is the rail's foot button. The card is then not
   // rendered at all, so the page has one connectivity marker (`data-connectivity`).
   const accountInRail = useContext(AppRailAccountSlotContext) != null;
@@ -191,15 +192,15 @@ export function WorkspaceUserFooter({
                     online ? (
                       trimmedDetailLine || undefined
                     ) : (
-                      <span className="italic">Offline</span>
+                      <span className="italic">{offlineText}</span>
                     )
                   }
                   presence={online ? "online" : "away"}
-                  ariaLabel={`${avatarName} avatar, ${connectivityLabel}`}
+                  ariaLabel={`${avatarName} avatar, ${online ? "online" : offlineText.toLowerCase()}`}
                 />
               </div>
             </TooltipTrigger>
-            <TooltipContent>{online ? "Online" : "Offline"}</TooltipContent>
+            <TooltipContent>{online ? "Online" : offlineText}</TooltipContent>
           </Tooltip>
           <IconButton
             label="Log out"
@@ -215,15 +216,15 @@ export function WorkspaceUserFooter({
 }
 
 /** Announces connectivity flips after mount (not the initial state). */
-function useConnectivityAnnouncement(online: boolean): string {
+function useConnectivityAnnouncement(online: boolean, offlineText: string): string {
   const [announcement, setAnnouncement] = useState("");
   const previousOnline = useRef(online);
 
   useEffect(() => {
     if (previousOnline.current === online) return;
     previousOnline.current = online;
-    setAnnouncement(online ? "Back online" : "Offline");
-  }, [online]);
+    setAnnouncement(online ? "Back online" : offlineText);
+  }, [online, offlineText]);
 
   return announcement;
 }
@@ -273,7 +274,11 @@ export function WorkspacePanelScrim({ open, onClick }: { open: boolean; onClick:
   return <div className="workspace-app-layout__panel-scrim" onClick={onClick} aria-hidden />;
 }
 
-export function WorkspaceSidebarToggle({ open, onToggle }: WorkspaceSidebarToggleProps) {
+/** Memoised: the header around it renders on every selection, the toggle only when it changes. */
+export const WorkspaceSidebarToggle = memo(function WorkspaceSidebarToggle({
+  open,
+  onToggle,
+}: WorkspaceSidebarToggleProps) {
   const inbox = useNotificationsInbox();
   const unreadCount = inbox?.unreadCount ?? 0;
   const showUnreadDot = !open && unreadCount > 0;
@@ -306,4 +311,4 @@ export function WorkspaceSidebarToggle({ open, onToggle }: WorkspaceSidebarToggl
       data-pulse={pulseAttr}
     />
   );
-}
+});

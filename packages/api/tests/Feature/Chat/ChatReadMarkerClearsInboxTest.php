@@ -53,8 +53,7 @@ final class ChatReadMarkerClearsInboxTest extends WgwDatabaseTestCase
 
         $this->asUser('alice')
             ->putJson($this->markerPath(), $this->body(['notificationIds' => $rows]))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertNoContent();
 
         foreach ($rows as $id) {
             $this->assertNotNull(Notification::query()->find($id)?->read_at);
@@ -76,7 +75,7 @@ final class ChatReadMarkerClearsInboxTest extends WgwDatabaseTestCase
             ->putJson($this->markerPath(), $this->body([
                 'notificationIds' => [$own, $bobs, '01UNKNOWNNOTIFICATIONID000'],
             ]))
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertNotNull(Notification::query()->find($own)?->read_at);
         $this->assertNull(Notification::query()->find($bobs)?->read_at);
@@ -89,7 +88,7 @@ final class ChatReadMarkerClearsInboxTest extends WgwDatabaseTestCase
         $row = $this->seedNotification('alice', 'one');
         $before = $this->marker('alice');
 
-        $this->asUser('alice')->putJson($this->markerPath(), $this->body())->assertOk();
+        $this->asUser('alice')->putJson($this->markerPath(), $this->body())->assertNoContent();
 
         $this->assertNull(Notification::query()->find($row)?->read_at);
         $this->assertSame($before, $this->marker('alice'));

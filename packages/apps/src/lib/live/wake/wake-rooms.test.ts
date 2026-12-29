@@ -26,12 +26,12 @@ describe("wake room picker", () => {
   it("wakes a document's collab room and a call's room, deduped", () => {
     expect(
       pickWakeRooms([
-        { room: "doc", collabRoom: "f_abc" },
-        { room: "doc", collabRoom: "f_abc" },
+        { room: "doc", collabRoom: "groups/studio/plan.md" },
+        { room: "doc", collabRoom: "groups/studio/plan.md" },
         { room: "meet", meetRoom: "meet.room-1" },
         { room: "team", teamSlug: "studio" },
       ]),
-    ).toEqual(["f_abc", "groups.studio", "meet.room-1"]);
+    ).toEqual(["doc:groups/studio/plan.md", "groups.studio", "meet.room-1"]);
   });
 
   it("sends nothing for the reserved own room", () => {

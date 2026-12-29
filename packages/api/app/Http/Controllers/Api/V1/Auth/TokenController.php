@@ -23,11 +23,12 @@ final class TokenController
         $payload = $this->authTokens->issueFromCredentials(
             (string) $validated['username'],
             (string) $validated['password'],
-            (string) $request->ip()
+            (string) $request->ip(),
+            $request->getHost(),
         );
 
         if (isset($payload['status'])) {
-            // Two-factor is on: a challenge, no tokens and no cookie.
+            // Two-factor is on, or the policy asks to set it up: a challenge, no tokens and no cookie.
             return response()->json($payload);
         }
 

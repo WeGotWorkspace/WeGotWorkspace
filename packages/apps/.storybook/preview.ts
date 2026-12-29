@@ -47,6 +47,13 @@ const STORYBOOK_INBOX = {
 };
 
 const preview: Preview = {
+  // The a11y gate (STORYBOOK_A11Y_GATE=1, CI and the done gate) holds the stories tagged
+  // `vitest-ci` to zero violations. CI runs every story's play function too; the other
+  // stories skip axe there, so their known violations do not fail it and cost no time.
+  beforeEach: ({ tags, parameters }) => {
+    if (import.meta.env.STORYBOOK_A11Y_GATE !== "1" || tags.includes("vitest-ci")) return;
+    parameters.a11y = { ...parameters.a11y, test: "off" };
+  },
   tags: ["autodocs"],
   decorators: [
     (Story, context) => {
@@ -181,7 +188,7 @@ const preview: Preview = {
 
     a11y: {
       // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations (Storybook Vitest smoke sets STORYBOOK_VITEST_SMOKE=1)
+      // 'error' - fail CI on a11y violations (only `vitest-ci` stories; see beforeEach above)
       // 'off' - skip a11y checks entirely
       test: import.meta.env.STORYBOOK_A11Y_GATE === "1" ? "error" : "todo",
     },

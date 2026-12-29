@@ -10,6 +10,7 @@ import unusedImports from "eslint-plugin-unused-imports";
 import tseslint from "typescript-eslint";
 
 import { importBoundariesPlugin } from "./scripts/eslint-import-boundaries.mjs";
+import { imgLoadingPlugin } from "./scripts/eslint-img-loading.mjs";
 
 // Frontend structure rules from #1642. Each message names the skill doc that
 // states the rule; those docs link back here.
@@ -126,8 +127,17 @@ const importBoundaryBlock = {
   rules: { "wgw-boundaries/import-boundaries": "warn" },
 };
 
+// Suite image norm: every <img> loads and decodes without blocking (scripts/eslint-img-loading.mjs).
+const imgLoadingBlock = {
+  files: ["src/**/*.tsx"],
+  ignores: ["src/**/*.test.tsx", "src/**/*.stories.tsx"],
+  plugins: { "wgw-img": imgLoadingPlugin },
+  rules: { "wgw-img/img-loading": "error" },
+};
+
 export default tseslint.config(
   { ignores: ["dist", ".output"] },
+  imgLoadingBlock,
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

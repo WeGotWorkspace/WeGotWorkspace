@@ -64,24 +64,31 @@ async function seedFolder(): Promise<void> {
 
 type Seen = { fileNodeGets: number[]; changes: number; warnings: string[] };
 
+/**
+ * What the sync asked and got. A full sync reads ids with `FileNode/query` and
+ * fetches them with `FileNode/get` through a result reference, so the size of a
+ * fetch is read from the answer (`list`), not from the request's `ids`.
+ */
 function watchSync(page: Page): Seen {
   const seen: Seen = { fileNodeGets: [], changes: 0, warnings: [] };
   page.on("console", (message) => seen.warnings.push(message.text()));
   page.on("request", (request) => {
     if (request.method() !== "POST" || !request.url().endsWith("/api/v1/jmap")) return;
-    let calls: Array<[string, { ids?: unknown }]> = [];
-    try {
-      calls =
-        (JSON.parse(request.postData() ?? "{}") as { methodCalls?: typeof calls }).methodCalls ??
-        [];
-    } catch {
-      return;
-    }
-    for (const [name, args] of calls) {
-      if (name === "FileNode/changes") seen.changes += 1;
-      if (name === "FileNode/get" && Array.isArray(args.ids))
-        seen.fileNodeGets.push(args.ids.length);
-    }
+    if ((request.postData() ?? "").includes("FileNode/changes")) seen.changes += 1;
+  });
+  page.on("response", (response) => {
+    const request = response.request();
+    if (request.method() !== "POST" || !request.url().endsWith("/api/v1/jmap")) return;
+    void response
+      .json()
+      .then((body: { methodResponses?: Array<[string, { list?: unknown[] }]> }) => {
+        for (const [name, result] of body.methodResponses ?? []) {
+          if (name === "FileNode/get" && Array.isArray(result.list)) {
+            seen.fileNodeGets.push(result.list.length);
+          }
+        }
+      })
+      .catch(() => undefined);
   });
   return seen;
 }

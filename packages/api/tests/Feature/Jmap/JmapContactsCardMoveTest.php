@@ -154,10 +154,10 @@ final class JmapContactsCardMoveTest extends WgwDatabaseTestCase
                 'name' => 'studio',
                 'displayName' => 'Studio',
             ])
-            ->assertOk();
+            ->assertNoContent();
         $this->withBearer($this->adminBearerToken())
             ->putJson('/api/v1/admin/groups/studio/members/'.$username)
-            ->assertOk();
+            ->assertNoContent();
 
         return AddressBookCollectionUris::groupApiId('studio');
     }

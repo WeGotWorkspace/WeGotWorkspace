@@ -95,8 +95,7 @@ final class AuthEndpointsTest extends WgwDatabaseTestCase
             ->withUnencryptedCookie(RefreshCookie::NAME, $newRefresh)
             ->withCredentials()
             ->postJson('/api/v1/auth/revoke');
-        $revoke->assertOk();
-        $revoke->assertJson(['ok' => true]);
+        $revoke->assertNoContent();
         $revoke->assertCookieExpired('sabre_ui_auth');
         $revoke->assertCookieExpired(RefreshCookie::NAME);
 

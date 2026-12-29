@@ -24,6 +24,7 @@ import {
   showAllTasks,
   TEAMMATE,
 } from "./helpers/tasks-matrix";
+import { isTaskChangesPull } from "./helpers/tasks-jmap";
 import {
   BUDGET,
   endpointGroup,
@@ -283,7 +284,7 @@ test("five apps, the user switches tab every 15 s", async ({ browser }) => {
 
 /**
  * The host's log named these two referers: Calendar week (the task overlay's
- * `GET /tasks/items`) and Contacts (the push stream). Calendar and Contacts in
+ * Tasks reads, JMAP since #3170) and Contacts (the push stream). Calendar and Contacts in
  * two tabs, the user switching between them every 15 s.
  */
 test("Calendar week and Contacts, the user switches between them every 15 s", async ({
@@ -693,8 +694,7 @@ for (const arm of LATENCY_ARMS) {
         );
         observerContext.on("request", (request) => {
           if (request.serviceWorker()) return;
-          if (request.method() === "GET" && /\/tasks\/tasklists\/changes/.test(request.url()))
-            pollStarts.push(Date.now());
+          if (isTaskChangesPull(request)) pollStarts.push(Date.now());
         });
         observerContext.on("response", (response) => {
           if (/\/jmap\/events\//.test(response.url()) && response.status() === 200)
@@ -754,7 +754,7 @@ for (const arm of LATENCY_ARMS) {
         ).toBeGreaterThan(0);
         expect(
           pollStarts.length - pollsFrom,
-          "backup poll requests (tasklists/changes) during the samples",
+          "backup poll requests (Task/changes) during the samples",
         ).toBeGreaterThan(0);
         expect(
           okEventResponses.filter((at) => at >= sampleStart),

@@ -115,7 +115,7 @@ final class InstallerWizardService
     private function actionRequirementsNext(string $webBase, array $payload): array
     {
         $driver = $this->normalizeDriver($payload['db_driver'] ?? 'sqlite');
-        $checks = $this->env->checkAll($driver);
+        $checks = $this->env->checkAll($this->env->driverToCheck('requirements', $driver, $this->installEnv->hasDatabaseFromEnv()));
         if (! $this->env->allPassed($checks)) {
             $state = $this->wizardState();
             $state['step'] = 'requirements';
@@ -444,7 +444,7 @@ final class InstallerWizardService
                 'step' => 'installed',
                 'flash' => null,
                 'db_driver' => 'sqlite',
-                'db' => [],
+                'db' => new \stdClass,
                 'timezone' => 'UTC',
                 'base_uri' => InstallerWebBase::baseUriFromWebBase($webBase),
                 'enable_files' => true,
@@ -472,14 +472,15 @@ final class InstallerWizardService
             'step' => $step,
             'flash' => is_string($state['_flash'] ?? null) ? $state['_flash'] : null,
             'db_driver' => $driver,
-            'db' => $this->publicDbState($db),
+            // A map: empty goes out as {} (#3120). Only responses read this state.
+            'db' => $this->publicDbState($db) ?: new \stdClass,
             'timezone' => (string) ($state['timezone'] ?? 'UTC'),
             'base_uri' => (string) ($state['base_uri'] ?? InstallerWebBase::baseUriFromWebBase($webBase)),
             'enable_files' => (bool) ($state['enable_files'] ?? true),
             'enable_calendars' => (bool) ($state['enable_calendars'] ?? true),
             'enable_contacts' => (bool) ($state['enable_contacts'] ?? true),
             'show_browser_ui' => (bool) ($state['show_browser_ui'] ?? false),
-            'checks' => $this->env->checkAll($driver),
+            'checks' => $this->env->checkAll($this->env->driverToCheck($step, $driver, $this->installEnv->hasDatabaseFromEnv())),
             'db_from_env' => $this->installEnv->hasDatabaseFromEnv(),
             'data_dir' => $this->dataDirs->describe($state),
         ];
@@ -570,7 +571,11 @@ final class InstallerWizardService
      */
     private function blockedDatabaseHost(string $webBase, array $db): ?array
     {
-        $message = $this->hosts->blockMessage($db);
+        $message = $this->env->missingDriverMessage((string) $db['driver']);
+        if ($message !== null) {
+            $this->persistDatabaseDraft($db);
+        }
+        $message ??= $this->hosts->blockMessage($db);
         if ($message === null) {
             return null;
         }

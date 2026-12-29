@@ -5,56 +5,40 @@ declare(strict_types=1);
 namespace App\Services\Api;
 
 use App\Services\Installer\InstallerWebBase;
-use Illuminate\Support\Facades\File;
+use App\Support\AppVersion;
 
 final class OpenApiDocumentService
 {
+    public function __construct(private readonly AppVersion $version) {}
+
     /**
-     * @return array<string, mixed>
+     * The document `/api/openapi.json` serves: the contract source with its
+     * modular schemas, this server's base URL, and the release in `info.version`
+     * so a client can tell two servers' documents apart.
      */
-    public function build(string $webBase): array
+    public function build(string $webBase): \stdClass
     {
-        $path = base_path('openapi/openapi.json');
-        if (! is_readable($path)) {
-            throw new \RuntimeException('OpenAPI spec file is missing.');
-        }
+        $spec = OpenApiSpecSource::forApi()->document();
+        $spec->info ??= new \stdClass;
+        $spec->info->version = $this->version->current();
 
-        $raw = File::get($path);
-
-        $spec = json_decode($raw, true);
-        if (! is_array($spec)) {
-            throw new \RuntimeException('OpenAPI spec is invalid JSON.');
-        }
-
-        $serverUrl = InstallerWebBase::url($webBase, '/api/v1');
-
-        return $this->withServerUrl($spec, $serverUrl);
+        return $this->withServerUrl($spec, InstallerWebBase::url($webBase, '/api/v1'));
     }
 
-    /**
-     * @param  array<string, mixed>  $spec
-     * @return array<string, mixed>
-     */
-    private function withServerUrl(array $spec, string $serverUrl): array
+    private function withServerUrl(\stdClass $spec, string $serverUrl): \stdClass
     {
-        if (! isset($spec['servers']) || ! is_array($spec['servers']) || $spec['servers'] === []) {
-            $spec['servers'] = [['url' => $serverUrl]];
-
-            return $spec;
-        }
-
         $servers = [];
-        foreach ($spec['servers'] as $server) {
-            if (! is_array($server)) {
+        foreach (is_array($spec->servers ?? null) ? $spec->servers : [] as $server) {
+            if (! $server instanceof \stdClass) {
                 continue;
             }
-            $url = (string) ($server['url'] ?? '');
+            $url = (string) ($server->url ?? '');
             if ($url === '__SERVER_URL__' || $url === '/api/v1' || $url === '') {
-                $server['url'] = $serverUrl;
+                $server->url = $serverUrl;
             }
             $servers[] = $server;
         }
-        $spec['servers'] = $servers !== [] ? $servers : [['url' => $serverUrl]];
+        $spec->servers = $servers !== [] ? $servers : [(object) ['url' => $serverUrl]];
 
         return $spec;
     }

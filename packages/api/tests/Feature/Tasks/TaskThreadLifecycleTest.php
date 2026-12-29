@@ -7,6 +7,7 @@ namespace Tests\Feature\Tasks;
 use App\Models\ThreadIndex;
 use App\Services\Threads\ThreadLifecycle;
 use App\Services\Threads\ThreadRepository;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures as BaseTaskFixtures;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -18,6 +19,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private string $listId;
@@ -35,10 +37,9 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $private = $this->createList('bob', 'Private');
         $this->app->bind(ThreadRepository::class, static fn () => throw new \RuntimeException('thread store down'));
 
-        $this->moveTask('bob', $taskId, $private)->assertOk();
+        $this->moveTask('bob', $taskId, $private)->assertSucceeded();
 
-        $this->asUser('bob')->getJson('/api/v1/tasks/items/'.$taskId)
-            ->assertOk()
+        $this->tasksAs('bob')->task($taskId)
             ->assertJsonPath('taskListId', $private);
     }
 
@@ -97,12 +98,12 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $this->comment('alice', $taskId, 'Hidden after the delete')->assertCreated();
-        $etag = $this->asUser('bob')->getJson('/api/v1/tasks/items/'.$taskId)->headers->get('ETag');
-        $this->asUser('bob')->withHeader('If-Match', (string) $etag)->deleteJson('/api/v1/tasks/items/'.$taskId)->assertOk();
+        $etag = $this->tasksAs('bob')->task($taskId)->json('etag');
+        $this->tasksAs('bob')->delete($taskId, (string) $etag)->assertSucceeded();
 
         $this->assertSame(1, $this->entryCount());
 
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$this->listId)->assertOk();
+        $this->tasksAs('bob')->deleteTaskList($this->listId)->assertSucceeded();
         $this->assertSame(0, $this->entryCount());
     }
 
@@ -112,7 +113,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $id = $this->ulid();
         $this->comment('bob', $taskId, 'Before the Team', ['id' => $id])->assertCreated();
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
 
         $this->assertSame(['Before the Team'], array_column($this->entries('bob', $taskId), 'body'));
         $this->assertSame(['Before the Team'], array_column($this->entries('carol', $taskId), 'body'));
@@ -133,10 +134,10 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $this->comment('bob', $taskId, 'Before the Team')->assertCreated();
         $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
         $this->comment('alice', $taskId, 'After the Team')->assertCreated();
         $crew = $this->createList('bob', 'Crew other');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$crew, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($crew, ['groupSlug' => 'crew'])->assertSucceeded();
         $crewTask = $this->createTask('bob', $crew, 'Rope');
         for ($i = 0; $i < 12; $i++) {
             $this->comment('alice', $crewTask, 'Crew noise '.$i)->assertCreated();
@@ -150,7 +151,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $this->comment('bob', $taskId, 'Before the Team')->assertCreated();
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew'])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
         $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
 
         $new = $this->comment('alice', $taskId, 'After the Team')->assertCreated()->json('id');
@@ -168,7 +169,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $this->comment('bob', $taskId, 'Old comment')->assertCreated();
         $state = (string) $this->asUser('bob')->getJson($this->threadUrl($taskId, 'entries'))->assertOk()->json('state');
 
-        $this->moveTask('bob', $taskId, $other)->assertOk();
+        $this->moveTask('bob', $taskId, $other)->assertSucceeded();
 
         $this->asUser('bob')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
             ->assertStatus(400)->assertJsonPath('code', 'cannotCalculateChanges');
@@ -196,13 +197,8 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
             }
         });
 
-        $this->withoutExceptionHandling();
-        try {
-            $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew']);
-            $this->fail('The owner change should fail.');
-        } catch (\RuntimeException $e) {
-            $this->assertSame('pool down', $e->getMessage());
-        }
+        // TaskList/set answers the failure as a SetError and rolls the transaction back.
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSetError('serverFail');
 
         $this->assertSame(['Kept'], array_column($this->entries('bob', $taskId), 'body'));
         $this->assertSame(1, ThreadIndex::query()->distinct()->count('pool_calendarid'));
@@ -213,7 +209,7 @@ final class TaskThreadLifecycleTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
         $this->comment('alice', $taskId, 'Kept')->assertCreated();
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$this->listIdFor('alice', 'Groceries'))->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($this->listIdFor('alice', 'Groceries'))->assertSucceeded();
 
         $this->assertSame(1, $this->entryCount());
         $this->assertSame(['Kept'], array_column($this->entries('bob', $taskId), 'body'));

@@ -7,9 +7,11 @@ namespace Tests\Feature\Tasks;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Notification;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\TaskAssignedNotify;
 use App\Services\Notify\TaskAssignedRateLimiter;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
@@ -24,6 +26,7 @@ use Tests\Support\WgwTestDisks;
  */
 final class TaskChangeObserverPluginTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private string $bobListUri;
@@ -47,14 +50,13 @@ final class TaskChangeObserverPluginTest extends WgwDatabaseTestCase
         $this->seedInboxTaskListFor('alice');
         $this->seedSharedTeam('crew', 'bob', 'alice', 'carol');
 
-        $listId = (string) $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Groceries'])
-            ->assertCreated()
+        $listId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Groceries'])
+            ->assertSucceeded()
             ->json('id');
-        $this->withBearer($this->userBearerToken())->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
-        ]])->assertOk();
+        ]])->assertSucceeded();
         $this->bobListUri = $this->listUriOf('bob');
     }
 
@@ -69,7 +71,13 @@ final class TaskChangeObserverPluginTest extends WgwDatabaseTestCase
         $rows = Notification::query()->where('action', TaskAssignedNotify::ACTION)->get();
         $this->assertCount(1, $rows);
         $this->assertSame('alice', $rows->first()?->principal);
-        $this->assertSame('Bob assigned you Buy milk', $rows->first()?->title);
+        // Rows keep references; the bell resolves the text (#3034).
+        $row = $rows->first();
+        $this->assertNotNull($row);
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+        // The later edit renamed the task; the bell shows its current title.
+        $this->assertSame('Bob assigned you Buy milk now', $views->of($row)->title);
     }
 
     public function test_a_caldav_put_cannot_replace_or_drop_the_organizer(): void
@@ -94,13 +102,13 @@ final class TaskChangeObserverPluginTest extends WgwDatabaseTestCase
         // erin edits Groceries and shares a Team with bob only, so alice is hidden from her.
         $this->seedWgwUser('erin', displayName: 'Erin', email: 'erin@example.test');
         $this->seedSharedTeam('side', 'bob', 'erin');
-        $apiId = collect($this->withBearer($this->userBearerToken())->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        $apiId = collect($this->tasksAs('bob')->taskLists()->assertSucceeded()->json('list'))
             ->firstWhere('name', 'Groceries')['id'];
-        $this->withBearer($this->userBearerToken())->patchJson('/api/v1/tasks/tasklists/'.$apiId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($apiId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
             'erin' => ['mayWriteAll' => true],
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         $this->davPut('erin', $this->listUriOf('erin'), 'hidden.ics', $this->vtodo('hidden-1', ['alice@example.test']))->assertCreated();
 

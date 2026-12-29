@@ -157,11 +157,13 @@ describe("useMeetViewReport", () => {
       near!.fire(false);
       advance(2_000);
       expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
-      // Scrolled in: the full size, after the short step-up wait.
+      // Scrolled in: the full size. The prefetch view went out first, so the
+      // step up waits out the minimum interval between two frames.
       advance(1_000);
       near!.fire(true);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: MEET_PREFETCH_VIEW.w });
       inView!.fire(true, 1);
-      advance(150);
+      advance(250);
       expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
     } finally {
       rect.mockRestore();
@@ -271,6 +273,80 @@ describe("useMeetViewReport", () => {
       expect(sent.at(-1)?.frame).not.toHaveProperty("maxH");
     } finally {
       rect.mockRestore();
+    }
+  });
+
+  it("measures a scroll-in the observers missed right after the scroll (#2977)", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const root = document.createElement("div");
+    root.style.overflow = "hidden";
+    document.body.append(root);
+    const box = (top: number, height: number) =>
+      ({ left: 0, right: 180, top, bottom: top + height, width: 180, height }) as DOMRect;
+    // The grid shows 0–600; the tile starts two rows below it.
+    let tileTop = 1_200;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return this === root ? box(0, 600) : box(tileTop, 270);
+      });
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      render(
+        <MeetViewScrollRoot.Provider value={{ root, rowPx: 282 }}>
+          <Tile registry={registry} />
+        </MeetViewScrollRoot.Provider>,
+        { container: root.appendChild(document.createElement("div")) },
+      );
+      const [inView, near] = FakeIntersectionObserver.instances;
+      inView!.fire(false);
+      near!.fire(false);
+      advance(3_000);
+      expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+
+      // Scrolled so the tile is just below the view; the prefetch observer stays silent.
+      tileTop = 700;
+      root.dispatchEvent(new Event("scroll"));
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({
+        on: true,
+        w: MEET_PREFETCH_VIEW.w,
+        h: MEET_PREFETCH_VIEW.h,
+      });
+
+      // Scrolled in; the in-view observer stays silent too.
+      tileTop = 100;
+      root.dispatchEvent(new Event("scroll"));
+      advance(99);
+      expect(sent.at(-1)?.frame).toMatchObject({ w: MEET_PREFETCH_VIEW.w });
+      // 100 ms after the scroll, plus the short step-up wait: not the heartbeat's second.
+      advance(1 + 150);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
+    } finally {
+      rect.mockRestore();
+      root.remove();
+    }
+  });
+
+  it("measures once per scroll burst, after the observers had their turn", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const root = document.createElement("div");
+    const { registry, advance } = viewRegistryHarness();
+    const recheck = vi.fn();
+    const entry = registry.register("ada", { featured: false, recheck, node: () => root });
+    try {
+      for (let i = 0; i < 5; i += 1) {
+        registry.scrolled();
+        advance(20);
+      }
+      expect(recheck).toHaveBeenCalledTimes(1);
+      registry.scrolled();
+      advance(99);
+      expect(recheck).toHaveBeenCalledTimes(1);
+      advance(1);
+      expect(recheck).toHaveBeenCalledTimes(2);
+    } finally {
+      entry.unregister();
     }
   });
 

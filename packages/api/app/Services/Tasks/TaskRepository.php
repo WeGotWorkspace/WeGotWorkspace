@@ -13,11 +13,14 @@ use App\Models\CalendarObject;
 use App\Models\TaskYjsState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
+use App\Services\Collab\Log\CollabLogIds;
+use App\Services\Collab\Log\CollabTextLog;
 use App\Services\Notify\TaskStatusChangedNotify;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use App\Services\Tasks\Conversion\ConversionSupport;
+use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
+use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\VObject\ICalendarInPlacePatcher;
+use App\Services\VObject\ICalendarRecurrence;
 use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Database\Eloquent\Model;
@@ -30,40 +33,27 @@ final class TaskRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly TaskMapper $mapper,
         private readonly TaskListRepository $taskLists,
-        private readonly SearchIndexerService $searchIndexer,
         private readonly TaskLocator $locator,
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly CollabTextState $textCore,
         private readonly TaskTextFields $textFields,
         private readonly TaskAssigneeGuard $assignees,
         private readonly TaskChangeReactions $changeReactions,
-        private readonly BestEffortSearchIndexSync $searchIndexSync = new BestEffortSearchIndexSync,
+        private readonly CollabTextLog $textLog,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
     /** Stored tasks read from the database per round trip while a list is mapped. */
     private const LIST_READ_CHUNK = 100;
 
-    /** Largest page `GET /tasks/items` serves (stored objects, not mapped tasks). */
-    public const LIST_PAGE_MAX = 500;
-
     /**
-     * One task list, in URI order. Without `$limit` the whole list is read (the
-     * original contract); with it, at most `$limit` stored objects after the
-     * `$cursor` and a `nextCursor` to continue from (null on the last page).
-     * Each stored object is mapped (and with `$lean` projected to the list
-     * fields) one at a time, so only the answer is held, never the parsed
-     * objects. Lean also skips the participants lookup.
+     * One whole task list, in URI order. Each stored object is mapped one at a
+     * time, so only the answer is held, never the parsed objects.
      *
-     * @return array{list: list<array<string, mixed>>, nextCursor?: string|null}
+     * @return array{list: list<array<string, mixed>>}
      */
-    public function list(
-        string $username,
-        string $taskListId,
-        ?int $limit = null,
-        ?string $cursor = null,
-        bool $lean = false,
-    ): array {
+    public function list(string $username, string $taskListId): array
+    {
         Log::withContext(['principal' => $username]);
 
         $instance = $this->taskLists->findAccessibleTaskList($username, $taskListId);
@@ -73,18 +63,9 @@ final class TaskRepository
 
         $mapper = $this->mapper->forViewer($username);
         $tasks = [];
-        $read = 0;
-        $last = $cursor;
-        $more = false;
-        foreach ($this->todoObjectsInUriOrder((int) $instance->calendarid, $limit === null ? null : $cursor) as $object) {
-            if ($limit !== null && $read >= $limit) {
-                $more = true;
-                break;
-            }
-            $read++;
-            $last = (string) $object->uri;
+        foreach ($this->todoObjectsInUriOrder((int) $instance->calendarid) as $object) {
             try {
-                foreach ($mapper->toTasks($object, $taskListId, $lean) as $task) {
+                foreach ($mapper->toTasks($object, $taskListId) as $task) {
                     $tasks[] = $task;
                 }
             } catch (ApiHttpException $e) {
@@ -95,22 +76,18 @@ final class TaskRepository
             }
         }
 
-        if ($limit === null) {
-            return ['list' => $tasks];
-        }
-
-        return ['list' => $tasks, 'nextCursor' => $more ? $last : null];
+        return ['list' => $tasks];
     }
 
     /**
-     * The VTODO objects of a calendar after `$after`, in URI order, read in
-     * chunks so the rows of a big list are never all in memory at once.
+     * The VTODO objects of a calendar, in URI order, read in chunks so the
+     * rows of a big list are never all in memory at once.
      *
      * @return \Generator<int, CalendarObject>
      */
-    private function todoObjectsInUriOrder(int $calendarId, ?string $after): \Generator
+    private function todoObjectsInUriOrder(int $calendarId): \Generator
     {
-        $after = $after === '' ? null : $after;
+        $after = null;
         while (true) {
             $query = CalendarObject::query()
                 ->where('calendarid', $calendarId)
@@ -130,53 +107,6 @@ final class TaskRepository
                 return;
             }
         }
-    }
-
-    /**
-     * @param  array<string, mixed>  $filter
-     * @return array<string, mixed>
-     */
-    public function query(string $username, array $filter, ?int $limit = null): array
-    {
-        $taskListId = $filter['inTaskList'] ?? null;
-        if (! is_string($taskListId) || trim($taskListId) === '') {
-            throw new ApiHttpException(400, 'filter.inTaskList is required.', 'bad_request');
-        }
-
-        $instance = $this->taskLists->findAccessibleTaskList($username, $taskListId);
-        if ($instance === null) {
-            throw new ApiHttpException(404, 'Task list not found.', 'not_found');
-        }
-
-        $uidFilter = isset($filter['uid']) && is_string($filter['uid']) ? $filter['uid'] : null;
-        $objects = $this->todoObjectsInUriOrder((int) $instance->calendarid, null);
-
-        $ids = [];
-        $total = 0;
-        foreach ($objects as $object) {
-            try {
-                foreach ($this->mapper->toTasks($object, $taskListId, true) as $task) {
-                    if ($uidFilter !== null && ($task['uid'] ?? null) !== $uidFilter) {
-                        continue;
-                    }
-                    $id = (string) ($task['id'] ?? '');
-                    if ($id === '') {
-                        continue;
-                    }
-                    $total++;
-                    if ($limit === null || count($ids) < $limit) {
-                        $ids[] = $id;
-                    }
-                }
-            } catch (ApiHttpException $e) {
-                if (VObjectPayloadGuard::isPayloadBoundError($e)) {
-                    continue;
-                }
-                throw $e;
-            }
-        }
-
-        return ['ids' => $ids, 'total' => $total];
     }
 
     /**
@@ -240,12 +170,6 @@ final class TaskRepository
             throw $exception;
         }
         $davPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
-        $this->searchIndexSync->sync(
-            'tasks',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-            $davPath,
-            $username,
-        );
         $this->eventDispatch->fireMutation($username, 'tasks', 'created', $davPath);
 
         $object = $this->findObjectInCalendar((int) $instance->calendarid, $objectUri);
@@ -289,31 +213,8 @@ final class TaskRepository
     }
 
     /**
-     * @param  array<string, mixed>  $payload
-     * @return array<string, mixed>
-     */
-    public function update(
-        string $username,
-        string $taskId,
-        array $payload,
-        ?string $ifMatch = null,
-        ?string $ifUnmodifiedSince = null,
-        bool $requirePrecondition = true,
-    ): array {
-        return $this->rewriteOwnedTask(
-            $username,
-            $taskId,
-            static fn (array $existingTask): array => $payload,
-            $ifMatch,
-            $ifUnmodifiedSince,
-            $requirePrecondition,
-            'Could not load updated task.',
-            self::requestedTaskListId($payload),
-        );
-    }
-
-    /**
      * @param  array<string, mixed>  $patch
+     * @param  string|null  $targetListId  Moves the task to this list (JMAP `taskListIds`); REST never moves on PATCH.
      * @return array<string, mixed>
      */
     public function patch(
@@ -323,6 +224,7 @@ final class TaskRepository
         ?string $ifMatch = null,
         ?string $ifUnmodifiedSince = null,
         bool $requirePrecondition = true,
+        ?string $targetListId = null,
     ): array {
         $this->assignees->assertPatchUsesStableIds($patch);
 
@@ -334,6 +236,7 @@ final class TaskRepository
             $ifUnmodifiedSince,
             $requirePrecondition,
             'Could not load patched task.',
+            $targetListId,
         );
     }
 
@@ -419,9 +322,18 @@ final class TaskRepository
                 }
 
                 $target = $this->resolveMoveTarget($username, $targetListId, $instance, $objectUri, $vtodoUid);
+                $builtPayload = $buildPayload($existingTask);
+                // The stored UID is known only here: a PATCH, or a PUT without `uid`, cannot be checked earlier (#1415).
+                $relatedError = TaskRelatedTo::validationError(
+                    $builtPayload['relatedTo'] ?? null,
+                    is_string($existingTask['uid'] ?? null) ? $existingTask['uid'] : null,
+                );
+                if ($relatedError !== null) {
+                    throw new ApiHttpException(400, $relatedError, 'bad_request');
+                }
                 $taskPayload = $this->assignees->prepare(
                     $existingTask,
-                    $this->normalizeTaskPayload($buildPayload($existingTask), $existingTask),
+                    $this->normalizeTaskPayload($builtPayload, $existingTask),
                     $target,
                     $username,
                     $instance,
@@ -459,23 +371,6 @@ final class TaskRepository
         [$existingTask, $target, $updated] = $written;
         $targetListUri = $this->taskLists->apiIdForInstance($target);
 
-        if ($target !== $instance) {
-            $oldPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
-            $this->searchIndexSync->sync(
-                'tasks',
-                fn () => $this->searchIndexer->deleteDavPath($oldPath),
-                $oldPath,
-                $username,
-            );
-        }
-        $davPath = $this->calendarDavPath($username, (string) $target->uri, $objectUri);
-        $this->searchIndexSync->sync(
-            'tasks',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-            $davPath,
-            $username,
-        );
-
         $task = $this->mapper->forViewer($username)->toTask($updated, $targetListUri, $vtodoUid);
         if ($task === null) {
             throw new ApiHttpException(500, $reloadFailedMessage, 'server_error');
@@ -485,26 +380,6 @@ final class TaskRepository
         $this->changeReactions->afterWrite($username, $target, $existingTask, $task);
 
         return $task;
-    }
-
-    /**
-     * The list a PUT body names in `taskListIds`, or null when it names none.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private static function requestedTaskListId(array $payload): ?string
-    {
-        $taskListIds = $payload['taskListIds'] ?? null;
-        if (! is_array($taskListIds)) {
-            return null;
-        }
-        foreach ($taskListIds as $id => $enabled) {
-            if ($enabled === true && (string) $id !== '') {
-                return (string) $id;
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -562,45 +437,34 @@ final class TaskRepository
         $vtodoUid = $located['vtodoUid'];
         $objectUri = (string) $located['object']->uri;
         $calendarIdPair = [(int) $instance->calendarid, (int) $instance->id];
-        $davPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
         $existingTask = $this->mapper->forViewer($username)->toTask($located['object'], $this->taskLists->apiIdForInstance($instance), $vtodoUid);
 
         // Under the live-text core's lock the precondition and the remaining
         // ICS come from the locked row, so a text save that landed after the
         // lookup is neither overwritten nor deleted past a stale If-Match.
-        $fileRemains = $this->textCore->locked(
+        $this->textCore->locked(
             $this->textFields->forComponent($vtodoUid),
             $located['object'],
             'Task not found.',
             function (CalendarObject $object, ?Model $state) use (
                 $ifMatch, $ifUnmodifiedSince, $requirePrecondition, $vtodoUid, $calendarIdPair, $objectUri,
-            ): bool {
+            ): void {
                 $this->assertObjectPreconditions($object, $ifMatch, $ifUnmodifiedSince, $requirePrecondition);
 
                 if ($vtodoUid !== null) {
-                    $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
-                    $remaining = $this->mapper->removeVtodoFromIcs($raw, $vtodoUid);
+                    $remaining = $this->mapper->removeVtodoFromIcs((string) $object->calendardata, $vtodoUid);
                     if ($remaining !== null) {
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
+                        $this->textLog->purge(CollabLogIds::task((int) $object->id, $vtodoUid));
 
-                        return true;
+                        return;
                     }
                 }
                 $this->backends->calBackend()->deleteCalendarObject($calendarIdPair, $objectUri);
-
-                return false;
             },
         );
 
-        $this->searchIndexSync->sync(
-            'tasks',
-            $fileRemains
-                ? fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath)
-                : fn () => $this->searchIndexer->deleteDavPath($davPath),
-            $davPath,
-            $username,
-        );
         $this->changeReactions->afterWrite($username, $instance, $existingTask, null);
 
         return ['ok' => true];
@@ -645,6 +509,22 @@ final class TaskRepository
     {
         $task = $payload;
         unset($task['id'], $task['taskListId'], $task['taskListIds'], $task['@type']);
+        // #3145: rules are stored and compared in the RFC 8984 form; the legacy
+        // copy a client may echo back is read-only.
+        unset($task[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES]);
+        if (isset($task['recurrenceRules']) && is_array($task['recurrenceRules'])) {
+            $toRfc = static fn (array $rules): array => array_map(
+                static fn (mixed $rule): mixed => is_array($rule) ? ICalendarRecurrence::toRfc8984Rule($rule) : $rule,
+                $rules,
+            );
+            $task['recurrenceRules'] = $toRfc($task['recurrenceRules']);
+            $legacy = $existingTask !== null ? ($existingTask[IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES] ?? null) : null;
+            if (is_array($legacy) && isset($existingTask['recurrenceRules']) && $task['recurrenceRules'] == $toRfc($legacy)) {
+                // The legacy form lacks byHour and the like; echoing it back, in either
+                // form, is no change.
+                $task['recurrenceRules'] = $existingTask['recurrenceRules'];
+            }
+        }
 
         if (! isset($task['uid']) || ! is_string($task['uid']) || trim($task['uid']) === '') {
             $task['uid'] = $existingTask['uid'] ?? 'urn:uuid:'.Str::uuid()->toString();
@@ -693,6 +573,7 @@ final class TaskRepository
                 $to,
                 $taskListId,
                 $owners,
+                $actor,
             ),
         );
     }
@@ -754,6 +635,10 @@ final class TaskRepository
         $baseline['id'] = $taskPayload['id'];
         $baseline['taskListId'] = $taskPayload['taskListId'];
         $baseline['uid'] = $taskPayload['uid'];
+        // A payload without `relatedTo` keeps the stored links; `null` or `{}` clears them.
+        if (! array_key_exists('relatedTo', $taskPayload) && isset($existingTask['relatedTo'])) {
+            $taskPayload['relatedTo'] = $existingTask['relatedTo'];
+        }
         $taskPayload = self::withSequenceBump($baseline, $taskPayload);
 
         return ICalendarInPlacePatcher::patch(

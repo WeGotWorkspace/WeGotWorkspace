@@ -11,12 +11,16 @@ final class InstallerEnvChecker
 {
     public const MIN_PHP = '8.3.0';
 
+    /** Driver for checks run before the database is chosen: either PDO driver will do. */
+    public const ANY_DRIVER = 'any';
+
     public function __construct(
         private AppPaths $paths,
         private InstallerWindow $window,
     ) {}
 
     /**
+     * @param  string  $dbDriver  `sqlite`, `mysql`, or {@see self::ANY_DRIVER} before the Database step
      * @return list<array{ok: bool, label: string, detail: string, optional?: bool}>
      */
     public function checkAll(string $dbDriver): array
@@ -25,7 +29,9 @@ final class InstallerEnvChecker
         foreach (['pdo', 'dom', 'mbstring', 'json', 'ctype', 'iconv', 'simplexml', 'openssl'] as $ext) {
             $checks[] = $this->extension($ext);
         }
-        $checks[] = $this->extension($dbDriver === 'mysql' ? 'pdo_mysql' : 'pdo_sqlite');
+        $checks[] = $dbDriver === self::ANY_DRIVER
+            ? $this->anyDatabaseDriver()
+            : $this->extension($dbDriver === 'mysql' ? 'pdo_mysql' : 'pdo_sqlite');
         $checks[] = $this->writable($this->paths->dataDir());
         $checks[] = $this->installWindow();
         $this->paths->ensureDataDirWebDeny();
@@ -101,6 +107,57 @@ final class InstallerEnvChecker
             'ok' => $ok,
             'label' => 'PHP version',
             'detail' => $ok ? PHP_VERSION : PHP_VERSION.' (need '.self::MIN_PHP.' or newer)',
+        ];
+    }
+
+    /**
+     * Until the Database step is done nobody has chosen a database (the
+     * wizard sends `mysql` as a placeholder), so a host with only pdo_sqlite
+     * must not fail the requirements. The Database step checks the driver it
+     * gets ({@see self::missingDriverMessage()}). When the database comes
+     * from the env, or once it is chosen, check that driver.
+     */
+    public function driverToCheck(string $step, string $driver, bool $databaseFromEnv): string
+    {
+        if (! $databaseFromEnv && in_array($step, ['welcome', 'requirements', 'database'], true)) {
+            return self::ANY_DRIVER;
+        }
+
+        return $driver;
+    }
+
+    /**
+     * Why the chosen database cannot be used on this PHP, or null when it can.
+     */
+    public function missingDriverMessage(string $dbDriver): ?string
+    {
+        $extension = $dbDriver === 'mysql' ? 'pdo_mysql' : 'pdo_sqlite';
+        if (extension_loaded($extension)) {
+            return null;
+        }
+        $other = $dbDriver === 'mysql' ? 'SQLite' : 'MySQL / MariaDB';
+
+        return 'This server\'s PHP has no '.$extension.' extension. Choose '.$other
+            .' instead, or ask your host to enable '.$extension.'.';
+    }
+
+    /**
+     * A host with only one of the PDO drivers can still install: the
+     * Database step then offers the one it has.
+     *
+     * @return array{ok: bool, label: string, detail: string}
+     */
+    private function anyDatabaseDriver(): array
+    {
+        $loaded = array_values(array_filter(
+            ['pdo_sqlite', 'pdo_mysql'],
+            static fn (string $name): bool => extension_loaded($name),
+        ));
+
+        return [
+            'ok' => $loaded !== [],
+            'label' => 'Database driver (pdo_sqlite or pdo_mysql)',
+            'detail' => $loaded !== [] ? 'Loaded: '.implode(', ', $loaded) : 'Missing',
         ];
     }
 

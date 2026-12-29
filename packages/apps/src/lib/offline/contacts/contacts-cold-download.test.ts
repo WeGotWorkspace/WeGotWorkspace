@@ -47,7 +47,7 @@ function card(id: string, full = id): ContactCard {
 
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
-  isFetchNetworkError: vi.fn(
+  isServerUnreachableError: vi.fn(
     (error: unknown) => error instanceof TypeError && error.message.includes("network"),
   ),
   subscribeBrowserOnline: vi.fn(() => () => undefined),

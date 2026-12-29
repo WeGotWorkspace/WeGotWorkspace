@@ -66,11 +66,11 @@ final class JmapEventSourceProjectTest extends WgwDatabaseTestCase
         $dave = $this->issueBearerTokenFor('dave');
         $start = $this->readEventSource($dave, 'Project');
 
-        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertOk();
+        $this->asUser('bob')->putJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
         $appointed = $this->readEventSource($dave, 'Project', $start['id']);
         $this->assertArrayHasKey('Project', $this->changedStates($appointed, 'dave'));
 
-        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/admins/dave')->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/teams/t1/admins/dave')->assertNoContent();
         $this->assertArrayHasKey('Project', $this->changedStates($this->readEventSource($dave, 'Project', $appointed['id']), 'dave'));
     }
 }

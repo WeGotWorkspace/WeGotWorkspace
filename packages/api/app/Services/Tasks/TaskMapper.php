@@ -8,6 +8,7 @@ use App\Http\Support\OptimisticConcurrency;
 use App\Models\CalendarObject;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
+use App\Services\Tasks\Conversion\IcsToJmapTaskConverter;
 use Illuminate\Support\Str;
 
 final class TaskMapper
@@ -34,14 +35,15 @@ final class TaskMapper
     /**
      * The fields of a list row (the lean first download, Epic #2284): what a
      * list shows and sorts by, without the heavy parts (description, assignees,
-     * reminders, per-instance overrides, unmapped properties). A client that
+     * reminders, per-instance overrides, unmapped properties). `relatedTo` stays:
+     * the list groups subtasks under their parent (#1415). A client that
      * leaves a field out treats it as unknown, never as empty.
      */
     public const LIST_FIELDS = [
         '@type', 'id', 'taskListId', 'uid', 'title', 'start', 'due', 'completed',
         'showWithoutTime', 'timeZone', 'workflowStatus', 'progress', 'priority',
         'isDraft', 'sortOrder', 'categories', 'privacy', 'created', 'updated', 'etag',
-        'recurrenceRules', 'excludedRecurrenceDates',
+        'recurrenceRules', IcsToJmapTaskConverter::LEGACY_RECURRENCE_RULES, 'excludedRecurrenceDates', 'relatedTo',
     ];
 
     /**

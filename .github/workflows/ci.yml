@@ -29,6 +29,12 @@ on:
 # drop, so a drop never reaches main. Pull requests skip coverage unless
 # labeled run-full-ci or run-apps-coverage (see coverage-scope).
 #
+# In the merge queue the first failed job cancels the whole run (the
+# stop-on-failure job): the entry is dead then, and waiting for the slowest job
+# only keeps the PR out of the queue longer. build still runs after that cancel
+# and fails, so the queue drops the entry at once. Pull requests run every job
+# to the end, so one round shows all failures.
+#
 # Any other label starts a run that does nothing. Its own group keeps it from
 # cancelling the PR's CI. The label names match review-loop-ci-gate.yml.
 concurrency:
@@ -132,13 +138,30 @@ jobs:
       - name: Fetch main for the PHPStan baseline shrink check
         run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
+      # Dovecot IMAP test server for Mail contract tests (Epic #401), the same
+      # compose service as the local `imap` profile. A step, not a job
+      # service: it is built from docker/dovecot, which a job service cannot
+      # do. WGW_TEST_IMAP_REQUIRED turns its skip into a failure here.
+      # packages/api/docs/mail/imap-test-server.md
+      - name: Start IMAP test server
+        run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
+
       # Shard 1 also runs the file-size ratchet, greenfield-guard, PHPStan
       # level 8, and the Architecture suite; later shards run only their
       # round-robin slice of unit/feature/storage tests.
       - name: API quality gate (shard ${{ matrix.shard }}/2)
         env:
           DONE_GATE_SHARD: ${{ matrix.shard }}/2
+          WGW_TEST_IMAP_HOST: 127.0.0.1
+          WGW_TEST_IMAP_PORT: 1993
+          WGW_TEST_IMAP_STARTTLS_PORT: 1143
+          WGW_TEST_SMTP_PORT: 1465
+          WGW_TEST_IMAP_REQUIRED: "1"
         run: pnpm run ci:quality:api
+
+      - name: IMAP test server log
+        if: failure()
+        run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
   apps-quality:
     needs: gate
@@ -340,6 +363,46 @@ jobs:
           path: packages/apps/test-results
           if-no-files-found: ignore
 
+  # Merge queue only: polls this run's jobs and cancels the run as soon as one
+  # failed, timed out or did not start, so the queue does not wait for the slowest job of an
+  # entry that is already dead. Its own job, so actions: write never reaches a
+  # job that installs dependencies or runs test code, and every job of this
+  # workflow is covered, a timed-out one and one whose checkout failed included.
+  # It ends when build is done. mcp-server is left out: it is neither a need
+  # of build nor a required check, so its failure does not block the queue.
+  stop-on-failure:
+    needs: gate
+    if: github.event_name == 'merge_group' && needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run at the first failed job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          while true; do
+            jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name != "stop-on-failure" and .name != "mcp-server") | "\(.status)|\(.conclusion)|\(.name)"') || { sleep 30; continue; }
+            failed=$(grep -E '^completed\|(failure|timed_out|startup_failure)\|' <<<"$jobs" | cut -d'|' -f3 | head -1 || true)
+            if [ -n "$failed" ]; then
+              echo "::notice::$failed failed; cancelling the rest of run $RUN_ID."
+              gh run cancel "$RUN_ID" -R "$REPO"
+              exit 0
+            fi
+            if grep -qE '^completed\|[a-z_]*\|build$' <<<"$jobs"; then
+              echo "build is done; nothing to stop."
+              exit 0
+            fi
+            # 45 s: about 80 API calls an hour per queue entry, so five entries
+            # stay well inside the GITHUB_TOKEN budget other workflows share.
+            sleep 45
+          done
+
   # build is a required check, so it also carries the heavy tier: the merge
   # queue only waits for required checks. It needs api-mysql, upgrade-e2e and
   # install-zip-sqlite, and fails when any job it needs failed or was
@@ -347,12 +410,17 @@ jobs:
   # or upgrade-e2e and install-zip-sqlite on a push to main).
   # !cancelled() instead of the default success(): with success() a failed
   # need would skip build, and a skipped build reports under its unevaluated
-  # name, so the required check would wait forever instead of failing.
+  # name, so the required check would wait forever instead of failing. In the
+  # merge queue build runs even after stop-on-failure cancelled the run, for the
+  # same reason: it then fails on the cancelled needs and the queue drops the
+  # entry. After that cancel coverage-ratchet is skipped rather than failed, so
+  # with coverage in scope build also fails unless coverage-ratchet passed.
+  # Elsewhere a cancelled run (a newer push) skips build.
   build:
     name: build${{ needs.gate.outputs.run != 'true' && ' (waits for the review loop)' || '' }}
     needs: [gate, api-quality, apps-quality, api-mysql, upgrade-e2e, install-zip-sqlite, coverage-scope, coverage-ratchet]
     if: >-
-      !cancelled() &&
+      (github.event_name == 'merge_group' && always() || !cancelled()) &&
       needs.gate.outputs.run == 'true' &&
       (github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, 'chore(release):'))
@@ -362,12 +430,20 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          COVERAGE_IN_SCOPE: ${{ needs.coverage-scope.outputs.api == 'true' || needs.coverage-scope.outputs.apps == 'true' }}
+          RATCHET: ${{ needs.coverage-ratchet.result }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # On main the coverage jobs report through coverage-ratchet's own
           # issue, as before #1629; build blocks on them everywhere else.
           if echo "$NEEDS" | jq -e --arg event "$EVENT" 'to_entries | any(.[]; ($event != "push" or (.key | startswith("coverage-") | not)) and (.value.result == "failure" or .value.result == "cancelled"))' > /dev/null; then
             echo "::error::A job that build needs failed or was cancelled (see the list above). In the merge queue this includes api-mysql, upgrade-e2e, install-zip-sqlite and coverage-ratchet."
+            exit 1
+          fi
+          # After stop-on-failure cancels a queue run, coverage-ratchet is
+          # skipped, not failed; with coverage in scope that must still fail.
+          if [[ "$EVENT" != push && "$COVERAGE_IN_SCOPE" == true && "$RATCHET" != success ]]; then
+            echo "::error::coverage-ratchet did not pass (result: $RATCHET)."
             exit 1
           fi
 
@@ -481,14 +557,14 @@ jobs:
   # requests labeled run-full-ci) only; on pushes to main edge.yml runs the
   # same cell.
   install-zip-sqlite:
-    name: install-zip-sqlite${{ needs.gate.outputs.run != 'true' && ' (waits for the review loop)' || '' }}
+    name: install-zip-sqlite
     needs: gate
     if: >-
       needs.gate.outputs.run == 'true' && github.event_name != 'push' &&
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-full-ci'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -554,6 +630,21 @@ jobs:
           CHANNEL: zip
           DB: sqlite
         run: bash tools/e2e-install-matrix.sh
+
+      # Admin → Updates on Apache with .htaccess and a browser in front
+      # (tools/e2e-zip-update.sh). The first run updates with this revision's
+      # updater, which is what runs the next update on every ZIP install: the
+      # root sw.js and index.html must be replaced and a returning browser
+      # must move to the new worker. The second updates the latest release
+      # with its own updater and checks data and sign-ins survive.
+      - name: Admin update with this revision's updater (ZIP, Apache)
+        run: bash tools/e2e-zip-update.sh
+
+      - name: Admin update from the latest release (ZIP, Apache)
+        env:
+          MODE: release
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/e2e-zip-update.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -679,7 +770,7 @@ jobs:
   # file with php-code-coverage's own merge, so coverage-ratchet reads the same
   # report as before.
   api-coverage-shard:
-    name: api-coverage (shard ${{ matrix.shard }}/4)
+    name: api-coverage
     needs: coverage-scope
     if: needs.coverage-scope.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -726,6 +817,9 @@ jobs:
 
       - name: PHPUnit coverage (shard ${{ matrix.shard }}/4)
         working-directory: packages/api
+        env:
+          # Which API operations the tests call (#3083); api-coverage checks it.
+          WGW_CONTRACT_RECORD: build/contract
         run: |
           set -euo pipefail
           mkdir -p build/coverage
@@ -735,6 +829,13 @@ jobs:
         with:
           name: phpunit-coverage-shard-${{ matrix.shard }}
           path: packages/api/build/coverage/shard-${{ matrix.shard }}.cov
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: contract-calls-shard-${{ matrix.shard }}
+          path: packages/api/build/contract/
           if-no-files-found: error
           retention-days: 3
 
@@ -786,6 +887,19 @@ jobs:
           fi
           php -d memory_limit=4G scripts/merge-coverage.php build/logs/clover.xml "${shards[@]}"
           php -r 'if (!preg_match("/<file\\b/", file_get_contents("build/logs/clover.xml"))) { fwrite(STDERR, "clover lists no files\n"); exit(1); }'
+
+      - name: Download contract call recordings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: contract-calls-shard-*
+          path: packages/api/build/contract
+          merge-multiple: true
+
+      # Every operation in openapi.json gets a 2xx from some feature test, and
+      # the baseline of known gaps only shrinks (#3083).
+      - name: Contract coverage ratchet
+        working-directory: packages/api
+        run: php scripts/contract-coverage.php build/contract --check
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

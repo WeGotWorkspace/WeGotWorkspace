@@ -99,7 +99,8 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
 
         $peer = CollabPeer::query()->where('owner_user', 'u:bob')->firstOrFail();
         $this->assertSame($browserId, $peer->browser_id);
-        $this->assertSame('yjs-http,since-ack', $peer->caps);
+        // Stored under the new names (#3144), whichever name the client sent.
+        $this->assertSame('yjs_http,since_ack', $peer->caps);
         $this->assertSame('open', $peer->net);
     }
 
@@ -143,7 +144,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
                 'reason' => 'precheck',
             ])
             ->assertStatus(503)
-            ->assertExactJson(['error' => 'relay_unavailable', 'code' => 'relay_unavailable']);
+            ->assertProblem('relay_unavailable', 'relay_unavailable');
     }
 
     private function roomId(): string
@@ -164,7 +165,7 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => $access,
             'shareWith' => ['carol' => ['access' => $access]],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     private function storedAccessFor(string $username): string

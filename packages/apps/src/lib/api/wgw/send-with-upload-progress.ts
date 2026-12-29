@@ -2,7 +2,14 @@ import { nudgeNotifiedUsers } from "@/lib/api/wgw/notified-header";
 import { fetchKeepaliveOnPageExit } from "@/lib/api/wgw/page-exit-keepalive";
 
 /** `RequestInit` for `wgwFetch`, plus the octets of the body sent so far. */
-export type WgwRequestInit = RequestInit & { onUploadProgress?: (sentBytes: number) => void };
+export type WgwRequestInit = RequestInit & {
+  onUploadProgress?: (sentBytes: number) => void;
+  /**
+   * Opts out of the response-headers timeout, for the endpoints that may take long
+   * before they answer (a backup, an update, an import). Everything else times out (#3194).
+   */
+  noResponseTimeout?: boolean;
+};
 
 /**
  * With `onUploadProgress`, sends so it can report it; otherwise as before.
@@ -10,7 +17,7 @@ export type WgwRequestInit = RequestInit & { onUploadProgress?: (sentBytes: numb
  * other users nudges them over the mesh (#1662).
  */
 export function sendWgwRequest(url: string, init: WgwRequestInit): Promise<Response> {
-  const { onUploadProgress, ...rest } = init;
+  const { onUploadProgress, noResponseTimeout: _noResponseTimeout, ...rest } = init;
   const sent = onUploadProgress
     ? sendWithUploadProgress(url, rest, onUploadProgress)
     : fetchKeepaliveOnPageExit(url, rest);

@@ -3,7 +3,7 @@
 > **Issue:** [#158](https://github.com/WeGotWorkspace/wegotworkspace/issues/158)  
 > **Spec:** [RFC 9610](https://www.rfc-editor.org/info/rfc9610) (Contacts), [RFC 8620](https://www.rfc-editor.org/info/rfc8620) (JMAP core `/changes`, `/query`)
 
-WeGotWorkspace exposes a **REST subset** of JMAP sync methods. Contacts were the pilot; calendars now match at both collection and event level; tasks expose collection `/changes` and item `/query`.
+WeGotWorkspace exposes a **REST subset** of JMAP sync methods. Contacts were the pilot; calendars now match at both collection and event level. Tasks have no REST sync: they use JMAP `TaskList/changes`, `Task/changes` and `Task/query` over `POST /jmap` ([#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170), [jmap-tasks-summary.md](../tasks/jmap-tasks-summary.md)), with the same synctokens.
 
 ## Sync tokens
 
@@ -13,7 +13,7 @@ WeGotWorkspace exposes a **REST subset** of JMAP sync methods. Contacts were the
 | `ContactCard` | `GET /api/v1/contacts/cards/changes?addressBookId=&since=` | Sabre CardDAV `addressbooks.synctoken` + `addressbookchanges` |
 | `Calendar` | `GET /api/v1/calendars/calendars/changes?since=` | Composite `{count}:{uri:synctoken,...}` over owned VEVENT calendars |
 | `CalendarEvent` | `GET /api/v1/calendars/events/changes?calendarId=&since=` | Sabre CalDAV `calendars.synctoken` + `calendarchanges` |
-| `TaskList` | `GET /api/v1/tasks/tasklists/changes?since=` | Composite `{count}:{uri:synctoken,...}` over owned VTODO calendars |
+| `TaskList`, `Task` | none: JMAP `TaskList/changes`, `Task/changes` | Composite JMAP account state over the accessible VTODO calendars (`TaskListRepository::jmapState()`) |
 
 ### Response shape (collection + card changes)
 
@@ -46,7 +46,8 @@ CalDAV calendar collections expose synctoken on `calendarinstances`; REST collec
 |------------------------|--------------|
 | `inAddressBook` | **Required** on `POST /contacts/cards/query` and `GET /contacts/cards?addressBookId=` |
 | `uid` | **Supported** on query POST body and `GET ?uid=` |
-| `text`, `name`, `email`, … | **Deferred** — use unified search or full list + client filter |
+| `text` | **JMAP only** (#3087): `ContactCard/query` matches name, nickname, email, phone and organisation, ignoring case and accents. Not on the REST query |
+| `name`, `email`, … | **Deferred** — use `text`, unified search or full list + client filter |
 
 ### Contact/set (batch writes)
 
@@ -74,27 +75,11 @@ Response: `{ "ids": ["…"], "total": 1 }` — fetch full cards via `GET /contac
 
 ## Task/query
 
-| JMAP filter | REST support |
-|-------------|--------------|
-| `inTaskList` | **Required** on `POST /tasks/items/query` |
-| `uid` | **Supported** on query POST body |
-| Other filters | **Deferred** |
-
-### Query request (POST)
-
-```json
-POST /api/v1/tasks/items/query
-{
-  "filter": { "inTaskList": "default", "uid": "urn:uuid:…" },
-  "limit": 50
-}
-```
-
-Response: `{ "ids": ["…"], "total": 1 }` — fetch full tasks via `GET /tasks/items/{id}`.
+Tasks have no REST query. JMAP `Task/query` takes `inTaskList`, `uid` and the other -07 filters; see [jmap-tasks-summary.md](../tasks/jmap-tasks-summary.md). The REST `POST /tasks/items/query` was removed in [#3170](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/3170).
 
 ## Events and tasks (item-level sync)
 
-Calendar events and task items use per-calendar synctoken via `calendarchanges`. Calendar events now expose REST item sync; task items are still deferred.
+Calendar events and task items use per-calendar synctoken via `calendarchanges`. Calendar events expose REST item sync; task items sync over JMAP `Task/changes`.
 
 | Store | Token column | Changes table |
 |-------|--------------|---------------|
@@ -116,24 +101,20 @@ Calendar events and task items use per-calendar synctoken via `calendarchanges`.
 
 ### CalendarEvent/set and /query
 
-`POST /calendars/events/set` and `POST /calendars/events/query` follow RFC 8620 §5.3/§5.5 response semantics (unlike the legacy-shaped contacts `/cards/set` and tasks `/items/query` — alignment is a follow-up, see [jmap-rest-parity-gaps.md](../jmap-rest-parity-gaps.md)):
+`POST /calendars/events/set` and `POST /calendars/events/query` follow RFC 8620 §5.3/§5.5 response semantics (unlike the legacy-shaped contacts `/cards/set` — alignment is a follow-up, see [jmap-rest-parity-gaps.md](../jmap-rest-parity-gaps.md)):
 
 - `/set` — `created` maps creation id → server-set `{id, state}`; `updated` maps id → `{state}`; SetError types are camelCase (`notFound`, `invalidProperties` + `properties`, `forbidden`, `serverFail`, `stateMismatch`). Top-level `oldState`/`newState` compose the touched calendars' sync tokens (single calendar: plain synctoken, same string `/changes` uses; multiple: `{count}:{uri:token,...}` sorted by uri; nothing mutated: all owned VEVENT calendars, `oldState` == `newState`). Per-record `ifInState` (instead of RFC's request-level token) is a deliberate divergence because item state tokens are per event.
 - `/query` — returns `queryState` (same composition over `filter.inCalendars`) and `canCalculateChanges: false` alongside `ids`/`position`/`total`.
 
 Per-event `state` tokens live in `jmap_calendar_event_states` (same pattern as `jmap_contact_states`). Field-level notes and example payloads: [jmap-calendars-summary.md](../calendars/jmap-calendars-summary.md).
 
-**Planned REST mapping (deferred):**
-
-- `GET /tasks/items/changes?taskListId=&since=`
-
-**ETag alternative:** `CalendarEvent` and `Task` responses expose `etag` (from `calendarobjects.etag`). Clients may use `If-Match` on PUT/PATCH/DELETE for optimistic concurrency without polling `/changes`.
+**ETag alternative:** `CalendarEvent` responses expose `etag` (from `calendarobjects.etag`). Clients may use `If-Match` on PUT/PATCH/DELETE for optimistic concurrency without polling `/changes`. JMAP `Task` objects carry the same value as `wgw:etag`, checked through the `Task/set` argument `wgw:ifMatch` ([optimistic-concurrency.md](../tasks/optimistic-concurrency.md)).
 
 ## Non-goals (v1)
 
 - `ContactCard/queryChanges` (query result pagination sync)
 - `ContactCard/copy`
-- Full RFC 9610 filter matrix (`text`, `hasMember`, date ranges, …)
+- Full RFC 9610 filter matrix (`hasMember`, date ranges, …)
 - Cross-account shared collection sync (RFC 9670 — see collection CRUD docs)
 
 ## Related

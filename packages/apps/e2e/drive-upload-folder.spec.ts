@@ -5,8 +5,8 @@ import { expect, test, type Page } from "./helpers/live-test";
 import {
   goOfflineKeepingShell,
   goOnlineAgain,
-  jmapFileNodes,
   openMyDrive,
+  queryFileNodes,
   uniqueName,
   type FileNodeRow,
 } from "./helpers/drive-upload-live";
@@ -26,23 +26,19 @@ function makeTree(root: string, bigBytes: number): string {
   return dir;
 }
 
-async function nodes(page: Page): Promise<FileNodeRow[]> {
-  return (await jmapFileNodes(page, "FileNode/get", { ids: null })).list as FileNodeRow[];
-}
-
-/** Paths below the folder `root` on the server, one entry per node. */
+/** Paths below the folder `root` on the server, one entry per node, starting with `root`. */
 async function treeOf(page: Page, root: string): Promise<string[]> {
-  const all = await nodes(page);
+  const roots = await queryFileNodes(page, { name: root });
+  const below = await Promise.all(
+    roots.map((node) => queryFileNodes(page, { ancestorId: node.id })),
+  );
+  const all = [...roots, ...below.flat()];
   const byId = new Map(all.map((node) => [node.id, node]));
   const pathOf = (node: FileNodeRow): string => {
     const parent = node.parentId ? byId.get(node.parentId) : undefined;
     return parent ? `${pathOf(parent)}/${node.name}` : node.name;
   };
-  return all
-    .map(pathOf)
-    .filter((path) => path.includes(`/${root}/`) || path.endsWith(`/${root}`))
-    .map((path) => path.slice(path.indexOf(`/${root}`) + 1))
-    .sort();
+  return all.map(pathOf).sort();
 }
 
 test.describe("Drive folder upload (live app)", () => {
@@ -93,6 +89,11 @@ test.describe("Drive folder upload (live app)", () => {
       await expect(page.getByText(root, { exact: true })).toBeVisible({ timeout: 30_000 });
 
       await goOnlineAgain(page);
+      // Wait for the files on the server, not for the status tags to go: between
+      // "Waiting for a connection" and "Uploading" no tag shows for a moment.
+      await expect
+        .poll(async () => (await treeOf(page, root)).join(","), { timeout: 120_000 })
+        .toContain(`${root}/sub/deep/big.bin`);
       await expect(page.locator(".drive-upload-status")).toHaveCount(0, { timeout: 120_000 });
       await expect(page.getByText(root, { exact: true })).toBeVisible();
 

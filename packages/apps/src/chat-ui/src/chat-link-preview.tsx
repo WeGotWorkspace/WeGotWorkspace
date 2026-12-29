@@ -3,7 +3,7 @@ import { DialogCloseButton } from "@/ui/dialog-close-button";
 import { FilePreview } from "@/file-preview/src/file-preview";
 import { DocsFilePreview } from "@/docs-core/src/docs-file-preview";
 import type { ChatLinkPreview as ChatLinkPreviewModel } from "@/lib/models/chat-types";
-import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
+import { fileKindFromName } from "@/lib/files/file-kind-from-name";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { chatPreviewHost, isChatPreviewWebUrl } from "@/chat-ui/src/chat-link-preview-url";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ export type ChatLinkPreviewProps = {
 
 function PreviewThumb({ preview }: { preview: ChatLinkPreviewModel }) {
   const fileName = preview.title ?? preview.url;
-  const fileKind = chatFileKindFromName(fileName);
+  const fileKind = fileKindFromName(fileName);
 
   if (preview.kind === "internal-docs" && preview.content) {
     return (

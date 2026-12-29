@@ -9,7 +9,7 @@ import {
   wgwEnsureFreshAccessToken,
   wgwHasAuthenticatedSession,
 } from "@/lib/api/wgw/http";
-import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError } from "@/lib/offline/core/browser-online";
 import { isReconnectGenerationCurrent } from "./docs-collab-join-lifecycle";
 import {
   markRoomServerFailure,
@@ -86,7 +86,7 @@ export function useDocsCollabReconnect({
       return token;
     } catch (error) {
       markRoomServerFailure(room);
-      if (!isFetchNetworkError(error)) {
+      if (!isServerUnreachableError(error)) {
         console.warn("[docs-collab] auth unavailable on reconnect", error);
       }
       return undefined;

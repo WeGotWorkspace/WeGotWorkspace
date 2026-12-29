@@ -33,11 +33,14 @@ final class JmapCapabilitySet
     public const PROVIDERS = [
         CalendarsCapabilityProvider::class,
         ContactsCapabilityProvider::class,
+        TasksCapabilityProvider::class,
         FilesCapabilityProvider::class,
         NotesCapabilityProvider::class,
         ChatCapabilityProvider::class,
         AvailabilityCapabilityProvider::class,
         MailCapabilityProvider::class,
+        MailIetfCapabilityProvider::class,
+        SubmissionCapabilityProvider::class,
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
@@ -86,11 +89,23 @@ final class JmapCapabilitySet
 
     /**
      * URNs accepted in `using` (RFC 8620 §3.3): core plus every enabled
-     * domain that actually has registered methods.
+     * domain that actually has registered methods, plus the method-list URN
+     * (JmapCliHints::URN) the Session advertises.
      *
      * @return list<string>
      */
     public function supportedUrns(): array
+    {
+        // The method list is advertised in the Session, so `using` accepts it (RFC 8620 §3.3).
+        return [...$this->domainUrns(), JmapCliHints::URN];
+    }
+
+    /**
+     * Core plus every enabled domain: the capabilities that own methods.
+     *
+     * @return list<string>
+     */
+    private function domainUrns(): array
     {
         $urns = [JmapCapabilities::CORE];
         foreach ($this->enabledProviders() as $provider) {
@@ -98,6 +113,24 @@ final class JmapCapabilitySet
         }
 
         return $urns;
+    }
+
+    /**
+     * The vendor session capability `https://wegotworkspace.org/jmap/methods`:
+     * the methods this session can call (only for advertised URNs), and
+     * naming hints for the CLI, the JMAP twin of `x-wgw-cli` in openapi.json.
+     *
+     * @return array{methods: array<string, string>, cli: array<string, array<string, mixed>>}
+     */
+    public function methodList(): array
+    {
+        $urns = $this->domainUrns();
+        $methods = array_filter(
+            $this->dispatcher->methodCapabilities(),
+            fn (string $urn): bool => in_array($urn, $urns, true),
+        );
+
+        return ['methods' => $methods, 'cli' => JmapCliHints::TYPES];
     }
 
     /**
@@ -111,6 +144,7 @@ final class JmapCapabilitySet
         foreach ($this->enabledProviders() as $provider) {
             $capabilities[$provider->urn()] = $provider->sessionCapability();
         }
+        $capabilities[JmapCliHints::URN] = $this->methodList();
 
         return $capabilities;
     }
@@ -118,15 +152,18 @@ final class JmapCapabilitySet
     /**
      * Account-level `accountCapabilities` map for the (single) account. An
      * empty capability is the empty JSON object (RFC 9425 §2.1, RFC 9404),
-     * never `[]`.
+     * never `[]`. With an account, a provider whose object depends on the
+     * account answers for that account.
      *
      * @return array<string, array<string, mixed>|object>
      */
-    public function accountCapabilities(): array
+    public function accountCapabilities(?string $accountId = null): array
     {
         $capabilities = [];
         foreach ($this->enabledProviders() as $provider) {
-            $capability = $provider->accountCapability();
+            $capability = $accountId !== null && $provider instanceof JmapAccountCapabilityProviderInterface
+                ? $provider->accountCapabilityFor($accountId)
+                : $provider->accountCapability();
             $capabilities[$provider->urn()] = $capability === [] ? new \stdClass : $capability;
         }
 

@@ -85,7 +85,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'reason' => 'precheck',
         ])
             ->assertStatus(503)
-            ->assertExactJson(['error' => 'relay_unavailable', 'code' => 'relay_unavailable']);
+            ->assertProblem('relay_unavailable', 'relay_unavailable');
 
         $this->assertRelayEvent('bob', 'precheck', 'unavailable');
         $this->assertSame(0, Notification::query()->count());
@@ -135,7 +135,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'sessionKey' => $sessionKey,
         ])
             ->assertForbidden()
-            ->assertExactJson(['error' => 'relay_denied', 'code' => 'relay_denied', 'message' => 'Ask the host to let you in before using the relay.']);
+            ->assertProblem('relay_denied', 'relay_denied', 'Ask the host to let you in before using the relay.');
         $this->assertRelayEvent($this->guestActor($sessionKey), 'failed', 'denied');
 
         $this->admitGuest($token, 'host-peer', 'guest-peer');
@@ -169,7 +169,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'sessionKey' => $guest['sessionKey'],
         ])
             ->assertForbidden()
-            ->assertExactJson(['error' => 'relay_denied', 'code' => 'relay_denied', 'message' => 'Ask the host to let you in before using the relay.']);
+            ->assertProblem('relay_denied', 'relay_denied', 'Ask the host to let you in before using the relay.');
 
         $this->joinAsMember('host-peer', $this->userBearerToken());
 
@@ -207,7 +207,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'reason' => 'failed',
         ])
             ->assertForbidden()
-            ->assertExactJson(['error' => 'relay_denied', 'code' => 'relay_denied', 'message' => 'Ask the host to let you in before using the relay.']);
+            ->assertProblem('relay_denied', 'relay_denied', 'Ask the host to let you in before using the relay.');
     }
 
     public function test_relay_refuses_a_peer_the_actor_does_not_own(): void
@@ -269,7 +269,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'reason' => 'because',
         ])
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'invalid_reason', 'code' => 'invalid_reason']);
+            ->assertProblem('invalid_reason', 'invalid_reason');
 
         $this->withBearer($token)->postJson($this->meetRoomPath('/relay'), [
             'peerId' => 'host-peer',
@@ -277,7 +277,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
             'reason' => 'failed',
         ])
             ->assertNotFound()
-            ->assertExactJson(['error' => 'unknown_peer', 'code' => 'unknown_peer']);
+            ->assertProblem('unknown_peer', 'unknown_peer');
 
         $this->assertSame(0, RtcRelayEvent::query()->count());
     }
@@ -303,6 +303,28 @@ final class MeetRelayTest extends WgwDatabaseTestCase
         ])->assertStatus(429);
     }
 
+    /** #3144: the new net class name is accepted; peers on the old build still read udp-blocked. */
+    public function test_relay_takes_the_snake_case_net_class_and_hints_under_the_old_name(): void
+    {
+        $this->configureRelay();
+        $token = $this->userBearerToken();
+        $this->joinAsMember('host-peer', $token);
+        $guest = $this->withoutBearer()->guestJoin('guest-peer', 'Guest');
+
+        $this->withBearer($token)->postJson($this->meetRoomPath('/relay'), [
+            'peerId' => 'host-peer',
+            'target' => 'guest-peer',
+            'reason' => 'failed',
+            'net' => 'udp_blocked',
+        ])->assertOk();
+
+        $this->assertSame(['relay-hint'], array_column($this->pollGuest($guest['sessionKey']), 'type'));
+        $peers = $this->withoutBearer()
+            ->getJson($this->meetRoomPath('/events').'?peerId=guest-peer&sessionKey='.$guest['sessionKey'])
+            ->json('peers');
+        $this->assertSame('udp-blocked', $peers[0]['net']);
+    }
+
     private function configureRelay(): void
     {
         $this->setAppSettings([
@@ -325,7 +347,7 @@ final class MeetRelayTest extends WgwDatabaseTestCase
         $this->withBearer($token)->postJson($this->meetRoomPath('/messages'), [
             'from' => $fromPeer,
             'text' => '__wgw_meet_control__:'.$control,
-        ])->assertOk();
+        ])->assertNoContent();
     }
 
     /**

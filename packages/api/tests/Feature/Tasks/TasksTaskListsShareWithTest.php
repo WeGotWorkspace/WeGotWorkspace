@@ -9,16 +9,16 @@ use App\Models\Principal;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
- * REST PATCH shareWith + task ACL on shared VTODO collections (Task #650 / Chunk A).
+ * TaskList/set shareWith + task ACL on shared VTODO collections (Task #650 / Chunk A), over JMAP (#3170).
  */
 final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
 {
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const TEAM = 'team';
@@ -39,14 +39,13 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
     {
         $listId = $this->createPersonalList('bob', 'Shared Projects');
 
-        $owner = $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => ['alice' => ['mayReadItems' => true]],
-            ])
-            ->assertOk();
+        $owner = $this->tasksAs('bob')->updateTaskList($listId, [
+            'shareWith' => ['alice' => ['mayReadItems' => true]],
+        ])
+            ->assertSucceeded();
         $shareWith = $owner->json('shareWith');
         $this->assertIsArray($shareWith['alice'] ?? null);
-        $this->assertFalse($shareWith['alice']['mayWrite'] ?? $shareWith['alice']['mayWriteAll'] ?? true);
+        $this->assertFalse($shareWith['alice']['mayWrite']);
         $this->assertFalse($shareWith['alice']['mayShare']);
 
         $shared = $this->listNamed('alice', 'Shared Projects');
@@ -54,21 +53,19 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->assertNull($shared['shareWith']);
         $this->assertTrue($shared['isSharee']);
         $this->assertFalse($shared['myRights']['mayShare']);
-        $this->assertFalse($shared['myRights']['mayWriteAll']);
+        $this->assertFalse($shared['myRights']['mayWrite']);
         $this->assertTrue($shared['myRights']['mayReadItems']);
     }
 
     public function test_shared_inbox_is_not_recipient_default(): void
     {
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI, [
-                'shareWith' => ['alice' => ['mayWriteAll' => true]],
-            ])
-            ->assertOk()
+        $this->tasksAs('bob')->updateTaskList(InboxTaskListProvisioner::URI, [
+            'shareWith' => ['alice' => ['mayWriteAll' => true]],
+        ])
             ->assertJsonPath('role', 'inbox')
             ->assertJsonPath('isDefault', true);
 
-        $lists = collect($this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'));
+        $lists = collect($this->tasksAs('alice')->taskLists()->assertSucceeded()->json('list'));
 
         $ownInbox = $lists->first(
             static fn (array $row): bool => ($row['role'] ?? null) === 'inbox' && ($row['isDefault'] ?? false) === true
@@ -88,14 +85,12 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->assertFalse($sharedInbox['myRights']['mayShare']);
         $sharedInboxId = (string) $sharedInbox['id'];
 
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI, [
-                'shareWith' => ['alice' => null],
-            ])
-            ->assertOk()
+        $this->tasksAs('bob')->updateTaskList(InboxTaskListProvisioner::URI, [
+            'shareWith' => ['alice' => null],
+        ])
             ->assertJsonPath('shareWith', null);
 
-        $afterRevoke = collect($this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'));
+        $afterRevoke = collect($this->tasksAs('alice')->taskLists()->assertSucceeded()->json('list'));
 
         $ownInboxAfter = $afterRevoke->first(
             static fn (array $row): bool => ($row['role'] ?? null) === 'inbox' && ($row['isDefault'] ?? false) === true
@@ -119,39 +114,29 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->shareList('bob', $listId, 'alice', write: false);
         $sharedId = (string) $this->listNamed('alice', 'Read Only Share')['id'];
 
-        $ownerTaskId = (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$listId => true],
-                'title' => 'Owner task',
-            ])
-            ->assertCreated()
+        $ownerTaskId = (string) $this->tasksAs('bob')->create([
+            'taskListIds' => [$listId => true],
+            'title' => 'Owner task',
+        ])
+            ->assertSucceeded()
             ->json('id');
 
-        $this->asUser('alice')
-            ->getJson('/api/v1/tasks/items/'.$ownerTaskId)
-            ->assertOk()
+        $this->tasksAs('alice')->task($ownerTaskId)
             ->assertJsonPath('title', 'Owner task');
 
-        $this->asUser('alice')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$sharedId => true],
-                'title' => 'Should fail',
-            ])
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('alice')->create([
+            'taskListIds' => [$sharedId => true],
+            'title' => 'Should fail',
+        ])
+            ->assertSetError('forbidden');
 
-        $taskUrl = '/api/v1/tasks/items/'.$ownerTaskId;
-        $etag = $this->fetchEtagFromGetAs('alice', $taskUrl);
+        $etag = $this->tasksAs('alice')->etag($ownerTaskId);
 
-        $this->asUser('alice')
-            ->patchJson($taskUrl, ['title' => 'Hijacked'], $this->withIfMatch($etag))
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('alice')->patch($ownerTaskId, ['title' => 'Hijacked'], $etag)
+            ->assertSetError('forbidden');
 
-        $this->asUser('alice')
-            ->deleteJson($taskUrl, [], $this->withIfMatch($etag))
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('alice')->delete($ownerTaskId, $etag)
+            ->assertSetError('forbidden');
     }
 
     public function test_write_share_allows_task_create_update_and_delete(): void
@@ -160,24 +145,18 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->shareList('bob', $listId, 'alice', write: true);
         $sharedId = (string) $this->listNamed('alice', 'Write Share')['id'];
 
-        $taskId = (string) $this->asUser('alice')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$sharedId => true],
-                'title' => 'Alice task',
-            ])
-            ->assertCreated()
+        $taskId = (string) $this->tasksAs('alice')->create([
+            'taskListIds' => [$sharedId => true],
+            'title' => 'Alice task',
+        ])
+            ->assertSucceeded()
             ->json('id');
 
-        $taskUrl = '/api/v1/tasks/items/'.$taskId;
-        $this->asUser('alice')
-            ->patchJson($taskUrl, ['title' => 'Alice task edited'], $this->withIfMatch($this->fetchEtagFromGetAs('alice', $taskUrl)))
-            ->assertOk()
+        $this->tasksAs('alice')->patch($taskId, ['title' => 'Alice task edited'], $this->tasksAs('alice')->etag($taskId))
             ->assertJsonPath('title', 'Alice task edited');
 
-        $this->asUser('alice')
-            ->deleteJson($taskUrl, [], $this->withIfMatch($this->fetchEtagFromGetAs('alice', $taskUrl)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+        $this->tasksAs('alice')->delete($taskId, $this->tasksAs('alice')->etag($taskId))
+            ->assertSucceeded();
     }
 
     public function test_owner_can_change_permission_and_revoke(): void
@@ -185,21 +164,18 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $listId = $this->createPersonalList('bob', 'Revoke Share');
         $this->shareList('bob', $listId, 'alice', write: false);
 
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => ['alice' => ['mayWriteAll' => true]],
-            ])
-            ->assertOk();
-        $this->assertTrue($this->listNamed('alice', 'Revoke Share')['myRights']['mayWriteAll']);
+        $this->tasksAs('bob')->updateTaskList($listId, [
+            'shareWith' => ['alice' => ['mayWriteAll' => true]],
+        ])
+            ->assertSucceeded();
+        $this->assertTrue($this->listNamed('alice', 'Revoke Share')['myRights']['mayWrite']);
 
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => ['alice' => null],
-            ])
-            ->assertOk()
+        $this->tasksAs('bob')->updateTaskList($listId, [
+            'shareWith' => ['alice' => null],
+        ])
             ->assertJsonPath('shareWith', null);
 
-        $aliceNames = collect($this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        $aliceNames = collect($this->tasksAs('alice')->taskLists()->assertSucceeded()->json('list'))
             ->pluck('name')
             ->all();
         $this->assertNotContains('Revoke Share', $aliceNames);
@@ -211,16 +187,14 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->shareList('bob', $listId, 'alice', write: false);
         $sharedId = (string) $this->listNamed('alice', 'Color Share')['id'];
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, [
-                'name' => 'Family (mine)',
-                'color' => '#ef4444',
-            ])
-            ->assertOk()
+        $this->tasksAs('alice')->updateTaskList($sharedId, [
+            'name' => 'Family (mine)',
+            'color' => '#ef4444',
+        ])
             ->assertJsonPath('name', 'Family (mine)')
             ->assertJsonPath('color', '#ef4444');
 
-        $owner = $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk()->json();
+        $owner = $this->tasksAs('bob')->taskList($listId)->assertSucceeded()->json();
         $this->assertSame('Color Share', $owner['name']);
         $this->assertSame('#6366f1', $owner['color']);
     }
@@ -231,17 +205,15 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->shareList('bob', $listId, 'alice', write: true);
         $sharedId = (string) $this->listNamed('alice', 'Locked Fields')['id'];
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, [
-                'shareWith' => ['carol' => ['mayReadItems' => true]],
-            ])
-            ->assertForbidden();
+        $this->tasksAs('alice')->updateTaskList($sharedId, [
+            'shareWith' => ['carol' => ['mayReadItems' => true]],
+        ])
+            ->assertSetError('forbidden');
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, [
-                'description' => 'Hijacked',
-            ])
-            ->assertForbidden();
+        $this->tasksAs('alice')->updateTaskList($sharedId, [
+            'description' => 'Hijacked',
+        ])
+            ->assertSetError('forbidden');
     }
 
     public function test_sharee_delete_dismisses_without_destroying_owner_list(): void
@@ -252,22 +224,20 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $sharedId = (string) $shared['id'];
         $this->assertTrue($shared['myRights']['mayDelete']);
 
-        $this->asUser('alice')
-            ->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+        $this->tasksAs('alice')->deleteTaskList($sharedId)
+            ->assertSucceeded();
 
         $this->assertTrue(
             CalendarShareDismissal::query()->where('username', 'alice')->exists(),
             'Expected a share dismissal for alice',
         );
 
-        $aliceNames = collect($this->asUser('alice')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        $aliceNames = collect($this->tasksAs('alice')->taskLists()->assertSucceeded()->json('list'))
             ->pluck('name')
             ->all();
         $this->assertNotContains('Leave Me', $aliceNames);
 
-        $owner = $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk()->json();
+        $owner = $this->tasksAs('bob')->taskList($listId)->assertSucceeded()->json();
         $this->assertSame('Leave Me', $owner['name']);
         $this->assertIsArray($owner['shareWith']['alice'] ?? null);
     }
@@ -276,16 +246,15 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
     {
         $listId = $this->createPersonalList('bob', 'Group Share');
 
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => ['groups/'.self::TEAM => ['mayWriteAll' => true]],
-            ])
-            ->assertOk();
-        $grant = $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk()->json('shareWith.groups/'.self::TEAM);
+        $this->tasksAs('bob')->updateTaskList($listId, [
+            'shareWith' => ['groups/'.self::TEAM => ['mayWriteAll' => true]],
+        ])
+            ->assertSucceeded();
+        $grant = $this->tasksAs('bob')->taskList($listId)->assertSucceeded()->json('shareWith.groups/'.self::TEAM);
         $this->assertIsArray($grant);
-        $this->assertTrue($grant['mayWrite'] ?? $grant['mayWriteAll'] ?? false);
+        $this->assertTrue($grant['mayWrite']);
 
-        $bobMatches = collect($this->asUser('bob')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        $bobMatches = collect($this->tasksAs('bob')->taskLists()->assertSucceeded()->json('list'))
             ->where('name', 'Group Share');
         $this->assertCount(1, $bobMatches);
         $this->assertFalse((bool) $bobMatches->first()['isSharee']);
@@ -299,7 +268,7 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $shared = $this->listNamed('alice', 'Group Share');
         $this->assertNotSame($listId, $shared['id']);
         $this->assertTrue($shared['isSharee']);
-        $this->assertTrue($shared['myRights']['mayWriteAll']);
+        $this->assertTrue($shared['myRights']['mayWrite']);
         $this->assertNull($shared['shareWith']);
     }
 
@@ -315,28 +284,26 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $this->addPrincipalToGroup($team, $alice);
 
         $sharedId = (string) $this->listNamed('alice', 'Read Group Share')['id'];
-        $this->assertFalse($this->listNamed('alice', 'Read Group Share')['myRights']['mayWriteAll']);
+        $this->assertFalse($this->listNamed('alice', 'Read Group Share')['myRights']['mayWrite']);
 
-        $this->asUser('alice')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$sharedId => true],
-                'title' => 'Group write should fail',
-            ])
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('alice')->create([
+            'taskListIds' => [$sharedId => true],
+            'title' => 'Group write should fail',
+        ])
+            ->assertSetError('forbidden');
     }
 
     public function test_group_member_not_manager_still_sees_group_list_as_owned_scope(): void
     {
         $listId = CalendarCollectionUris::groupTaskListApiId(self::TEAM);
-        $groupList = $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk()->json();
+        $groupList = $this->tasksAs('bob')->taskList($listId)->assertSucceeded()->json();
         $this->assertSame('group', $groupList['scope']);
         $this->assertSame('group', $groupList['role']);
         $this->assertSame(self::TEAM, $groupList['groupSlug']);
         $this->assertFalse($groupList['isSharee']);
-        $this->assertTrue($groupList['myRights']['mayWriteAll']);
+        $this->assertTrue($groupList['myRights']['mayWrite']);
 
-        $ids = collect($this->asUser('bob')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        $ids = collect($this->tasksAs('bob')->taskLists()->assertSucceeded()->json('list'))
             ->pluck('id')
             ->all();
         $this->assertContains($listId, $ids);
@@ -344,16 +311,13 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
 
     public function test_inbox_still_cannot_be_deleted_after_share(): void
     {
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI, [
-                'shareWith' => ['alice' => ['mayReadItems' => true]],
-            ])
-            ->assertOk();
+        $this->tasksAs('bob')->updateTaskList(InboxTaskListProvisioner::URI, [
+            'shareWith' => ['alice' => ['mayReadItems' => true]],
+        ])
+            ->assertSucceeded();
 
-        $this->asUser('bob')
-            ->deleteJson('/api/v1/tasks/tasklists/'.InboxTaskListProvisioner::URI)
-            ->assertForbidden()
-            ->assertJsonPath('code', 'forbidden');
+        $this->tasksAs('bob')->deleteTaskList(InboxTaskListProvisioner::URI)
+            ->assertSetError('forbidden');
     }
 
     /**
@@ -385,32 +349,23 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         foreach ($grants as $sharee => $write) {
             $this->shareList('carol', $listId, $sharee, write: $write);
         }
-        $taskId = (string) $this->asUser('carol')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$listId => true],
-                'title' => 'Carol task',
-            ])
-            ->assertCreated()
+        $taskId = (string) $this->tasksAs('carol')->create([
+            'taskListIds' => [$listId => true],
+            'title' => 'Carol task',
+        ])
+            ->assertSucceeded()
             ->json('id');
 
         $listed = $this->listNamed('bob', 'Overlap');
-        $this->assertTrue($listed['myRights']['mayWriteAll']);
-
-        $taskUrl = '/api/v1/tasks/items/'.$taskId;
-        $this->asUser('bob')
-            ->getJson($taskUrl)
-            ->assertOk()
+        $this->assertTrue($listed['myRights']['mayWrite']);
+        $this->tasksAs('bob')->task($taskId)
             ->assertJsonPath('taskListId', (string) $listed['id']);
 
-        $this->asUser('bob')
-            ->patchJson($taskUrl, ['title' => 'Edited'], $this->withIfMatch($this->fetchEtagFromGetAs('bob', $taskUrl)))
-            ->assertOk()
+        $this->tasksAs('bob')->patch($taskId, ['title' => 'Edited'], $this->tasksAs('bob')->etag($taskId))
             ->assertJsonPath('title', 'Edited');
 
-        $this->asUser('bob')
-            ->deleteJson($taskUrl, [], $this->withIfMatch($this->fetchEtagFromGetAs('bob', $taskUrl)))
-            ->assertOk()
-            ->assertJsonPath('ok', true);
+        $this->tasksAs('bob')->delete($taskId, $this->tasksAs('bob')->etag($taskId))
+            ->assertSucceeded();
     }
 
     public function test_task_resolves_through_the_listed_instance_when_equal_shares_overlap(): void
@@ -420,38 +375,17 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
         $listId = $this->createPersonalList('carol', 'Equal');
         $this->shareList('carol', $listId, 'groups/'.self::TEAM, write: true);
         $this->shareList('carol', $listId, 'bob', write: true);
-        $taskId = (string) $this->asUser('carol')
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [$listId => true],
-                'title' => 'Carol task',
-            ])
-            ->assertCreated()
+        $taskId = (string) $this->tasksAs('carol')->create([
+            'taskListIds' => [$listId => true],
+            'title' => 'Carol task',
+        ])
+            ->assertSucceeded()
             ->json('id');
 
         $listed = $this->listNamed('bob', 'Equal');
 
-        $this->asUser('bob')
-            ->getJson('/api/v1/tasks/items/'.$taskId)
-            ->assertOk()
+        $this->tasksAs('bob')->task($taskId)
             ->assertJsonPath('taskListId', (string) $listed['id']);
-    }
-
-    private function asUser(string $username)
-    {
-        $token = $username === 'bob'
-            ? $this->userBearerToken()
-            : $this->issueBearerTokenFor($username);
-
-        return $this->withBearer($token);
-    }
-
-    private function fetchEtagFromGetAs(string $username, string $url): string
-    {
-        $etag = $this->asUser($username)->getJson($url)->assertOk()->headers->get('ETag');
-        $this->assertIsString($etag);
-        $this->assertNotSame('', $etag);
-
-        return $etag;
     }
 
     private function createPersonalList(string $username, string $name, ?string $color = null): string
@@ -461,9 +395,8 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
             $payload['color'] = $color;
         }
 
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/tasklists', $payload)
-            ->assertCreated()
+        return (string) $this->tasksAs($username)->createTaskList($payload)
+            ->assertSucceeded()
             ->json('id');
     }
 
@@ -473,11 +406,10 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
             ? ['mayWriteAll' => true]
             : ['mayReadItems' => true];
 
-        $this->asUser($owner)
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, [
-                'shareWith' => [$sharee => $rights],
-            ])
-            ->assertOk();
+        $this->tasksAs($owner)->updateTaskList($listId, [
+            'shareWith' => [$sharee => $rights],
+        ])
+            ->assertSucceeded();
     }
 
     /**
@@ -485,7 +417,7 @@ final class TasksTaskListsShareWithTest extends WgwDatabaseTestCase
      */
     private function listNamed(string $username, string $name): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $list = $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list');
         $row = collect($list)->first(static fn (array $item): bool => ($item['name'] ?? '') === $name);
         $this->assertIsArray($row, "Expected {$username} to see task list {$name}");
 

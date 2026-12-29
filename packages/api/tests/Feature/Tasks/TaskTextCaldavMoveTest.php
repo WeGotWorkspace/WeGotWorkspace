@@ -10,6 +10,7 @@ use App\Models\TaskYjsState;
 use App\Services\Collab\CollabExternalWrite;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Tests\Support\SendsFramedCollaboration;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
@@ -23,6 +24,7 @@ use Tests\Support\WgwTestDisks;
 final class TaskTextCaldavMoveTest extends WgwDatabaseTestCase
 {
     use SendsFramedCollaboration;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const UID = 'caldav-move-uid';
@@ -51,17 +53,17 @@ final class TaskTextCaldavMoveTest extends WgwDatabaseTestCase
         $taskId = $this->seedTaskViaPdo('bob', 'moving.ics', $this->ics());
         $token = $this->issueBearerTokenFor('bob');
         $textUrl = '/api/v1/tasks/items/'.rawurlencode($taskId).'/text';
-        $seen = (string) $this->withBearer($token)->getJson($textUrl)->assertOk()->headers->get('ETag');
+        $seen = (string) $this->withBearer($token)->getJson('/api/v1/tasks/items/'.rawurlencode($taskId).'/text')->assertOk()->headers->get('ETag');
         $this->withBearer($token)
             ->putCollaboration($textUrl, 'Typed', "\x01wiped from list A\x02", [
                 'If-None-Match' => '*',
                 CollabExternalWrite::HEADER => $seen,
             ], 'Plan')
-            ->assertOk();
+            ->assertNoContent();
         $sourceId = (int) CalendarObject::query()->where('uri', 'moving.ics')->value('id');
         $this->assertSame(1, TaskYjsState::query()->where('calendar_object_id', $sourceId)->count());
 
-        $this->withBearer($token)->postJson('/api/v1/tasks/tasklists', ['name' => 'Work'])->assertCreated();
+        $this->tasksAs('bob', $token)->createTaskList(['name' => 'Work'])->assertSucceeded();
         $this->flushHeaders();
         $workUri = (string) CalendarInstance::query()
             ->where('principaluri', 'principals/bob')

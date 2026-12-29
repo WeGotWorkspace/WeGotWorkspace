@@ -105,6 +105,14 @@ export function MeetPeerTile({
     setRemoteVideoOk(viable);
   }, []);
   const onFirstFrame = useCallback(() => setFramed(true), []);
+  // Camera announced off, but frames arrive at a camera's pace again (#2801):
+  // the camera is back. The announcement comes over the server seconds later;
+  // show the picture now, and hide it again if the frames stop first.
+  const [cameraBack, setCameraBack] = useState(false);
+  // Video on, but no new frame for a few seconds (#3027): a locked phone or an
+  // app in the background keeps its track live and sends nothing, so the tile
+  // shows the camera-off avatar instead of the last frame, frozen.
+  const [stalled, setStalled] = useState(false);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -117,11 +125,16 @@ export function MeetPeerTile({
 
   // A screen share replaces the peer's video track — render it even when the
   // camera toggle is announced as off.
+  const cameraAnnouncedOff =
+    !!disclosedMedia && !disclosedMedia.camera && !disclosedMedia.screen && !hideVideo;
   const showRemoteVideo =
     !hideVideo &&
     !omitPlayback &&
     !!(
-      stream && (disclosedMedia ? disclosedMedia.camera || disclosedMedia.screen : cameraFromTracks)
+      stream &&
+      (disclosedMedia
+        ? disclosedMedia.camera || disclosedMedia.screen || cameraBack
+        : cameraFromTracks)
     );
   const isSelfMute = typeof onToggleMic === "function";
   const micLiveUi = isSelfMute
@@ -131,10 +144,18 @@ export function MeetPeerTile({
       : micFromTracks;
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
   useEffect(() => {
+    setCameraBack(false);
+  }, [disclosedMedia?.camera, playbackStream, away, hideVideo]);
+  useEffect(() => {
     setFramed(false);
   }, [playbackStream, showRemoteVideo, away]);
   const awaitingFirstFrame = !self && showRemoteVideo && !framed;
-  const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame;
+  // Watched only once a frame came, and never on a screen share: a still
+  // slide sends no new frames and is not frozen. A tile scrolled away shows the
+  // avatar already and its sender pauses on purpose.
+  const watchesStall = !self && showRemoteVideo && framed && !away && !disclosedMedia?.screen;
+  const frozen = watchesStall && stalled;
+  const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame || frozen;
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   // A layout fact, not a media fact: report the tile while it mounts playback,
   // whether or not frames arrive, so a paused link can always resume. A
@@ -204,6 +225,8 @@ export function MeetPeerTile({
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
             onFirstFrame={showRemoteVideo && !self && !away ? onFirstFrame : undefined}
+            onFramesFlowing={cameraAnnouncedOff && !self && !away ? setCameraBack : undefined}
+            onFramesStalled={watchesStall ? setStalled : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",

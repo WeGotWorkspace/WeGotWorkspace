@@ -230,7 +230,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
 
-        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertOk();
+        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNoContent();
 
         $this->assertFalse(ProjectCollaborator::query()->where('username', $guest->username)->exists());
         Event::assertDispatched(
@@ -248,7 +248,7 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
 
         $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
         $afterAdd = $this->marker('t1');
-        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertOk();
+        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNoContent();
 
         $this->assertGreaterThan($before, $afterAdd);
         $this->assertGreaterThan($afterAdd, $this->marker('t1'));

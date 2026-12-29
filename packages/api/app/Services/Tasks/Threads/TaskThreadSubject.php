@@ -25,8 +25,8 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
  * starts a fresh thread and the old entries stay with the old audience.
  *
  * - Read access to the list reads the thread; write access posts (`canPost`).
- * - The task is found the way the task routes find it, so whoever gets 404
- *   on GET /tasks/items/{taskId} gets 404 on its thread too.
+ * - The task is found the way Task/get finds it, so whoever gets it in
+ *   `notFound` gets 404 on its thread too.
  * - The pool belongs to the list's owner (a user or a Team).
  */
 final class TaskThreadSubject implements ThreadSubjectType
@@ -174,7 +174,7 @@ final class TaskThreadSubject implements ThreadSubjectType
      * The task UID, or a hash of it when it is too long for the index key
      * (`subject_key` is 320 characters; some imported UIDs are longer).
      */
-    private static function localKey(string $uid): string
+    public static function localKey(string $uid): string
     {
         return strlen($uid) <= 200 ? $uid : 'sha256:'.hash('sha256', $uid);
     }

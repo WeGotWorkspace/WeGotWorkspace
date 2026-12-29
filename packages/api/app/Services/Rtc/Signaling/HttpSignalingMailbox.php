@@ -25,7 +25,7 @@ final class HttpSignalingMailbox
      * (message fetch/delete, roster serialization) is skipped. The ack runs before that
      * fast path, so a 204 still shrinks the mailbox.
      *
-     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool}|array{unchanged: true, rosterSig: string}
      */
     public function poll(
         string $room,
@@ -59,6 +59,9 @@ final class HttpSignalingMailbox
                 ? $this->messagesSinceCursor($room, $peerId, $since)
                 : $this->messagesDeletingOnRead($room, $peerId),
             'rosterSig' => $rosterSig,
+            // A poll hands over the peer's whole mailbox: there is no cap that
+            // could leave messages behind (#3141).
+            'hasMoreChanges' => false,
         ];
     }
 
@@ -68,7 +71,7 @@ final class HttpSignalingMailbox
      * immediately. Delete-on-read clients that ignore the extra fields still
      * find the rows on their next poll.
      *
-     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string, hasMoreChanges: bool}
      */
     public function pendingMailbox(string $room, string $peerId, ?bool $withOwner = null): array
     {
@@ -78,6 +81,7 @@ final class HttpSignalingMailbox
             'peers' => $peers,
             'messages' => $this->messagesSinceCursor($room, $peerId, 0),
             'rosterSig' => self::rosterSignature($peers),
+            'hasMoreChanges' => false,
         ];
     }
 
@@ -141,7 +145,7 @@ final class HttpSignalingMailbox
                 'id' => (int) $row->getAttribute('id'),
                 'from' => (string) $row->getAttribute('from'),
                 'to' => (string) $row->getAttribute('to'),
-                'type' => (string) $row->getAttribute('type'),
+                'type' => RtcSignalNames::wire((string) $row->getAttribute('type')),
                 'payload' => json_decode((string) $row->getAttribute('payload'), true),
             ];
         }
@@ -170,7 +174,7 @@ final class HttpSignalingMailbox
         foreach ($rows as $row) {
             $messages[] = [
                 'from' => (string) $row->getAttribute('from'),
-                'type' => (string) $row->getAttribute('type'),
+                'type' => RtcSignalNames::wire((string) $row->getAttribute('type')),
                 'payload' => json_decode((string) $row->getAttribute('payload'), true),
             ];
         }

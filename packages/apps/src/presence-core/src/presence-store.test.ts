@@ -5,6 +5,7 @@ import {
   resetPrincipalLinkRegistryForTests,
 } from "@/lib/rtc/session/principal-link-registry";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
+import { TeamPresenceSession } from "@/presence-core/src/team-presence-session";
 import {
   createPresenceStore,
   type PresenceVisibilityPort,
@@ -291,6 +292,42 @@ function privateJoined(store: object): boolean {
   return (store as unknown as { joined: boolean }).joined;
 }
 
+describe("PresenceStore role transitions", () => {
+  it("keeps the newer become when a stale resign's leave settles late", async () => {
+    let releaseLeave: () => void = () => {};
+    const sessions: FakeSession[] = [];
+    const createSession = () => {
+      const session = new FakeSession();
+      if (sessions.length === 0) {
+        session.leave = () =>
+          new Promise<void>((resolve) => {
+            releaseLeave = resolve;
+          });
+      }
+      sessions.push(session);
+      return session;
+    };
+    const store = createPresenceStore({ createSession, joinMode: "eager", visibility: null });
+    store.start(SELF);
+    const internals = store as unknown as {
+      onResignLeader(): Promise<void>;
+      onBecomeLeader(): Promise<void>;
+      session: unknown;
+      followerSession: unknown;
+    };
+
+    const resign = internals.onResignLeader();
+    const become = internals.onBecomeLeader();
+    await flushMicrotasks();
+    releaseLeave();
+    await Promise.all([resign, become]);
+
+    expect(sessions).toHaveLength(2);
+    expect(internals.session).toBe(sessions[1]);
+    expect(internals.followerSession).toBeNull();
+  });
+});
+
 describe("PresenceStore superseded join", () => {
   it("ignores a join that resolves after onResignLeader replaces the session", async () => {
     const session = new HandResolvedSession();
@@ -436,17 +473,99 @@ describe("PresenceStore mesh linked (#1943)", () => {
     const listener = vi.fn();
     store.subscribeMeshLinked(listener);
 
+    // Bob online but not linked: still unlinked, and the room is no longer complete (#2984).
     session.peers = [{ id: "bob-aaa111", name: "Bob", user: "bob" }];
     session.emit({ type: "roster" });
-    expect(listener).not.toHaveBeenCalled();
+    expect(listener).toHaveBeenCalledTimes(1);
+    session.emit({ type: "roster" });
+    expect(listener).toHaveBeenCalledTimes(1);
 
     session.linked.add("bob-aaa111");
     session.emit({ type: "dc-open", peerId: "bob-aaa111" });
     session.emit({ type: "roster" });
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(2);
 
     session.linked.delete("bob-aaa111");
     session.emit({ type: "roster" });
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("PresenceStore mesh complete (#2984)", () => {
+  it("is complete only while every other user's peer in the room is linked", async () => {
+    const { session, store } = setup();
+    expect(store.meshComplete()).toBe(true);
+    store.start(SELF);
+    await flushMicrotasks();
+    expect(store.meshComplete()).toBe(true);
+
+    session.peers = [
+      { id: "alice-other-tab", name: "Alice", user: "alice" },
+      { id: "bob-aaa111", name: "Bob", user: "bob" },
+      { id: "carol-bbb222", name: "Carol", user: "carol" },
+    ];
+    session.emit({ type: "roster" });
+    expect(store.meshComplete()).toBe(false);
+
+    session.linked.add("bob-aaa111");
+    session.emit({ type: "dc-open", peerId: "bob-aaa111" });
+    expect(store.meshLinked()).toBe(true);
+    expect(store.meshComplete()).toBe(false);
+
+    // Own other browser does not count; Carol does.
+    session.linked.add("carol-bbb222");
+    session.emit({ type: "dc-open", peerId: "carol-bbb222" });
+    expect(store.meshComplete()).toBe(true);
+  });
+
+  it("is not complete in a full room (32 peers with this browser), even with every peer linked", async () => {
+    const room = Object.assign(new FakeSession(), {
+      ownPeers: () => [],
+      setSteadyScale: () => {},
+    });
+    const team = new TeamPresenceSession({ createRoomSession: () => room });
+    team.setRooms(["groups.design"]);
+    const store = createPresenceStore({
+      createSession: () => team,
+      joinMode: "eager",
+      visibility: null,
+    });
+    store.start(SELF);
+    await flushMicrotasks();
+
+    room.peers = Array.from({ length: 30 }, (_, i) => ({
+      id: `p${i}`,
+      name: `User ${i}`,
+      user: `user${i}`,
+    }));
+    for (const p of room.peers) room.linked.add(p.id);
+    room.emit({ type: "roster" });
+    expect(store.meshComplete()).toBe(true);
+
+    room.peers = [...room.peers, { id: "p30", name: "User 30", user: "user30" }];
+    room.linked.add("p30");
+    room.emit({ type: "roster" });
+    expect(store.meshLinked()).toBe(true);
+    expect(store.meshComplete()).toBe(false);
+  });
+
+  it("tells link subscribers when completeness changes while the link holds", async () => {
+    const { session, store } = setup();
+    store.start(SELF);
+    await flushMicrotasks();
+    session.peers = [{ id: "bob-aaa111", name: "Bob", user: "bob" }];
+    session.linked.add("bob-aaa111");
+    session.emit({ type: "dc-open", peerId: "bob-aaa111" });
+    const listener = vi.fn();
+    store.subscribeMeshLinked(listener);
+
+    session.peers = [...session.peers, { id: "carol-bbb222", name: "Carol", user: "carol" }];
+    session.emit({ type: "roster" });
+    expect(store.meshLinked()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    session.linked.add("carol-bbb222");
+    session.emit({ type: "dc-open", peerId: "carol-bbb222" });
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
@@ -1132,19 +1251,22 @@ describe("PresenceStore cross-window leadership", () => {
     leaderSession.emit({ type: "roster" });
     await drain();
     expect(storeB.meshLinked()).toBe(false);
+    expect(storeB.meshComplete()).toBe(false);
+    const afterRoster = followerListener.mock.calls.length;
 
     leaderSession.linked.add("bob-aaa111");
     leaderSession.emit({ type: "dc-open", peerId: "bob-aaa111" });
     await drain();
     expect(storeA.meshLinked()).toBe(true);
     expect(storeB.meshLinked()).toBe(true);
-    expect(followerListener).toHaveBeenCalledTimes(1);
+    expect(storeB.meshComplete()).toBe(true);
+    expect(followerListener).toHaveBeenCalledTimes(afterRoster + 1);
 
     leaderSession.linked.delete("bob-aaa111");
     leaderSession.emit({ type: "roster" });
     await drain();
     expect(storeB.meshLinked()).toBe(false);
-    expect(followerListener).toHaveBeenCalledTimes(2);
+    expect(followerListener).toHaveBeenCalledTimes(afterRoster + 2);
   });
 
   it("relays an inbound check-now to follower windows", async () => {

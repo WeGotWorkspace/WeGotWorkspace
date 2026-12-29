@@ -38,7 +38,7 @@ function confirmButton() {
 function pickFirstFolder() {
   // The folder picker is the Drive list; files are dimmed rows, folders can be chosen.
   const row = document.querySelector(
-    '.drive-list-table tr[data-list-item-id]:not([aria-disabled="true"])',
+    '.destination-picker-list tr[data-list-item-id]:not([aria-disabled="true"])',
   );
   if (!row) throw new Error("no folder row");
   fireEvent.click(row);

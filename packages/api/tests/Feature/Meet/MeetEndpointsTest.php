@@ -22,7 +22,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
         $response = $this->getJson('/api/v1/meetings/rooms/'.self::ROOM_ID);
 
         $response->assertNotFound();
-        $response->assertExactJson(['error' => 'not_found', 'code' => 'not_found', 'message' => 'Meeting room is not reserved.']);
+        $response->assertProblem('not_found', 'not_found', 'Meeting room is not reserved.');
     }
 
     public function test_guest_join_returns_session_key_and_peers(): void
@@ -43,7 +43,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
         $response = $this->getJson('/api/v1/rooms/'.self::ROOM_ID.'/events?peerId=peer-alpha');
 
         $response->assertUnauthorized();
-        $response->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+        $response->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 
     public function test_guest_join_poll_leave_flow(): void
@@ -62,8 +62,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
         $leave = $this->deleteJson('/api/v1/rooms/'.self::ROOM_ID.'/participants/peer-alpha', [
             'sessionKey' => $sessionKey,
         ]);
-        $leave->assertOk();
-        $leave->assertJson(['ok' => true]);
+        $leave->assertNoContent();
     }
 
     public function test_room_active_after_guest_join_requires_reservation(): void
@@ -75,7 +74,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
 
         $this->getJson('/api/v1/meetings/rooms/'.self::ROOM_ID)
             ->assertNotFound()
-            ->assertExactJson(['error' => 'not_found', 'code' => 'not_found', 'message' => 'Meeting room is not reserved.']);
+            ->assertProblem('not_found', 'not_found', 'Meeting room is not reserved.');
     }
 
     public function test_guest_rejoin_reuses_session_key(): void
@@ -89,7 +88,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
 
         $this->deleteJson('/api/v1/rooms/'.self::ROOM_ID.'/participants/peer-one', [
             'sessionKey' => $sessionKey,
-        ])->assertOk();
+        ])->assertNoContent();
 
         $second = $this->postJson('/api/v1/rooms/'.self::ROOM_ID.'/participants', [
             'peerId' => 'peer-two',
@@ -115,7 +114,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
             'text' => 'hello',
         ])
             ->assertUnauthorized()
-            ->assertExactJson(['error' => 'auth_required', 'code' => 'auth_required', 'message' => 'Sign in or re-open the guest join link to start a signaling session.']);
+            ->assertProblem('auth_required', 'auth_required', 'Sign in or re-open the guest join link to start a signaling session.');
     }
 
     public function test_guest_chat_delivers_to_other_peer_via_poll(): void
@@ -139,8 +138,7 @@ final class MeetEndpointsTest extends WgwDatabaseTestCase
             'text' => 'Hello host',
             'sessionKey' => $guestSessionKey,
         ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'delivered' => 1]);
+            ->assertNoContent();
 
         $poll = $this->getJson('/api/v1/rooms/'.self::ROOM_ID.'/events?peerId=host-peer1&sessionKey='.$hostSessionKey);
         $poll->assertOk();

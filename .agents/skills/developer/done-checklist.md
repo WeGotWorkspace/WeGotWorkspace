@@ -43,7 +43,7 @@ Optional local: `pnpm test:api-e2e:docker`, `pnpm test:meet-api` (meet signaling
 MCP: `run_apps_done_gate` · Bash fallback:
 
 ```bash
-pnpm test:apps-done-gate                 # local: typecheck + contract + Storybook smoke + coverage
+pnpm test:apps-done-gate                 # local: typecheck + contract + Storybook Vitest + coverage
 pnpm --dir packages/apps test              # Vitest only
 pnpm dev:storybook                       # Storybook — mock-tier stories for changed exports
 ```
@@ -69,7 +69,7 @@ Meet/RTC: `pnpm --dir packages/apps exec vitest run src/lib/rtc/session src/meet
 
 ## Before push (`packages/apps` UI work)
 
-Husky **pre-push** runs the local apps done gate when any file under `packages/apps/` changed in commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook smoke, coverage. Vitest unit and jsdom run in CI (`APPS_DONE_GATE_FULL=1` on `apps-quality`), not in the hook. Run the local gate yourself before push if hooks are skipped.
+Husky **pre-push** runs the local apps done gate when any file under `packages/apps/` changed in commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook Vitest, coverage. Vitest unit and jsdom run in CI (`APPS_DONE_GATE_FULL=1` on `apps-quality`), not in the hook. Run the local gate yourself before push if hooks are skipped.
 
 ```bash
 pnpm test:apps-done-gate                 # local profile

@@ -9,6 +9,7 @@ import {
   tasksCompleteToastMessage,
   tasksMoveToastMessage,
 } from "@/tasks-core/src/tasks-toast-messages";
+import { useSetTaskParent } from "@/tasks-core/src/use-set-task-parent";
 import { useBoardTaskMove } from "@/tasks-core/src/use-board-task-move";
 import { moveTasksBack, moveTasksToList, statusWrites } from "@/tasks-core/src/tasks-undo-writes";
 import type { TasksShellState } from "@/tasks-core/src/use-tasks-shell";
@@ -265,11 +266,11 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
     },
     [exitAnimation, view],
   );
-
   return {
     createTaskFromForm,
     toggleTaskComplete,
     moveBoardTask: useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }),
+    setTaskParent: useSetTaskParent({ shell, queueMutation, patchTaskInOrder }),
     patchTaskInOrder,
     requestDeleteSelected,
     moveDialog,

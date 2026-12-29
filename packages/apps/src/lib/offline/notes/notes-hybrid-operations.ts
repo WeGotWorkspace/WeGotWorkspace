@@ -23,7 +23,7 @@ import {
 } from "@/lib/api/wgw/notes";
 import {
   getConnectivitySnapshot,
-  isFetchNetworkError,
+  isServerUnreachableError,
   readBrowserOnline,
 } from "@/lib/offline/core/browser-online";
 import {
@@ -73,7 +73,7 @@ export const NOTES_NOTEBOOK_OFFLINE_MESSAGE =
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
   if (signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 /** Queue instead of failing the write. Auth stays thrown. */
@@ -83,7 +83,7 @@ function shouldQueueNotesUpsert(error: unknown, signal?: AbortSignal): boolean {
   const status = persistHttpStatus(error);
   if (status === 401 || status === 403) return false;
   if (status === 412) return true;
-  return status != null && status >= 500;
+  return isServerUnreachableError(error);
 }
 
 /**
@@ -176,7 +176,7 @@ async function resolveCachedNote(
     const bootstrap = await fetchNotesLiveBootstrap();
     return bootstrap.data.notes.find((n) => n.id === noteId);
   } catch (error) {
-    if (isFetchNetworkError(error)) return fromCache;
+    if (isServerUnreachableError(error)) return fromCache;
     throw error;
   }
 }

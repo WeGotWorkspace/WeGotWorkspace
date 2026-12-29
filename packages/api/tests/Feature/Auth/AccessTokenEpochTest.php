@@ -71,7 +71,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
         ]);
 
         $this->postJson('/api/v1/auth/password-resets/'.$resetToken, ['password' => 'newpassword12'])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertRefused($old);
         $this->assertAccepted($this->issueBearerTokenFor('bob', 'newpassword12'));
@@ -83,7 +83,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
 
         $this->withBearer($this->adminBearerToken())
             ->patchJson('/api/v1/admin/users/bob', ['isAdmin' => true])
-            ->assertOk();
+            ->assertNoContent();
 
         $this->assertRefused($old);
         $this->assertAccepted($this->userBearerToken());
@@ -94,10 +94,10 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
         $old = $this->userBearerToken();
         $admin = $this->adminBearerToken();
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertOk();
+        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => false])->assertNoContent();
         $this->assertRefused($old);
 
-        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertOk();
+        $this->withBearer($admin)->patchJson('/api/v1/admin/users/bob', ['enabled' => true])->assertNoContent();
         // Enabling again does not bring the old token back: the disable bumped the epoch.
         $this->assertRefused($old);
         $this->assertAccepted($this->userBearerToken());
@@ -107,7 +107,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
     {
         $old = $this->userBearerToken();
 
-        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/bob')->assertOk();
+        $this->withBearer($this->adminBearerToken())->deleteJson('/api/v1/admin/users/bob')->assertNoContent();
 
         $this->assertRefused($old);
     }
@@ -127,7 +127,7 @@ final class AccessTokenEpochTest extends WgwDatabaseTestCase
         $here = $this->issueTokenPair('bob');
         $there = $this->issueTokenPair('bob');
 
-        $this->withBearer($here['access_token'])->postJson('/api/v1/auth/revoke')->assertOk();
+        $this->withBearer($here['access_token'])->postJson('/api/v1/auth/revoke')->assertNoContent();
 
         // Only a sign-out everywhere bumps the access-token epoch: clients that send
         // the raw token (collab, Meet) must not see a 401 here.

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Settings;
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\AppPasswordCreateRequest;
+use App\Http\Support\ListResponse;
 use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\CurrentPasswordCheck;
@@ -14,6 +15,7 @@ use App\Services\Auth\Mfa\CurrentCodeCheck;
 use App\Services\Auth\Mfa\UserMfaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * Named app passwords of the caller (#2271). Every query is scoped to the
@@ -30,7 +32,9 @@ final class AppPasswordsController
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['appPasswords' => $this->appPasswords->listFor($this->username($request))]);
+        $appPasswords = $this->appPasswords->listFor($this->username($request));
+
+        return ListResponse::json($appPasswords, legacy: ['appPasswords' => $appPasswords]);
     }
 
     public function store(AppPasswordCreateRequest $request): JsonResponse
@@ -64,18 +68,18 @@ final class AppPasswordsController
         return response()->json($this->appPasswords->create($username, (string) $validated['name'], $scope), 201);
     }
 
-    public function destroy(Request $request, int $appPasswordId): JsonResponse
+    public function destroy(Request $request, int $appPasswordId): Response
     {
         $this->appPasswords->revoke($this->username($request), $appPasswordId);
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
-    public function revokeAll(Request $request): JsonResponse
+    public function revokeAll(Request $request): Response
     {
         $this->appPasswords->revokeAll($this->username($request));
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     private function username(Request $request): string

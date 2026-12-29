@@ -72,12 +72,15 @@ export const ArchiveAndRestore: Story = {
   args: { teams: MOCK_PROJECT_TEAMS },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Archive" }));
     const body = within(canvasElement.ownerDocument.body);
-    const confirm = (await body.findAllByRole("button", { name: "Archive" })).pop()!;
-    await userEvent.click(confirm);
+    const menu = () => canvas.findByRole("button", { name: "More options: Website relaunch" });
+    await userEvent.click(await menu());
+    await userEvent.click(await body.findByRole("menuitem", { name: "Archive" }));
+    const dialog = await body.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
     await canvas.findByText("Archived");
-    await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
+    await userEvent.click(await menu());
+    await userEvent.click(await body.findByRole("menuitem", { name: "Restore" }));
     await waitFor(() => expect(canvas.queryByText("Archived")).toBeNull());
   },
 };

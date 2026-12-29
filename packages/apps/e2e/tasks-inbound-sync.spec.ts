@@ -3,92 +3,58 @@
 // within one poll while online (push is the main path, #1665; see
 // tasks-push.spec.ts), and right after reconnect.
 //
-// The changes are made through the REST API as the same user, which is what
+// The changes are made through the JMAP API as the same user, which is what
 // tab B, a phone or a CalDAV client does from tab A's point of view.
 import { expect, test, type Page } from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
+import {
+  readTask,
+  taskListsOf,
+  writeNewTask,
+  writeTaskDelete,
+  writeTaskPatch,
+} from "./helpers/tasks-jmap";
 import { revealTask } from "./helpers/tasks-matrix";
 
-const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
-const USER = process.env.WGW_E2E_USERNAME ?? "admin";
-const PASSWORD = process.env.WGW_E2E_PASSWORD ?? "storybook-dev";
+const USER = OWNER;
 
 /** Push or, failing that, one poll (10 s) plus the time to re-list and paint. */
 const FOLLOW_TIMEOUT_MS = 25_000;
 
 type ServerTask = { id: string; title: string; description?: string | null; etag?: string };
 
-let accessToken: string | null = null;
-
-async function token(): Promise<string> {
-  if (accessToken) return accessToken;
-  const res = await fetch(`${API}/api/v1/auth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: USER, password: PASSWORD }),
-  });
-  if (!res.ok) throw new Error(`Login ${USER} failed: ${res.status}`);
-  accessToken = ((await res.json()) as { access_token: string }).access_token;
-  return accessToken;
-}
-
-/** The other client: same user, straight to the REST API. */
-async function api(
-  method: string,
-  path: string,
-  body?: unknown,
-  ifMatch?: string,
-): Promise<{ status: number; json: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    Authorization: `Bearer ${await token()}`,
-  };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (ifMatch) headers["If-Match"] = ifMatch;
-  const res = await fetch(`${API}/api/v1${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, json: text ? (JSON.parse(text) as unknown) : null };
-}
-
 async function defaultTaskListId(): Promise<string> {
-  const res = await api("GET", "/tasks/tasklists");
-  const lists = (res.json as { list?: Array<{ id: string; isDefault?: boolean }> })?.list ?? [];
+  const lists = await taskListsOf(USER);
   const list = lists.find((entry) => entry.isDefault) ?? lists[0];
-  if (!list) throw new Error(`No task list for ${USER} (${res.status})`);
+  if (!list) throw new Error(`No task list for ${USER}`);
   return list.id;
 }
 
 async function createTask(taskListId: string, title: string): Promise<ServerTask> {
-  const res = await api("POST", "/tasks/items", { taskListIds: { [taskListId]: true }, title });
-  if (res.status !== 200 && res.status !== 201) {
+  const res = await writeNewTask({ taskListIds: { [taskListId]: true }, title }, USER);
+  if (res.status !== 201) {
     throw new Error(`Create task failed: ${res.status} ${JSON.stringify(res.json)}`);
   }
   return res.json as ServerTask;
 }
 
 async function currentEtag(taskId: string): Promise<string | undefined> {
-  const res = await api("GET", `/tasks/items/${encodeURIComponent(taskId)}`);
-  return (res.json as ServerTask | null)?.etag;
+  return ((await readTask(taskId, USER)).json as ServerTask | null)?.etag;
 }
 
-async function readTask(taskId: string): Promise<ServerTask | null> {
-  const res = await api("GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+async function readServerTask(taskId: string): Promise<ServerTask | null> {
+  const res = await readTask(taskId, USER);
   return res.status === 200 ? (res.json as ServerTask) : null;
 }
 
 async function renameTask(taskId: string, title: string): Promise<void> {
-  const path = `/tasks/items/${encodeURIComponent(taskId)}`;
-  const res = await api("PATCH", path, { title }, await currentEtag(taskId));
+  const res = await writeTaskPatch(taskId, { title }, await currentEtag(taskId), USER);
   if (res.status !== 200) throw new Error(`Rename task failed: ${res.status}`);
 }
 
 async function deleteTask(taskId: string): Promise<void> {
-  const path = `/tasks/items/${encodeURIComponent(taskId)}`;
-  const res = await api("DELETE", path, undefined, await currentEtag(taskId));
-  if (res.status !== 200 && res.status !== 204 && res.status !== 404) {
+  const res = await writeTaskDelete(taskId, await currentEtag(taskId), USER);
+  if (res.status !== 204 && res.status !== 404) {
     throw new Error(`Delete task failed: ${res.status}`);
   }
 }
@@ -199,7 +165,7 @@ test.describe("Tasks inbound sync (live app)", () => {
     // In a live room (#2208) an outside edit on top of unsaved typing asks
     // which version to keep; once the notes are saved it just follows.
     await expect
-      .poll(async () => (await readTask(edited.id))?.description ?? "", { timeout: 15_000 })
+      .poll(async () => (await readServerTask(edited.id))?.description ?? "", { timeout: 15_000 })
       .toBe(draft);
 
     // This task's title changes elsewhere: the title follows, the draft stays.
@@ -211,7 +177,7 @@ test.describe("Tasks inbound sync (live app)", () => {
     await expect
       .poll(
         async () => {
-          const server = await readTask(edited.id);
+          const server = await readServerTask(edited.id);
           return server ? { title: server.title, description: server.description } : null;
         },
         { timeout: 15_000 },

@@ -26,9 +26,10 @@ final class FederationProviderController
     public function update(Request $request): JsonResponse
     {
         $enabled = $request->input('enabled');
-        $origins = $request->input('allowed_origins');
+        // allowed_origins: old name, accepted one release (#3139).
+        $origins = $request->input('allowedOrigins', $request->input('allowed_origins'));
         if ($enabled === null && $origins === null) {
-            throw new ApiHttpException(400, 'Send enabled and/or allowed_origins.', 'bad_request');
+            throw new ApiHttpException(400, 'Send enabled and/or allowedOrigins.', 'bad_request');
         }
         if ($enabled !== null && ! is_bool($enabled)) {
             throw new ApiHttpException(400, 'enabled must be true or false.', 'bad_request');
@@ -53,7 +54,7 @@ final class FederationProviderController
     private function normalizeOrigins(mixed $origins): array
     {
         if (! is_array($origins) || ! array_is_list($origins) || count($origins) > ProviderSettings::MAX_ALLOWED_ORIGINS) {
-            throw new ApiHttpException(400, 'allowed_origins must be a list of at most '.ProviderSettings::MAX_ALLOWED_ORIGINS.' origins.', 'bad_request');
+            throw new ApiHttpException(400, 'allowedOrigins must be a list of at most '.ProviderSettings::MAX_ALLOWED_ORIGINS.' origins.', 'bad_request');
         }
         $out = [];
         foreach ($origins as $origin) {
@@ -68,13 +69,15 @@ final class FederationProviderController
     }
 
     /**
-     * @return array{enabled: bool, allowed_origins: list<string>, issuer: string}
+     * @return array{enabled: bool, allowedOrigins: list<string>, allowed_origins: list<string>, issuer: string}
      */
     private function body(): array
     {
         return [
             'enabled' => $this->settings->isEnabled(),
-            'allowed_origins' => $this->settings->allowedOrigins(),
+            'allowedOrigins' => $origins = $this->settings->allowedOrigins(),
+            // Old name, kept one release (#3139); #3146 removes it.
+            'allowed_origins' => $origins,
             'issuer' => $this->settings->issuer(),
         ];
     }

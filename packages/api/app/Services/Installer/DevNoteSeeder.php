@@ -14,7 +14,6 @@ use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Notes\Conversion\NoteJournalConverter;
 use DateTimeImmutable;
 use DateTimeZone;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
@@ -197,6 +196,6 @@ final class DevNoteSeeder
 
     private function caldav(): CalPDO
     {
-        return new CalPDO(DB::connection('wgw')->getPdo());
+        return app(WgwCalendarBackendFactory::class)->calBackend();
     }
 }

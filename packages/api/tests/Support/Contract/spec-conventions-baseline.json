@@ -1,0 +1,16 @@
+{
+    "operation-id": [],
+    "response-schema": [],
+    "error-schema": [],
+    "precondition-header": [],
+    "list-key": [],
+    "enum": [],
+    "enum-case": [],
+    "nullable": [],
+    "path-parameter": [],
+    "date-time": [],
+    "data-wrapper": [],
+    "camel-case": [],
+    "paging": [],
+    "status-code": []
+}

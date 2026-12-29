@@ -13,11 +13,13 @@ use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class TasksImportTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -41,9 +43,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
         $titles = collect($response->json('list'))->pluck('title')->all();
         $this->assertEqualsCanonicalizing(['First imported task', 'Second imported task'], $titles);
 
-        $listed = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/tasks/items?taskListId='.InboxTaskListProvisioner::URI)
-            ->assertOk();
+        $listed = $this->tasksAs('bob')->tasksIn(InboxTaskListProvisioner::URI)
+            ->assertSucceeded();
         $this->assertCount(2, $listed->json('list'));
     }
 
@@ -207,9 +208,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
     {
         $this->importIcs($this->calendar($this->vtodo('x@example.test', 'X')), 'missing-list')->assertNotFound();
 
-        $carolList = (string) $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Carol only'])
-            ->assertCreated()
+        $carolList = (string) $this->tasksAs('carol')->createTaskList(['name' => 'Carol only'])
+            ->assertSucceeded()
             ->json('id');
 
         $this->importIcs($this->calendar($this->vtodo('y@example.test', 'Y')), $carolList)->assertNotFound();
@@ -228,6 +228,18 @@ final class TasksImportTest extends WgwDatabaseTestCase
             ->assertJsonPath('error', 'No VTODO data found.');
     }
 
+    public function test_an_import_where_nothing_lands_is_an_error_body_with_each_reason(): void
+    {
+        $ics = $this->calendar($this->vtodo('twice@example.test', 'Twice'));
+        $this->importIcs($ics)->assertCreated();
+
+        $response = $this->importIcs($ics)
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'nothing_imported')
+            ->assertJsonPath('list', []);
+        $this->assertSame('Nothing was imported: '.$response->json('errors.0.message'), $response->json('error'));
+    }
+
     public function test_body_over_the_import_limit_returns_413(): void
     {
         $this->importIcs(str_repeat('A', VObjectPayloadGuard::MAX_ICS_IMPORT_BYTES + 1))
@@ -235,7 +247,7 @@ final class TasksImportTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'payload_too_large');
     }
 
-    public function test_imported_tasks_are_indexed_and_fire_one_mutation_event_each(): void
+    public function test_imported_tasks_stay_out_of_search_and_fire_one_mutation_event_each(): void
     {
         $events = [];
         app(EventDispatch::class)->listen(new class($events) implements WorkspaceEventListener
@@ -254,12 +266,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
             $this->vtodo('indexed-two@example.test', 'Searchable import two'),
         ))->assertCreated();
 
-        $rows = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('owner_username', 'bob')
-            ->where('title', 'like', 'Searchable import%')
-            ->count();
-        $this->assertSame(2, $rows);
+        // Tasks are not copied into search (#3035).
+        $this->assertSame(0, DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count());
 
         $taskEvents = array_values(array_filter(
             $events,
@@ -295,9 +303,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
 
     private function createList(string $name): string
     {
-        return (string) $this->withBearer($this->userBearerToken())
-            ->postJson('/api/v1/tasks/tasklists', ['name' => $name])
-            ->assertCreated()
+        return (string) $this->tasksAs('bob')->createTaskList(['name' => $name])
+            ->assertSucceeded()
             ->json('id');
     }
 

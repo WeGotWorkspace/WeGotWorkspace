@@ -1,4 +1,5 @@
 import type { WgwAdminSecurityWarning } from "@/lib/api/wgw";
+import type { AdminSecurityPolicyOperations } from "@/lib/models/admin-security-policy";
 
 export type AdminSection =
   | "users"
@@ -11,7 +12,8 @@ export type AdminSection =
   | "updates"
   | "search"
   | "storage"
-  | "mcp";
+  | "mcp"
+  | "security";
 
 /** A configuration problem from the admin state. Act on `code`; `message` is for display. */
 export type AdminSecurityWarning = WgwAdminSecurityWarning;
@@ -65,7 +67,8 @@ export type AdminUser = {
   email: string;
   displayName: string;
   groups: string[];
-  createdAt: string;
+  /** ISO 8601 UTC; null when the install did not record it. */
+  createdAt: string | null;
   enabled: boolean;
   /** Admin is a role per user, not membership of a Team (#1925). */
   isAdmin: boolean;
@@ -133,9 +136,9 @@ export type AdminMcpSettings = {
 
 export type AdminUpdateRelease = {
   version: string;
-  package_url: string;
-  checksum_sha256: string;
-  checksum_signature: string;
+  packageUrl: string;
+  checksumSha256: string;
+  checksumSignature: string;
 };
 
 export type AdminUpdateBackupItem = {
@@ -271,7 +274,7 @@ export type AdminStorage = {
   kinds: { kind: AdminStorageKind; fileCount: number; bytes: number }[];
 };
 
-export type AdminAPIOperations = {
+export type AdminAPIOperations = AdminSecurityPolicyOperations & {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   saveSettings: (
     values: Record<string, string | number | boolean | null>,

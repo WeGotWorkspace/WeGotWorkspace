@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Dav\Server\WgwCardBackend;
 use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarReplyMailbox;
 use App\Models\GroupMember;
 use App\Models\GuestIdentity;
 use App\Models\GuestSignInLink;
+use App\Models\MailAccount;
+use App\Models\MailImageSender;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
@@ -20,6 +23,8 @@ use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Identity\ReservedUsername;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Mail\MailAccountStore;
+use App\Services\Mcp\McpConsentRecorder;
 use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
@@ -29,7 +34,6 @@ use App\Support\WgwSettings;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 
 final class AdminUserProvisionerService
 {
@@ -172,7 +176,7 @@ final class AdminUserProvisionerService
             $pdo = DB::connection('wgw')->getPdo();
 
             if (Schema::connection('wgw')->hasTable('calendars')) {
-                $caldav = new CalPDO($pdo);
+                $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
                 foreach ($caldav->getCalendarsForUser($principalUri) as $cal) {
                     if (isset($cal['id']) && is_array($cal['id'])) {
                         $caldav->deleteCalendar($cal['id']);
@@ -217,11 +221,14 @@ final class AdminUserProvisionerService
         $this->sessions->revokeAll($username);
         User::query()->where('username', $username)->delete();
         CalendarReplyMailbox::query()->where('username', $username)->delete();
+        app(MailAccountStore::class)->deleteOwner(MailAccount::OWNER_USER, $username);
+        MailImageSender::query()->where('username', $username)->delete();
         CalendarAvailabilityLink::query()->where('principal_uri', 'principals/'.$username)->delete();
         $this->appPasswords->forgetUser($username);
         $this->mfa->forget($username);
         GuestIdentity::query()->where('username', $username)->delete();
         GuestSignInLink::query()->where('username', $username)->delete();
+        app(McpConsentRecorder::class)->forgetUser($username);
 
         $userFiles = rtrim($this->paths->dataDir(), '/').'/files/users/'.$username;
         if (is_dir($userFiles)) {

@@ -65,10 +65,12 @@ final class ChatMessageRepository
     /**
      * Cursor-paged window ordered by (created_ts, uid) ascending.
      * `since`/`before` are message ULID cursors (exclusive); without a cursor
-     * the latest window is returned. hasMore reports messages beyond the
-     * window in the direction being paged.
+     * the latest window is returned. nextCursor is the message id that continues
+     * the walk in the direction being paged (the oldest id of the window going
+     * back, the newest going forward) and null at the end; hasMore says the same
+     * as a bool and is deprecated.
      *
-     * @return array{list: list<array<string, mixed>>, hasMore: bool}
+     * @return array{list: list<array<string, mixed>>, hasMore: bool, nextCursor: string|null}
      */
     public function list(string $username, string $channelId, ?string $since, ?string $before, ?int $limit): array
     {
@@ -94,9 +96,12 @@ final class ChatMessageRepository
             $hasMore = count($messages) > $pageSize;
         }
 
+        $edge = $since !== null ? end($window) : ($window[0] ?? null);
+
         return [
             'list' => $this->presentMessages($window, $messages, (string) $instance->uri, $username),
             'hasMore' => $hasMore,
+            'nextCursor' => $hasMore && is_array($edge) ? (string) ($edge['id'] ?? '') : null,
         ];
     }
 

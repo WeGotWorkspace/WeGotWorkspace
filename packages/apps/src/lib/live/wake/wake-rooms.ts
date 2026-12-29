@@ -22,6 +22,11 @@ export function projectWakeRoom(projectId: string): string {
   return `projects.${projectId}`;
 }
 
+/** Wake token of an open document's collab room (its `docsCollabRoomKey`). */
+export function docWakeRoom(collabRoom: string): string {
+  return `doc:${collabRoom}`;
+}
+
 export function isTeamWakeRoom(room: string): boolean {
   return room.startsWith("groups.");
 }
@@ -58,7 +63,7 @@ export function pickWakeRooms(targets: readonly WakeTarget[]): string[] {
         if (target.teamSlug) rooms.add(teamWakeRoom(target.teamSlug));
         break;
       case "doc":
-        if (target.collabRoom) rooms.add(target.collabRoom);
+        if (target.collabRoom) rooms.add(docWakeRoom(target.collabRoom));
         break;
       case "meet":
         if (target.meetRoom) rooms.add(target.meetRoom);

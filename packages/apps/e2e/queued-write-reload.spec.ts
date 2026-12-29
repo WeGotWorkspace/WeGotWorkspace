@@ -2,6 +2,7 @@
 //
 // Unstarring a file is sent at once since #1854; a hard delete still waits 2.5 s behind its
 // Undo toast. Either way, a reload or leaving the app inside the Undo window must not lose it.
+import { tasksOnList, writeNewTask } from "./helpers/tasks-jmap";
 import { expect, test, type Page } from "./helpers/live-test";
 import { putDriveFile } from "./helpers/drive-seed";
 import { E2E_USERNAME } from "./helpers/notes-live";
@@ -45,8 +46,8 @@ async function apiGet(page: Page, path: string): Promise<unknown> {
 }
 
 async function isStarredOnServer(page: Page, name: string): Promise<boolean> {
-  const body = (await apiGet(page, "/files/starred")) as { data: { paths?: string[] } };
-  return (body.data.paths ?? []).some((path) => path.includes(name));
+  const body = (await apiGet(page, "/files/starred")) as { list?: string[] };
+  return (body.list ?? []).some((path) => path.includes(name));
 }
 
 async function setStarOnServer(page: Page, name: string, starred: boolean): Promise<void> {
@@ -123,17 +124,12 @@ test.describe("List writes inside the undo delay", () => {
   test("delete a task then reload keeps it deleted", async ({ page }) => {
     const title = `Delete reload ${RUN}`;
     await page.goto("/tasks");
-    const token = await page.evaluate(() => localStorage.getItem("wgw.api.access_token"));
-    const created = await fetch(`${API}/api/v1/tasks/items`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        taskListIds: { "tasks-inbox": true },
-        title,
-        workflowStatus: "needs-action",
-      }),
+    const created = await writeNewTask({
+      taskListIds: { "tasks-inbox": true },
+      title,
+      workflowStatus: "needs-action",
     });
-    expect(created.ok).toBe(true);
+    expect(created.status).toBe(201);
 
     await page.reload();
     const taskTitle = page.getByText(title, { exact: true });
@@ -151,10 +147,7 @@ test.describe("List writes inside the undo delay", () => {
     await page.reload();
 
     const taskExists = async () => {
-      const body = (await apiGet(page, "/tasks/items?taskListId=tasks-inbox")) as {
-        list: Array<{ title: string }>;
-      };
-      return body.list.some((task) => task.title === title);
+      return (await tasksOnList("tasks-inbox")).some((task) => task.title === title);
     };
     await expect.poll(taskExists, { timeout: 15_000 }).toBe(false);
     await page.waitForLoadState("networkidle");

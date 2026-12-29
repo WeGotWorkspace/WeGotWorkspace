@@ -1,6 +1,7 @@
 /**
  * Meet app HTTP client (`/api/v1/meetings/rooms`, `/api/v1/rooms/{roomId}/*`).
  */
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import {
   wgwApiBaseUrl,
@@ -12,9 +13,7 @@ import { fallbackRtcSettings, fetchRtcSettings } from "@/lib/api/wgw/rtc";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import { workspaceUserInitials } from "@/lib/workspace/workspace-session";
 import type {
-  WgwMeetChatResponse,
   WgwMeetJoinResponse,
-  WgwMeetLeaveResponse,
   WgwMeetPollRequest,
   WgwMeetPollResponse,
   WgwMeetRoomStatusResponse,
@@ -24,9 +23,8 @@ import type { MeetAPIOperations, MeetAppBootstrap } from "@/lib/models/meet-type
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
-    const payload = (await res.json()) as { error?: string; message?: string };
-    const message = payload.error ?? payload.message;
-    if (typeof message === "string" && message.trim() !== "") {
+    const message = apiErrorText(await res.json());
+    if (message !== null) {
       return message;
     }
   } catch {
@@ -56,6 +54,19 @@ async function wgwMeetJson<T>(
     throw new WgwRequestError(await readApiError(res, fallback), res.status);
   }
   return (await res.json()) as T;
+}
+
+/** A call that answers 204 No Content: only the status matters. */
+async function wgwMeetNoContent(
+  path: string,
+  init: RequestInit,
+  fallback: string,
+  fetchImpl: typeof wgwFetch | HttpSignalingFetch = wgwFetch,
+): Promise<void> {
+  const res = await fetchImpl(path, init);
+  if (!res.ok) {
+    throw new WgwRequestError(await readApiError(res, fallback), res.status);
+  }
 }
 
 async function guestFetch(path: string, init: RequestInit): Promise<Response> {
@@ -214,7 +225,7 @@ function createMeetOperations(fetchImpl: typeof wgwFetch | HttpSignalingFetch): 
         fetchImpl,
       ),
     leave: async (input, opts) =>
-      wgwMeetJson<WgwMeetLeaveResponse>(
+      wgwMeetNoContent(
         roomPath(input.room, `/participants/${encodeURIComponent(input.peerId)}`),
         {
           method: "DELETE",
@@ -230,7 +241,7 @@ function createMeetOperations(fetchImpl: typeof wgwFetch | HttpSignalingFetch): 
         fetchImpl,
       ),
     chat: async (input, opts) =>
-      wgwMeetJson<WgwMeetChatResponse>(
+      wgwMeetNoContent(
         roomPath(input.room, "/messages"),
         {
           method: "POST",

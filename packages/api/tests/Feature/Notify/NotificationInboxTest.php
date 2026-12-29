@@ -41,7 +41,8 @@ final class NotificationInboxTest extends WgwDatabaseTestCase
         $list = $this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json();
         $this->assertSame(1, $list['unreadCount']);
         $this->assertCount(1, $list['list']);
-        $this->assertSame('doc.md was shared with you', $list['list'][0]['title']);
+        // A docs.shared event without a file node has no source to word it (#3034): the neutral line.
+        $this->assertSame('A document was shared with you', $list['list'][0]['title']);
         $this->assertSame('docs', $list['list'][0]['domain']);
         $this->assertSame('shared', $list['list'][0]['action']);
         $this->assertSame('/docs', $list['list'][0]['navigate']);

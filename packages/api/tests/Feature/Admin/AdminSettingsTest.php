@@ -37,7 +37,7 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
                     SettingKeys::MAIL_SMTP_SECURITY => 'starttls',
                 ],
             ]);
-        $response->assertOk()->assertJsonPath('ok', true);
+        $response->assertOk();
         $saved = $response->json('saved');
         $this->assertContains(SettingKeys::MAIL_SMTP_HOST, $saved);
 

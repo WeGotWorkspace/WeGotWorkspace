@@ -29,7 +29,6 @@ final class CalendarSchedulingService
     public function __construct(
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalendarPrincipalAddresses $addresses,
-        private readonly CalendarObjectSearchIndex $searchIndex,
         private readonly CalendarImipService $imip,
         private readonly CalendarSchedulingObjects $objects,
         private readonly CalendarSchedulingDeliveryPolicy $deliveryPolicy,
@@ -415,7 +414,6 @@ final class CalendarSchedulingService
                     (string) $existing['object']->uri,
                     $serialized,
                 );
-                $this->indexPath((string) $instance->principaluri, (string) $instance->uri, (string) $existing['object']->uri);
             } else {
                 $instance = $this->defaultCalendarInstance($principalUri);
                 if ($instance !== null) {
@@ -425,7 +423,6 @@ final class CalendarSchedulingService
                         $eventUri,
                         $serialized,
                     );
-                    $this->indexPath($principalUri, (string) $instance->uri, $eventUri);
                 }
             }
         }
@@ -484,13 +481,12 @@ final class CalendarSchedulingService
         $calendarId = [(int) $instance->calendarid, (int) $instance->id];
         if (($raw !== null && $this->isTentativeInviteCopy($raw, $principalUri)) || $newObject === null) {
             $caldav->deleteCalendarObject($calendarId, (string) $object->uri);
-            $this->unindexPath($principalUri, (string) $instance->uri, (string) $object->uri);
+            $this->announceDeleted($principalUri, (string) $instance->uri, (string) $object->uri);
 
             return;
         }
 
         $caldav->updateCalendarObject($calendarId, (string) $object->uri, $newObject->serialize());
-        $this->indexPath($principalUri, (string) $instance->uri, (string) $object->uri);
     }
 
     private function usernameFromPrincipalUri(string $principalUri): string
@@ -556,11 +552,10 @@ final class CalendarSchedulingService
         return false;
     }
 
-    private function unindexPath(string $principalUri, string $calendarUri, string $eventUri): void
+    private function announceDeleted(string $principalUri, string $calendarUri, string $eventUri): void
     {
-        $this->searchIndex->remove($principalUri, $calendarUri, $eventUri);
-        $davPath = CalendarObjectSearchIndex::davPath($principalUri, $calendarUri, $eventUri);
-        $this->eventDispatch->fireMutation($davPath['username'], 'calendars', 'deleted', $davPath['davPath']);
+        $username = $this->usernameFromPrincipalUri($principalUri);
+        $this->eventDispatch->fireMutation($username, 'calendars', 'deleted', 'calendars/'.$username.'/'.$calendarUri.'/'.$eventUri);
     }
 
     private function defaultCalendarInstance(string $principalUri): ?CalendarInstance
@@ -573,10 +568,5 @@ final class CalendarSchedulingService
                     ->orWhereNull('access');
             })
             ->first();
-    }
-
-    private function indexPath(string $principalUri, string $calendarUri, string $eventUri): void
-    {
-        $this->searchIndex->index($principalUri, $calendarUri, $eventUri);
     }
 }

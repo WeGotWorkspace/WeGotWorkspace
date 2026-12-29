@@ -14,6 +14,12 @@ use Sabre\VObject\Component\VTodo;
 
 final class IcsToJmapTaskConverter
 {
+    /**
+     * Deprecated read-only copy of `recurrenceRules` in the pre-RFC-8984 form
+     * (byDay iCalendar strings, byMonth numbers), sent for one release (#3145).
+     */
+    public const LEGACY_RECURRENCE_RULES = 'recurrenceRulesLegacy';
+
     public function __construct(
         private readonly VObjectPayloadGuard $guard = new VObjectPayloadGuard,
     ) {}
@@ -168,6 +174,11 @@ final class IcsToJmapTaskConverter
             $task['participants'] = $participants;
         }
 
+        $relatedTo = TaskRelatedTo::fromVtodo($todo);
+        if ($relatedTo !== []) {
+            $task['relatedTo'] = $relatedTo;
+        }
+
         $icsProps = TaskConversionSupport::icsPropsFromVtodo($todo);
         if ($icsProps !== []) {
             $task['icsProps'] = $icsProps;
@@ -186,13 +197,15 @@ final class IcsToJmapTaskConverter
     {
         if (isset($todo->RRULE)) {
             $rules = [];
+            $legacyRules = [];
             foreach ($todo->select('RRULE') as $property) {
-                // Tasks keep the pre-RFC-8984 wire types (byMonth Int[], byDay iCal
-                // strings) — shipped consumers; alignment is a documented follow-up.
-                $rules[] = ICalendarRecurrence::ruleFromProperty($property, legacyWireTypes: true);
+                $rules[] = ICalendarRecurrence::ruleFromProperty($property);
+                $legacyRules[] = ICalendarRecurrence::ruleFromProperty($property, legacyWireTypes: true);
             }
             if ($rules !== []) {
                 $task['recurrenceRules'] = $rules;
+                // The pre-#3145 form, for an app that has not updated yet. Removed in #3146.
+                $task[self::LEGACY_RECURRENCE_RULES] = $legacyRules;
             }
         }
 

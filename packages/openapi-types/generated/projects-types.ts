@@ -7,7 +7,6 @@ export type ProjectsPaths = {
   [K in keyof paths as K extends `/projects/${string}` ? K : never]: paths[K];
 };
 
-export type OkResponse = components["schemas"]["OkResponse"];
 export type Project = components["schemas"]["Project"];
 export type ProjectCollaborator = components["schemas"]["ProjectCollaborator"];
 export type ProjectCollaboratorAdded = components["schemas"]["ProjectCollaboratorAdded"];

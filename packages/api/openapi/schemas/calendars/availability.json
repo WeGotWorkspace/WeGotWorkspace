@@ -172,7 +172,7 @@
     "additionalProperties": false,
     "description": "One busy occurrence, close to the standard Principal/getAvailability BusyPeriod. Time fields are read like the same fields of a CalendarEvent: `start` is a UTC date-time with `Z` (timeZone null), a local date-time with an IANA `timeZone`, a floating local date-time (timeZone null), or a bare date when `showWithoutTime`. `title` and `location` appear only for an event on a personal calendar the owner shares with `details` that is not private or confidential; a location holding a URL is dropped and the title is cut at 200 characters.",
     "properties": {
-      "start": { "type": "string" },
+      "start": { "$ref": "#/components/schemas/JmapLocalDateTime" },
       "timeZone": { "type": ["string", "null"] },
       "duration": { "type": "string", "description": "ISO 8601 duration, e.g. PT1H or P1D." },
       "showWithoutTime": { "type": "boolean" },

@@ -26,6 +26,16 @@ return [
     ],
 
     /**
+     * Incremental collab saves (#2446). `epochs` off (phase 1): loads answer
+     * `mode: fold`, appends and compactions are refused, and old clients keep
+     * saving full state. On (phase 2): appends and compaction work, and an
+     * old-style load or save of a document with a log or past `e0` is refused.
+     */
+    'collab' => [
+        'epochs' => filter_var(env('WGW_COLLAB_EPOCHS', false), FILTER_VALIDATE_BOOL),
+    ],
+
+    /**
      * JMAP envelope blob store (RFC 8620 §6). maxSizeUpload is advertised on
      * the Session resource and enforced on POST /jmap/upload; PHP-level
      * limits (post_max_size) still apply upstream.
@@ -80,11 +90,15 @@ return [
     /**
      * JMAP event source (RFC 8620 §7.3, #1660), short-burst only: every
      * response ends at once. `retry_ms` is the reconnect interval sent to the
-     * client; raise it on a slow host. `server_timing` adds a `Server-Timing`
+     * client; raise it on a slow host. `mesh_ms` is the slow class a linked
+     * browser uses (#2984). `server_timing` adds a `Server-Timing`
      * header with the time per state source (for load tests, off by default).
      */
     'jmap_push' => [
         'retry_ms' => (int) env('WGW_JMAP_PUSH_RETRY_MS', 3000),
+        // Slow class while a browser is linked to its rooms (#2984, App\Support\BellCadence):
+        // unset = 15 s on the `shared` traffic profile, none on the others. Clamped to retry..45 s.
+        'mesh_ms' => env('WGW_BELL_MESH_MS'),
         'server_timing' => (bool) env('WGW_JMAP_PUSH_SERVER_TIMING', false),
     ],
     /**
@@ -104,6 +118,13 @@ return [
      * For a mail server on the same network as the install, and for local e2e.
      */
     'imip_allow_private_hosts' => (bool) env('WGW_IMIP_ALLOW_PRIVATE_HOSTS', false),
+
+    /**
+     * Mail image proxy cache (#401): files on the data disk, least recently used out first.
+     * Empty path: `<wgw_data root>/cache/mail-images`. The cap must fit the host's disk.
+     */
+    'mail_image_cache_path' => (string) env('WGW_MAIL_IMAGE_CACHE_PATH', ''),
+    'mail_image_cache_bytes' => (int) env('WGW_MAIL_IMAGE_CACHE_BYTES', 500 * 1024 * 1024),
 
     /**
      * Installer autofill / headless env (read via {@see WgwInstallEnv}).
@@ -200,7 +221,7 @@ return [
     /**
      * Signaling housekeeping. Pruning stale peers and expired mailbox rows is a
      * room-wide sweep, so it rides one request in `prune_one_in` instead of
-     * every poll; `wgw:rtc:prune` sweeps the rest and enforces the 30-day
+     * every poll; `wgw:rtc:prune` (every five minutes) sweeps the rest and enforces the 30-day
      * retention on the relay and metrics tables. Set to 1 to prune on every
      * request (tests).
      */

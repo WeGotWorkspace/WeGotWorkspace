@@ -57,7 +57,7 @@ Existing installs are not overwritten: a present `.env` or `.htaccess` is left a
 
 The shipped `.env.example` already sets `APP_ENV=production` and `APP_DEBUG=false`. Existing ZIP and Docker installs are rewritten to those values on the next schema migration.  
 Default drivers use files under `packages/api/storage/` so you do not need `packages/api/database/database.sqlite`.  
-In-place updates preserve `.env`, `.htaccess`, session files, and logs, and copy `.env` into the update backup folder as `packages-api.env`.
+In-place updates preserve `.env`, `.htaccess`, session files, and logs. The update backup (database only) never holds `.env`: the updater copies it to `updates/env-backup/` in the data folder, removes that copy after a successful update, and keeps it for recovery when the update fails while replacing files. Only the two newest update backups are kept.
 
 Manual fallback if something still fails:
 

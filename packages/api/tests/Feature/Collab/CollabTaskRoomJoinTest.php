@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\RoomTestHelper;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -25,6 +26,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const UID = 'urn:uuid:9e3d2c1b-0a4f-4e5d-8c7b-6a5f4e3d2c1b';
@@ -106,10 +108,10 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
         $room = $this->roomFor('dismissed.ics', 'dismissed-uid');
         $this->join('carol', $room)->assertOk();
 
-        $carolsId = collect($this->withBearer($this->issueBearerTokenFor('carol'))->getJson('/api/v1/tasks/tasklists')->json('list'))
+        $carolsId = collect($this->tasksAs('carol')->taskLists()->json('list'))
             ->firstWhere('name', 'Dismissed')['id'] ?? null;
         $this->assertIsString($carolsId);
-        $this->withBearer($this->issueBearerTokenFor('carol'))->deleteJson('/api/v1/tasks/tasklists/'.$carolsId)->assertOk();
+        $this->tasksAs('carol')->deleteTaskList($carolsId)->assertSucceeded();
 
         $this->assertForbidden($this->join('carol', $room));
     }
@@ -134,9 +136,8 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
         $bob = $this->joinPeer('bob', $room);
         $carol = $this->joinPeer('carol', $room);
 
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['carol' => null]])
-            ->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => ['carol' => null]])
+            ->assertSucceeded();
 
         $this->assertForbidden($this->pollRoom('carol', $room, $carol));
         $this->assertSame(0, $this->peerRows($room, $carol));
@@ -150,12 +151,11 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
         $carol = Principal::forUsername('carol');
         $this->assertNotNull($carol);
         $membership = $this->addPrincipalToGroup($team, $carol);
-        $taskId = (string) $this->withBearer($this->issueBearerTokenFor('carol'))
-            ->postJson('/api/v1/tasks/items', [
-                'taskListIds' => [CalendarCollectionUris::groupTaskListApiId('crew') => true],
-                'title' => 'Team task',
-            ])
-            ->assertCreated()
+        $taskId = (string) $this->tasksAs('carol')->create([
+            'taskListIds' => [CalendarCollectionUris::groupTaskListApiId('crew') => true],
+            'title' => 'Team task',
+        ])
+            ->assertSucceeded()
             ->json('id');
         $room = (string) $this->withBearer($this->issueBearerTokenFor('carol'))
             ->getJson('/api/v1/tasks/items/'.rawurlencode($taskId).'/text')
@@ -173,18 +173,14 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
     {
         $room = $this->roomFor('room-task.ics', self::UID);
         $peer = $this->joinPeer('bob', $room);
-        $workId = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Work'])
-            ->assertCreated()
+        $workId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Work'])
+            ->assertSucceeded()
             ->json('id');
-        $etag = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->getJson('/api/v1/tasks/items/room-task')
-            ->assertOk()
+        $etag = (string) $this->tasksAs('bob')->task('room-task')
+            ->assertSucceeded()
             ->json('etag');
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->withHeader('If-Match', $etag)
-            ->putJson('/api/v1/tasks/items/room-task', ['taskListIds' => [$workId => true], 'title' => 'Room task'])
-            ->assertOk();
+        $this->tasksAs('bob')->replace('room-task', ['taskListIds' => [$workId => true], 'title' => 'Room task'], $etag)
+            ->assertSucceeded();
         $this->flushHeaders();
 
         $this->assertForbidden($this->pollRoom('bob', $room, $peer));
@@ -270,13 +266,11 @@ final class CollabTaskRoomJoinTest extends WgwDatabaseTestCase
     private function sharedList(string $name, array $rights): string
     {
         $this->seedSharedTeamForEveryone();
-        $listId = (string) $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->postJson('/api/v1/tasks/tasklists', ['name' => $name])
-            ->assertCreated()
+        $listId = (string) $this->tasksAs('bob')->createTaskList(['name' => $name])
+            ->assertSucceeded()
             ->json('id');
-        $this->withBearer($this->issueBearerTokenFor('bob'))
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['carol' => $rights]])
-            ->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => ['carol' => $rights]])
+            ->assertSucceeded();
 
         return $listId;
     }

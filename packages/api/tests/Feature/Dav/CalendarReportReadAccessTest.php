@@ -7,15 +7,14 @@ namespace Tests\Feature\Dav;
 use App\Dav\SabreServerFactory;
 use App\Dav\Server\AppScheduleInbox;
 use App\Dav\Server\AppSharedCalendar;
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\Principal;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Support\WgwSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\DAV\Xml\Element\Sharee;
@@ -68,7 +67,7 @@ final class CalendarReportReadAccessTest extends WgwDatabaseTestCase
         $this->grantAdminRole('root');
 
         $calendarId = $this->seedCalendar('alice', 'default');
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendarObject($calendarId, self::EVENT_URI, $this->eventIcs('roadmap-1', 'Roadmap review', '20261120T100000Z'));
         $caldav->updateInvites($calendarId, [
             new Sharee([
@@ -143,7 +142,7 @@ final class CalendarReportReadAccessTest extends WgwDatabaseTestCase
 
     public function test_calendars_drop_the_free_busy_grant_to_every_signed_in_user(): void
     {
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ([SharingPlugin::ACCESS_SHAREDOWNER, SharingPlugin::ACCESS_READ, SharingPlugin::ACCESS_READWRITE] as $access) {
             $calendar = new AppSharedCalendar($backend, [
                 'id' => [1, 1],
@@ -302,7 +301,7 @@ final class CalendarReportReadAccessTest extends WgwDatabaseTestCase
      */
     private function seedCalendar(string $username, string $uri): array
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar('principals/'.$username, $uri, [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT']),

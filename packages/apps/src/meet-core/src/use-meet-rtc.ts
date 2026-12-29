@@ -25,6 +25,8 @@ export type UseMeetRtcOptions = {
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   onVideoLimits?: (limits: VideoLimits) => void;
   cameraWanted?: () => boolean;
+  /** Our camera stalled and opening it again gave up (#2959). */
+  onCameraStopped?: () => void;
   onMeetData?: (remoteId: string, data: string) => void;
   /** This tab's media state for a peer whose call data channel opens (#2542). */
   mediaState?: () => MeetMediaState | null;
@@ -55,6 +57,7 @@ function createSession(options: UseMeetRtcOptions): MeetRtcSession {
     onRelayOutcome: options.onRelayOutcome,
     onVideoLimits: options.onVideoLimits,
     cameraWanted: options.cameraWanted,
+    onCameraStopped: () => options.onCameraStopped?.(),
     onMeetData: options.onMeetData,
     mediaState: () => options.mediaState?.() ?? null,
     refreshRtcSettings: options.refreshRtcSettings,
@@ -114,18 +117,20 @@ export function useMeetRtc(options: UseMeetRtcOptions) {
     [getSessionRef],
   );
 
+  // Before the join there are no links yet: the join sends what the local
+  // stream holds then, so a track opened in the lobby needs no replace.
   const replaceAudioTrack = useCallback(
     async (track: MediaStreamTrack) => {
-      await requireSession().replaceAudioTrack(track);
+      await getSessionRef().current?.replaceAudioTrack(track);
     },
-    [requireSession],
+    [getSessionRef],
   );
 
   const replaceVideoTrack = useCallback(
     async (track: MediaStreamTrack) => {
-      await requireSession().replaceVideoTrack(track);
+      await getSessionRef().current?.replaceVideoTrack(track);
     },
-    [requireSession],
+    [getSessionRef],
   );
 
   const getPeerConnection = useCallback(

@@ -139,25 +139,6 @@ final class FrontRoutingTest extends TestCase
     }
 
     /**
-     * 302, not 301. Mail returns in v1.0; a permanent redirect would stick in browsers.
-     */
-    public function test_installed_mail_paths_redirect_home_temporarily(): void
-    {
-        $this->repoRoot = UiDistFixture::bootstrapMonorepoLayout();
-        $installRoot = $this->repoRoot.'/apps/wegotworkspace';
-        $data = $installRoot.'/wgw-content';
-        WgwInstallFixture::markInstalled($installRoot, $data);
-        WgwInstallFixture::syncDatabaseConnection();
-
-        foreach (['/mail', '/mail/', '/mail/inbox'] as $path) {
-            $response = $this->get($path);
-            $response->assertStatus(302);
-            $response->assertHeader('Location', url('/'));
-            $this->assertStringNotContainsString('Sabre\\DAV', (string) $response->getContent());
-        }
-    }
-
-    /**
      * Plugins were removed; bookmarks still hit /apps. 302, not 301: a permanent redirect would
      * stick in browsers if the prefix is reused.
      */

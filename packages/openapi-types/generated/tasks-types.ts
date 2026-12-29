@@ -7,29 +7,24 @@ export type TasksPaths = {
   [K in keyof paths as K extends `/tasks/${string}` ? K : never]: paths[K];
 };
 
-export type OkResponse = components["schemas"]["OkResponse"];
 export type Task = components["schemas"]["Task"];
 export type TaskAlert = components["schemas"]["TaskAlert"];
 export type TaskAlertAbsoluteTrigger = components["schemas"]["TaskAlertAbsoluteTrigger"];
 export type TaskAlertOffsetTrigger = components["schemas"]["TaskAlertOffsetTrigger"];
 export type TaskCreate = components["schemas"]["TaskCreate"];
 export type TaskImportError = components["schemas"]["TaskImportError"];
+export type TaskImportFailed = components["schemas"]["TaskImportFailed"];
 export type TaskImportResponse = components["schemas"]["TaskImportResponse"];
-export type TaskItemQueryFilter = components["schemas"]["TaskItemQueryFilter"];
-export type TaskItemQueryRequest = components["schemas"]["TaskItemQueryRequest"];
-export type TaskItemQueryResponse = components["schemas"]["TaskItemQueryResponse"];
 export type TaskList = components["schemas"]["TaskList"];
 export type TaskListCreate = components["schemas"]["TaskListCreate"];
-export type TaskListDeleteOptions = components["schemas"]["TaskListDeleteOptions"];
 export type TaskListMember = components["schemas"]["TaskListMember"];
 export type TaskListMembersResponse = components["schemas"]["TaskListMembersResponse"];
 export type TaskListPatch = components["schemas"]["TaskListPatch"];
-export type TaskListResponse = components["schemas"]["TaskListResponse"];
 export type TaskListRights = components["schemas"]["TaskListRights"];
 export type TaskParticipant = components["schemas"]["TaskParticipant"];
 export type TaskPatch = components["schemas"]["TaskPatch"];
 export type TaskRecurrenceOverride = components["schemas"]["TaskRecurrenceOverride"];
-export type TasksCapabilitiesResponse = components["schemas"]["TasksCapabilitiesResponse"];
-export type TaskTaskListListResponse = components["schemas"]["TaskTaskListListResponse"];
+export type TaskRecurrenceRule = components["schemas"]["TaskRecurrenceRule"];
+export type TaskRelation = components["schemas"]["TaskRelation"];
 
 export type { components, paths };

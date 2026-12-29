@@ -14,16 +14,10 @@ if [ "$(id -u)" != "0" ]; then
   echo "[wgw-install] Warning: entrypoint is not root; runtime file setup may fail." >&2
 fi
 
-# Install config lives on a named volume; link expected paths for Laravel and the installer.
+# Install config lives on a named volume; seed-config also links
+# packages/api/.env to it for Laravel and the installer.
 if [ -d "$CONFIG_VOL" ]; then
   /usr/local/bin/wgw-install-seed-config.sh
-
-  target="${API_ROOT}/.env"
-  if [ -d "$target" ]; then
-    rm -rf "$target"
-  fi
-
-  ln -sf "${CONFIG_VOL}/api.env" "$target"
 fi
 
 # Generate APP_KEY only when it is empty (first boot). Never replace it:

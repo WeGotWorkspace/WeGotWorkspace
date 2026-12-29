@@ -307,13 +307,13 @@ final class HttpSignalingStore
         if ($this->policy->rosterIncludesAccess) {
             $peer['access'] = RtcPeerAccess::normalize($row->getAttribute('access'));
         }
-        $caps = RtcPeerCaps::decode($row->getAttribute('caps'));
+        $caps = RtcPeerCaps::forRoster($row->getAttribute('caps'));
         if ($caps !== []) {
             $peer['caps'] = $caps;
         }
-        $net = trim((string) ($row->getAttribute('net') ?? ''));
+        $net = RtcNetClass::normalize(trim((string) ($row->getAttribute('net') ?? '')));
         if ($net !== '') {
-            $peer['net'] = $net;
+            $peer['net'] = RtcSignalNames::wire($net);
         }
 
         return $peer;
@@ -451,10 +451,10 @@ final class HttpSignalingStore
      * (message fetch/delete, roster serialization) is skipped. The ack runs before that
      * fast path, so a 204 still shrinks the mailbox.
      *
-     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool}|array{unchanged: true, rosterSig: string}
      */
     /**
-     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string}|array{unchanged: true, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string}>, messages: list<array<string, mixed>>, rosterSig: string, hasMoreChanges: bool}|array{unchanged: true, rosterSig: string}
      */
     public function poll(
         string $room,
@@ -467,7 +467,7 @@ final class HttpSignalingStore
     }
 
     /**
-     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string, hasMoreChanges: bool}
      */
     public function pendingMailbox(string $room, string $peerId, ?bool $withOwner = null): array
     {
@@ -476,6 +476,7 @@ final class HttpSignalingStore
 
     public function send(string $room, string $from, string $to, string $type, mixed $payload): void
     {
+        $type = RtcSignalNames::canonical($type);
         if (! in_array($type, $this->policy->allowedSendTypes, true)) {
             $this->fail('bad_type');
         }
@@ -509,7 +510,7 @@ final class HttpSignalingStore
 
     /**
      * Server-authored mailbox row. The allowed-type list guards client sends
-     * only: `relay-hint` is a server decision, so a client that sends it is
+     * only: `relay_hint` is a server decision, so a client that sends it is
      * answered with `bad_type`.
      *
      * @param  array<string, mixed>  $payload
@@ -520,7 +521,7 @@ final class HttpSignalingStore
             'room' => $room,
             'from_peer' => $from,
             'to_peer' => $to,
-            'type' => $type,
+            'type' => RtcSignalNames::canonical($type),
             'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
             'created_at' => time(),
         ]);

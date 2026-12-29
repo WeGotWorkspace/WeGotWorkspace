@@ -285,7 +285,7 @@ export const CallChromeStaysOnChannel: Story = {
     ).not.toBeInTheDocument();
     await expect(canvas.queryByText(meetLabels.meetingStarted)).not.toBeInTheDocument();
 
-    await userEvent.click(canvas.getByRole("button", { name: /Ada Lovelace/i }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Ada Lovelace/i }));
     await expect(canvas.queryByRole("button", { name: meetLabels.leave })).not.toBeInTheDocument();
     await expect(canvas.queryByText(meetLabels.meetingStarted)).not.toBeInTheDocument();
 

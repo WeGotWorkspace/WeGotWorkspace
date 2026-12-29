@@ -63,7 +63,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
                 'carol' => ['access' => 'edit'],
                 'dave' => ['access' => 'edit'],
             ],
-        ])->assertOk();
+        ])->assertCreated();
         $bob = $this->join($this->userBearerToken(), 'Bob');
         $carol = $this->join($this->carolBearerToken(), 'Carol');
         $daveToken = $this->issueBearerTokenFor('dave');
@@ -84,7 +84,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
 
         $this->send($this->carolBearerToken(), $carol, $bob, 'yjs', $this->payload(1))
             ->assertStatus(403)
-            ->assertExactJson(['error' => 'forbidden', 'code' => 'forbidden']);
+            ->assertProblem('forbidden', 'forbidden');
     }
 
     public function test_a_reader_may_ask_for_a_state_vector_diff(): void
@@ -99,13 +99,24 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
         $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
     }
 
+    /** #3144: a new client asks under yjs_sv; an old one in the room still reads yjs-sv. */
+    public function test_a_state_vector_request_under_the_snake_case_name_reaches_an_old_peer(): void
+    {
+        [$bob, $carol] = $this->twoWriters();
+
+        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs_sv', $this->payload(2))
+            ->assertOk();
+
+        $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
+    }
+
     public function test_a_state_vector_cannot_fan_out(): void
     {
         $bob = $this->join($this->userBearerToken(), 'Bob');
 
         $this->send($this->userBearerToken(), $bob, '*', 'yjs-sv', $this->payload(1))
             ->assertStatus(400)
-            ->assertExactJson(['error' => 'invalid_peer', 'code' => 'invalid_peer']);
+            ->assertProblem('invalid_peer', 'invalid_peer');
     }
 
     public function test_a_slash_heavy_payload_under_the_cap_is_accepted(): void
@@ -129,7 +140,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
         $this->send($this->userBearerToken(), $bob, $carol, 'yjs', [
             'u' => str_repeat('A', 70_000),
             'n' => 1,
-        ])->assertStatus(413)->assertExactJson(['error' => 'payload_too_large', 'code' => 'payload_too_large']);
+        ])->assertStatus(413)->assertProblem('payload_too_large', 'payload_too_large');
     }
 
     public function test_the_eleventh_send_in_a_second_is_rate_limited(): void
@@ -147,7 +158,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
 
             $this->send($this->userBearerToken(), $bob, $carol, 'yjs', $this->payload(11))
                 ->assertStatus(429)
-                ->assertExactJson(['error' => 'rate_limited', 'code' => 'rate_limited']);
+                ->assertProblem('rate_limited', 'rate_limited');
         } finally {
             Carbon::setTestNow();
         }
@@ -217,7 +228,7 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
             'kind' => 'member',
             'defaultAccess' => $access,
             'shareWith' => ['carol' => ['access' => $access]],
-        ])->assertOk();
+        ])->assertCreated();
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\LegacyAdministratorsTeam;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -24,6 +25,8 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
+
     private const GROUP = 'crew';
 
     private const ADMIN_ONLY = 'Only a team admin can delete a team collection.';
@@ -57,7 +60,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $personal = (string) $this->asUser('bob')->postJson('/api/v1/chat/channels', [
             'name' => 'Solo', 'kind' => 'channel',
         ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$personal)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/chat/channels/'.$personal)->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/chat/channels')->assertOk();
         $defaultId = ChatCollectionUris::groupDefaultUri(self::GROUP);
@@ -78,7 +81,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 
         $this->assertAdminOnlyRest('bob', '/api/v1/chat/channels/'.$channelId);
         $this->asUser('bob')->getJson('/api/v1/chat/channels/'.$channelId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$channelId)->assertNotFound();
 
         $shared = (string) $this->asUser('alice')->postJson('/api/v1/chat/channels', [
@@ -87,7 +90,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $this->asUser('alice')->patchJson('/api/v1/chat/channels/'.$shared, [
             'shareWith' => ['carol' => ['mayWriteAll' => true]],
         ])->assertOk();
-        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$shared)->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$shared)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/chat/channels/'.$shared)->assertOk();
         $this->asUser('carol')->getJson('/api/v1/chat/channels/'.$shared)->assertNotFound();
     }
@@ -97,7 +100,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         $personal = (string) $this->asUser('bob')->postJson('/api/v1/notes/notebooks', [
             'name' => 'Solo',
         ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/notes/notebooks/'.$personal)->assertOk();
+        $this->asUser('bob')->deleteJson('/api/v1/notes/notebooks/'.$personal)->assertNoContent();
 
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks')->assertOk();
         $general = '/api/v1/notes/notebooks/'.CalendarCollectionUris::NOTE_GENERAL;
@@ -120,7 +123,7 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
 
         $this->assertAdminOnlyRest('bob', '/api/v1/notes/notebooks/'.$notebookId);
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$notebookId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$notebookId)->assertOk();
+        $this->asUser('alice')->deleteJson('/api/v1/notes/notebooks/'.$notebookId)->assertNoContent();
         $this->asUser('alice')->getJson('/api/v1/notes/notebooks/'.$notebookId)->assertNotFound();
 
         $sharedId = (string) $this->asUser('bob')->postJson('/api/v1/notes/notebooks', [
@@ -131,53 +134,51 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
         ])->assertOk();
         $shared = $this->namedRow('carol', '/api/v1/notes/notebooks', 'Leave Me');
         $this->assertTrue($shared['myRights']['mayDelete']);
-        $this->asUser('carol')->deleteJson('/api/v1/notes/notebooks/'.$shared['id'])->assertOk();
+        $this->asUser('carol')->deleteJson('/api/v1/notes/notebooks/'.$shared['id'])->assertNoContent();
         $this->asUser('bob')->getJson('/api/v1/notes/notebooks/'.$sharedId)->assertOk();
         $this->assertNull($this->namedRowOrNull('carol', '/api/v1/notes/notebooks', 'Leave Me'));
     }
 
     public function test_group_task_list_delete_is_team_admin_only(): void
     {
-        $personal = (string) $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', [
+        $personal = (string) $this->tasksAs('bob')->createTaskList([
             'name' => 'Solo',
-        ])->assertCreated()->json('id');
-        $this->asUser('bob')->deleteJson('/api/v1/tasks/tasklists/'.$personal)->assertOk();
+        ])->assertSucceeded()->json('id');
+        $this->tasksAs('bob')->deleteTaskList($personal)->assertSucceeded();
 
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists')->assertOk();
-        $inbox = '/api/v1/tasks/tasklists/'.CalendarCollectionUris::TASK_INBOX;
-        $provisioned = '/api/v1/tasks/tasklists/'.CalendarCollectionUris::groupTaskListApiId(self::GROUP);
-        $this->assertProtectedRest('bob', $inbox, 'The Inbox task list cannot be deleted.');
-        $this->assertProtectedRest('bob', $provisioned, 'The team task list cannot be deleted.');
-        $this->assertProtectedRest('alice', $provisioned, 'The team task list cannot be deleted.');
+        $this->tasksAs('bob')->taskLists()->assertSucceeded();
+        $provisioned = CalendarCollectionUris::groupTaskListApiId(self::GROUP);
+        $this->assertProtectedTaskList('bob', CalendarCollectionUris::TASK_INBOX, 'The Inbox task list cannot be deleted.');
+        $this->assertProtectedTaskList('bob', $provisioned, 'The team task list cannot be deleted.');
+        $this->assertProtectedTaskList('alice', $provisioned, 'The team task list cannot be deleted.');
 
-        $created = $this->asUser('alice')->postJson('/api/v1/tasks/tasklists', [
+        $created = $this->tasksAs('alice')->createTaskList([
             'name' => 'Crew tasks', 'groupSlug' => self::GROUP,
-        ])->assertCreated()->json();
+        ])->assertSucceeded()->json();
         $listId = (string) $created['id'];
         $this->assertTrue($created['myRights']['mayDelete']);
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)
-            ->assertOk()
+        $this->tasksAs('bob')->taskList($listId)
             ->assertJsonPath('myRights.mayDelete', false);
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$listId, ['name' => 'Crew tasks renamed'])
-            ->assertOk()
+        $this->tasksAs('bob')->updateTaskList($listId, ['name' => 'Crew tasks renamed'])
             ->assertJsonPath('name', 'Crew tasks renamed');
 
-        $this->assertAdminOnlyRest('bob', '/api/v1/tasks/tasklists/'.$listId);
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
-        $this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertNotFound();
+        $this->tasksAs('bob')->deleteTaskList($listId)->assertSetError('forbidden', self::ADMIN_ONLY);
+        $this->tasksAs('bob')->taskList($listId)->assertSucceeded();
+        $this->tasksAs('alice')->deleteTaskList($listId)->assertSucceeded();
+        $this->tasksAs('alice')->taskList($listId)->assertSetError('notFound');
 
-        $sharedId = (string) $this->asUser('bob')->postJson('/api/v1/tasks/tasklists', [
+        $sharedId = (string) $this->tasksAs('bob')->createTaskList([
             'name' => 'Leave Me',
-        ])->assertCreated()->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, [
+        ])->assertSucceeded()->json('id');
+        $this->tasksAs('bob')->updateTaskList($sharedId, [
             'shareWith' => ['carol' => ['mayReadItems' => true]],
-        ])->assertOk();
-        $shared = $this->namedRow('carol', '/api/v1/tasks/tasklists', 'Leave Me');
+        ])->assertSucceeded();
+        $shared = $this->tasksAs('carol')->taskLists()->assertSucceeded()->collect('list')->firstWhere('name', 'Leave Me');
+        $this->assertIsArray($shared);
         $this->assertTrue($shared['myRights']['mayDelete']);
-        $this->asUser('carol')->deleteJson('/api/v1/tasks/tasklists/'.$shared['id'])->assertOk();
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
-        $this->assertNull($this->namedRowOrNull('carol', '/api/v1/tasks/tasklists', 'Leave Me'));
+        $this->tasksAs('carol')->deleteTaskList($shared['id'])->assertSucceeded();
+        $this->tasksAs('bob')->taskList($sharedId)->assertSucceeded();
+        $this->assertNull($this->tasksAs('carol')->taskLists()->assertSucceeded()->collect('list')->firstWhere('name', 'Leave Me'));
     }
 
     public function test_group_calendar_delete_is_team_admin_only(): void
@@ -292,6 +293,12 @@ final class GroupCollectionDeleteAuthorizationTest extends WgwDatabaseTestCase
             ->assertForbidden()
             ->assertJsonPath('code', 'forbidden')
             ->assertJsonPath('error', $message);
+    }
+
+    /** The REST 403 `forbidden` is the `forbidden` SetError, with the same text. */
+    private function assertProtectedTaskList(string $username, string $listId, string $message): void
+    {
+        $this->tasksAs($username)->deleteTaskList($listId)->assertSetError('forbidden', $message);
     }
 
     private function assertProtectedCalendar(string $username, string $calendarId, string $message): void

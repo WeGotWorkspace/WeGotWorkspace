@@ -1,14 +1,4 @@
 {
-  "TasksCapabilitiesResponse": {
-    "type": "object",
-    "required": ["enabled", "jmapCapability", "supportedTaskProperties"],
-    "properties": {
-      "enabled": { "type": "boolean" },
-      "jmapCapability": { "type": "string" },
-      "supportedTaskProperties": { "type": "array", "items": { "type": "string" } }
-    },
-    "additionalProperties": false
-  },
   "TaskListRights": {
     "type": "object",
     "required": ["mayReadItems", "mayWriteAll", "mayWriteOwn", "mayUpdatePrivate", "mayRSVP", "mayAdmin", "mayDelete", "mayShare"],
@@ -30,7 +20,11 @@
     "required": ["id", "name", "sortOrder", "isDefault", "isSubscribed", "scope", "groupSlug", "myRights"],
     "properties": {
       "id": { "type": "string" },
-      "role": { "type": ["string", "null"] },
+      "role": {
+        "type": ["string", "null"],
+        "enum": ["inbox", "group", "home", "work", null],
+        "description": "null for a list shared with the caller, or any other list."
+      },
       "name": { "type": "string" },
       "description": { "type": ["string", "null"] },
       "color": { "type": ["string", "null"] },
@@ -63,14 +57,6 @@
         "description": "True when this instance is an inbound ACL share (access 2 or 3), not the owner or group-collection member."
       },
       "myRights": { "$ref": "#/components/schemas/TaskListRights" }
-    },
-    "additionalProperties": false
-  },
-  "TaskTaskListListResponse": {
-    "type": "object",
-    "required": ["list"],
-    "properties": {
-      "list": { "type": "array", "items": { "$ref": "#/components/schemas/TaskList" } }
     },
     "additionalProperties": false
   },

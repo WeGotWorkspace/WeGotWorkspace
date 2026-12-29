@@ -7,13 +7,15 @@ namespace Tests\Feature\Notify;
 use App\Models\GroupMember;
 use App\Models\Notification;
 use App\Models\Principal;
+use App\Services\Notify\NotificationView;
+use App\Services\Notify\NotificationViews;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\TaskAssignedNotify;
 use App\Services\Notify\TaskAssignedRateLimiter;
 use App\Services\Tasks\TaskChangeSet;
 use App\Services\Tasks\TaskListRepository;
-use Illuminate\Testing\TestResponse;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -25,7 +27,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
 {
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private string $listId;
@@ -37,14 +39,13 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $this->seedInboxTaskListFor('alice');
         $this->seedSharedTeam('crew', 'bob', 'alice', 'carol');
 
-        $this->listId = (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/tasklists', ['name' => 'Groceries'])
-            ->assertCreated()
+        $this->listId = (string) $this->tasksAs('bob')->createTaskList(['name' => 'Groceries'])
+            ->assertSucceeded()
             ->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
-        ]])->assertOk();
+        ]])->assertSucceeded();
     }
 
     public function test_assigning_notifies_the_new_assignee_once(): void
@@ -52,7 +53,6 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $taskId = $this->createTask();
 
         $this->assign($taskId, ['u:alice' => $this->attendee()])
-            ->assertOk()
             ->assertHeader(NotifiedRecipients::HEADER, 'alice');
 
         $rows = Notification::query()->where('action', TaskAssignedNotify::ACTION)->get();
@@ -60,27 +60,27 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $row = $rows->first();
         $this->assertNotNull($row);
         $this->assertSame('alice', $row->principal);
-        $this->assertSame('Bob assigned you Buy milk', $row->title);
+        $this->assertSame('Bob assigned you Buy milk', $this->shown($row)->title);
         $this->assertSame('/tasks/state/all?task='.rawurlencode($taskId), $row->navigate);
         $this->assertSame($taskId, $row->data['taskId'] ?? null);
 
         // A later edit that keeps alice assigned does not ring again.
-        $this->patchAs('bob', $taskId, ['title' => 'Buy oat milk'])->assertOk();
+        $this->patchAs('bob', $taskId, ['title' => 'Buy oat milk'])->assertSucceeded();
         $this->assertSame(1, Notification::query()->where('action', TaskAssignedNotify::ACTION)->count());
     }
 
     public function test_create_with_an_assignee_notifies_them(): void
     {
-        $this->asUser('bob')->postJson('/api/v1/tasks/items', [
+        $this->tasksAs('bob')->create([
             ...$this->sampleTaskCreatePayload($this->listId),
             'title' => 'Pay rent',
             'participants' => ['u:alice' => $this->attendee()],
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         $row = Notification::query()->where('action', TaskAssignedNotify::ACTION)->first();
         $this->assertNotNull($row);
         $this->assertSame('alice', $row->principal);
-        $this->assertSame('Bob assigned you Pay rent', $row->title);
+        $this->assertSame('Bob assigned you Pay rent', $this->shown($row)->title);
     }
 
     public function test_self_assign_and_external_address_notify_nobody(): void
@@ -90,7 +90,7 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $this->assign($taskId, [
             'u:bob' => $this->attendee(),
             'x' => ['@type' => 'Participant', 'email' => 'guest@outside.test', 'roles' => ['attendee']],
-        ])->assertOk();
+        ])->assertSucceeded();
 
         $this->assertSame(0, Notification::query()->where('action', TaskAssignedNotify::ACTION)->count());
     }
@@ -98,14 +98,14 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     public function test_unassigning_notifies_nobody_and_reassigning_replaces_the_notice(): void
     {
         $taskId = $this->createTask();
-        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertOk();
+        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertSucceeded();
         $first = Notification::query()->where('action', TaskAssignedNotify::ACTION)->firstOrFail();
         $first->forceFill(['read_at' => now()])->save();
 
-        $this->assign($taskId, ['u:alice' => null])->assertOk();
+        $this->assign($taskId, ['u:alice' => null])->assertSucceeded();
         $this->assertSame(1, Notification::query()->where('action', TaskAssignedNotify::ACTION)->count());
 
-        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertOk();
+        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertSucceeded();
         $rows = Notification::query()->where('action', TaskAssignedNotify::ACTION)->get();
         $this->assertCount(1, $rows);
         $this->assertNull($rows->first()?->read_at);
@@ -118,7 +118,7 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         $this->patchAs('alice', $taskId, ['participants' => [
             'u:bob' => $this->attendee(),
             'u:alice' => $this->attendee(),
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         $this->assertSame(
             ['bob'],
@@ -129,10 +129,10 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     public function test_status_change_recipients_stay_the_same(): void
     {
         $taskId = $this->createTask();
-        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertOk();
+        $this->assign($taskId, ['u:alice' => $this->attendee()])->assertSucceeded();
         Notification::query()->delete();
 
-        $this->patchAs('alice', $taskId, ['workflowStatus' => 'completed', 'progress' => 100])->assertOk();
+        $this->patchAs('alice', $taskId, ['workflowStatus' => 'completed', 'progress' => 100])->assertSucceeded();
 
         // #798: the owner hears of it, the actor does not, and nobody is "assigned" again.
         $this->assertSame(['bob'], Notification::query()->where('action', 'status_changed')->pluck('principal')->all());
@@ -143,11 +143,11 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     {
         // Each new task with alice is a new notice; the pair budget stops the flood.
         for ($i = 0; $i < TaskAssignedRateLimiter::PAIR_LIMIT + 3; $i++) {
-            $this->asUser('bob')->postJson('/api/v1/tasks/items', [
+            $this->tasksAs('bob')->create([
                 ...$this->sampleTaskCreatePayload($this->listId),
                 'title' => 'Chore '.$i,
                 'participants' => ['u:alice' => $this->attendee()],
-            ])->assertCreated();
+            ])->assertSucceeded();
         }
 
         $this->assertSame(
@@ -160,13 +160,12 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     {
         $taskId = $this->createTask();
         for ($i = 0; $i < TaskAssignedRateLimiter::PAIR_LIMIT; $i++) {
-            $this->assign($taskId, ['u:alice' => $this->attendee()])->assertOk();
-            $this->assign($taskId, ['u:alice' => null])->assertOk();
+            $this->assign($taskId, ['u:alice' => $this->attendee()])->assertSucceeded();
+            $this->assign($taskId, ['u:alice' => null])->assertSucceeded();
         }
         Notification::query()->where('action', TaskAssignedNotify::ACTION)->update(['read_at' => now()]);
 
         $this->assign($taskId, ['u:alice' => $this->attendee()])
-            ->assertOk()
             ->assertJsonPath('participants.u:alice.username', 'alice');
 
         $this->assertNotNull(Notification::query()->where('action', TaskAssignedNotify::ACTION)->firstOrFail()->read_at);
@@ -177,11 +176,11 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         // dave could edit the list through Team "side" until he left it.
         $this->seedWgwUser('dave', displayName: 'Dave', email: 'dave@example.test');
         $this->seedSharedTeam('side', 'bob', 'dave');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
             'groups/side' => ['mayWriteAll' => true],
-        ]])->assertOk();
+        ]])->assertSucceeded();
         $team = Principal::query()->where('uri', 'principals/groups/side')->firstOrFail();
         $dave = Principal::forUsername('dave');
         $this->assertNotNull($dave);
@@ -203,11 +202,11 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
         // whether the write is stored as a guest or refused (main refuses it, 422 invalid_participant).
         $this->seedWgwUser('erin', displayName: 'Erin', email: 'erin@example.test');
         $this->seedSharedTeam('side', 'bob', 'erin');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'alice' => ['mayWriteAll' => true],
             'carol' => ['mayWriteAll' => false],
             'erin' => ['mayWriteAll' => true],
-        ]])->assertOk();
+        ]])->assertSucceeded();
         $taskId = $this->createTask();
 
         $this->patchAs('erin', $taskId, ['participants' => [
@@ -227,16 +226,15 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
 
     private function createTask(): string
     {
-        return (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/items', [...$this->sampleTaskCreatePayload($this->listId), 'title' => 'Buy milk'])
-            ->assertCreated()
+        return (string) $this->tasksAs('bob')->create([...$this->sampleTaskCreatePayload($this->listId), 'title' => 'Buy milk'])
+            ->assertSucceeded()
             ->json('id');
     }
 
     /**
      * @param  array<string, mixed>  $participants
      */
-    private function assign(string $taskId, array $participants): TestResponse
+    private function assign(string $taskId, array $participants): TasksJmapResult
     {
         return $this->patchAs('bob', $taskId, ['participants' => $participants]);
     }
@@ -244,16 +242,19 @@ final class TaskAssignedNotifyTest extends WgwDatabaseTestCase
     /**
      * @param  array<string, mixed>  $patch
      */
-    private function patchAs(string $username, string $taskId, array $patch): TestResponse
+    private function patchAs(string $username, string $taskId, array $patch): TasksJmapResult
     {
-        $url = '/api/v1/tasks/items/'.$taskId;
-        $etag = (string) $this->asUser($username)->getJson($url)->assertOk()->json('etag');
+        $etag = (string) $this->tasksAs($username)->task($taskId)->assertSucceeded()->json('etag');
 
-        return $this->asUser($username)->patchJson($url, $patch, $this->withIfMatch($etag));
+        return $this->tasksAs($username)->patch($taskId, $patch, $etag);
     }
 
-    private function asUser(string $username): static
+    /** What the bell shows for this row: rows keep references, the text is resolved (#3034). */
+    private function shown(Notification $row): NotificationView
     {
-        return $this->withBearer($username === 'bob' ? $this->userBearerToken() : $this->issueBearerTokenFor($username));
+        $views = app(NotificationViews::class);
+        $views->prime([$row]);
+
+        return $views->of($row);
     }
 }

@@ -44,7 +44,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_unified_search_returns_file_calendar_and_contact_hits(): void
+    public function test_unified_search_returns_file_and_contact_hits_but_no_calendar_objects(): void
     {
         app(WgwStorage::class)->files()->put('users/alice/project-plan.md', "# Project plan\nAlpha launch notes");
 
@@ -107,8 +107,10 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $this->assertIsArray($results);
         $sourceTypes = array_map(static fn (array $row): string => (string) ($row['sourceType'] ?? ''), $results);
         $this->assertContains('file', $sourceTypes);
-        $this->assertContains('caldav', $sourceTypes);
         $this->assertContains('carddav', $sourceTypes);
+        // A reindex leaves calendar objects out of search (#3035).
+        $this->assertNotContains('caldav', $sourceTypes);
+        $this->assertSame(0, DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count());
     }
 
     public function test_unified_search_browse_lists_markdown_without_query_in_modified_desc_order(): void
@@ -146,6 +148,27 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
             'users/alice/newer.md',
             'users/alice/older.md',
         ], $keys);
+    }
+
+    public function test_unified_search_sends_modified_at_as_iso_and_the_unix_seconds_for_one_release(): void
+    {
+        app(WgwStorage::class)->files()->put('users/alice/dated.md', '# Dated doc');
+        $this->reindexAll();
+        $this->setModifiedTs('users/alice/dated.md', 1_791_201_600);
+
+        $result = $this->withBearer($this->issueBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query([
+                'sources' => ['file'],
+                'extensions' => ['md'],
+                'categories' => ['document'],
+                'limit' => 50,
+            ]))
+            ->assertOk()
+            ->json('data.results.0');
+
+        $this->assertSame('users/alice/dated.md', $result['sourceKey']);
+        $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', 1_791_201_600), $result['modifiedAt']);
+        $this->assertSame(1_791_201_600, $result['modifiedTime']);
     }
 
     public function test_unified_search_file_results_carry_the_file_node_id_in_one_query(): void
@@ -207,6 +230,37 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
 
         $response->assertOk()->assertJsonPath('data.results.0.sourceKey', 'users/alice/indexed.md');
         $this->assertArrayNotHasKey('nodeId', (array) $response->json('data.results.0'));
+    }
+
+    public function test_unified_search_browse_pages_with_cursor_and_next_cursor(): void
+    {
+        $storage = app(WgwStorage::class);
+        foreach (['a' => 3000, 'b' => 2000, 'c' => 1000] as $name => $ts) {
+            $storage->files()->put("users/alice/{$name}.md", '# '.$name);
+        }
+        $this->reindexAll();
+        foreach (['a' => 3000, 'b' => 2000, 'c' => 1000] as $name => $ts) {
+            $this->setModifiedTs("users/alice/{$name}.md", $ts);
+        }
+        $token = $this->issueBearerToken();
+        $page = fn (?string $cursor) => $this->withBearer($token)->getJson('/api/v1/search/results?'.http_build_query(array_filter([
+            'sources' => ['file'],
+            'extensions' => ['md'],
+            'limit' => 2,
+            'cursor' => $cursor,
+        ])))->assertOk();
+
+        $first = $page(null);
+        $this->assertSame(['users/alice/a.md', 'users/alice/b.md'], array_column((array) $first->json('list'), 'sourceKey'));
+        $cursor = $first->json('nextCursor');
+        $this->assertIsString($cursor);
+
+        $second = $page($cursor);
+        $this->assertSame(['users/alice/c.md'], array_column((array) $second->json('list'), 'sourceKey'));
+        $this->assertNull($second->json('nextCursor'));
+
+        $this->withBearer($token)->getJson('/api/v1/search/results?sources[]=file&cursor=not-a-cursor')
+            ->assertStatus(400);
     }
 
     public function test_unified_search_browse_paginates_with_offset_and_has_more(): void
@@ -464,63 +518,6 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $scoped->assertOk()->assertJsonPath('data.results', []);
     }
 
-    public function test_unified_search_indexes_calendar_events_for_group_principals(): void
-    {
-        $group = $this->seedWgwGroup('principals/groups/administrators', 'Administrators');
-        $alice = Principal::forUsername('alice');
-        $this->assertNotNull($alice);
-        $this->addPrincipalToGroup($group, $alice);
-
-        DB::connection('wgw')->table('calendars')->insert([
-            'id' => 9,
-            'synctoken' => 1,
-            'components' => 'VEVENT',
-        ]);
-        DB::connection('wgw')->table('calendarinstances')->insert([
-            'id' => 9,
-            'calendarid' => 9,
-            'principaluri' => 'principals/groups/administrators',
-            'access' => 1,
-            'uri' => 'team',
-            'displayname' => 'Team Calendar',
-        ]);
-        DB::connection('wgw')->table('calendarobjects')->insert([
-            'calendardata' => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:grp-1\r\nSUMMARY:Group Standup\r\nDESCRIPTION:Daily sync for admins\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-            'uri' => 'group-standup.ics',
-            'calendarid' => 9,
-            'lastmodified' => time(),
-            'etag' => '"g1"',
-            'size' => 170,
-            'componenttype' => 'VEVENT',
-            'firstoccurence' => time(),
-            'lastoccurence' => time(),
-            'uid' => 'grp-1',
-        ]);
-
-        $this->reindexAll();
-
-        $indexed = DB::connection('wgw')
-            ->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', 'groups/administrators|team|group-standup.ics')
-            ->first();
-
-        $this->assertNotNull($indexed);
-        $this->assertSame('Group Standup', $indexed->title);
-
-        $token = $this->issueBearerToken();
-        $response = $this->withBearer($token)
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'q' => 'standup',
-                'sources' => ['caldav'],
-                'limit' => 20,
-            ]));
-
-        $response->assertOk();
-        $sourceKeys = array_column((array) $response->json('data.results'), 'sourceKey');
-        $this->assertContains('groups/administrators|team|group-standup.ics', $sourceKeys);
-    }
-
     public function test_unified_search_indexes_markdown_body_as_plain_text(): void
     {
         app(WgwStorage::class)->files()->put(
@@ -759,5 +756,47 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $clamped = $search->search('alice', 'hello', 20, ['file'], [], 5000);
         $this->assertSame(UnifiedSearchService::MAX_OFFSET, $clamped['offset']);
         $this->assertFalse($clamped['hasMore']);
+    }
+
+    public function test_unified_search_takes_the_camel_case_filter_names(): void
+    {
+        // The web app sends only pathPrefix, modifiedFrom and modifiedTo (#3139).
+        $storage = app(WgwStorage::class);
+        $storage->files()->put('users/alice/inside/doc.md', '# Inside');
+        $storage->files()->put('users/alice/other/doc.md', '# Outside');
+        $this->reindexAll();
+        $token = $this->issueBearerToken();
+
+        $response = $this->withBearer($token)
+            ->getJson('/api/v1/search/results?'.http_build_query([
+                'sources' => ['file'],
+                'pathPrefix' => '/users/alice/inside/',
+                'modifiedFrom' => '1970-01-01T00:00:00Z',
+                'modifiedTo' => gmdate('Y-m-d\\TH:i:s\\Z', time() + 10),
+                'limit' => 50,
+            ]));
+        $response->assertOk()
+            ->assertJsonPath('data.filters.pathPrefix', 'users/alice/inside')
+            ->assertJsonPath('data.filters.modifiedFrom', '1970-01-01T00:00:00Z');
+        $this->assertSame(['users/alice/inside/doc.md'], array_column((array) $response->json('data.results'), 'sourceKey'));
+    }
+
+    public function test_unified_search_reports_a_bad_filter_under_the_name_the_client_sent(): void
+    {
+        $token = $this->issueBearerToken();
+
+        foreach ([
+            'pathPrefix' => ['pathPrefix' => str_repeat('a', 513)],
+            'modifiedFrom' => ['modifiedFrom' => 'not a date'],
+            'modifiedTo' => ['modifiedFrom' => '2026-02-01T00:00:00Z', 'modifiedTo' => '2026-01-01T00:00:00Z'],
+        ] as $name => $filter) {
+            $error = (string) $this->withBearer($token)
+                ->getJson('/api/v1/search/results?'.http_build_query(['sources' => ['file'], ...$filter]))
+                ->assertStatus(400)
+                ->json('error');
+
+            $this->assertStringContainsString($name, $error);
+            $this->assertStringNotContainsString(strtolower((string) preg_replace('/([A-Z])/', ' $1', $name)), $error);
+        }
     }
 }

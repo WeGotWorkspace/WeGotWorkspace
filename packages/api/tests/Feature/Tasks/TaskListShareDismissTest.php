@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Tasks;
 
 use App\Models\Principal;
-use Illuminate\Testing\TestResponse;
-use Tests\Support\OptimisticConcurrencyTestHelpers;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -16,7 +16,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskListShareDismissTest extends WgwDatabaseTestCase
 {
-    use OptimisticConcurrencyTestHelpers;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     private const TEAM = 'team';
@@ -34,54 +34,50 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     {
         [$listId, $sharedId, $taskId] = $this->sharedListWithTask('Dismiss Me');
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
 
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId));
-        $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['name' => 'Renamed']));
-        $this->assertNotFound($this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId));
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/items?taskListId='.$sharedId));
-        $this->assertNotFound($this->asUser('alice')->postJson('/api/v1/tasks/items/query', ['filter' => ['inTaskList' => $sharedId]]));
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/items/'.$taskId));
-        $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/tasks/items/'.$taskId, ['title' => 'Edited'], $this->withIfMatch('"any"')));
-        $this->assertNotFound($this->asUser('alice')->deleteJson('/api/v1/tasks/items/'.$taskId, [], $this->withIfMatch('"any"')));
-        $this->assertNotFound($this->asUser('alice')->postJson('/api/v1/tasks/items', [
+        $this->assertNotFound($this->tasksAs('alice')->taskList($sharedId));
+        $this->assertNotFound($this->tasksAs('alice')->updateTaskList($sharedId, ['name' => 'Renamed']));
+        $this->assertNotFound($this->tasksAs('alice')->deleteTaskList($sharedId));
+        $this->assertNotFound($this->tasksAs('alice')->tasksIn($sharedId));
+        [$query] = $this->tasksAs('alice')->call('Task/query', ['filter' => ['inTaskList' => $sharedId]]);
+        $this->assertSame([], $query['ids']);
+        $this->assertNotFound($this->tasksAs('alice')->task($taskId));
+        $this->assertNotFound($this->tasksAs('alice')->patch($taskId, ['title' => 'Edited'], '"any"'));
+        $this->assertNotFound($this->tasksAs('alice')->delete($taskId, '"any"'));
+        $this->assertNotFound($this->tasksAs('alice')->create([
             'taskListIds' => [$sharedId => true],
             'title' => 'Into a dismissed list',
         ]));
 
         $this->assertNotContains('Dismiss Me', $this->listNames('alice'));
-        $owner = $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
+        $owner = $this->tasksAs('bob')->taskList($listId)->assertSucceeded();
         $this->assertIsArray($owner->json('shareWith.alice'));
-        $this->asUser('bob')->getJson('/api/v1/tasks/items/'.$taskId)->assertOk()->assertJsonPath('title', 'Owner task');
+        $this->tasksAs('bob')->task($taskId)->assertJsonPath('title', 'Owner task');
     }
 
     public function test_restoring_a_dismissed_task_list_brings_access_back(): void
     {
         [, $sharedId, $taskId] = $this->sharedListWithTask('Come Back');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true])
-            ->assertOk()
+        $this->tasksAs('alice')->updateTaskList($sharedId, ['isSubscribed' => true])
             ->assertJsonPath('id', $sharedId)
             ->assertJsonPath('isSharee', true);
 
         $this->assertContains('Come Back', $this->listNames('alice'));
-        $this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
-        $this->asUser('alice')->getJson('/api/v1/tasks/items/'.$taskId)->assertOk()->assertJsonPath('title', 'Owner task');
-        $this->asUser('alice')
-            ->postJson('/api/v1/tasks/items', ['taskListIds' => [$sharedId => true], 'title' => 'After restore'])
-            ->assertCreated();
+        $this->tasksAs('alice')->taskList($sharedId)->assertSucceeded();
+        $this->tasksAs('alice')->task($taskId)->assertJsonPath('title', 'Owner task');
+        $this->tasksAs('alice')->create(['taskListIds' => [$sharedId => true], 'title' => 'After restore'])
+            ->assertSucceeded();
     }
 
     public function test_restore_and_rename_in_one_patch(): void
     {
         [, $sharedId] = $this->sharedListWithTask('Old Name');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true, 'name' => 'My Copy'])
-            ->assertOk()
+        $this->tasksAs('alice')->updateTaskList($sharedId, ['isSubscribed' => true, 'name' => 'My Copy'])
             ->assertJsonPath('name', 'My Copy');
 
         $this->assertContains('My Copy', $this->listNames('alice'));
@@ -90,39 +86,38 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     public function test_a_rejected_restore_leaves_the_list_dismissed(): void
     {
         [, $sharedId, $taskId] = $this->sharedListWithTask('Stay Gone');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
-        $patch = fn (array $body): TestResponse => $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, $body);
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
+        $patch = fn (array $body): TasksJmapResult => $this->tasksAs('alice')->updateTaskList($sharedId, $body);
 
-        $patch(['isSubscribed' => true, 'description' => 'Not mine to change'])->assertForbidden();
-        $patch(['isSubscribed' => true, 'name' => ' '])->assertStatus(400);
-        $patch(['isSubscribed' => 1])->assertStatus(400);
+        $patch(['isSubscribed' => true, 'description' => 'Not mine to change'])->assertSetError('forbidden');
+        $patch(['isSubscribed' => true, 'name' => ' '])->assertSetError('invalidProperties');
+        // Only `true` restores, so a non-boolean leaves the list dismissed and unknown.
+        $patch(['isSubscribed' => 1])->assertSetError('notFound');
 
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId));
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/items/'.$taskId));
+        $this->assertNotFound($this->tasksAs('alice')->taskList($sharedId));
+        $this->assertNotFound($this->tasksAs('alice')->task($taskId));
     }
 
     public function test_is_subscribed_false_dismisses_like_delete(): void
     {
         [$listId, $sharedId, $taskId] = $this->sharedListWithTask('Unsubscribe');
 
-        $this->asUser('alice')
-            ->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => false])
-            ->assertOk();
+        $this->tasksAs('alice')->updateTaskList($sharedId, ['isSubscribed' => false])
+            ->assertSucceeded();
 
         $this->assertNotContains('Unsubscribe', $this->listNames('alice'));
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/items/'.$taskId));
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
+        $this->assertNotFound($this->tasksAs('alice')->task($taskId));
+        $this->tasksAs('bob')->taskList($listId)->assertSucceeded();
     }
 
     public function test_a_revoked_share_cannot_be_restored(): void
     {
         [$listId, $sharedId] = $this->sharedListWithTask('Revoked');
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['alice' => null]])
-            ->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => ['alice' => null]])
+            ->assertSucceeded();
 
-        $this->assertNotFound($this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true]));
+        $this->assertNotFound($this->tasksAs('alice')->updateTaskList($sharedId, ['isSubscribed' => true]));
         $this->assertNotContains('Revoked', $this->listNames('alice'));
     }
 
@@ -130,9 +125,9 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     {
         $listId = $this->createPersonalList('bob', 'Mine');
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$listId, ['isSubscribed' => false])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, ['isSubscribed' => false])->assertSucceeded();
 
-        $this->asUser('bob')->getJson('/api/v1/tasks/tasklists/'.$listId)->assertOk();
+        $this->tasksAs('bob')->taskList($listId)->assertSucceeded();
         $this->assertContains('Mine', $this->listNames('bob'));
     }
 
@@ -147,18 +142,17 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
         // Epic #1915: only a member of a Team may share with it.
         $this->seedSharedTeam(self::TEAM, 'bob');
         $listId = $this->createPersonalList('bob', 'Team Share');
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['groups/'.self::TEAM => ['mayReadItems' => true]]])
-            ->assertOk();
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => ['groups/'.self::TEAM => ['mayReadItems' => true]]])
+            ->assertSucceeded();
         $sharedId = (string) $this->listNamed('alice', 'Team Share')['id'];
 
-        $this->asUser('alice')->deleteJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->tasksAs('alice')->deleteTaskList($sharedId)->assertSucceeded();
 
-        $this->assertNotFound($this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId));
-        $this->asUser('carol')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->assertNotFound($this->tasksAs('alice')->taskList($sharedId));
+        $this->tasksAs('carol')->taskList($sharedId)->assertSucceeded();
 
-        $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$sharedId, ['isSubscribed' => true])->assertOk();
-        $this->asUser('alice')->getJson('/api/v1/tasks/tasklists/'.$sharedId)->assertOk();
+        $this->tasksAs('alice')->updateTaskList($sharedId, ['isSubscribed' => true])->assertSucceeded();
+        $this->tasksAs('alice')->taskList($sharedId)->assertSucceeded();
     }
 
     /**
@@ -167,36 +161,24 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
     private function sharedListWithTask(string $name): array
     {
         $listId = $this->createPersonalList('bob', $name);
-        $this->asUser('bob')
-            ->patchJson('/api/v1/tasks/tasklists/'.$listId, ['shareWith' => ['alice' => ['mayWriteAll' => true]]])
-            ->assertOk();
-        $taskId = (string) $this->asUser('bob')
-            ->postJson('/api/v1/tasks/items', ['taskListIds' => [$listId => true], 'title' => 'Owner task'])
-            ->assertCreated()
+        $this->tasksAs('bob')->updateTaskList($listId, ['shareWith' => ['alice' => ['mayWriteAll' => true]]])
+            ->assertSucceeded();
+        $taskId = (string) $this->tasksAs('bob')->create(['taskListIds' => [$listId => true], 'title' => 'Owner task'])
+            ->assertSucceeded()
             ->json('id');
 
         return [$listId, (string) $this->listNamed('alice', $name)['id'], $taskId];
     }
 
-    private function assertNotFound(TestResponse $response): void
+    private function assertNotFound(TasksJmapResult $result): void
     {
-        $response->assertNotFound()->assertJsonPath('code', 'not_found');
-    }
-
-    private function asUser(string $username): static
-    {
-        $token = $username === 'bob'
-            ? $this->userBearerToken()
-            : $this->issueBearerTokenFor($username);
-
-        return $this->withBearer($token);
+        $result->assertSetError('notFound');
     }
 
     private function createPersonalList(string $username, string $name): string
     {
-        return (string) $this->asUser($username)
-            ->postJson('/api/v1/tasks/tasklists', ['name' => $name])
-            ->assertCreated()
+        return (string) $this->tasksAs($username)->createTaskList(['name' => $name])
+            ->assertSucceeded()
             ->json('id');
     }
 
@@ -205,7 +187,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
      */
     private function listNames(string $username): array
     {
-        return collect($this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list'))
+        return collect($this->tasksAs($username)->taskLists()->assertSucceeded()->json('list'))
             ->pluck('name')
             ->all();
     }
@@ -215,7 +197,7 @@ final class TaskListShareDismissTest extends WgwDatabaseTestCase
      */
     private function listNamed(string $username, string $name): array
     {
-        $list = $this->asUser($username)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $list = $this->tasksAs($username)->taskLists()->assertSucceeded()->json('list');
         $row = collect($list)->first(static fn (array $item): bool => ($item['name'] ?? '') === $name);
         $this->assertIsArray($row, "Expected {$username} to see task list {$name}");
 

@@ -14,7 +14,13 @@ function ChatInlineFileAvatar({ file }: { file: ChatOpenFile }) {
   if (variant.type === "app") {
     return (
       <span aria-hidden="true" className={`${base} drive-file-avatar--app`} data-app={variant.app}>
-        <img src={workspaceAppIconUiSrc(variant.app)} alt="" draggable={false} />
+        <img
+          src={workspaceAppIconUiSrc(variant.app)}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+        />
       </span>
     );
   }
@@ -56,6 +62,7 @@ export function ChatInlineLinkIcon({ preview }: { preview: ChatLinkPreview }) {
         className="chat-inline-link__icon"
         src={preview.iconSrc}
         alt=""
+        loading="lazy"
         decoding="async"
         // A broken icon falls back to the neutral glyph, never the browser's broken-image box.
         onError={() => setBroken(true)}

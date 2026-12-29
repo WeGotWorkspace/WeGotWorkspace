@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Services\Admin\AdminConstants;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\DAV\PropPatch;
@@ -30,7 +30,7 @@ final class DefaultCalendarColorMigrator
         $scanned = 0;
         $updated = 0;
         $skipped = 0;
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
 
         CalendarInstance::query()
             ->orderBy('id')

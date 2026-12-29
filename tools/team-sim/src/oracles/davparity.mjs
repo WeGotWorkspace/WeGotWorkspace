@@ -1,4 +1,4 @@
-import { USING, jmap1 } from "../client/jmap.mjs";
+import { USING, jmap1, tasksOnList } from "../client/jmap.mjs";
 import { oracleResult } from "./result.mjs";
 
 /**
@@ -111,8 +111,8 @@ async function webView(c, p, o) {
     return null;
   }
   if (o.native.kind === "todo" && o.ids.listId) {
-    const res = await c.request("GET", `/api/v1/tasks/items?taskListId=${encodeURIComponent(o.ids.listId)}`);
-    if (!(res.json?.list ?? []).some((t) => t.title === o.title)) return "not in the web app's task list";
+    const tasks = await tasksOnList(c, p, o.ids.listId, ["title"]);
+    if (!tasks.some((t) => t.title === o.title)) return "not in the web app's task list";
   }
   return null;
 }

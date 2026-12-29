@@ -44,14 +44,41 @@
     "properties": {
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
-      "workflowStatus": { "type": ["string", "null"] },
+      "workflowStatus": {
+        "type": ["string", "null"],
+        "enum": ["needs-action", "in-process", "completed", "cancelled", null],
+        "description": "A cancelled occurrence comes back as excluded: true."
+      },
       "progress": { "type": ["integer", "null"] },
       "excluded": { "type": "boolean", "description": "When true, exclude this recurrence instance (EXDATE)" }
+    },
+    "additionalProperties": false
+  },
+  "TaskRelation": {
+    "type": "object",
+    "description": "JSCalendar Relation (RFC 8984 §1.4.10) mapped from the RELATED-TO lines for one UID. Each RELTYPE, lower-cased, is a key of `relation` (no RELTYPE reads as `parent`); other types such as `sibling` or RFC 9253 types are kept.",
+    "properties": {
+      "@type": {
+        "type": "string",
+        "const": "Relation"
+      },
+      "relation": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "additionalProperties": {
+          "type": "boolean",
+          "const": true
+        },
+        "description": "Relation types set to true, e.g. {\"parent\": true} for a subtask's link to its parent."
+      }
     },
     "additionalProperties": false
   },
@@ -64,7 +91,11 @@
       "email": { "type": ["string", "null"] },
       "roles": { "type": "array", "items": { "type": "string" } },
       "participationStatus": { "type": "string" },
-      "kind": { "type": "string" },
+      "kind": {
+        "type": "string",
+        "enum": ["individual"],
+        "description": "Participants are stored as individuals; another value is ignored."
+      },
       "language": { "type": "string" },
       "username": { "type": ["string", "null"], "description": "Set by the server; ignored on writes. The account of a `u:<username>` participant (#2172); null for an `e:<email>` participant or the organizer. Participant ids are `u:<username>`, `e:<lowercased email>` or `org`. An assignee is any participant with role `attendee`." }
     },
@@ -77,28 +108,45 @@
       "@type": { "type": "string", "enum": ["Task"] },
       "id": { "type": "string" },
       "taskListId": { "type": "string" },
-      "uid": { "type": "string" },
+      "uid": {
+        "type": ["string", "null"],
+        "description": "Null when the stored VTODO has no UID (some CalDAV clients write one); such a task still takes ordinary writes."
+      },
       "title": { "type": ["string", "null"] },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
-      "workflowStatus": { "type": ["string", "null"] },
+      "workflowStatus": {
+        "type": ["string", "null"],
+        "enum": ["needs-action", "in-process", "completed", "cancelled", null],
+        "description": "From the iCalendar STATUS; null when the task has none."
+      },
       "progress": { "type": ["integer", "null"] },
       "priority": { "type": ["integer", "null"] },
       "isDraft": { "type": "boolean" },
       "sortOrder": { "type": "integer" },
       "categories": { "type": "array", "items": { "type": "string" } },
       "privacy": { "type": ["string", "null"] },
-      "created": { "type": ["string", "null"] },
-      "updated": { "type": ["string", "null"] },
+      "created": { "type": ["string", "null"], "format": "date-time" },
+      "updated": { "type": ["string", "null"], "format": "date-time" },
       "etag": { "$ref": "#/components/schemas/DavEtag" },
       "recurrenceRules": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/CalendarRecurrenceRule" },
-        "description": "RRULE-only; clients expand instances per JMAP Tasks draft."
+        "items": {
+          "$ref": "#/components/schemas/CalendarRecurrenceRule"
+        },
+        "description": "RRULE-only; clients expand instances per JMAP Tasks draft. RFC 8984 form, the same as calendar events: byDay as NDay objects, byMonth as strings, with byHour/byMinute/bySecond (#3145)."
+      },
+      "recurrenceRulesLegacy": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/TaskRecurrenceRule"
+        },
+        "deprecated": true,
+        "description": "Old form, kept one release (#3145); use `recurrenceRules`. The same rules with byDay as iCalendar strings and byMonth as numbers. Sent whenever recurrenceRules is; ignored on writes."
       },
       "excludedRecurrenceDates": {
         "type": "array",
@@ -121,22 +169,31 @@
         "additionalProperties": { "$ref": "#/components/schemas/TaskParticipant" },
         "description": "Task assignees mapped from ORGANIZER/ATTENDEE."
       },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). A subtask has `{\"<parent uid>\": {\"@type\": \"Relation\", \"relation\": {\"parent\": true}}}`. Also in the lean list fields."
+      },
       "icsProps": {
         "type": "object",
         "additionalProperties": { "type": "string" },
         "description": "Unmapped VTODO properties preserved for round-trip fidelity."
-      }
-    },
-    "additionalProperties": false
-  },
-  "TaskListResponse": {
-    "type": "object",
-    "required": ["list"],
-    "properties": {
-      "list": { "type": "array", "items": { "$ref": "#/components/schemas/Task" } },
-      "nextCursor": {
-        "type": ["string", "null"],
-        "description": "Present with `limit`: pass it as `cursor` for the next page; null when this was the last page."
+      },
+      "sequence": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "iCalendar SEQUENCE: goes up by one on each change that matters to attendees."
       }
     },
     "additionalProperties": false
@@ -188,19 +245,29 @@
       "uid": { "type": "string" },
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
-      "workflowStatus": { "type": ["string", "null"] },
+      "workflowStatus": {
+        "type": ["string", "null"],
+        "enum": ["needs-action", "in-process", "completed", "cancelled", null],
+        "description": "The four JMAP Tasks values. For older clients the server also accepts pending (stored as needs-action) and failed (stored as cancelled)."
+      },
       "progress": { "type": ["integer", "null"] },
       "priority": { "type": ["integer", "null"] },
       "categories": { "type": "array", "items": { "type": "string" } },
       "privacy": { "type": ["string", "null"] },
       "recurrenceRules": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/CalendarRecurrenceRule" }
+        "items": {
+          "anyOf": [
+            { "$ref": "#/components/schemas/CalendarRecurrenceRule" },
+            { "$ref": "#/components/schemas/TaskRecurrenceRule" }
+          ]
+        },
+        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
       },
       "excludedRecurrenceDates": { "type": "array", "items": { "type": "string" } },
       "recurrenceOverrides": {
@@ -216,6 +283,22 @@
         "propertyNames": { "$ref": "#/components/schemas/JmapId" },
         "additionalProperties": { "$ref": "#/components/schemas/TaskParticipant" }
       },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
+      },
       "icsProps": {
         "type": "object",
         "additionalProperties": { "type": "string" }
@@ -228,12 +311,16 @@
     "properties": {
       "title": { "type": "string" },
       "description": { "type": ["string", "null"] },
-      "start": { "type": ["string", "null"] },
-      "due": { "type": ["string", "null"] },
-      "completed": { "type": ["string", "null"] },
+      "start": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "due": { "anyOf": [{ "$ref": "#/components/schemas/JmapLocalDateTime" }, { "type": "null" }] },
+      "completed": { "type": ["string", "null"], "format": "date-time", "description": "When the task was completed: a UTC moment (iCalendar COMPLETED)." },
       "showWithoutTime": { "type": "boolean" },
       "timeZone": { "type": ["string", "null"] },
-      "workflowStatus": { "type": ["string", "null"] },
+      "workflowStatus": {
+        "type": ["string", "null"],
+        "enum": ["needs-action", "in-process", "completed", "cancelled", null],
+        "description": "The four JMAP Tasks values. For older clients the server also accepts pending (stored as needs-action) and failed (stored as cancelled)."
+      },
       "progress": { "type": ["integer", "null"] },
       "sortOrder": { "type": "integer", "minimum": 0, "description": "The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER." },
       "priority": { "type": ["integer", "null"] },
@@ -241,7 +328,13 @@
       "privacy": { "type": ["string", "null"] },
       "recurrenceRules": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/CalendarRecurrenceRule" }
+        "items": {
+          "anyOf": [
+            { "$ref": "#/components/schemas/CalendarRecurrenceRule" },
+            { "$ref": "#/components/schemas/TaskRecurrenceRule" }
+          ]
+        },
+        "description": "RFC 8984 form (CalendarRecurrenceRule). For one release the old TaskRecurrenceRule form is also accepted, per rule (#3145): iCalendar byDay strings and numeric byMonth values are read as the old form."
       },
       "excludedRecurrenceDates": { "type": "array", "items": { "type": "string" } },
       "recurrenceOverrides": {
@@ -263,11 +356,133 @@
         },
         "description": "JSON merge patch of the participants map, keyed by participant id (`u:<username>`, `e:<email>`, `org`). An entry sets that person, a null entry removes them (#2172)."
       },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
+      },
       "icsProps": {
         "type": "object",
         "additionalProperties": { "type": "string" }
       }
     },
     "additionalProperties": false
+  },
+  "TaskRecurrenceRule": {
+    "type": "object",
+    "required": ["@type", "frequency"],
+    "properties": {
+      "@type": {
+        "type": "string",
+        "const": "RecurrenceRule"
+      },
+      "frequency": {
+        "type": "string",
+        "enum": ["secondly", "minutely", "hourly", "daily", "weekly", "monthly", "yearly"]
+      },
+      "interval": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "until": {
+        "type": "string"
+      },
+      "byDay": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[+-]?[0-9]{0,2}(MO|TU|WE|TH|FR|SA|SU)$"
+        },
+        "description": "iCalendar BYDAY values, e.g. \"MO\" or \"-1FR\" (RFC 5545 §3.3.10)."
+      },
+      "byMonth": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 13
+        }
+      },
+      "byMonthDay": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "byYearDay": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "byWeekNo": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "bySetPosition": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "firstDayOfWeek": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "deprecated": true,
+    "description": "Deprecated (#3145): the pre-RFC-8984 form tasks used before, with byDay as iCalendar weekday strings (\"MO\", \"1MO\", \"-1FR\") and byMonth as numbers, no byHour/byMinute/bySecond. Tasks now use CalendarRecurrenceRule, like calendar events. For one release responses also carry this form under recurrenceRulesLegacy and writes accept it; removed in #3146."
+  },
+  "TaskImportFailed": {
+    "description": "Nothing was imported: the shared error body (code nothing_imported, error names the first reason) with each per-item reason under errors. A missing id or unreadable body is a plain Error with code bad_request.",
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/ProblemDetails"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskImportError"
+            }
+          },
+          "skipped": {
+            "type": "object",
+            "required": ["events"],
+            "properties": {
+              "events": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "VEVENT UID groups in the file, not imported."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
   }
 }

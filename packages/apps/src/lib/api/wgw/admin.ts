@@ -1,3 +1,4 @@
+import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { defaultMailDeliveryState } from "@/lib/models/admin-mail-delivery";
 import type { AdminAppBootstrap } from "@/lib/api/mock/admin-bootstrap";
 import {
@@ -7,6 +8,7 @@ import {
   wgwReadJson,
   wgwSettingsStateRead,
 } from "@/lib/api/wgw/http";
+import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   WgwAdminStateResponse,
@@ -87,9 +89,9 @@ export function mapWgwUpdateStateToUI(state: WgwUpdateStateResponse): AdminUpdat
     latest: state.latest
       ? {
           version: state.latest.version,
-          package_url: state.latest.package_url,
-          checksum_sha256: state.latest.checksum_sha256,
-          checksum_signature: state.latest.checksum_signature,
+          packageUrl: state.latest.packageUrl,
+          checksumSha256: state.latest.checksumSha256,
+          checksumSignature: state.latest.checksumSignature,
         }
       : null,
     updateAvailable: state.updateAvailable,
@@ -359,10 +361,8 @@ async function adminRequestError(res: Response, fallback: string): Promise<WgwRe
   let message = fallback;
   let code: string | undefined;
   try {
-    const payload = (await res.json()) as { error?: unknown; code?: unknown };
-    if (typeof payload.error === "string" && payload.error.trim() !== "") {
-      message = payload.error;
-    }
+    const payload = (await res.json()) as { code?: unknown };
+    message = apiErrorText(payload) ?? message;
     if (typeof payload.code === "string" && payload.code !== "") {
       code = payload.code;
     }
@@ -374,9 +374,8 @@ async function adminRequestError(res: Response, fallback: string): Promise<WgwRe
 
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
-    const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
-    const detail = payload.error ?? payload.message;
-    if (detail && detail.trim() !== "") {
+    const detail = apiErrorText(await wgwReadJson(res));
+    if (detail !== null) {
       return detail;
     }
   } catch {
@@ -399,6 +398,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       : groupIdOrSlug;
 
   return {
+    ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {
@@ -455,6 +455,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "check" }),
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok)
         throw new WgwRequestError(`POST /admin/update-jobs failed (${res.status})`, res.status);
@@ -484,6 +485,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "apply", version }),
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok) {
         if (res.status === 400 || res.status === 503) {
@@ -566,6 +568,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       const res = await wgwFetch("/admin/updates/backups", {
         method: "POST",
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (res.status === 404) {
         throw new WgwRequestError(
@@ -582,6 +585,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       const res = await wgwFetch(`/admin/backups/${encodeURIComponent(name)}`, {
         method: "GET",
         signal: opts?.signal,
+        noResponseTimeout: true,
       });
       if (!res.ok)
         throw new WgwRequestError(`GET /admin/backups/${name} failed (${res.status})`, res.status);

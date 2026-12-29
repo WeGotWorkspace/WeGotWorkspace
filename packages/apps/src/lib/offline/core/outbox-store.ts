@@ -109,6 +109,39 @@ export async function removeOutboxMutation(username: string, id: string): Promis
   for (const db of outboxDatabases(username)) await db.outbox.delete(id);
 }
 
+/**
+ * Read a row and change it in one transaction, so a concurrent writer cannot be undone by a stale
+ * `put`. `decide` sees the row as it is now and answers the row to keep, `"remove"`, or `null` to
+ * leave it. A row that is gone is never written. Answers whether `decide` acted.
+ */
+export async function updateOutboxMutation(
+  username: string,
+  id: string,
+  decide: (row: OfflineOutboxRow) => OfflineOutboxRow | "remove" | null,
+): Promise<boolean> {
+  const holder = await databaseHoldingOutboxRow(username, id);
+  if (!holder) return false;
+  const { db } = holder;
+  const acted = await db.transaction("rw", db.outbox, async () => {
+    const current = await db.outbox.get(id);
+    if (!current) return "none" as const;
+    const next = decide(current);
+    if (next === null) return "none" as const;
+    if (next === "remove") {
+      await db.outbox.delete(id);
+      return "removed" as const;
+    }
+    await db.outbox.put(next);
+    return "put" as const;
+  });
+  if (acted === "removed") {
+    for (const other of outboxDatabases(username)) {
+      if (other !== db) await other.outbox.delete(id);
+    }
+  }
+  return acted !== "none";
+}
+
 /** What became of a row the flush has just sent. */
 export type SentOutboxSettlement =
   /** Unchanged since the flush read it: removed. */

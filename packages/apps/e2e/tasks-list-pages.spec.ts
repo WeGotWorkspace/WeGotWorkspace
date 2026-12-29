@@ -1,9 +1,9 @@
 // A big Tasks list downloads in pages (#2361, Epic #2284): a new device asks for
-// at most 500 stored tasks per request instead of the whole list in one answer,
-// and still ends with every task cached and shown. The list is seeded with one
+// at most 500 stored tasks per Task/query page (JMAP, #3170) instead of the whole
+// account in one answer, and still ends with every task cached and shown. The list is seeded with one
 // import, so the test spends little of the API budget on setup.
-import { expect, resetApiBudgetAfterSetup, test, type Request } from "./helpers/live-test";
-import { api, OWNER } from "./helpers/live-matrix";
+import { expect, resetApiBudgetAfterSetup, test } from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
 import { createList, deleteList, waitForTasks } from "./helpers/tasks-matrix";
 import type { Tab } from "./helpers/live-matrix";
 
@@ -26,8 +26,6 @@ test.describe("Tasks list pages", () => {
     test.setTimeout(180_000);
     const listId = await createList(LIST);
     try {
-      const token = (await api(OWNER, "GET", "/tasks/tasklists")).status; // warm the login
-      expect(token).toBe(200);
       const res = await fetch(
         `${process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080"}/api/v1/tasks/items/import?taskListId=${encodeURIComponent(listId)}`,
         {
@@ -42,15 +40,15 @@ test.describe("Tasks list pages", () => {
       expect(res.status).toBe(201);
       resetApiBudgetAfterSetup();
 
-      const itemRequests: Request[] = [];
+      // Every Task/query page the app sends, as [position, limit].
+      const pages: [number, number][] = [];
       page.on("request", (req) => {
-        const url = new URL(req.url());
-        if (
-          url.pathname.endsWith("/tasks/items") &&
-          url.searchParams.get("taskListId") === listId &&
-          req.method() === "GET"
-        ) {
-          itemRequests.push(req);
+        if (req.method() !== "POST" || !new URL(req.url()).pathname.endsWith("/jmap")) return;
+        const body = JSON.parse(req.postData() ?? "{}") as {
+          methodCalls?: [string, { position?: number; limit?: number }, string][];
+        };
+        for (const [name, args] of body.methodCalls ?? []) {
+          if (name === "Task/query") pages.push([args.position ?? 0, args.limit ?? -1]);
         }
       });
 
@@ -60,13 +58,13 @@ test.describe("Tasks list pages", () => {
         page.locator(".tasks-list-panel__list[data-workspace-list-rows]"),
       ).toHaveAttribute("data-workspace-list-rows", String(TASK_COUNT), { timeout: 60_000 });
 
-      // 1100 tasks = pages of 500, 500 and 100: no request asked for the whole list.
-      const limits = itemRequests.map((req) => new URL(req.url()).searchParams.get("limit"));
-      expect(limits.length).toBeGreaterThanOrEqual(3);
-      expect(new Set(limits)).toEqual(new Set([String(PAGE)]));
-      const cursors = itemRequests.map((req) => new URL(req.url()).searchParams.get("cursor"));
-      expect(cursors.filter((cursor) => cursor === null).length).toBeGreaterThanOrEqual(1);
-      expect(cursors.filter((cursor) => cursor !== null).length).toBeGreaterThanOrEqual(2);
+      // 1100 tasks (and whatever else the account holds) = pages of at most 500:
+      // no request asked for every task at once.
+      expect(pages.length).toBeGreaterThanOrEqual(3);
+      expect(pages.every(([, limit]) => limit > 0 && limit <= PAGE)).toBe(true);
+      const positions = new Set(pages.map(([position]) => position));
+      expect(positions.has(0)).toBe(true);
+      expect([...positions].filter((position) => position > 0).length).toBeGreaterThanOrEqual(2);
     } finally {
       await deleteList(listId);
     }

@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Settings;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Http\Support\ApiProblem;
+use App\Http\Support\ListResponse;
 use App\Models\McpAuditEvent;
 use App\Models\User;
 use App\Services\Mcp\McpAuditLogger;
 use App\Services\Mcp\McpGrantService;
 use App\Services\Mcp\McpScopes;
+use App\Support\IsoTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
+use Illuminate\Http\Response;
 
 final class McpGrantsController
 {
@@ -27,17 +30,17 @@ final class McpGrantsController
             $grants[] = $grant;
         }
 
-        return response()->json(['grants' => $grants]);
+        return ListResponse::json($grants, legacy: ['grants' => $grants]);
     }
 
-    public function destroy(Request $request, string $clientId): JsonResponse
+    public function destroy(Request $request, string $clientId): JsonResponse|Response
     {
         $user = $this->user($request);
         if (! $this->grants->revoke($user, $clientId)) {
-            return response()->json(['error' => 'Grant not found.', 'code' => 'not_found'], 404);
+            return ApiProblem::response(404, 'Grant not found.', 'not_found');
         }
 
-        return response()->json(['ok' => true]);
+        return response()->noContent();
     }
 
     /**
@@ -67,7 +70,7 @@ final class McpGrantsController
             $calls[] = [
                 'tool' => $tool,
                 'outcome' => $row->outcome,
-                'createdAt' => Carbon::parse((string) $row->created_at)->toIso8601String(),
+                'createdAt' => IsoTime::fromUtcString((string) $row->created_at),
                 'target' => is_string($target) ? $target : null,
             ];
         }

@@ -14,9 +14,15 @@ final class JmapCapabilities
 {
     public const CORE = 'urn:ietf:params:jmap:core';
 
+    /** The longest window CalendarEvent/query expands (draft-ietf-jmap-calendars). */
+    public const MAX_EXPANDED_QUERY_DURATION = 'P1Y';
+
     public const CALENDARS = 'urn:ietf:params:jmap:calendars';
 
     public const CONTACTS = 'urn:ietf:params:jmap:contacts';
+
+    /** draft-ietf-jmap-tasks-07 (Epic #3170): TaskList, Task and an empty TaskNotification. */
+    public const TASKS = 'urn:ietf:params:jmap:tasks';
 
     public const FILENODE = 'urn:ietf:params:jmap:filenode';
 
@@ -92,6 +98,25 @@ final class JmapCapabilities
     public const MAIL = 'urn:wgw:jmap:mail';
 
     /**
+     * RFC 8621 mail over the user's own IMAP account (#401). Advertised only
+     * on the mail accounts of the Session (`mail-…`), never on the username
+     * account, which keeps the vendor {@see MAIL} for the reply mailbox.
+     */
+    public const MAIL_IETF = 'urn:ietf:params:jmap:mail';
+
+    /** RFC 8621 §7 submission (Identity, EmailSubmission) on the mail accounts. */
+    public const SUBMISSION = 'urn:ietf:params:jmap:submission';
+
+    /**
+     * WGW account capability on mail accounts (#401): which mailbox this is
+     * (personal or the Team's), its sender, and whether it needs attention.
+     */
+    public const MAIL_ACCOUNT = 'https://wegotworkspace.org/jmap/mail-account';
+
+    /** Capabilities only the mail accounts carry. */
+    public const MAIL_ACCOUNT_URNS = [self::MAIL_IETF, self::SUBMISSION, self::MAIL_ACCOUNT];
+
+    /**
      * Session document version, used as the prefix of the derived session
      * state (JmapCapabilitySet::sessionState()). The full state is this
      * constant plus a digest of the enabled capability URNs, so a feature
@@ -148,9 +173,29 @@ final class JmapCapabilities
             'maxCalendarsPerEvent' => 1,
             'minDateTime' => '1970-01-01T00:00:00Z',
             'maxDateTime' => '2100-01-01T00:00:00Z',
-            'maxExpandedQueryDuration' => 'P1Y',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
             'maxParticipantsPerEvent' => null,
             'mayCreateCalendar' => true,
+        ];
+    }
+
+    /**
+     * draft-ietf-jmap-tasks-07 §1.5.1 account-level capability object. The
+     * session-level value for the tasks URN is the empty object. The date
+     * bounds are Calendar's: both live in the same CalDAV store.
+     *
+     * @return array<string, mixed>
+     */
+    public static function tasksAccountCapability(bool $mayCreateTaskList): array
+    {
+        return [
+            // Storage keys each VTODO object to exactly one CalDAV collection.
+            'maxTaskListsPerTask' => 1,
+            'minDateTime' => '1970-01-01T00:00:00Z',
+            'maxDateTime' => '2100-01-01T00:00:00Z',
+            'maxExpandedQueryDuration' => self::MAX_EXPANDED_QUERY_DURATION,
+            // An invited guest has no lists of their own (Epic #2840).
+            'mayCreateTaskList' => $mayCreateTaskList,
         ];
     }
 
@@ -236,6 +281,24 @@ final class JmapCapabilities
             'maxMailboxDepth' => null,
             'maxSizeMailboxName' => 255,
             'mayCreateTopLevelMailbox' => false,
+        ];
+    }
+
+    /**
+     * RFC 8621 §1.3.1 account capability of a mail account (#401). An IMAP
+     * message lives in exactly one folder.
+     *
+     * @return array<string, mixed>
+     */
+    public static function mailIetfAccountCapability(): array
+    {
+        return [
+            'maxMailboxesPerEmail' => 1,
+            'maxMailboxDepth' => null,
+            'maxSizeMailboxName' => 255,
+            'maxSizeAttachmentsPerEmail' => 26_214_400,
+            'emailQuerySortOptions' => ['receivedAt'],
+            'mayCreateTopLevelMailbox' => true,
         ];
     }
 

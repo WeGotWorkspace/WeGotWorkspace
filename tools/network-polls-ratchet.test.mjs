@@ -375,6 +375,18 @@ const ALLOWED = {
     "no-network",
     "once-a-second step inside the frames tick (codec choice, lip sync stats), no request",
   ],
+  "meet-core/src/meet-frames-flowing.ts::FLOW_POLL_MS": [
+    "local-ui",
+    "no network: counts a camera-off tile's decoded frames so the picture shows before the camera-on announcement (#2801)",
+  ],
+  "meet-core/src/meet-frames-flowing.ts::setInterval": [
+    "local-ui",
+    "no network: decoded-frame count and stall check",
+  ],
+  "meet-core/src/meet-frames-stall.ts::loop(check)": [
+    "local-ui",
+    "no network: re-arming timeout that compares the last presented frame time to find a stalled video (#3027)",
+  ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",
     "no network: video metrics",
@@ -430,10 +442,6 @@ const ALLOWED = {
   "hooks/list-item-focus.ts::loop(attempt)": [
     "local-ui",
     "retries focusing a list row after render",
-  ],
-  "lib/offline/core/use-offline-body-sync-running.ts::loop(tick)": [
-    "no-network",
-    "reads the local body sync progress",
   ],
   "lib/rtc/session/mesh-poll-loop.ts::loop(schedule)": [
     "mailbox",

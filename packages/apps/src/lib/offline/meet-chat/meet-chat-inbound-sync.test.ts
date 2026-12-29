@@ -108,9 +108,9 @@ describe("meet-chat REST inbound sync", () => {
       wireMessage("01A0000000CCCCCCCCCCCCCCCC", "three"),
     ];
     vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) => {
-      if (!opts?.before) return { list: newer, hasMore: true };
-      expect(opts.before).toBe("01A0000000BBBBBBBBBBBBBBBB");
-      return { list: older, hasMore: false };
+      if (!opts?.cursor) return { list: newer, nextCursor: "01A0000000BBBBBBBBBBBBBBBB" };
+      expect(opts.cursor).toBe("01A0000000BBBBBBBBBBBBBBBB");
+      return { list: older, nextCursor: null };
     });
     vi.mocked(listChatMessageChanges).mockResolvedValue({
       oldState: "",
@@ -148,6 +148,7 @@ describe("meet-chat REST inbound sync", () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
 
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-1",
       created: [],
@@ -168,7 +169,7 @@ describe("meet-chat REST inbound sync", () => {
     });
     vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) => {
       expect(opts?.since).toBe("01A0000000AAAAAAAAAAAAAAAA");
-      return { list: [wireMessage("01A0000000DDDDDDDDDDDDDDDD", "new msg")], hasMore: false };
+      return { list: [wireMessage("01A0000000DDDDDDDDDDDDDDDD", "new msg")], nextCursor: null };
     });
 
     const result = await syncMeetChatInboundFromRest(username);
@@ -186,6 +187,7 @@ describe("meet-chat REST inbound sync", () => {
   it("hands over the channel list before any channel's history is read (#2824)", async () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-1",
       created: ["chat-new"],
@@ -196,7 +198,7 @@ describe("meet-chat REST inbound sync", () => {
     const order: string[] = [];
     vi.mocked(listChatMessages).mockImplementation(async () => {
       order.push("history");
-      return { list: [], hasMore: false };
+      return { list: [], nextCursor: null };
     });
     vi.mocked(listChatMessageChanges).mockImplementation(async () => {
       order.push("history");
@@ -250,6 +252,7 @@ describe("meet-chat REST inbound sync", () => {
     try {
       await upsertChatChannelInCache(username, wireChannel("chat-slow"));
       vi.mocked(listChatChannelChanges).mockResolvedValue({
+        hasMoreChanges: false,
         oldState: "",
         newState: "ch-state-1",
         created: [],
@@ -260,7 +263,7 @@ describe("meet-chat REST inbound sync", () => {
       let release: () => void = () => {};
       vi.mocked(listChatMessages).mockImplementation(async (channelId) => {
         if (channelId === "chat-slow") await new Promise<void>((resolve) => (release = resolve));
-        return { list: [], hasMore: false };
+        return { list: [], nextCursor: null };
       });
       vi.mocked(listChatMessageChanges).mockResolvedValue({
         oldState: "",
@@ -290,7 +293,7 @@ describe("meet-chat REST inbound sync", () => {
       const calls: string[] = [];
       vi.mocked(listChatMessages).mockImplementation(async (channelId) => {
         calls.push(`list ${channelId}`);
-        return { list: [], hasMore: false };
+        return { list: [], nextCursor: null };
       });
       vi.mocked(listChatMessageChanges).mockImplementation(async (channelId, _since, opts) => {
         calls.push(`changes ${channelId}${opts?.foreground ? " foreground" : ""}`);
@@ -350,6 +353,7 @@ describe("meet-chat REST inbound sync", () => {
     it("orders the first REST sync the same way and shows each channel as it lands", async () => {
       await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
       vi.mocked(listChatChannelChanges).mockResolvedValue({
+        hasMoreChanges: false,
         oldState: "ch-state-0",
         newState: "ch-state-1",
         created: ["chat-a", "chat-b"],
@@ -384,6 +388,7 @@ describe("meet-chat REST inbound sync", () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
 
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-0",
       created: [],
@@ -402,7 +407,7 @@ describe("meet-chat REST inbound sync", () => {
       ...wireMessage("01A0000000EEEEEEEEEEEEEEEE", "edited body"),
       editedAt: new Date().toISOString(),
     };
-    vi.mocked(listChatMessages).mockResolvedValue({ list: [edited], hasMore: false });
+    vi.mocked(listChatMessages).mockResolvedValue({ list: [edited], nextCursor: null });
 
     const result = await syncMeetChatInboundFromRest(username);
 
@@ -423,6 +428,7 @@ describe("meet-chat REST inbound sync", () => {
 
   function noChannelChanges() {
     vi.mocked(listChatChannelChanges).mockResolvedValue({
+      hasMoreChanges: false,
       oldState: "ch-state-0",
       newState: "ch-state-0",
       created: [],
@@ -454,7 +460,7 @@ describe("meet-chat REST inbound sync", () => {
     });
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage("01A0000000DDDDDDDDDDDDDDDD", "from b", "chat-b")],
-      hasMore: false,
+      nextCursor: null,
     });
 
     await expect(syncMeetChatInboundFromRest(username)).rejects.toThrow("server error");
@@ -473,8 +479,11 @@ describe("meet-chat REST inbound sync", () => {
       messageChanges("chat-general", { created: ["01A0000000BBBBBBBBBBBBBBBB"] }),
     );
     vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) => {
-      if (opts?.since) return { list: [], hasMore: false };
-      return { list: [wireMessage("01A0000000BBBBBBBBBBBBBBBB", "sent offline")], hasMore: false };
+      if (opts?.since) return { list: [], nextCursor: null };
+      return {
+        list: [wireMessage("01A0000000BBBBBBBBBBBBBBBB", "sent offline")],
+        nextCursor: null,
+      };
     });
 
     await syncMeetChatInboundFromRest(username);
@@ -518,7 +527,7 @@ describe("meet-chat REST inbound sync", () => {
     );
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(id, "server copy")],
-      hasMore: false,
+      nextCursor: null,
     });
 
     await syncMeetChatInboundFromRest(username);
@@ -542,7 +551,7 @@ describe("meet-chat REST inbound sync", () => {
     );
     vi.mocked(listChatMessages).mockResolvedValue({
       list: [wireMessage(id, "server copy")],
-      hasMore: false,
+      nextCursor: null,
     });
 
     await syncMeetChatInboundFromRest(username);

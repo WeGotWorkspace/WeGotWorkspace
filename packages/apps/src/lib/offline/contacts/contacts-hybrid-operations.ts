@@ -28,7 +28,7 @@ import {
 } from "@/lib/api/wgw/contacts";
 import { syncContactBooksAfterAddressBookChanges } from "@/lib/api/wgw/contacts-sync";
 import { countPendingContacts } from "@/lib/jmap-client";
-import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isServerUnreachableError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { applyContactPatch } from "@/lib/offline/contacts/contacts-patch-merge";
 import type { ContactsAppBootstrap } from "@/lib/api/mock/contacts-bootstrap";
 import {
@@ -80,7 +80,7 @@ function concurrencyToken(card: ContactCard, opts?: ContactsMutationOpts): strin
 function rethrowUnlessOfflineQueue(error: unknown, opts?: ContactsMutationOpts): void {
   if (opts?.signal?.aborted) throw error;
   if (error instanceof DOMException && error.name === "AbortError") throw error;
-  if (!isFetchNetworkError(error)) throw error;
+  if (!isServerUnreachableError(error)) throw error;
 }
 
 const syncRunnerRegistry = new ConnectivitySyncRunnerRegistry<OutboxFlushResult>(CONTACTS_DOMAIN);
@@ -137,7 +137,7 @@ export function completeContactCard(
       notifyContactsCacheChanged(username);
       return card;
     } catch (error) {
-      if (isFetchNetworkError(error)) throw new ContactDetailsNotDownloadedError();
+      if (isServerUnreachableError(error)) throw new ContactDetailsNotDownloadedError();
       throw error;
     }
   })().finally(() => completions.delete(key));
@@ -161,7 +161,7 @@ async function resolveCachedCard(
   try {
     return await getCard(cardId, opts);
   } catch (error) {
-    if (isFetchNetworkError(error)) return fromCache;
+    if (isServerUnreachableError(error)) return fromCache;
     throw error;
   }
 }
@@ -694,7 +694,7 @@ export async function loadContactsBootstrapForBoot(
         return await finishContactsDownload(username, cached, reportProgress);
       } catch (error) {
         // Offline or a proxy error is expected here; anything else should leave a trace.
-        if (!isFetchNetworkError(error)) {
+        if (!isServerUnreachableError(error)) {
           console.warn("[contacts] resuming the first download failed", error);
         }
         return (await readContactsBootstrapFromCache(username)) ?? cached;

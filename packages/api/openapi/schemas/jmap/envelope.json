@@ -43,14 +43,21 @@
     }
   },
   "JmapProblemDetails": {
-    "type": "object",
     "description": "Request-level error as RFC 7807 problem details (RFC 8620 \u00a73.6.1).",
-    "required": ["type", "status", "detail"],
-    "properties": {
-      "type": { "type": "string" },
-      "status": { "type": "integer" },
-      "detail": { "type": "string" },
-      "limit": { "type": "string" }
-    }
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/ProblemDetails"
+      },
+      {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "limit": {
+            "type": "string",
+            "description": "The limit that was exceeded (urn:ietf:params:jmap:error:limit)."
+          }
+        }
+      }
+    ]
   }
 }

@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MEET_NO_TURN_ADMIN_HINT } from "@/meet-core/src/meet-relay-copy";
-import { presentMeetRelayOutcome } from "@/meet-core/src/meet-relay-present";
+import {
+  applyMeetRelayPresentation,
+  presentMeetRelayOutcome,
+} from "@/meet-core/src/meet-relay-present";
 
 const unavailable = "relay_unavailable" as const;
 
@@ -59,5 +62,24 @@ describe("presentMeetRelayOutcome", () => {
     expect(
       presentMeetRelayOutcome({ selfId: null, remoteId: "ada", name: "Ada", outcome: unavailable }),
     ).toEqual({ toast: null, tile: null });
+  });
+});
+
+describe("applyMeetRelayPresentation", () => {
+  it("warns with the toast and adds the tile line for one peer", () => {
+    const toast = { show: vi.fn() };
+    let tiles: Record<string, string> = { a: "old" };
+    const setTiles = (update: (current: Record<string, string>) => Record<string, string>) => {
+      tiles = update(tiles);
+    };
+    applyMeetRelayPresentation({ toast: "net", tile: null }, toast, setTiles);
+    expect(toast.show).toHaveBeenCalledWith("net", { severity: "warning" });
+    applyMeetRelayPresentation(
+      { toast: null, tile: { peerId: "b", message: "hi" } },
+      toast,
+      setTiles,
+    );
+    expect(tiles).toEqual({ a: "old", b: "hi" });
+    expect(toast.show).toHaveBeenCalledTimes(1);
   });
 });

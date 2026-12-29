@@ -18,7 +18,8 @@ use InvalidArgumentException;
  * write landed in between, the fresh weeks are returned but not stored, so a
  * mid-read write is never cached as free. The owner's include and detail
  * choices and the excluded event apply after the read, so they show on the
- * next call without waiting for the cache to expire.
+ * next call without waiting for the cache to expire. The cached copy keeps
+ * titles and locations only for calendars that show details (#3038).
  *
  * Who may ask is the caller's concern (Team rule, switch, disabled users).
  */
@@ -80,7 +81,9 @@ final class AvailabilityCalculator
     {
         $startedAt = hrtime(true);
         $sources = $this->collections->availabilitySourceInstances($owner);
-        $fingerprint = $this->cache->fingerprint(self::flatten($sources));
+        $prefs = $this->settings->prefs($owner);
+        $detailCalendars = AvailabilityWeekCache::detailCalendars($sources['personal'], $prefs);
+        $fingerprint = $this->cache->fingerprint(self::flatten($sources), $detailCalendars);
         $weeks = [];
         $fresh = [];
         $objects = 0;
@@ -94,15 +97,15 @@ final class AvailabilityCalculator
             }
             $weeks[$weekStart] = $entry;
         }
-        if ($fresh !== [] && $this->currentFingerprint($owner) === $fingerprint) {
+        if ($fresh !== [] && $this->currentFingerprint($owner, $detailCalendars) === $fingerprint) {
             foreach ($fresh as $weekStart => $entry) {
-                $this->cache->put($owner, $weekStart, $fingerprint, $entry);
+                $this->cache->put($owner, $weekStart, $fingerprint, AvailabilityWeekCache::withoutHiddenDetails($entry, $detailCalendars));
             }
         }
 
         $result = $this->filter->apply(
             $weeks,
-            $this->settings->prefs($owner),
+            $prefs,
             $excludeUid === null ? null : $this->cache->uidHmac($excludeUid),
             $timeOnly,
         );
@@ -131,9 +134,12 @@ final class AvailabilityCalculator
         }
     }
 
-    private function currentFingerprint(string $owner): string
+    /**
+     * @param  list<int>  $detailCalendars
+     */
+    private function currentFingerprint(string $owner, array $detailCalendars): string
     {
-        return $this->cache->fingerprint(self::flatten($this->collections->availabilitySourceInstances($owner)));
+        return $this->cache->fingerprint(self::flatten($this->collections->availabilitySourceInstances($owner)), $detailCalendars);
     }
 
     /**

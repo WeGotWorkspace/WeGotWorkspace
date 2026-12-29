@@ -9,6 +9,7 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Auth\BearerAuthenticationService;
 use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\ProtocolCredentials;
 use App\Services\Auth\SabreCredentialValidator;
 use Illuminate\Http\Request;
@@ -65,7 +66,8 @@ final class MeetRequestAuth
 
         [$user, $password] = explode(':', $decoded, 2);
         $typed = strtolower(trim($user));
-        if ($typed === '') {
+        // Protocol sign-in off (#3049): refused without counting, so no client is throttled for it.
+        if ($typed === '' || app(SecurityPolicy::class)->protocolOff()) {
             return null;
         }
 

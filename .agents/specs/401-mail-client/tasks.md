@@ -19,6 +19,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `mail-jmap-write` | builder | api | `packages/api/app/Services/Jmap/`, `packages/api/app/Services/Mail/` | `cd packages/api && php scripts/done-gate.php` |
 | `mail-fetch-doorbell` | builder | api, live-source | `packages/api/app/Console/`, `packages/apps/src/lib/live/` | `cd packages/api && php scripts/done-gate.php`; traffic harness |
 | `mail-offline` | builder | workspace | `packages/apps/src/lib/offline/mail/`, `packages/apps/src/lib/offline/core/storage-policy.ts`, `packages/apps/src/lib/jmap-client/mail/` | `pnpm --dir packages/apps exec vitest run src/lib/offline src/lib/jmap-client/mail` |
+| `mail-later` | builder | api, workspace | `packages/api/app/Services/Mail/Later/`, `packages/apps/src/lib/api/wgw/mail-jmap-source.ts` | `cd packages/api && WGW_TEST_IMAP_REQUIRED=1 php vendor/bin/phpunit tests/Feature/Mail/MailSnoozeAndSendLaterContractTest.php` |
 | `mail-ui-port` | builder | apps-ui, storybook | `packages/apps/src/mail-core/`, `packages/apps/src/lib/api/mock/mail-*.ts` | `pnpm test:apps-done-gate` |
 | `mail-app-wiring` | builder | workspace, apps-ui | `packages/apps/src/mail-core/`, `packages/apps/src/settings-core/`, `packages/apps/src/wegotworkspace/` | `pnpm test:apps-done-gate`; Playwright in the real app |
 | `mail-verify` | verifier | testing | all of the above | [done-checklist](../../skills/developer/done-checklist.md) |

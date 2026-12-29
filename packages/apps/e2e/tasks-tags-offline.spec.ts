@@ -5,9 +5,9 @@
 // connection back. The server ends up with the tag, and tab B (same account, its own
 // browser cache, never reloaded) lists it in its sidebar and finds the task under it.
 // Tab A then renames the tag and presses Undo: the server and both tabs keep the old tag.
+import { readTask } from "./helpers/tasks-jmap";
 import { expect, test } from "./helpers/live-test";
 import {
-  api,
   cleanUpCase,
   createList,
   createTask,
@@ -29,7 +29,7 @@ function caseId(): string {
 }
 
 async function serverCategories(taskId: string): Promise<string[]> {
-  const res = await api(OWNER, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
+  const res = await readTask(taskId);
   return [...((res.json as { categories?: string[] }).categories ?? [])].sort();
 }
 
@@ -68,13 +68,17 @@ test("a tag added while the write is held survives a reload, lands, and reaches 
     const a = await openTasksTab(contextA, "A", events);
     const b = await openTasksTab(contextB, "B", events);
 
-    // Tab A: the task's writes fail at the network, so the tag stays queued.
-    const held = /\/api\/v1\/tasks\/items\/[^/?]+$/;
-    // The app tunnels PATCH through POST (`X-HTTP-Method-Override`).
+    // Tab A: the task's writes (a JMAP `Task/set` update of it) fail at the network,
+    // so the tag stays queued.
+    const held = "**/api/v1/jmap";
     await contextA.route(held, async (route) => {
-      const request = route.request();
-      const sent = (await request.headerValue("x-http-method-override")) ?? request.method();
-      if (sent === "PATCH") await route.abort("internetdisconnected");
+      const sent = JSON.parse(route.request().postData() ?? "{}") as {
+        methodCalls?: [string, { update?: Record<string, unknown> }, string][];
+      };
+      const updates = (sent.methodCalls ?? []).some(
+        ([name, args]) => name === "Task/set" && task.id in (args.update ?? {}),
+      );
+      if (updates) await route.abort("internetdisconnected");
       else await route.fallback();
     });
     const detail = await openTask(a, listId, title);

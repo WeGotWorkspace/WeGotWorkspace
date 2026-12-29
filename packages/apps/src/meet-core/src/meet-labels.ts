@@ -27,6 +27,8 @@ export const meetLabels = {
   microphoneLabel: "Microphone",
   speakerLabel: "Speaker",
   cameraOff: "Camera is off",
+  cameraStopped: "Your camera stopped",
+  restartCamera: "Restart camera",
   speakToTest: "Speak to test",
   joinMeeting: "Join meeting",
   askToJoin: "Ask to join",

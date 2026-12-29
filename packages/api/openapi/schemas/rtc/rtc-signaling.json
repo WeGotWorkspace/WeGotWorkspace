@@ -1,19 +1,39 @@
 {
   "RtcNetClass": {
-    "type": "string",
-    "enum": ["open", "symmetric", "udp-blocked", "unknown"],
+    "anyOf": [
+      {
+        "type": "string",
+        "enum": ["open", "symmetric", "udp_blocked", "unknown"]
+      },
+      {
+        "type": "string",
+        "enum": ["udp-blocked"],
+        "deprecated": true,
+        "description": "Name from before #3144. Accepted, and what rosters show, until the removal release."
+      }
+    ],
     "description": "Network class the peer measured for itself before joining."
   },
   "RtcPeerCapability": {
-    "type": "string",
-    "enum": [
-      "bin",
-      "ice-batch",
-      "ticket",
-      "meet-dc",
-      "yjs-http",
-      "relay-jit",
-      "since-ack"
+    "anyOf": [
+      {
+        "type": "string",
+        "enum": [
+          "bin",
+          "ice_batch",
+          "ticket",
+          "meet_dc",
+          "yjs_http",
+          "relay_jit",
+          "since_ack"
+        ]
+      },
+      {
+        "type": "string",
+        "enum": ["ice-batch", "meet-dc", "yjs-http", "relay-jit", "since-ack"],
+        "deprecated": true,
+        "description": "Names from before #3144. Accepted, and listed on rosters next to the new name, until the removal release."
+      }
     ],
     "description": "Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters."
   },
@@ -198,8 +218,7 @@
         }
       },
       "sessionKey": {
-        "type": "string",
-        "nullable": true,
+        "type": ["string", "null"],
         "pattern": "^[a-f0-9]{64}$",
         "description": "Server-issued guest session key for meeting rooms. 64 hex characters: 16 random bytes plus the leading HMAC-SHA256 under APP_KEY. Null for an authenticated member."
       },
@@ -232,25 +251,35 @@
         "type": "string"
       },
       "type": {
-        "type": "string",
-        "enum": [
-          "offer",
-          "answer",
-          "ice",
-          "bye",
-          "chat",
-          "yjs",
-          "yjs-sv",
-          "relay-hint"
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "offer",
+              "answer",
+              "ice",
+              "bye",
+              "chat",
+              "yjs",
+              "yjs_sv",
+              "relay_hint"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": ["yjs-sv", "relay-hint"],
+            "deprecated": true,
+            "description": "Names from before #3144. Mailboxes still deliver these until the removal release."
+          }
         ],
-        "description": "`relay-hint` is server-inserted only: a client that sends it is answered with `bad_type`."
+        "description": "`relay_hint` is server-inserted only: a client that sends it is answered with `bad_type`."
       },
       "payload": {}
     }
   },
   "RtcPollResponse": {
     "type": "object",
-    "required": ["peers", "messages", "rosterSig"],
+    "required": ["peers", "messages", "rosterSig", "hasMoreChanges"],
     "properties": {
       "peers": {
         "type": "array",
@@ -268,18 +297,15 @@
         "type": "string",
         "description": "Roster signature to echo as `?sig=` on the next poll."
       },
+      "hasMoreChanges": {
+        "type": "boolean",
+        "description": "True when the mailbox holds more messages than this answer carries; poll again at once. A poll hands over the whole mailbox, so this is false today."
+      },
       "ticket": {
         "type": "string",
         "description": "Signed collaboration ticket, refreshed on every poll."
       }
     }
-  },
-  "RtcSendEventResponse": {
-    "description": "The send was queued. The same object carries the sender's pending mailbox so the client can apply it without waiting for the next poll.",
-    "allOf": [
-      { "$ref": "#/components/schemas/OkResponse" },
-      { "$ref": "#/components/schemas/RtcPollResponse" }
-    ]
   },
   "RtcSendEventRequest": {
     "type": "object",
@@ -297,8 +323,18 @@
         "type": "string"
       },
       "type": {
-        "type": "string",
-        "enum": ["offer", "answer", "ice", "bye", "yjs", "yjs-sv"]
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": ["offer", "answer", "ice", "bye", "yjs", "yjs_sv"]
+          },
+          {
+            "type": "string",
+            "enum": ["yjs-sv"],
+            "deprecated": true,
+            "description": "Name from before #3144. Accepted until the removal release."
+          }
+        ]
       },
       "payload": {}
     }

@@ -39,14 +39,14 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $host = $this->authenticatedHost(caps: self::SINCE_ACK);
         $guest = $this->guestJoin('knock-peer', self::KNOCK_PREFIX.'Visitor', caps: self::SINCE_ACK);
 
-        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertOk();
+        $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])->assertNoContent();
         // Admitted: dropping the knock prefix opens the media path again.
         $this->guestJoin('knock-peer', 'Visitor', $guest['sessionKey'], self::SINCE_ACK);
         $this->sendAs($host, 'host-peer', 'knock-peer', 'offer');
         $this->withBearer($host)->postJson($this->meetRoomPath('/messages'), [
             'from' => 'host-peer',
             'text' => 'starting now',
-        ])->assertOk();
+        ])->assertNoContent();
         $this->withoutBearer();
 
         // The response that carried all three never arrives, so the cursor stays at 0.
@@ -70,14 +70,35 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->messages($drained));
     }
 
+    /** #3144: one browser on the old build, one on the new, both on the acked mailbox. */
+    public function test_old_and_new_cap_names_in_one_call_both_poll_with_a_cursor(): void
+    {
+        $host = $this->authenticatedHost(caps: ['since-ack', 'ice-batch', 'relay-jit', 'meet-dc']);
+        $guest = $this->guestJoin('guest-peer', 'Visitor', caps: ['since_ack', 'ice_batch', 'relay_jit', 'meet_dc']);
+
+        $this->sendAs($host, 'host-peer', 'guest-peer', 'offer');
+        $this->withoutBearer();
+
+        $lost = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
+        $this->assertSame(['offer'], array_column($lost, 'type'));
+        $retry = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
+        $this->assertSame(['offer'], array_column($retry, 'type'));
+        $this->assertSame([], $this->messages($this->poll('guest-peer', $guest['sessionKey'], since: $retry[0]['id'])));
+
+        $peers = $this->poll('guest-peer', $guest['sessionKey'])->json('peers');
+        $this->assertSame(
+            ['since_ack', 'since-ack', 'ice_batch', 'ice-batch', 'relay_jit', 'relay-jit', 'meet_dc', 'meet-dc'],
+            $peers[0]['caps'],
+        );
+    }
+
     public function test_lobby_guest_receives_its_admit_exactly_once(): void
     {
         $host = $this->authenticatedHost(caps: self::SINCE_ACK);
         $guest = $this->guestJoin('knock-peer', self::KNOCK_PREFIX.'Visitor', caps: self::SINCE_ACK);
 
         $this->controlAs($host, ['kind' => 'admit', 'peerId' => 'knock-peer'])
-            ->assertOk()
-            ->assertJson(['delivered' => 1]);
+            ->assertNoContent();
 
         // A waiting guest polls with `since` too, so a lost response does not strand it.
         $first = $this->messages($this->poll('knock-peer', $guest['sessionKey']));
@@ -105,7 +126,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
                 'from' => 'host-peer',
                 'text' => $text,
                 'sessionKey' => $host['sessionKey'],
-            ])->assertOk();
+            ])->assertNoContent();
         }
 
         $first = $this->messages($this->poll('guest-peer', $guest['sessionKey']));
@@ -118,7 +139,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
             'from' => 'host-peer',
             'text' => 'three',
             'sessionKey' => $host['sessionKey'],
-        ])->assertOk();
+        ])->assertNoContent();
 
         $next = $this->messages($this->poll('guest-peer', $guest['sessionKey'], since: $cursor));
         $this->assertSame(['three'], array_column(array_column($next, 'payload'), 'text'));
@@ -134,7 +155,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
             'from' => 'host-peer',
             'text' => 'hello room',
             'sessionKey' => $host['sessionKey'],
-        ])->assertOk()->assertJson(['delivered' => 2]);
+        ])->assertNoContent();
 
         // The old client is drained on read and gets no row id to ack with.
         $oldFirst = $this->messages($this->poll('old-peer', $old['sessionKey']));
