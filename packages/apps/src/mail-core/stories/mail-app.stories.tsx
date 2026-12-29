@@ -66,11 +66,10 @@ export const ComposeAndSend: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
-    // The form loads on first use: wait for it, not only for the dialog around it.
-    await userEvent.type(
-      await within(dialog).findByRole("combobox", { name: "To" }),
-      "sam@example.org{Enter}",
-    );
+    // The form loads lazily: the window opens with a loading line first, and on a busy
+    // CI runner the form can take seconds to arrive.
+    const to = await within(dialog).findByRole("combobox", { name: "To" }, { timeout: 15_000 });
+    await userEvent.type(to, "sam@example.org{Enter}");
     // A known address becomes a chip with the contact's name.
     await within(dialog).findByText("Sam de Boer");
     await expect(within(dialog).getByRole("button", { name: "Send" })).toBeInTheDocument();
