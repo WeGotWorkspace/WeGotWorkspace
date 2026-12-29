@@ -17,11 +17,7 @@ import type {
   WgwSettingsUserProfile,
 } from "@/lib/api/wgw/types";
 import type { SettingsUIData, SettingsMcpGrant } from "@/lib/models/settings-types";
-import {
-  listAccountSecurity,
-  setAccountSecurity,
-  setErrorStatus,
-} from "@/lib/api/wgw/account-security-jmap";
+import { destroyAccountSecurity, listAccountSecurity } from "@/lib/api/wgw/account-security-jmap";
 
 function toUser(raw: WgwSettingsUserProfile): SettingsUIData["user"] {
   return {
@@ -127,13 +123,5 @@ export async function revokeSettingsMcpGrant(
   clientId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  const answer = await setAccountSecurity("McpGrant", { destroy: [clientId] }, opts);
-  const refused = answer.notDestroyed[clientId];
-  if (refused && refused.type !== "notFound") {
-    throw new WgwRequestError(
-      `McpGrant/set destroy ${clientId} failed: ${refused.type}`,
-      setErrorStatus(refused),
-      refused.type,
-    );
-  }
+  await destroyAccountSecurity("McpGrant", clientId, opts);
 }

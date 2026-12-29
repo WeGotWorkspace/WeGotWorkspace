@@ -11,8 +11,8 @@ use App\Services\Jmap\Methods\JmapMethodInterface;
 
 /**
  * `Foo/changes` of an account-security type (#3229): the diff between the
- * stored map of `sinceState` and the records now. The lists are small (at
- * most 50 app passwords), so everything comes in one answer.
+ * stored map of `sinceState` and the records now. `maxChanges` caps the
+ * answer; the rest comes with `hasMoreChanges` from an intermediate state.
  */
 abstract class AccountSecurityChangesMethod implements JmapMethodInterface
 {
@@ -37,7 +37,8 @@ abstract class AccountSecurityChangesMethod implements JmapMethodInterface
     {
         $since = $this->sinceState($args);
         $records = $this->type->records($username, false);
-        $changes = $this->states->changesSince($this->type, $username, $since, $records);
+        $maxChanges = $args['maxChanges'] ?? null;
+        $changes = $this->states->changesSince($this->type, $username, $since, $records, is_int($maxChanges) ? $maxChanges : null);
         if ($changes === null) {
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
@@ -45,9 +46,11 @@ abstract class AccountSecurityChangesMethod implements JmapMethodInterface
         return [
             'accountId' => $username,
             'oldState' => $since,
-            'newState' => $this->states->handOut($this->type, $username, $records),
-            'hasMoreChanges' => false,
-            ...$changes,
+            'newState' => $changes['newState'],
+            'hasMoreChanges' => $changes['hasMoreChanges'],
+            'created' => $changes['created'],
+            'updated' => $changes['updated'],
+            'destroyed' => $changes['destroyed'],
         ];
     }
 }

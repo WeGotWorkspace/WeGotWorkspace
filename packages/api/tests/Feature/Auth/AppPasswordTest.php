@@ -288,6 +288,42 @@ final class AppPasswordTest extends WgwDatabaseTestCase
         $this->assertSame('stateMismatch', $this->securityCallError($token, 'AppPassword/set', ['accountId' => 'bob', 'ifInState' => $set['newState'], 'destroy' => [$id]]));
     }
 
+    public function test_changes_honours_max_changes_through_an_intermediate_state(): void
+    {
+        $token = $this->issueBearerTokenFor('bob');
+        $empty = $this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state'];
+        foreach (['A', 'B', 'C'] as $name) {
+            $this->createAppPassword('bob', $name);
+        }
+
+        $seen = [];
+        $since = $empty;
+        $pages = 0;
+        do {
+            $page = $this->securityCall($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => $since, 'maxChanges' => 2]);
+            $this->assertLessThanOrEqual(2, count($page['created']) + count($page['updated']) + count($page['destroyed']));
+            $seen = [...$seen, ...$page['created']];
+            $since = $page['newState'];
+            $pages++;
+        } while ($page['hasMoreChanges'] && $pages < 5);
+
+        $this->assertSame(2, $pages);
+        $this->assertEqualsCanonicalizing(array_column($this->securityList($token, 'AppPassword'), 'id'), $seen);
+        $this->assertSame($this->securityCall($token, 'AppPassword/get', ['accountId' => 'bob', 'ids' => null])['state'], $since);
+        $this->assertSame('invalidArguments', $this->securityCallError($token, 'AppPassword/changes', ['accountId' => 'bob', 'sinceState' => $empty, 'maxChanges' => 0]));
+    }
+
+    public function test_a_destroy_list_that_is_not_ids_is_refused(): void
+    {
+        $token = $this->issueBearerTokenFor('bob');
+        $this->createAppPassword('bob', 'Phone');
+
+        foreach ([[''], [7], [null]] as $destroy) {
+            $this->assertSame('invalidArguments', $this->securityCallError($token, 'AppPassword/set', ['accountId' => 'bob', 'destroy' => $destroy]));
+        }
+        $this->assertCount(1, $this->securityList($token, 'AppPassword'));
+    }
+
     public function test_query_pages_with_position_limit_and_total(): void
     {
         foreach (['A', 'B', 'C'] as $name) {

@@ -40,7 +40,17 @@ final class AccountSecurityStates
      */
     public function handOut(AccountSecurityType $type, string $username, array $records): string
     {
-        $objects = $this->objectDigests($type, $records);
+        return $this->store($type, $username, $this->objectDigests($type, $records));
+    }
+
+    /**
+     * Stores an id → digest map as a state and returns it.
+     *
+     * @param  array<string, string>  $objects
+     */
+    private function store(AccountSecurityType $type, string $username, array $objects): string
+    {
+        ksort($objects, SORT_STRING);
         $state = $this->digestOfMap($objects);
         $now = time();
         AccountSecurityState::query()->upsert(
@@ -64,14 +74,22 @@ final class AccountSecurityStates
     }
 
     /**
-     * What changed between a stored state and these records, or null when the
-     * old state is unknown.
+     * What changed between a stored state and these records, and the new state,
+     * or null when the old state is unknown. With `$maxChanges`, at most that
+     * many ids come back (created, then updated, then destroyed): the new state
+     * is then an intermediate one that covers exactly those, and
+     * `hasMoreChanges` is true (RFC 8620 §5.2).
      *
      * @param  list<array<string, mixed>>  $records
-     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>}|null
+     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>, newState: string, hasMoreChanges: bool}|null
      */
-    public function changesSince(AccountSecurityType $type, string $username, string $sinceState, array $records): ?array
-    {
+    public function changesSince(
+        AccountSecurityType $type,
+        string $username,
+        string $sinceState,
+        array $records,
+        ?int $maxChanges = null,
+    ): ?array {
         $row = AccountSecurityState::query()
             ->where('username', $username)
             ->where('type', $type->name())
@@ -97,7 +115,34 @@ final class AccountSecurityStates
         }
         $destroyed = array_map(strval(...), array_keys(array_diff_key($old, $new)));
 
-        return ['created' => $created, 'updated' => $updated, 'destroyed' => $destroyed];
+        if ($maxChanges === null || count($created) + count($updated) + count($destroyed) <= $maxChanges) {
+            return [
+                'created' => $created,
+                'updated' => $updated,
+                'destroyed' => $destroyed,
+                'newState' => $this->store($type, $username, $new),
+                'hasMoreChanges' => false,
+            ];
+        }
+
+        $created = array_slice($created, 0, $maxChanges);
+        $updated = array_slice($updated, 0, $maxChanges - count($created));
+        $destroyed = array_slice($destroyed, 0, $maxChanges - count($created) - count($updated));
+        $between = $old;
+        foreach ([...$created, ...$updated] as $id) {
+            $between[$id] = $new[$id];
+        }
+        foreach ($destroyed as $id) {
+            unset($between[$id]);
+        }
+
+        return [
+            'created' => $created,
+            'updated' => $updated,
+            'destroyed' => $destroyed,
+            'newState' => $this->store($type, $username, $between),
+            'hasMoreChanges' => true,
+        ];
     }
 
     /**

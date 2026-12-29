@@ -83,7 +83,7 @@ export class JmapClient {
       !hasAccountSecurity
     ) {
       throw new JmapRequestError(
-        `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, or ${TASKS_CAPABILITY}`,
+        `Server does not advertise ${CALENDARS_CAPABILITY}, ${CONTACTS_CAPABILITY}, ${NOTES_CAPABILITY}, ${FILENODE_CAPABILITY}, ${TASKS_CAPABILITY}, or ${ACCOUNT_SECURITY_CAPABILITY}`,
       );
     }
     this.#session = session;

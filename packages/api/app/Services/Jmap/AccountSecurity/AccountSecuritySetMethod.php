@@ -6,6 +6,7 @@ namespace App\Services\Jmap\AccountSecurity;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\JmapSetErrors;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 use App\Services\Jmap\Methods\JmapMethodInterface;
@@ -70,6 +71,11 @@ abstract class AccountSecuritySetMethod implements JmapMethodInterface
         $oldState = $this->states->handOut($this->type, $username, $this->type->records($username, false));
         $this->guardIfInState($args, $oldState);
         [$create, $update, $destroy] = $this->setOperations($args);
+        foreach ($destroy as $id) {
+            if (! is_string($id) || $id === '') {
+                throw new JmapMethodException('invalidArguments', 'destroy is a list of ids.');
+            }
+        }
 
         $created = [];
         $notCreated = [];
@@ -103,9 +109,6 @@ abstract class AccountSecuritySetMethod implements JmapMethodInterface
         $destroyed = [];
         $notDestroyed = [];
         foreach ($destroy as $id) {
-            if (! is_string($id) || $id === '') {
-                continue;
-            }
             if ($this->destroy($username, $id)) {
                 $destroyed[] = $id;
             } else {

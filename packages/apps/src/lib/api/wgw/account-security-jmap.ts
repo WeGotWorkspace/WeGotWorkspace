@@ -99,42 +99,55 @@ async function call<T>(
 }
 
 /**
- * The caller's records of one type, newest first: one `query` for a page and its
- * `get` in the same request (#3134 paging: `position`/`limit` in, `total` out).
- * The lists are small (at most 50 app passwords), so one page of 100 holds them.
+ * The caller's records of one type, newest first, one page per request: a
+ * `query` for the page and its `get` in the same request (#3134 paging:
+ * `position`/`limit` in, `total` out). Pages follow until `total` is reached;
+ * the lists are small, so this is one request almost always.
  */
 export async function listAccountSecurity<T>(
   type: AccountSecurityType,
   opts?: { signal?: AbortSignal; limit?: number },
 ): Promise<T[]> {
   const client = accountSecurityClient();
+  const limit = opts?.limit ?? 100;
   try {
     if (!client.isConnected) await client.connect();
     const accountId = client.primaryAccountId(ACCOUNT_SECURITY_CAPABILITY);
-    const response = await client.request(
-      [
-        [`${type}/query`, { accountId, position: 0, limit: opts?.limit ?? 100 }, "q"],
+    const rows: T[] = [];
+    // A hard stop, so a server that keeps answering a larger total cannot loop forever.
+    for (let page = 0; page < 50; page += 1) {
+      const response = await client.request(
         [
-          `${type}/get`,
-          { accountId, "#ids": { resultOf: "q", name: `${type}/query`, path: "/ids" } },
-          "g",
+          [`${type}/query`, { accountId, position: rows.length, limit }, "q"],
+          [
+            `${type}/get`,
+            { accountId, "#ids": { resultOf: "q", name: `${type}/query`, path: "/ids" } },
+            "g",
+          ],
         ],
-      ],
-      USING,
-      opts?.signal ? { signal: opts.signal } : undefined,
-    );
-    for (const [name, args, id] of response.methodResponses) {
-      if (name === "error") {
-        throw new JmapMethodError(
-          id === "q" ? `${type}/query` : `${type}/get`,
-          id,
-          args as { type: string; description?: string },
-        );
+        USING,
+        opts?.signal ? { signal: opts.signal } : undefined,
+      );
+      for (const [name, args, id] of response.methodResponses) {
+        if (name === "error") {
+          throw new JmapMethodError(
+            id === "q" ? `${type}/query` : `${type}/get`,
+            id,
+            args as { type: string; description?: string },
+          );
+        }
       }
+      const query = response.methodResponses.find(([, , id]) => id === "q")?.[1] as
+        { ids?: unknown[]; total?: number } | undefined;
+      const list = (
+        response.methodResponses.find(([, , id]) => id === "g")?.[1] as { list?: T[] } | undefined
+      )?.list;
+      const pageRows = Array.isArray(list) ? list : [];
+      rows.push(...pageRows);
+      const total = typeof query?.total === "number" ? query.total : rows.length;
+      if (pageRows.length === 0 || (query?.ids?.length ?? 0) === 0 || rows.length >= total) break;
     }
-    const get = response.methodResponses.find(([, , id]) => id === "g");
-    const list = (get?.[1] as { list?: T[] } | undefined)?.list;
-    return Array.isArray(list) ? list : [];
+    return rows;
   } catch (error) {
     throw asRequestError(error, `${type}/get`);
   }
@@ -153,6 +166,26 @@ export async function setAccountSecurity<T>(
     notCreated: answer.notCreated ?? {},
     notDestroyed: answer.notDestroyed ?? {},
   };
+}
+
+/**
+ * Revokes one record at once. Already gone (another tab, another device) is what the user
+ * asked for; any other refusal throws, as the REST route did.
+ */
+export async function destroyAccountSecurity(
+  type: AccountSecurityType,
+  id: string,
+  opts?: { signal?: AbortSignal },
+): Promise<void> {
+  const answer = await setAccountSecurity(type, { destroy: [id] }, opts);
+  const refused = answer.notDestroyed[id];
+  if (refused && refused.type !== "notFound") {
+    throw new WgwRequestError(
+      `${type}/set destroy ${id} failed: ${refused.type}`,
+      setErrorStatus(refused),
+      refused.code ?? refused.type,
+    );
+  }
 }
 
 /** The HTTP status the REST route answered for this SetError, so callers keep their checks. */

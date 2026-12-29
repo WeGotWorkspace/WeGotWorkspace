@@ -1,5 +1,6 @@
 import {
   type AccountSecuritySetError,
+  destroyAccountSecurity,
   listAccountSecurity,
   setAccountSecurity,
   setErrorStatus,
@@ -112,10 +113,7 @@ export function createWgwAppPasswordOperations(): AppPasswordOperations {
         answer.notCreated.new ?? { type: "serverFail", description: "No answer for the create." },
       );
     },
-    revoke: async (id) => {
-      // Already gone (another tab, another device) is what the user asked for.
-      await setAccountSecurity("AppPassword", { destroy: [id] });
-    },
+    revoke: (id) => destroyAccountSecurity("AppPassword", id),
   };
 }
 

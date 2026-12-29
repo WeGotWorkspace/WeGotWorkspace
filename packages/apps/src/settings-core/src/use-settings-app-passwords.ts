@@ -180,7 +180,8 @@ export function useSettingsAppPasswords(
     void load(false);
   }, [load]);
   useOnReconnect(() => void load(phase === "ready"));
-  // Another tab or device created or revoked one: re-read quietly (#3229).
+  // Another tab or device created or revoked one: re-read quietly (#3229). A failed read answers
+  // false, so the server rings again instead of leaving a revoked password on the list.
   useLivePull("AppPasswords", () => load(true), { enabled: phase === "ready" });
 
   const openCreate = () => {

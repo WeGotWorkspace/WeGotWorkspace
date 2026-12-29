@@ -42,6 +42,9 @@ abstract class AccountSecurityGetMethod implements JmapMethodInterface
         foreach ($records as $record) {
             $byId[(string) $record['id']] = $record;
         }
+        if ($ids === null) {
+            $this->guardGetAllBound($records);
+        }
         $wanted = $ids ?? array_keys($byId);
         $list = [];
         $notFound = [];

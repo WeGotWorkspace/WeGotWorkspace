@@ -10,7 +10,10 @@ vi.mock("@/lib/api/wgw/http", async () => {
   return { ...actual, wgwApiBaseUrl: () => "/api/v1", wgwFetch };
 });
 
-import { resetAccountSecurityJmapClientForTests } from "@/lib/api/wgw/account-security-jmap";
+import {
+  listAccountSecurity,
+  resetAccountSecurityJmapClientForTests,
+} from "@/lib/api/wgw/account-security-jmap";
 import { createWgwAppPasswordOperations } from "@/lib/api/wgw/app-passwords";
 import { listSettingsMcpGrants, revokeSettingsMcpGrant } from "@/lib/api/wgw/settings";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
@@ -71,6 +74,29 @@ describe("account security over JMAP (#3229)", () => {
     expect(get[1]["#ids"]).toEqual({ resultOf: query[2], name: "AppPassword/query", path: "/ids" });
   });
 
+  it("pages through a list longer than one page until total", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ id: `d${i}` }));
+    const requests: Invocation[][] = [];
+    // Each request answers one page: the query's ids and their get.
+    wgwFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/jmap/session") return json(session);
+      const { methodCalls } = JSON.parse(String(init?.body)) as { methodCalls: Invocation[] };
+      requests.push(methodCalls);
+      const position = Number(methodCalls[0]![1].position);
+      const ids = all.slice(position, position + 2);
+      return json({
+        methodResponses: [
+          ["Device/query", { ids: ids.map((d) => d.id), position, total: 5 }, "q"],
+          ["Device/get", { state: "d1", list: ids, notFound: [] }, "g"],
+        ],
+        sessionState: "s1",
+      });
+    });
+
+    await expect(listAccountSecurity("Device", { limit: 2 })).resolves.toEqual(all);
+    expect(requests.map((calls) => calls[0]![1].position)).toEqual([0, 2, 4]);
+  });
+
   it("creates an app password and hands back the secret from the create response", async () => {
     const requests = serve(() => ({
       newState: "a2",
@@ -108,6 +134,26 @@ describe("account security over JMAP (#3229)", () => {
 
     expect(requests[0]![0]![0]).toBe("AppPassword/set");
     expect(requests[0]![0]![1].destroy).toEqual(["7"]);
+  });
+
+  it("counts an app password that is already gone as revoked", async () => {
+    serve(() => ({ newState: "a3", notDestroyed: { "7": { type: "notFound" } } }));
+
+    await expect(createWgwAppPasswordOperations().revoke("7")).resolves.toBeUndefined();
+  });
+
+  it("throws when a revoke is refused for another reason", async () => {
+    serve(() => ({ notDestroyed: { abc: { type: "forbidden", code: "forbidden" } } }));
+
+    const app = await createWgwAppPasswordOperations()
+      .revoke("abc")
+      .catch((cause: unknown) => cause);
+    const grant = await revokeSettingsMcpGrant("abc").catch((cause: unknown) => cause);
+
+    for (const error of [app, grant]) {
+      expect(error).toBeInstanceOf(WgwRequestError);
+      expect(error).toMatchObject({ status: 403, code: "forbidden" });
+    }
   });
 
   it("lists and revokes AI assistant grants", async () => {
