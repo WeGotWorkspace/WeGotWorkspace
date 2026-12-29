@@ -95,6 +95,8 @@ export type TasksUILabels = {
   refreshList: string;
   emptyDetail: string;
   selectTask: string;
+  /** The open task's pane could not load (offline before it was cached). */
+  detailLoadFailed: string;
   /** The List / Board switch above the tasks. */
   viewSwitchLabel: string;
   viewList: string;
@@ -377,6 +379,7 @@ export const defaultTasksLabels: TasksUILabels = {
   refreshList: "Refresh",
   emptyDetail: "Select a task or create a new one.",
   selectTask: "Select a task",
+  detailLoadFailed: "Couldn't open this task. Check your connection and open it again.",
   viewSwitchLabel: "View",
   viewList: "List",
   viewBoard: "Board",
