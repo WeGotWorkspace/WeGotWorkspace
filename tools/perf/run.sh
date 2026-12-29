@@ -56,6 +56,7 @@ fi
 
 if [ -n "${PERF_IMAP_HOST:-}" ] && ! grep -q '^WGW_IMIP_ALLOW_PRIVATE_HOSTS=true' packages/api/.env; then
   # The test Dovecot listens on a private address; Mail refuses those unless this is set.
+  echo "perf: adding WGW_IMIP_ALLOW_PRIVATE_HOSTS=true to packages/api/.env (needed for the test Dovecot; remove it by hand if you do not want it)"
   echo "WGW_IMIP_ALLOW_PRIVATE_HOSTS=true" >>packages/api/.env
 fi
 

@@ -20,11 +20,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { measurementProblem, summarizeLhr } from "./lighthouse-summary.mjs";
-import { chromeOptions, selectPages } from "./pages.mjs";
-import { resetBudget } from "./ready-run.mjs";
+import { chromeOptions, repoRoot, resetBudget } from "./harness.mjs";
+import { selectPages } from "./pages.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, "../..");
 const BASE = process.env.PERF_BASE ?? "http://127.0.0.1:4180";
 const RUNS = Number(process.env.PERF_RUNS ?? 5);
 

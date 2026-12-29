@@ -163,6 +163,9 @@ unit-tested without a browser):
 - A page or view may carry a `margin` of its own in the baseline file (for a page whose runs are
   noisier than the rest); it replaces the file's margin for that page.
 - A page with good runs in half or fewer of its attempts fails: an error is not a fast page.
+- A page that has a floor or ceiling but no results at all is listed as "not measured". That
+  fails the check only when gating (a crashed runner is not a pass); a local run of a few pages
+  (`PERF_PAGES`) is not failed for the pages it skipped.
 - The step summary lists each page as "at target" or "below target (score, gap)".
 
 `node tools/perf/budget.mjs update <results> [<results> ...]` only tightens: floors go up to

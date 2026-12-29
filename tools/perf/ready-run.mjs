@@ -14,15 +14,14 @@
  * Env: PERF_BASE (app origin), PERF_RUNS (default 5), PERF_PAGES (comma list), PERF_CHROME
  * (Chromium binary; default Playwright's own), PERF_RENDERS=0 to skip the render pass.
  */
-import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromeOptions, selectPages } from "./pages.mjs";
+import { chromeOptions, repoRoot, resetBudget } from "./harness.mjs";
+import { selectPages } from "./pages.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, "../..");
 const { chromium } = createRequire(path.join(repoRoot, "packages/apps/package.json"))("playwright");
 const PROBE = readFileSync(path.join(here, "probe.js"), "utf8");
 const BASE = process.env.PERF_BASE ?? "http://127.0.0.1:4180";
@@ -30,17 +29,6 @@ const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const RUNS = Number(process.env.PERF_RUNS ?? 5);
 const READY_TIMEOUT = Number(process.env.PERF_READY_TIMEOUT_MS ?? 60_000);
 const SETTLE_MS = 3000;
-
-export function resetBudget() {
-  try {
-    execFileSync("php", ["artisan", "wgw:e2e-reset-api-budget", "admin", "member"], {
-      cwd: path.join(repoRoot, "packages/api"),
-      stdio: "ignore",
-    });
-  } catch {
-    // Not a local checkout (or no PHP): the runner still works, it may hit the API budget.
-  }
-}
 
 async function signIn() {
   const res = await fetch(`${API}/api/v1/auth/token`, {
@@ -127,14 +115,17 @@ async function load(page, route, ready, takeRequests) {
 
 async function measure(browser, page, seed, renders, shotPath) {
   resetBudget();
-  const context = await newContext(browser, page, renders);
-  const takeRequests = meter(context);
-  const tab = await context.newPage();
-  const errors = [];
-  tab.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const route = page.route(seed);
   const out = { page: page.key, route };
+  const errors = [];
+  let context = null;
+  let tab = null;
   try {
+    // Sign-in is inside the try: a failed sign-in is an error run for this page, not the end of the runner.
+    context = await newContext(browser, page, renders);
+    const takeRequests = meter(context);
+    tab = await context.newPage();
+    tab.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     out.cold = await load(tab, route, page.ready, takeRequests);
     if (!renders) {
       await tab.goto("about:blank");
@@ -143,11 +134,13 @@ async function measure(browser, page, seed, renders, shotPath) {
     }
   } catch (e) {
     out.error = String(e).split("\n")[0].slice(0, 300);
-    out.errorUrl = tab.url();
-    if (shotPath) await tab.screenshot({ path: shotPath }).catch(() => undefined);
+    if (tab) {
+      out.errorUrl = tab.url();
+      if (shotPath) await tab.screenshot({ path: shotPath }).catch(() => undefined);
+    }
   }
   out.pageErrors = errors.slice(0, 5);
-  await context.close();
+  await context?.close();
   return out;
 }
 
@@ -157,7 +150,7 @@ async function main() {
   const seed = JSON.parse(readFileSync(path.join(outDir, "seed.json"), "utf8"));
   const { pages, skipped } = selectPages(seed, process.env.PERF_PAGES);
   for (const s of skipped) console.log(`[perf-ready] skipped ${s}`);
-  // No fake camera or microphone: the meeting page is measured before joining, as a link opens it.
+  // No fake camera or microphone: nothing measured needs them (the meeting page's join attempt fails fast).
   const browser = await chromium.launch({ ...chromeOptions() });
   mkdirSync(path.join(outDir, "ready"), { recursive: true });
   try {

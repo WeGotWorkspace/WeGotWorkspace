@@ -145,3 +145,13 @@ test("a page or view with a margin of its own uses it instead of the file's", ()
   assert.equal(checkReady(ready, m({ mail: 4400 }))[0].status, "pass");
   assert.equal(checkReady(ready, m({ mail: 4600 }))[0].status, "fail");
 });
+
+test("hasFailure: an unmeasured page with a floor fails only when gating", () => {
+  const rows = checkLighthouse(lh({ mail: { floor: 30 }, notes: { floor: null } }), {});
+  assert.equal(hasFailure(rows), false);
+  assert.equal(hasFailure(rows, { missingFails: true }), true);
+  const noFloor = checkLighthouse(lh({ notes: { floor: null } }), {});
+  assert.equal(hasFailure(noFloor, { missingFails: true }), false);
+  const ready = checkReady({ margin: { ratio: 0.25, minMs: 500 }, views: { mail: { ceilingMs: 3000 } } }, {});
+  assert.equal(hasFailure(ready, { missingFails: true }), true);
+});

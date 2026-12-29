@@ -28,6 +28,8 @@ export const PAGES = Object.freeze([
   { key: "docs", label: "Docs editor", route: (s) => `/docs?file=${encodeURIComponent(s.doc)}`, ready: "role=heading[name=/^Section 1:/]" },
   { key: "sheets", label: "Sheets", route: (s) => `/sheets?file=${encodeURIComponent(s.sheet)}`, ready: 'role=gridcell[name=/^2026-02-02$/]' },
   { key: "chat", label: "Chat channel", route: (s) => `/meet/channels/${encodeURIComponent(s.channel)}`, ready: "text=/#149$/" },
+  // Opening a meeting link starts joining the call; the runners grant no camera or microphone, so
+  // this is the meeting page as a link opens it, with the join attempt, not a lobby.
   { key: "meet", label: "Meeting page", route: (s) => `/meet/meetings/${encodeURIComponent(s.meeting)}`, ready: "role=heading[name=/^Perf meeting$/]" },
 ]);
 
@@ -56,11 +58,3 @@ export function selectPages(seed, only) {
   return { pages, skipped };
 }
 
-/**
- * Browser launch options shared by both runners: PERF_CHROME when set (a local Chromium),
- * otherwise the full Chromium build of the repo's pinned Playwright in new headless mode
- * (channel "chromium", not the headless shell), the build the Lighthouse floors are measured on.
- */
-export function chromeOptions(env = process.env) {
-  return env.PERF_CHROME ? { executablePath: env.PERF_CHROME } : { channel: "chromium" };
-}

@@ -176,7 +176,7 @@ function main(argv) {
     const reportOnly = !gating;
     const results = readResults(dir);
     const { markdown, lhRows, readyRows } = summarize(results, lhBaseline, readyBaseline);
-    const failed = hasFailure(lhRows) || hasFailure(readyRows);
+    const failed = hasFailure(lhRows, { missingFails: gating }) || hasFailure(readyRows, { missingFails: gating });
     const verdict = failed
       ? reportOnly
         ? "Report-only: pages below their floor or over their ready ceiling are listed above; nothing fails yet."

@@ -18,7 +18,7 @@ on:
     - cron: "17 2 * * *"
   workflow_dispatch:
   pull_request:
-    types: [labeled, synchronize, reopened]
+    types: [opened, labeled, synchronize, reopened]
 
 concurrency:
   group: perf-budget-${{ github.ref }}
@@ -31,7 +31,8 @@ jobs:
   measure:
     # Pull requests only with the `run-perf` label. Lighthouse and the ready runner each get a
     # runner of their own (own PHP, build and seed), so they do not share CPU.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-perf')
+    # Adding some other label to a labeled PR does not start a new run.
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'run-perf') && (github.event.action != 'labeled' || github.event.label.name == 'run-perf'))
     name: Measure (${{ matrix.runner }})
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -170,7 +171,7 @@ jobs:
     # Phase 2 only: `gating` is true once the baseline's phase is "gating".
     name: Notify on failure
     needs: report
-    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.report.outputs.gating == 'true' && needs.report.outputs.failed == 'true'
+    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.report.outputs.gating == 'true' && (needs.report.outputs.failed == 'true' || needs.report.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

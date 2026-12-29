@@ -18,6 +18,7 @@
 
 export const TARGET = 80;
 export const MAX_SCORE = 100;
+
 /**
  * A page needs good runs in more than half of its attempts (3 of 5); fewer is a failed
  * measurement, not a fast page.
@@ -172,7 +173,13 @@ export function updateReady(baseline, mediansList, { seed = false, reason = "" }
   return { baseline: { ...baseline, views }, changes };
 }
 
-/** Whether a check result set fails the job. Pages that were not measured do not fail it. */
-export function hasFailure(rows) {
-  return rows.some((r) => r.status === "fail");
+/**
+ * Whether a check result set fails the job. With `missingFails` (gating), a page that has a floor
+ * or ceiling but was not measured fails too: a crashed runner is not a pass. Without it (local
+ * runs of a few pages, report-only), unmeasured pages are only listed.
+ */
+export function hasFailure(rows, { missingFails = false } = {}) {
+  return rows.some(
+    (r) => r.status === "fail" || (missingFails && r.status === "not measured" && (r.floor ?? r.ceiling) != null),
+  );
 }

@@ -149,7 +149,7 @@ async function parallel(items, width, fn) {
     Array.from({ length: width }, async () => {
       while (next < items.length) {
         const i = next++;
-        await fn(items[i], i);
+        await fn(items[i]);
         if (i % 200 === 199) resetBudget();
       }
     }),
