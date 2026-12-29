@@ -38,6 +38,7 @@ export type MailFullWindow = "1m" | "3m" | "1y" | "all";
 export type MailWindows = { previews: MailPreviewWindow; full: MailFullWindow };
 export const MAIL_PREVIEW_WINDOWS: readonly MailPreviewWindow[] = ["1y", "2y", "5y", "10y", "all"];
 export const MAIL_FULL_WINDOWS: readonly MailFullWindow[] = ["1m", "3m", "1y", "all"];
+/** Every mailbox, personal or Team, starts with the same windows (decided 2026-12-29). */
 export const DEFAULT_MAIL_WINDOWS: MailWindows = { previews: "all", full: "3m" };
 
 export type StoragePolicy = {
@@ -399,8 +400,8 @@ export function mailboxBudgetKey(mailAccountId: string): string {
 }
 
 /**
- * What this device keeps of one mailbox (#401). Every mailbox, personal or Team, starts
- * with `DEFAULT_MAIL_WINDOWS`. Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
+ * What this device keeps of one mailbox (#401); a mailbox never set uses the defaults.
+ * Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
  */
 export function mailWindows(
   mailAccountId: string,

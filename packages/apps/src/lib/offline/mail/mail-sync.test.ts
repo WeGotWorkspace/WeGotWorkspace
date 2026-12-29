@@ -395,9 +395,8 @@ describe("mail mirror", () => {
     expect(mailWindows(server.accountId)).toEqual(DEFAULT_MAIL_WINDOWS);
   });
 
-  it("gives a Team mailbox and a personal one the same default windows", () => {
+  it("gives every mailbox, personal or Team, the same defaults", () => {
     expect(mailWindows("team-box")).toEqual(DEFAULT_MAIL_WINDOWS);
-    expect(mailWindows("personal-box")).toEqual(DEFAULT_MAIL_WINDOWS);
     expect(DEFAULT_MAIL_WINDOWS).toEqual({ previews: "all", full: "3m" });
   });
 

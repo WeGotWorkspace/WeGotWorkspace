@@ -107,6 +107,7 @@ export const liveTierSpecs = [
   "meet-chat-files",
   "meet-chat-history-catchup",
   "meet-chat-images",
+  "meet-chat-jmap-writes",
   "meet-chat-link-preview",
   "meet-chat-push",
   "meet-chat-windowed",
