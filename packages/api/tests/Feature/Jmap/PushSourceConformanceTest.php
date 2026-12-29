@@ -53,6 +53,8 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
         'rtcrooms' => JmapPushRtcRoomStateTest::class,
         'meetcalls' => JmapPushMeetCallStateTest::class,
         'teamavailability' => JmapPushTeamAvailabilityStateTest::class,
+        'adminusers' => JmapAdminDirectoryTest::class,
+        'adminteams' => JmapAdminDirectoryTest::class,
     ];
 
     /** Sources written to through the generic world; keys of the `writes()` table. */

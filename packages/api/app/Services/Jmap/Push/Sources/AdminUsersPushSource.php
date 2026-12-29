@@ -23,7 +23,7 @@ final class AdminUsersPushSource extends AbstractPushSource
 
     public function name(): string
     {
-        return 'adminUsers';
+        return 'adminusers';
     }
 
     public function types(): array

@@ -94,6 +94,32 @@ final class JmapAdminDirectoryTest extends WgwDatabaseTestCase
         $this->adminJmap($token, [['AdminUser/get', ['accountId' => 'bob', 'ids' => ['bob']], 'g']])->assertStatus(400);
     }
 
+    /**
+     * The dedicated push state test for the `adminusers` and `adminteams` sources
+     * ({@see PushSourceConformanceTest}): a write moves the admin's push state of that type only,
+     * a member change made outside JMAP moves it too, and a non-admin has no admin type at all.
+     */
+    public function test_a_write_moves_the_admin_push_state(): void
+    {
+        $push = fn (): array => app()->make(JmapPushStateResolver::class)->resolve('alice', ['AdminUser', 'AdminTeam'])['states'];
+        $before = $push();
+        $this->assertSame($before, $push());
+
+        $this->assertAdminSetOk($this->adminCreateUser($this->admin, 'alice', ['username' => 'dora', 'password' => 'secret-pass-123']));
+        $afterUser = $push();
+        $this->assertNotSame($before['AdminUser'], $afterUser['AdminUser']);
+        $this->assertSame($before['AdminTeam'], $afterUser['AdminTeam']);
+
+        app(TeamRoles::class)->dismiss('ops', 'carol');
+        $afterRole = $push();
+        $this->assertNotSame($afterUser['AdminTeam'], $afterRole['AdminTeam']);
+
+        // The event source asks for enabledTypes first: a member gets no admin type to resolve.
+        $memberTypes = app()->make(JmapPushStateResolver::class)->enabledTypes(null, 'bob');
+        $this->assertNotContains('AdminUser', $memberTypes);
+        $this->assertNotContains('AdminTeam', $memberTypes);
+    }
+
     public function test_get_and_query_list_users_and_teams(): void
     {
         $users = $this->adminRecords($this->admin, 'alice', 'AdminUser');

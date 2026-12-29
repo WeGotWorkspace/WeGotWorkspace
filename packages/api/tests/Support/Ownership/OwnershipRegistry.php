@@ -304,9 +304,12 @@ final class OwnershipRegistry
      */
     private static function adminTargetOperations(): array
     {
+        // REST routes under /admin/, and JMAP methods of the admin-only types on
+        // urn:wgw:jmap:admin (AdminUser, AdminTeam, ...).
         return array_values(array_filter(
-            OpenApiContract::documentedApiOperations(),
-            static fn (string $operation): bool => str_contains($operation, ' /admin/'),
+            self::allOperations(),
+            static fn (string $operation): bool => str_contains($operation, ' /admin/')
+                || str_starts_with($operation, self::jmapKey('Admin')),
         ));
     }
 

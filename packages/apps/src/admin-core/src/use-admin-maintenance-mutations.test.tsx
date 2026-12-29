@@ -8,6 +8,15 @@ import { useAdminSearchMutations } from "@/admin-core/src/use-admin-search-mutat
 import { useAdminStateRefresh } from "@/admin-core/src/use-admin-state-refresh";
 import { createAdminAppBootstrap } from "@/lib/api/mock/admin-bootstrap";
 
+const livePulls = vi.hoisted(
+  () => [] as { name: string; pull: () => Promise<unknown>; enabled?: boolean }[],
+);
+vi.mock("@/lib/live/use-live-pull", () => ({
+  useLivePull: (name: string, pull: () => Promise<unknown>, opts?: { enabled?: boolean }) => {
+    livePulls.push({ name, pull, enabled: opts?.enabled });
+  },
+}));
+
 function toasts() {
   return {
     showSuccess: vi.fn() as AppToastApi["showSuccess"],
@@ -133,5 +142,30 @@ describe("useAdminStateRefresh", () => {
     expect(applyAdminData).toHaveBeenCalledWith(next);
     expect(toast.showSuccess).toHaveBeenCalledWith("Admin state refreshed");
     expect(toast.showError).toHaveBeenCalledWith("offline");
+  });
+
+  it("re-reads users and Teams quietly when another tab changed them (push)", async () => {
+    livePulls.length = 0;
+    const toast = toasts();
+    const next = { ...createAdminAppBootstrap().data, currentUser: "dave" };
+    const applyAdminData = vi.fn();
+    const refreshDirectory = vi.fn().mockResolvedValue(next);
+    renderHook(() =>
+      useAdminStateRefresh({
+        operations: { refreshDirectory } as unknown as AdminAPIOperations,
+        ...toast,
+        shell: { applyAdminData },
+      }),
+    );
+
+    const source = livePulls.findLast((entry) => entry.name === "AdminDirectory");
+    expect(source?.enabled).toBe(true);
+    await act(async () => {
+      await source?.pull();
+    });
+
+    expect(refreshDirectory).toHaveBeenCalledTimes(1);
+    expect(applyAdminData).toHaveBeenCalledWith(next);
+    expect(toast.showSuccess).not.toHaveBeenCalled();
   });
 });

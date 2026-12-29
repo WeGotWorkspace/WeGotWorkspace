@@ -409,6 +409,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
   return {
     ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
+    refreshDirectory: async (opts) => withDirectory(await fetchAdminDirectory(opts), opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {
         values,

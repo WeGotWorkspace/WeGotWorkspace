@@ -151,6 +151,12 @@ const LIVE_PULL_SOURCES = {
   },
   // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
   Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
+  // Admin Users and Teams (#3230): only admins get these types; other admin tabs re-read the lists.
+  AdminDirectory: {
+    pushTypes: ["AdminUser", "AdminTeam"],
+    coalesce: { minGapMs: 1_000 },
+    tier0: { kind: "none" },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {
