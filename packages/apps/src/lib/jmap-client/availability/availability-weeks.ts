@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { isInstantOrOffset, localToPlainDateTime } from "../mapping/datetime.js";
 import type { JmapBusyPeriod } from "./types.js";
 

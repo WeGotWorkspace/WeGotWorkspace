@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarEventsMap } from "../types/event.js";
 import { expandEvents } from "../core/expandEvents.js";
 import { UTC_TIMEZONE } from "../types/event/timezone.js";

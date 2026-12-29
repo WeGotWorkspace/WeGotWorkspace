@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { UTC_TIMEZONE, type CalendarEventsMap, type IANATimeZone } from "@/lib/calendar-engine";
 import { createDailySeriesState } from "@/lib/calendar-engine/tests/support/mockEvents.js";
 import * as expandModule from "@/lib/calendar-engine";
