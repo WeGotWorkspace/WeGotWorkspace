@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\CalendarReplyMailbox;
 use App\Models\CalendarSubscription;
 use App\Models\SchedulingObject;
+use App\Services\Calendars\CalendarRepository;
+use App\Services\Calendars\CalendarSchedulingInbox;
+use App\Services\Calendars\CalendarSettingsObjects;
 use App\Services\Jmap\JmapCapabilities;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Mail;
@@ -220,6 +224,23 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
         $this->assertSame(['mailbox'], $set['notUpdated']['singleton']['properties']);
     }
 
+    public function test_a_mailbox_poll_that_only_checks_does_not_move_the_settings_state(): void
+    {
+        CalendarReplyMailbox::query()->create([
+            'username' => 'carol', 'host' => 'imap.example.org', 'port' => 993, 'security' => 'ssl',
+            'login' => 'carol', 'password_enc' => 'sealed', 'folder' => 'INBOX', 'enabled' => true,
+            'last_polled_at' => 1_000, 'updated_at' => 1_000,
+        ]);
+        $objects = app(CalendarSettingsObjects::class);
+        $before = $objects->state('carol');
+
+        CalendarReplyMailbox::query()->whereKey('carol')->update(['last_polled_at' => 2_000]);
+        $this->assertSame($before, $objects->state('carol'));
+
+        CalendarReplyMailbox::query()->whereKey('carol')->update(['last_error_code' => 'imap_auth_failed']);
+        $this->assertNotSame($before, $objects->state('carol'));
+    }
+
     public function test_invitee_directory_lists_people_with_their_username_as_id(): void
     {
         $got = $this->jmapCall('bob', self::SETTINGS, 'CalendarInvitee/get', ['ids' => null]);
@@ -263,6 +284,28 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
      * @param  TestResponse<Response>  $session
      * @return array<string, mixed>
      */
+    public function test_an_invitation_that_arrives_while_the_inbox_is_read_still_rings(): void
+    {
+        $this->invite('bob', 'first.ics', 'first@example.test');
+        $inbox = app(CalendarSchedulingInbox::class);
+        $arrived = false;
+        // Another invitation lands between the inbox's two reads of its rows.
+        SchedulingObject::retrieved(function () use (&$arrived): void {
+            if (! $arrived) {
+                $arrived = true;
+                $this->invite('bob', 'second.ics', 'second@example.test');
+            }
+        });
+
+        $read = $inbox->read('bob');
+
+        $this->assertTrue($arrived);
+        // The state handed out is older than the arrival, so the next push round rings
+        // and the client's /changes picks the invitation up.
+        $now = $inbox->state('bob', app(CalendarRepository::class)->accessibleVeventInstances('bob'));
+        $this->assertNotSame($now, $read['state']);
+    }
+
     private function accountCapability(TestResponse $session, string $urn): array
     {
         $accounts = (array) $session->json('accounts');

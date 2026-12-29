@@ -17,7 +17,7 @@ The caller's iTIP inbox (Sabre `schedulingobjects`): invitations and updates tha
 | `CalendarSchedulingNotification/set` | `destroy` dismisses without a REPLY. `create` and `update` are `forbidden`: the server writes the inbox |
 | `CalendarSchedulingNotification/respond` | `{ id, participationStatus: accepted\|tentative\|declined, calendarId?, recurrenceId?, scope?: this\|future }`. Sends the REPLY; returns `{ notification, newState }`. A missing or foreign id is `notFound` |
 
-The state moves when an inbox row changes and when one of the caller's own or Team event calendars changes (a calendar someone else shares with them does not count), so an RSVP or a delivered invite rings the type.
+The state moves when an inbox row changes and when one of the caller's own or Team event calendars changes (a calendar someone else shares with them does not count), so an RSVP or a delivered invite rings the type. A read takes the state before the list, so an invitation that lands in between rings once more instead of hiding behind a state that already counts it.
 
 ## `urn:wgw:jmap:calendar-settings`
 
@@ -34,7 +34,7 @@ The caller's own settings. Not for guests (they had `wgw.not-external` on REST);
 | `CalendarReplyMailbox/test` | Logs in to the saved mailbox; returns `{ mailbox, newState }`; no mailbox → `notFound` |
 | `CalendarInvitee/get` | The directory the pickers use: one entry per person (`id` = username, `sharesTeam`, …) plus `canSubmitEmail`. No `/changes` and no push, like `TeamMember/get` |
 
-Singletons refuse `create`, `destroy` and any other id. `WorkingHours`, `AvailabilitySettings` and `CalendarReplyMailbox` share one state: a write to one moves all three.
+Singletons refuse `create`, `destroy` and any other id. `WorkingHours`, `AvailabilitySettings` and `CalendarReplyMailbox` share one state: a write to one moves all three. A mailbox poll that only moves `lastCheckedAt` does not move it.
 
 ## Errors
 
@@ -48,6 +48,10 @@ A refusal that was an HTTP status on REST is a SetError (or method error) with t
 | 429 | `rateLimit` with `retryAfter` (method error: `serverUnavailable`) |
 | 400, 409, 422 | `invalidProperties` (with `properties` where known) |
 | anything else | `serverFail` |
+
+### Rate limit
+
+The request is counted once on `wgw-api`, as before. Every write after the first in the same request costs one more hit, across method calls and shared with Chat's `/set`: each subscription create or destroy, each id of `/refresh`, each `/respond` and each dismissal. A spent budget refuses that write before it fetches a feed or mails an organizer: a `rateLimit` SetError (`notRefreshed` for `/refresh`), or a `serverUnavailable` method error with `retryAfter` for `/respond`. So batching never buys more fetches or mails than the same calls over REST did.
 
 ## Push
 

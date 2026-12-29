@@ -16,7 +16,8 @@ use App\Services\Jmap\Snapshots\JmapSnapshotChanges;
  * {@see self::SINGLETON}. Their properties are the REST bodies they replace.
  *
  * The three share one state, a hash over all three objects, so a change to
- * any moves it; the push type of each rings with it.
+ * any moves it; the push type of each rings with it. A mailbox poll that only
+ * moves `lastCheckedAt` does not.
  */
 final class CalendarSettingsObjects
 {
@@ -36,9 +37,16 @@ final class CalendarSettingsObjects
         private readonly ImipMailboxPayload $mailbox,
     ) {}
 
+    /**
+     * The shared state. The reply mailbox's `lastCheckedAt` is left out: the poller moves it
+     * every couple of minutes, and that alone must not make every open settings pane read again.
+     */
     public function state(string $username): string
     {
         $objects = array_map(fn (string $type): array => $this->object($type, $username), self::TYPES);
+        if (is_array($objects[2]['mailbox'] ?? null)) {
+            unset($objects[2]['mailbox']['lastCheckedAt']);
+        }
 
         return JmapSnapshotChanges::stateOf('p', json_encode($objects, JSON_THROW_ON_ERROR));
     }
