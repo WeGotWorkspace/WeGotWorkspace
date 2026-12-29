@@ -207,6 +207,55 @@ describe("TasksParentSelect", () => {
     expect(screen.getByRole("combobox", { name: "Subtask of" }).textContent).toContain("None");
   });
 
+  /** Tasks whose title reads are counted: a read means its option rendered. */
+  function countedOptions(titles: string[]) {
+    const reads = new Map<string, number>();
+    const options = titles.map((title) => {
+      const base = task(title.toLowerCase());
+      return Object.defineProperty({ ...base }, "title", {
+        get: () => {
+          reads.set(title, (reads.get(title) ?? 0) + 1);
+          return title;
+        },
+      }) as Task;
+    });
+    return { options, reads };
+  }
+
+  it("renders no other task's option while closed and unfocused (#3267)", () => {
+    const { options, reads } = countedOptions(["Alpha", "Beta", "Zeta"]);
+    render(<TasksParentSelect L={L} options={options} parentUid="beta" onChange={vi.fn()} />);
+    expect(reads.get("Alpha")).toBeUndefined();
+    expect(reads.get("Zeta")).toBeUndefined();
+    expect(reads.get("Beta")).toBeGreaterThan(0);
+  });
+
+  it("keeps typeahead on the focused, closed trigger", () => {
+    const { options, reads } = countedOptions(["Alpha", "Beta", "Zeta"]);
+    const onChange = vi.fn();
+    render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={onChange} />);
+    const trigger = screen.getByRole("combobox", { name: "Subtask of" });
+    fireEvent.focus(trigger);
+    expect(reads.get("Zeta")).toBeGreaterThan(0);
+    fireEvent.keyDown(trigger, { key: "z" });
+    expect(onChange).toHaveBeenCalledWith("zeta");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("lists every candidate when opened from the keyboard", () => {
+    const { options } = countedOptions(["Alpha", "Beta", "Zeta"]);
+    render(<TasksParentSelect L={L} options={options} parentUid={null} onChange={vi.fn()} />);
+    const trigger = screen.getByRole("combobox", { name: "Subtask of" });
+    fireEvent.focus(trigger);
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "None",
+      "Alpha",
+      "Beta",
+      "Zeta",
+    ]);
+  });
+
   it("opens the parent from the button next to the field", () => {
     const parent = task("p", undefined, { title: "Ship invoice" });
     const onOpenParent = vi.fn();
