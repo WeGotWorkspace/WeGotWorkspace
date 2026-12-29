@@ -191,8 +191,9 @@ async function blobIdOf(
   session: DriveJmapSession,
   versionId: string,
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<string> {
-  const known = blobIds.get(versionId);
+  const known = fresh ? undefined : blobIds.get(versionId);
   if (known) return known;
   const got = await call<{ list?: FileVersionRecord[] }>(
     session,
@@ -219,26 +220,32 @@ export async function fetchFileVersionContent(
   options: { keepBom?: boolean } = {},
 ): Promise<string> {
   return versionCall("FileVersion content", async (session) => {
-    const blobId = await blobIdOf(session, versionId, signal);
-    const url = expandJmapUrl(session.downloadUrl, {
-      accountId: session.accountId,
-      blobId,
-      name: "version.txt",
-      type: "text/plain",
-    });
-    const res = await wgwFetch(toApiRelativePath(url), signal ? { signal } : {});
-    if (!res.ok) {
-      // A blob the caller may not read, or a version that no longer rebuilds, is a 404.
+    // An open head keeps its version id while its blob id moves with the text:
+    // a 404 on a remembered blob id asks `FileVersion/get` once more.
+    for (let attempt = 0; ; attempt++) {
+      const remembered = blobIds.has(versionId);
+      const blobId = await blobIdOf(session, versionId, signal, attempt > 0);
+      const url = expandJmapUrl(session.downloadUrl, {
+        accountId: session.accountId,
+        blobId,
+        name: "version.txt",
+        type: "text/plain",
+      });
+      const res = await wgwFetch(toApiRelativePath(url), signal ? { signal } : {});
+      if (res.ok) {
+        return new TextDecoder("utf-8", { ignoreBOM: options.keepBom ?? true }).decode(
+          await res.arrayBuffer(),
+        );
+      }
       blobIds.delete(versionId);
+      if (res.status === 404 && remembered && attempt === 0) continue;
+      // A blob the caller may not read, or a version that no longer rebuilds, is a 404.
       throw new FileVersionsRequestError(
         `FileVersion content failed: ${wgwErrorMessageFromBody(await res.text(), res.status, res.statusText)}`,
         res.status,
         res.status === 404 ? "not_found" : undefined,
       );
     }
-    return new TextDecoder("utf-8", { ignoreBOM: options.keepBom ?? true }).decode(
-      await res.arrayBuffer(),
-    );
   });
 }
 

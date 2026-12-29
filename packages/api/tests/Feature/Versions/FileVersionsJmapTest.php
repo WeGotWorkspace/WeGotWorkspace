@@ -333,13 +333,41 @@ final class FileVersionsJmapTest extends VersionHistoryTestCase
             $this->assertSame([$version => null], $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['update' => [$version => ['name' => 'n'.$i]]])['updated']);
         }
 
-        $late = $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['update' => [$version => ['name' => 'late']]]);
+        $late = $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['update' => [$version => ['name' => 'late']]])['notUpdated'][$version];
         $this->assertSame(['rateLimit', 429, 'rate_limited'], [$late['type'], $late['status'], $late['code']]);
         $this->assertGreaterThan(0, $late['retryAfter']);
         $this->assertSame('rateLimit', $this->versionArgs($this->token, 'alice', 'FileVersion/restore', ['id' => $version])['type']);
         // Reads are not in that bucket.
         $this->assertNotSame([], $this->versionRecords($this->token, 'alice', $id));
         $this->assertSame('n29', FileVersion::query()->where('version_id', $version)->value('name'));
+    }
+
+    public function test_one_set_counts_each_update_toward_the_minute(): void
+    {
+        $texts = [];
+        for ($i = 0; $i <= VersionRateLimiters::REQUESTS_PER_MINUTE + 1; $i++) {
+            $texts[] = "text {$i}\n";
+        }
+        $id = $this->historyOf(self::DOC, $texts);
+        $ids = array_map(
+            static fn (FileVersion $version): string => (string) $version->version_id,
+            array_slice($this->versionsOf($id), 0, VersionRateLimiters::REQUESTS_PER_MINUTE + 1),
+        );
+        $this->assertCount(VersionRateLimiters::REQUESTS_PER_MINUTE + 1, array_unique($ids));
+
+        $update = [];
+        foreach ($ids as $i => $versionId) {
+            $update[$versionId] = ['name' => 'v'.$i];
+        }
+        $set = $this->versionArgs($this->token, 'alice', 'FileVersion/set', ['update' => $update]);
+
+        $this->assertCount(VersionRateLimiters::REQUESTS_PER_MINUTE, $set['updated']);
+        $this->assertSame([$ids[VersionRateLimiters::REQUESTS_PER_MINUTE]], array_keys($set['notUpdated']));
+        $refused = $set['notUpdated'][$ids[VersionRateLimiters::REQUESTS_PER_MINUTE]];
+        $this->assertSame(['rateLimit', 429, 'rate_limited'], [$refused['type'], $refused['status'], $refused['code']]);
+        $this->assertSame('v0', FileVersion::query()->where('version_id', $ids[0])->value('name'));
+        $this->assertNull(FileVersion::query()->where('version_id', $ids[VersionRateLimiters::REQUESTS_PER_MINUTE])->value('name'));
+        $this->assertSame('rateLimit', $this->versionArgs($this->token, 'alice', 'FileVersion/restore', ['id' => $ids[0]])['type']);
     }
 
     public function test_malformed_arguments_are_invalid_arguments(): void

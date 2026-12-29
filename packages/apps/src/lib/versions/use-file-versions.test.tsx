@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import "fake-indexeddb/auto";
-import { renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   mockFileVersionContents,
   mockFileVersions,
@@ -19,6 +19,15 @@ import { captureOfflineCheckpoint } from "./offline-checkpoint-capture";
 import { setVersionsAccountForTests, writeLatestBase } from "./offline-checkpoint-store";
 import { cacheVersionContent, cacheVersionList } from "./offline-version-cache";
 import { useFileVersions } from "./use-file-versions";
+import { FILE_VERSIONS_PAGE_SIZE } from "@/lib/api/wgw/file-versions";
+import { liveFileVersionsSource, type FileVersionsSource } from "./file-versions-source";
+
+const livePull = vi.hoisted(() => ({ current: null as null | (() => Promise<unknown>) }));
+vi.mock("@/lib/live/use-live-pull", () => ({
+  useLivePull: (_name: string, pull: () => Promise<unknown>) => {
+    livePull.current = pull;
+  },
+}));
 
 const online = { value: true };
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => ({
@@ -91,5 +100,42 @@ describe("useFileVersions", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(result.current.status).toBe("idle");
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("reloads the range already shown on a push, so loaded pages stay", async () => {
+    const all = Array.from({ length: FILE_VERSIONS_PAGE_SIZE + 5 }, (_, i) => ({
+      ...mockFileVersions[0]!,
+      versionId: `v${i}`,
+      id: `v${i}`,
+    }));
+    const list = vi.fn(
+      async (_node: string, before: string | null, _s?: AbortSignal, limit?: number) => {
+        const start = Number(before ?? 0);
+        const size = limit ?? FILE_VERSIONS_PAGE_SIZE;
+        const versions = all.slice(start, start + size);
+        const next = start + versions.length;
+        return { versions, nextBefore: next < all.length ? String(next) : null };
+      },
+    );
+    const source: FileVersionsSource = { ...mockFileVersionsSource, list };
+    // The pull only runs for the live source; its list is replaced by the paging one.
+    const original = { ...liveFileVersionsSource };
+    Object.assign(liveFileVersionsSource, source);
+    onTestFinished(() => void Object.assign(liveFileVersionsSource, original));
+    const { result } = renderHook(() => useFileVersions(NODE, { source: liveFileVersionsSource }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.versions).toHaveLength(FILE_VERSIONS_PAGE_SIZE);
+    await act(() => result.current.loadMore());
+    expect(result.current.versions).toHaveLength(all.length);
+
+    await act(async () => {
+      await livePull.current?.();
+    });
+
+    expect(list).toHaveBeenLastCalledWith(NODE, null, undefined, all.length);
+    expect(result.current.status).toBe("ready");
+    expect(result.current.versions).toHaveLength(all.length);
+    expect(result.current.versions.at(-1)?.versionId).toBe(`v${all.length - 1}`);
+    expect(result.current.hasMore).toBe(false);
   });
 });

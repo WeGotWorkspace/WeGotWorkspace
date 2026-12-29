@@ -49,12 +49,14 @@ export async function loadFileHistoryPage(input: {
   online: boolean;
   source: FileVersionsSource;
   signal?: AbortSignal;
+  /** Page size, to reload a range that is longer than one page. */
+  limit?: number;
 }): Promise<FileHistoryPage> {
   const { file, before, online, source } = input;
   const db = versionsDb();
   if (online) {
     try {
-      const page = await source.list(file.nodeId, before, input.signal);
+      const page = await source.list(file.nodeId, before, input.signal, input.limit);
       if (before === null) {
         // Fill the offline cache from the list just read; contents come after.
         void fillOfflineVersionCache(

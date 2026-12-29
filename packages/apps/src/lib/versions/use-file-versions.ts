@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { FILE_VERSIONS_PAGE_SIZE } from "@/lib/api/wgw/file-versions";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
@@ -21,7 +22,8 @@ import type { FileVersion } from "@/lib/versions/types";
  * offline cache of offline files; offline it lists the cached versions. Both
  * add the checkpoints this device made that are not uploaded yet. A
  * `FileVersion` push (another tab or device saved, named or restored) reloads
- * the first page while the panel is open (#3225).
+ * the range already shown while the panel is open (#3225), so loaded pages and
+ * the selected version stay.
  */
 export type UseFileVersionsOptions = {
   /** Drive path of the file, to tell whether it is available offline. */
@@ -80,31 +82,45 @@ export function useFileVersions(
   const generation = useRef(0);
   const localGeneration = useRef(0);
 
-  const loadFirstPage = useCallback(async () => {
-    if (!nodeId || !enabled) return;
-    const run = ++generation.current;
-    setLoaded((prev) => ({ ...prev, status: "loading", error: null }));
-    try {
-      const page = await loadFileHistoryPage({
-        file: { nodeId, path },
-        before: null,
-        online,
-        source,
-      });
-      if (run !== generation.current) return;
-      setLoaded({
-        versions: page.versions,
-        source: page.source,
-        offlineContentIds: page.offlineContentIds,
-        hasMore: page.nextBefore !== null,
-        nextBefore: page.nextBefore,
-        status: "ready",
-        error: null,
-      });
-    } catch (error) {
-      if (run === generation.current) setLoaded((prev) => ({ ...prev, status: "error", error }));
-    }
-  }, [enabled, nodeId, online, path, source]);
+  const loadedRef = useRef(loaded);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
+
+  /** `keepRange` reloads every server version already shown, quietly (a push). */
+  const loadFirstPage = useCallback(
+    async (keepRange = false) => {
+      if (!nodeId || !enabled) return;
+      const run = ++generation.current;
+      const shown = loadedRef.current;
+      const limit = keepRange
+        ? Math.max(FILE_VERSIONS_PAGE_SIZE, shown.source === "server" ? shown.versions.length : 0)
+        : undefined;
+      if (!keepRange) setLoaded((prev) => ({ ...prev, status: "loading", error: null }));
+      try {
+        const page = await loadFileHistoryPage({
+          file: { nodeId, path },
+          before: null,
+          online,
+          source,
+          ...(limit ? { limit } : {}),
+        });
+        if (run !== generation.current) return;
+        setLoaded({
+          versions: page.versions,
+          source: page.source,
+          offlineContentIds: page.offlineContentIds,
+          hasMore: page.nextBefore !== null,
+          nextBefore: page.nextBefore,
+          status: "ready",
+          error: null,
+        });
+      } catch (error) {
+        if (run === generation.current) setLoaded((prev) => ({ ...prev, status: "error", error }));
+      }
+    },
+    [enabled, nodeId, online, path, source],
+  );
 
   const loadLocal = useCallback(async () => {
     if (!nodeId || !enabled) return;
@@ -135,7 +151,7 @@ export function useFileVersions(
   useLivePull(
     "Versions",
     async () => {
-      await loadFirstPage();
+      await loadFirstPage(true);
     },
     { enabled: enabled && !!nodeId && online && source === liveFileVersionsSource, scope: nodeId },
   );

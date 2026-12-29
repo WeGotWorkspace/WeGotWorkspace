@@ -23,8 +23,10 @@ use App\Services\Versions\VersionHistory;
  * - update `{name}` renames a version, `null` clears the name;
  * - destroy is `forbidden`: versions go only by thinning.
  *
- * One call with any create or update counts once toward the per-principal
- * `versions` minute ({@see VersionRateLimiters}). Every check stays in the
+ * Each create and each update counts once toward the per-principal
+ * `versions` minute ({@see VersionRateLimiters}); an entry that finds the
+ * minute full is a `rateLimit` SetError and the entries before it still
+ * apply. Every check stays in the
  * services: edit access and no guest ({@see VersionAccess}), else `notFound`.
  * A SetError carries the old REST `status` and `code`.
  */
@@ -58,20 +60,14 @@ final class FileVersionSetMethod implements JmapMethodInterface
         $oldState = $this->versions->state($username);
         $this->guardIfInState($args, $oldState);
         [$create, $update, $destroy] = $this->setOperations($args);
-        if ($create !== [] || $update !== []) {
-            try {
-                VersionRateLimiters::hit(VersionRateLimiters::VERSIONS, $username);
-            } catch (ApiHttpException $e) {
-                throw FileVersionJmap::methodError($e);
-            }
-        }
         $principal = $this->versions->principal($username);
 
         $created = [];
         $notCreated = [];
         foreach ($create as $creationId => $payload) {
             try {
-                $created[(string) $creationId] = $this->versions->run(function () use ($payload, $principal): array {
+                $created[(string) $creationId] = $this->versions->run(function () use ($payload, $principal, $username): array {
+                    VersionRateLimiters::hit(VersionRateLimiters::VERSIONS, $username);
                     $payload = self::object($payload, ['nodeId', 'name']);
                     $name = CheckpointBatch::name($payload['name'] ?? null);
                     if ($name === null) {
@@ -96,7 +92,8 @@ final class FileVersionSetMethod implements JmapMethodInterface
         $notUpdated = [];
         foreach ($update as $id => $patch) {
             try {
-                $this->versions->run(function () use ($id, $patch, $principal): void {
+                $this->versions->run(function () use ($id, $patch, $principal, $username): void {
+                    VersionRateLimiters::hit(VersionRateLimiters::VERSIONS, $username);
                     $patch = self::object($patch, ['name']);
                     if (! array_key_exists('name', $patch)) {
                         throw new ApiHttpException(400, 'name is required.', 'bad_request', ['name']);

@@ -121,6 +121,21 @@ describe("file versions over JMAP", () => {
     });
   });
 
+  it("asks FileVersion/get again once when a remembered blob answers 404", async () => {
+    request.mockResolvedValueOnce(pageResponse(["v1"], 1));
+    await fetchFileVersions("fn-1");
+    call.mockResolvedValueOnce({ list: [version("v1", "fvb-v1-2222222222222222")] });
+    wgwFetch
+      .mockResolvedValueOnce(new Response("{}", { status: 404 }))
+      .mockResolvedValueOnce(new Response("new text", { status: 200 }));
+
+    await expect(fetchFileVersionContent("v1")).resolves.toBe("new text");
+    expect(wgwFetch).toHaveBeenLastCalledWith(
+      "/jmap/download/bob/fvb-v1-2222222222222222/version.txt?type=text%2Fplain",
+      {},
+    );
+  });
+
   it("keeps the status, code and head of a rebase conflict", async () => {
     call.mockRejectedValueOnce(
       new JmapMethodError("FileVersion/importCheckpoints", "c1", {
