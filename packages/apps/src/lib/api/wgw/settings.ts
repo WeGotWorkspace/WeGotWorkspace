@@ -1,4 +1,3 @@
-import { apiErrorText } from "@/lib/api/wgw/error-text";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type { SettingsProfileRequest } from "@wgw/openapi-types/settings-types";
 import type { SettingsAppBootstrap } from "@/lib/api/mock/settings-bootstrap";
@@ -7,9 +6,14 @@ import {
   wgwFetch,
   wgwFetchPrincipal,
   wgwReadJson,
-  wgwMeRead,
   wgwSettingsStateRead,
+  wgwSignedInUsername,
+  wgwUserSettingsRead,
 } from "@/lib/api/wgw/http";
+import {
+  settingsStateFromUserSettings,
+  updateUserSettings,
+} from "@/lib/api/wgw/user-settings-jmap";
 import { workspaceUserInitials } from "@/lib/workspace/workspace-session";
 import type {
   WgwSettingsStateResponse,
@@ -51,7 +55,7 @@ export async function fetchSettingsLiveBootstrap(): Promise<SettingsAppBootstrap
     wgwSettingsStateRead.read(),
   ]);
   if (!stateRead.ok)
-    throw new WgwRequestError(`GET /settings/state failed (${stateRead.status})`, stateRead.status);
+    throw new WgwRequestError(`UserSettings/get failed (${stateRead.status})`, stateRead.status);
   const json = stateRead.json as unknown as WgwSettingsStateResponse;
   const data = mapWgwSettingsStateToUI(json);
 
@@ -69,46 +73,37 @@ export async function fetchSettingsLiveBootstrap(): Promise<SettingsAppBootstrap
   };
 }
 
-async function requestSettings(
-  path: "/settings/profile",
-  body: object,
-  opts?: { signal?: AbortSignal },
-): Promise<WgwSettingsStateResponse> {
-  const res = await wgwFetch(path, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: opts?.signal,
-  });
-  if (!res.ok) {
-    const line = `PUT ${path} failed (${res.status})`;
-    if (res.status !== 400) throw new WgwRequestError(line, res.status);
-    // A 400 is a validation refusal (an email another account uses, a short password): the
-    // server's words say why, so the toast or the field can show them. Callers classify on status.
-    let message = line;
-    let code: string | undefined;
-    try {
-      const payload = (await res.json()) as { code?: unknown };
-      message = apiErrorText(payload) ?? message;
-      if (typeof payload.code === "string" && payload.code !== "") code = payload.code;
-    } catch {
-      // Not a JSON body: keep the request line.
-    }
-    throw new WgwRequestError(message, res.status, code);
-  }
-  return (await wgwReadJson(res)) as WgwSettingsStateResponse;
-}
-
+/**
+ * The profile save over JMAP (`UserSettings/set`, #3221). A refusal throws the same
+ * `WgwRequestError` the REST call did: 400 for a validation refusal (an email another account
+ * uses, a short password) with the server's words, 403 with `current_password_invalid`, 429
+ * past the sign-in limit. Callers classify on status.
+ */
 export async function saveSettingsProfile(
   input: SettingsProfileRequest,
   opts?: { signal?: AbortSignal },
 ): Promise<SettingsUIData> {
   await wgwEnsureFreshAccessToken();
-  const state = await requestSettings("/settings/profile", input, opts);
-  // The answer is the new settings state: every open tab and app uses it from now on.
-  wgwSettingsStateRead.set(state as unknown as Record<string, unknown>);
-  wgwMeRead.invalidate();
-  return mapWgwSettingsStateToUI(state);
+  const accountId = wgwSignedInUsername();
+  if (accountId === null) throw new WgwRequestError("UserSettings/set failed (401)", 401);
+  const post = (body: object) =>
+    wgwFetch("/jmap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: opts?.signal,
+    });
+  const result = await updateUserSettings(post, wgwReadJson, accountId, { ...input });
+  if (!result.ok) {
+    const { status, message, code } = result.failure;
+    throw new WgwRequestError(message, status, code);
+  }
+  // The answer is the new UserSettings: every open tab and app uses it from now on.
+  const state = typeof result.settings.state === "string" ? result.settings.state : null;
+  wgwUserSettingsRead.set(result.settings, state);
+  return mapWgwSettingsStateToUI(
+    settingsStateFromUserSettings(result.settings) as unknown as WgwSettingsStateResponse,
+  );
 }
 
 /** The AI assistants the caller connected: the JMAP type `McpGrant` (#3229). */

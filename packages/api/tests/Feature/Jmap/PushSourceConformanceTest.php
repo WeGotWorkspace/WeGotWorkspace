@@ -63,7 +63,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
 
     /** Sources written to through the generic world; keys of the `writes()` table. */
     private const WRITES = [
-        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail',
+        'calendars', 'notes', 'tasks', 'contacts', 'chat', 'files', 'inbox', 'projects', 'mail', 'settings',
         'apppasswords', 'devices', 'mcpgrants',
     ];
 
@@ -190,6 +190,13 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
                 ]);
                 app(MailChangeLog::class)->record($account, MailChangeLog::EMAIL, 1, MailChangeLog::CREATED);
             }, ['alice', 'bob']],
+            // Only the user reads their own settings: a Team mate's state stays put.
+            'settings' => [function () use ($alice) {
+                $this->withBearer($alice())->postJson('/api/v1/jmap', [
+                    'using' => [JmapCapabilities::CORE, JmapCapabilities::SETTINGS],
+                    'methodCalls' => [['UserSettings/set', ['accountId' => 'alice', 'update' => ['singleton' => ['displayName' => 'Alice Writer']]], 'c1']],
+                ])->assertOk()->assertJsonPath('methodResponses.0.1.updated.singleton', null);
+            }, ['alice']],
             'apppasswords' => [function () use ($bob): void {
                 $set = $this->withBearer($bob())->postJson('/api/v1/jmap', [
                     'using' => [JmapCapabilities::CORE, JmapCapabilities::ACCOUNT_SECURITY],

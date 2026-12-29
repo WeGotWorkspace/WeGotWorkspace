@@ -94,7 +94,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'JMAP Device/get',
         'JMAP Device/changes',
         'JMAP Device/query',
-        'GET /workspace/state',
     ];
 
     private const RECORD_WRITE_OPS = [
@@ -163,6 +162,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private const LOCAL_ACK_BATCH = 'POST /notifications/local-ack';
 
     private const READ_ACK_BATCH = 'POST /notifications/ack';
+
+    private const SETTINGS_USING = [JmapCapabilities::CORE, JmapCapabilities::SETTINGS];
 
     private const QUOTA_GET = 'JMAP Quota/get';
 
@@ -545,25 +546,48 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         $this->assertStringNotContainsString('"carol"', (string) $response->getContent());
     }
 
-    public function test_settings_state_ignores_a_requested_username(): void
+    public function test_user_settings_of_another_account_are_not_found(): void
     {
-        $response = $this->requestAs(Actor::Member, 'GET', '/settings/state?username=carol')->assertOk();
+        $response = $this->jmapAs(Actor::Member, [
+            ['UserSettings/get', ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null], 'other'],
+            ['UserSettings/get', ['accountId' => OwnershipPrincipals::MEMBER, 'ids' => null], 'own'],
+        ], self::SETTINGS_USING)->assertOk();
 
-        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('user.username'));
+        $this->assertSame('accountNotFound', $response->json('methodResponses.0.1.type'));
+        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('methodResponses.1.1.list.0.username'));
+        $this->assertStringNotContainsString('"carol"', (string) json_encode($response->json('methodResponses.1.1')));
     }
 
-    public function test_settings_profile_ignores_a_username_in_the_body(): void
+    public function test_user_settings_set_cannot_reach_another_account(): void
     {
-        $carolBefore = $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/settings/state')->assertOk()->json('user');
+        $carolBefore = $this->carolSettings();
 
-        $response = $this->requestAs(Actor::Member, 'PUT', '/settings/profile', [
-            'username' => OwnershipPrincipals::CAROL,
-            'displayName' => 'Renamed by member',
-        ])->assertOk();
+        $foreign = $this->jmapAs(Actor::Member, [
+            ['UserSettings/set', ['accountId' => OwnershipPrincipals::CAROL, 'update' => ['singleton' => ['displayName' => 'Renamed by member']]], 's'],
+        ], self::SETTINGS_USING)->assertOk();
+        $this->assertSame('accountNotFound', $foreign->json('methodResponses.0.1.type'));
 
-        $this->assertSame(OwnershipPrincipals::MEMBER, $response->json('user.username'));
-        $this->assertSame('Renamed by member', $response->json('user.displayName'));
-        $this->assertSame($carolBefore, $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/settings/state')->json('user'));
+        $smuggled = $this->jmapAs(Actor::Member, [
+            ['UserSettings/set', ['accountId' => OwnershipPrincipals::MEMBER, 'update' => ['singleton' => [
+                'username' => OwnershipPrincipals::CAROL,
+                'displayName' => 'Renamed by member',
+            ]]], 's'],
+        ], self::SETTINGS_USING)->assertOk();
+        $this->assertSame('invalidProperties', $smuggled->json('methodResponses.0.1.notUpdated.singleton.type'));
+        $this->assertSame(['username'], $smuggled->json('methodResponses.0.1.notUpdated.singleton.properties'));
+
+        $this->assertSame($carolBefore, $this->carolSettings());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function carolSettings(): array
+    {
+        return (array) $this->requestAsUsername(OwnershipPrincipals::CAROL, 'POST', '/jmap', [
+            'using' => self::SETTINGS_USING,
+            'methodCalls' => [['UserSettings/get', ['accountId' => OwnershipPrincipals::CAROL, 'ids' => null], 'g']],
+        ])->assertOk()->json('methodResponses.0.1.list.0');
     }
 
     public function test_jmap_session_ignores_a_requested_account(): void
@@ -599,7 +623,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             'JMAP McpGrant/get', 'JMAP McpGrant/changes', 'JMAP McpGrant/query',
             'JMAP AppPassword/get', 'JMAP AppPassword/changes', 'JMAP AppPassword/query',
             'JMAP Device/get', 'JMAP Device/changes', 'JMAP Device/query' => $this->runSecurityRead($case),
-            'GET /workspace/state' => $this->runWorkspaceState($case),
             'POST /meetings/rooms' => $this->runMeetingCreate($case),
             'GET /meetings/rooms/{roomId}' => $this->runMeetingShow($case),
             'PATCH /meetings/rooms/{roomId}' => $this->runMeetingPatch($case),
@@ -1348,21 +1371,6 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     }
 
     // ---- Workspace state ------------------------------------------------------
-
-    private function runWorkspaceState(OwnershipCase $case): void
-    {
-        $response = $this->requestAs($case->actor, 'GET', '/workspace/state?username=carol&principal=carol');
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($response, $case);
-
-            return;
-        }
-
-        $response->assertOk();
-        $self = $this->usernameFor($case->actor);
-        $this->assertSame($self, $response->json('username'), $case->key());
-        $this->assertSame($case->actor === Actor::Admin, $response->json('isAdmin'), $case->key());
-    }
 
     // ---- Meetings ---------------------------------------------------------------
 

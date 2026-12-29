@@ -51,6 +51,7 @@ final class JmapCapabilitySet
         FileNodeTreeCapabilityProvider::class,
         NativeClientCapabilityProvider::class,
         AccountSecurityCapabilityProvider::class,
+        SettingsCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */

@@ -90,6 +90,13 @@ final class JmapCapabilities
     public const AVAILABILITY = 'urn:wgw:jmap:availability';
 
     /**
+     * Vendor profile and account settings (#3221): one `UserSettings` object per user (id
+     * `singleton`), with get, changes and set. Replaces `GET /settings/state` and
+     * `PUT /settings/profile`, so the push type `UserSettings` wakes a tab instead of a timer.
+     */
+    public const SETTINGS = 'urn:wgw:jmap:settings';
+
+    /**
      * Vendor mail over the user's connected IMAP mailbox: Mailbox/get only, with
      * RFC 8621 Mailbox objects (a subset of their properties). Not
      * urn:ietf:params:jmap:mail until Email, Thread and the counts exist, so a

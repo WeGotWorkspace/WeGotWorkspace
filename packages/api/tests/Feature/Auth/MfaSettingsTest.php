@@ -14,16 +14,18 @@ use App\Services\Auth\LoginRateLimiter;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\InteractsWithAccountSecurityJmap;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\TwoFactorTestHelpers;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * The caller's authenticator in settings (#2273): start, confirm, turn off and
- * new recovery codes, and the status on `me` and `settings/state`.
+ * new recovery codes, and the status on `me` and `UserSettings`.
  */
 final class MfaSettingsTest extends WgwDatabaseTestCase
 {
     use InteractsWithAccountSecurityJmap;
+    use SettingsOverJmap;
     use TwoFactorTestHelpers {
         turnOnMfa as private turnOnMfaForUser;
     }
@@ -265,17 +267,17 @@ final class MfaSettingsTest extends WgwDatabaseTestCase
         $this->assertArrayHasKey('password', $this->appPassword(['name' => 'Phone', 'currentPassword' => 'secret']));
     }
 
-    public function test_status_on_me_and_settings_state(): void
+    public function test_status_on_me_and_user_settings(): void
     {
         $this->settings('GET', 'me')->assertJsonPath('mfa', ['enabled' => false, 'recoveryCodesRemaining' => 0]);
-        $this->settings('GET', 'settings/state')->assertJsonPath('mfa', ['enabled' => false, 'recoveryCodesRemaining' => 0]);
+        $this->assertSame(['enabled' => false, 'recoveryCodesRemaining' => 0], $this->userSettings($this->token, 'bob')['mfa']);
 
         $turnedOn = $this->turnOnMfa('bob');
         $this->verifyChallenge($this->challengeFor('bob'), ['recovery_code' => $turnedOn['recovery_codes'][0]]);
         $this->token = app(AuthTokenService::class)->issueForUsername('bob')['access_token'];
 
         $this->settings('GET', 'me')->assertJsonPath('mfa', ['enabled' => true, 'recoveryCodesRemaining' => 9]);
-        $this->settings('GET', 'settings/state')->assertJsonPath('mfa', ['enabled' => true, 'recoveryCodesRemaining' => 9]);
+        $this->assertSame(['enabled' => true, 'recoveryCodesRemaining' => 9], $this->userSettings($this->token, 'bob')['mfa']);
     }
 
     public function test_settings_routes_need_a_signed_in_account(): void

@@ -17,9 +17,9 @@ export type SettingsDevice = components["schemas"]["SettingsDevice"];
 export type SettingsMcpGrant = components["schemas"]["SettingsMcpGrant"];
 export type SettingsMcpShareCall = components["schemas"]["SettingsMcpShareCall"];
 export type SettingsProfileRequest = components["schemas"]["SettingsProfileRequest"];
-export type SettingsStateResponse = components["schemas"]["SettingsStateResponse"];
 export type SettingsUserGroup = components["schemas"]["SettingsUserGroup"];
 export type SettingsUserGroupList = components["schemas"]["SettingsUserGroupList"];
 export type SettingsUserProfile = components["schemas"]["SettingsUserProfile"];
+export type SettingsUserSettings = components["schemas"]["SettingsUserSettings"];
 
 export type { components, paths };

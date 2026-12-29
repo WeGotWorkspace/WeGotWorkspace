@@ -9417,6 +9417,8 @@
     },
     "/me": {
       "get": {
+        "deprecated": true,
+        "description": "Deprecated for clients that keep the profile in sync: read the JMAP `UserSettings` object instead (urn:wgw:jmap:settings, #3221), which also carries `origin`, `projectCollaborator` and `mfa`, and is woken by the push type `UserSettings`. Kept as the one-request sign-in check for install and upgrade tooling and scripts.",
         "operationId": "getMe",
         "tags": [
           "Auth"
@@ -10847,62 +10849,6 @@
         "x-wgw-access": "user"
       }
     },
-    "/settings/profile": {
-      "put": {
-        "operationId": "updateSettingsProfile",
-        "tags": [
-          "Settings"
-        ],
-        "summary": "Update profile details for current user",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SettingsProfileRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Updated settings state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request, or the email address is already in use by another account (`bad_request`).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
     "/teams/{teamSlug}/members": {
       "get": {
         "operationId": "listTeamMembers",
@@ -11244,72 +11190,6 @@
             }
           }
         }
-      }
-    },
-    "/settings/state": {
-      "get": {
-        "operationId": "getSettingsState",
-        "tags": [
-          "Settings"
-        ],
-        "summary": "User settings aggregate state",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Settings state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsStateResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
-    "/workspace/state": {
-      "get": {
-        "operationId": "getWorkspaceState",
-        "tags": [
-          "Workspace"
-        ],
-        "summary": "Workspace bootstrap",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceStateResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-wgw-access": "user"
       }
     },
     "/tasks/items/import": {
@@ -13286,6 +13166,8 @@
     "/chat/channels/changes": {
       "get": {
         "operationId": "listChatChannelsChanges",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/changes. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13332,6 +13214,8 @@
     "/chat/channels": {
       "get": {
         "operationId": "listChatChannels",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get with ids null. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13505,6 +13389,8 @@
     "/chat/channels/{channelId}": {
       "get": {
         "operationId": "getChatChannel",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatChannel/get. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13656,6 +13542,8 @@
     "/chat/channels/{channelId}/messages": {
       "get": {
         "operationId": "listChatChannelMessages",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/query (filter inChannel; a negative position reads the newest window) with ChatMessage/get. Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -13993,6 +13881,8 @@
     "/chat/messages/changes": {
       "get": {
         "operationId": "listChatMessagesChanges",
+        "deprecated": true,
+        "description": "Deprecated (2026-12-28): the app reads chat over JMAP; use ChatMessage/changes (one state for every channel). Answers carry `Deprecation` and a `successor-version` link.",
         "tags": [
           "Chat"
         ],
@@ -15476,7 +15366,7 @@
             "name": "types",
             "in": "path",
             "required": true,
-            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant. Unknown names are ignored.",
+            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email, AppPassword, Device, McpGrant, UserSettings. Unknown names are ignored.",
             "schema": {
               "type": "string",
               "maxLength": 512,

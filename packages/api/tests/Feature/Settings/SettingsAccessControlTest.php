@@ -6,12 +6,14 @@ namespace Tests\Feature\Settings;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ConfiguresMcp;
+use Tests\Support\SettingsOverJmap;
 use Tests\Support\SettingsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 final class SettingsAccessControlTest extends WgwDatabaseTestCase
 {
     use ConfiguresMcp;
+    use SettingsOverJmap;
     use SettingsTestFixtures;
 
     protected function setUp(): void
@@ -31,8 +33,7 @@ final class SettingsAccessControlTest extends WgwDatabaseTestCase
      */
     public static function guestSettingsRoutesProvider(): iterable
     {
-        yield 'GET state' => ['GET', '/api/v1/settings/state', null];
-        yield 'PUT profile' => ['PUT', '/api/v1/settings/profile', ['displayName' => 'Guest']];
+        yield 'POST jmap (UserSettings)' => ['POST', '/api/v1/jmap', ['using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:settings'], 'methodCalls' => [['UserSettings/set', ['accountId' => 'bob', 'update' => ['singleton' => ['displayName' => 'Guest']]], 's']]]];
         yield 'POST jmap McpGrant/get' => ['POST', '/api/v1/jmap', [
             'using' => ['urn:ietf:params:jmap:core', 'urn:wgw:jmap:account-security'],
             'methodCalls' => [['McpGrant/get', ['accountId' => 'bob'], 'a']],
@@ -53,50 +54,37 @@ final class SettingsAccessControlTest extends WgwDatabaseTestCase
     {
         $token = $this->userBearerToken();
 
-        $this->withBearer($token)->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('user.username', 'bob');
+        $this->assertSame('bob', $this->userSettings($token, 'bob')['username']);
 
-        $this->withBearer($token)->putJson('/api/v1/settings/profile', [
-            'displayName' => 'Bob Self',
-        ])
-            ->assertOk()
-            ->assertJsonPath('user.username', 'bob')
-            ->assertJsonPath('user.displayName', 'Bob Self');
+        $this->assertSettingsUpdated($this->updateUserSettings($token, 'bob', ['displayName' => 'Bob Self']));
+        $settings = $this->userSettings($token, 'bob');
+        $this->assertSame('bob', $settings['username']);
+        $this->assertSame('Bob Self', $settings['displayName']);
     }
 
     public function test_admin_can_read_and_update_own_settings_not_other_users(): void
     {
         $adminToken = $this->adminBearerToken();
 
-        $this->withBearer($adminToken)->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('user.username', 'alice');
+        $this->assertSame('alice', $this->userSettings($adminToken, 'alice')['username']);
 
-        $this->withBearer($adminToken)->putJson('/api/v1/settings/profile', [
-            'displayName' => 'Alice Admin',
-        ])
-            ->assertOk()
-            ->assertJsonPath('user.username', 'alice')
-            ->assertJsonPath('user.displayName', 'Alice Admin');
+        $this->assertSettingsUpdated($this->updateUserSettings($adminToken, 'alice', ['displayName' => 'Alice Admin']));
+        $this->assertSame('Alice Admin', $this->userSettings($adminToken, 'alice')['displayName']);
 
-        $bobState = $this->withBearer($this->userBearerToken())->getJson('/api/v1/settings/state');
-        $bobState->assertOk()->assertJsonPath('user.displayName', 'Bob');
+        // An admin's token cannot reach another account's settings.
+        $other = $this->settingsJmap($adminToken, [['UserSettings/set', ['accountId' => 'bob', 'update' => ['singleton' => ['displayName' => 'Renamed']]], 's']]);
+        $this->assertSame('accountNotFound', $other->json('methodResponses.0.1.type'));
+        $this->assertSame('Bob', $this->userSettings($this->userBearerToken(), 'bob')['displayName']);
     }
 
-    public function test_regular_user_settings_state_includes_mcp_enabled_without_admin_api(): void
+    public function test_regular_user_settings_include_mcp_enabled_without_admin_api(): void
     {
         $token = $this->userBearerToken();
 
         $this->disableMcp();
-        $this->withBearer($token)->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('user.username', 'bob')
-            ->assertJsonPath('mcpEnabled', false);
+        $this->assertFalse($this->userSettings($token, 'bob')['mcpEnabled']);
 
         $this->enableMcp();
-        $this->withBearer($token)->getJson('/api/v1/settings/state')
-            ->assertOk()
-            ->assertJsonPath('mcpEnabled', true);
+        $this->assertTrue($this->userSettings($token, 'bob')['mcpEnabled']);
     }
 }
