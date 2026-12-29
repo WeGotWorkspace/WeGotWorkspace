@@ -53,8 +53,8 @@ final class JmapDispatcherTest extends WgwDatabaseTestCase
         $response->assertJsonPath('methodResponses.0.1.hello', 'world');
         $response->assertJsonPath('methodResponses.0.1.nested.a', 1);
         $response->assertJsonPath('methodResponses.0.2', 'c0');
-        // Derived session state: document version + enabled-capability digest.
-        $response->assertJsonPath('sessionState', app(JmapCapabilitySet::class)->sessionState());
+        // Derived session state: document version + enabled-capability digest (no admin capability for a member).
+        $response->assertJsonPath('sessionState', app(JmapCapabilitySet::class)->without([JmapCapabilities::ADMIN])->sessionState());
         $this->assertStringStartsWith(JmapCapabilities::SESSION_STATE.';', $response->json('sessionState'));
     }
 

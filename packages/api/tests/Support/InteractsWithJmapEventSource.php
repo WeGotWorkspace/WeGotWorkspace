@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\Push\PushSourceRegistry;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -66,6 +68,24 @@ trait InteractsWithJmapEventSource
         $this->assertIsArray($changed);
 
         return $changed;
+    }
+
+    /**
+     * Push types a member who is not an organization admin is sent: every
+     * registered type except those behind urn:wgw:jmap:admin.
+     *
+     * @return list<string>
+     */
+    protected function memberPushTypes(): array
+    {
+        $types = [];
+        foreach (app(PushSourceRegistry::class)->sources() as $source) {
+            if ($source->capability() !== JmapCapabilities::ADMIN) {
+                array_push($types, ...$source->types());
+            }
+        }
+
+        return array_values(array_intersect(app(PushSourceRegistry::class)->types(), $types));
     }
 
     /**
