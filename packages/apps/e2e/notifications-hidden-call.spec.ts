@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
+import { isInboxRead, listedRows, localAckIds, type InboxRow } from "./helpers/notifications-jmap";
 import { api, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
 import { admitFirstKnocker } from "./helpers/meet-lobby";
 import { APP, tokenFor } from "./helpers/notifications-live";
@@ -64,23 +65,17 @@ test("a hidden tab in a Meet call still hears a new DM and acks it", async ({ br
     guest.context.on("request", (request) => {
       if (/\/jmap\/events\//.test(request.url())) events.push(Date.now());
     });
-    const listed: Array<{ id: string; body?: string | null }> = [];
+    const listed: InboxRow[] = [];
     guest.context.on("response", (response) => {
-      const url = new URL(response.url());
-      if (!/\/api\/v1\/notifications$/.test(url.pathname) || !url.searchParams.has("unread")) {
-        return;
-      }
+      if (!isInboxRead(response.request())) return;
       void response
         .json()
-        .then((payload: { list?: typeof listed }) => listed.push(...(payload.list ?? [])))
+        .then((payload: unknown) => listed.push(...listedRows(payload)))
         .catch(() => undefined);
     });
     const acked: Array<{ id: string; at: number }> = [];
     guest.context.on("request", (request) => {
-      if (request.method() === "POST" && /\/notifications\/local-ack$/.test(request.url())) {
-        const ids = (request.postDataJSON() as { ids?: string[] } | null)?.ids ?? [];
-        for (const id of ids) acked.push({ id, at: Date.now() });
-      }
+      for (const id of localAckIds(request) ?? []) acked.push({ id, at: Date.now() });
     });
 
     // The host starts the call; the member knocks and is admitted.

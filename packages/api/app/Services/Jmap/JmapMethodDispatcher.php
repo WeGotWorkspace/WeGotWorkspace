@@ -82,6 +82,12 @@ use App\Services\Jmap\Methods\NoteGetMethod;
 use App\Services\Jmap\Methods\NoteQueryChangesMethod;
 use App\Services\Jmap\Methods\NoteQueryMethod;
 use App\Services\Jmap\Methods\NoteSetMethod;
+use App\Services\Jmap\Methods\NotificationChangesMethod;
+use App\Services\Jmap\Methods\NotificationGetMethod;
+use App\Services\Jmap\Methods\NotificationLocalAckMethod;
+use App\Services\Jmap\Methods\NotificationQueryChangesMethod;
+use App\Services\Jmap\Methods\NotificationQueryMethod;
+use App\Services\Jmap\Methods\NotificationSetMethod;
 use App\Services\Jmap\Methods\QuotaChangesMethod;
 use App\Services\Jmap\Methods\QuotaGetMethod;
 use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
@@ -227,6 +233,13 @@ final class JmapMethodDispatcher
         EmailSubmissionSetMethod::class,
         // WGW: an attachment saved in Drive on the server (#401)
         MailAttachmentCopyToDriveMethod::class,
+        // urn:wgw:jmap:notifications (vendor suite-wide notification inbox)
+        NotificationGetMethod::class,
+        NotificationChangesMethod::class,
+        NotificationQueryMethod::class,
+        NotificationQueryChangesMethod::class,
+        NotificationSetMethod::class,
+        NotificationLocalAckMethod::class,
         // urn:ietf:params:jmap:quota (RFC 9425; one Drive quota per writable root)
         QuotaGetMethod::class,
         QuotaChangesMethod::class,
