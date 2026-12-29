@@ -110,6 +110,8 @@ export function useFileVersions(
           source,
           ...(limit ? { limit } : {}),
         });
+        // A quiet reload of a server list never swaps it for the offline cache.
+        if (keepRange && shown.source === "server" && page.source !== "server") return;
         if (page.source === "server" && shownIds.length > 0) {
           let versions = page.versions;
           let nextBefore = page.nextBefore;
@@ -125,6 +127,8 @@ export function useFileVersions(
               online,
               source,
             });
+            // A page the server could not answer would end the list early.
+            if (more.source !== "server") return;
             versions = appendNew(versions, more.versions);
             nextBefore = more.nextBefore;
           }

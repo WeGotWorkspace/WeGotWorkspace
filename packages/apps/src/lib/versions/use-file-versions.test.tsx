@@ -171,6 +171,42 @@ describe("useFileVersions", () => {
     expect(result.current.versions).toHaveLength(all.length);
   });
 
+  it("keeps the list shown when a follow-up page of a push cannot reach the server", async () => {
+    let all = Array.from({ length: FILE_VERSIONS_PAGE_SIZE + 5 }, (_, i) => ({
+      ...mockFileVersions[0]!,
+      versionId: `v${i}`,
+      id: `v${i}`,
+    }));
+    let failFollowUp = false;
+    const list = vi.fn(
+      async (_node: string, before: string | null, _s?: AbortSignal, limit?: number) => {
+        if (failFollowUp && before !== null) throw new TypeError("Failed to fetch");
+        const start = Number(before ?? 0);
+        const versions = all.slice(start, start + (limit ?? FILE_VERSIONS_PAGE_SIZE));
+        const next = start + versions.length;
+        return { versions, nextBefore: next < all.length ? String(next) : null };
+      },
+    );
+    const original = { ...liveFileVersionsSource };
+    Object.assign(liveFileVersionsSource, { ...mockFileVersionsSource, list });
+    onTestFinished(() => void Object.assign(liveFileVersionsSource, original));
+    const { result } = renderHook(() => useFileVersions(NODE, { source: liveFileVersionsSource }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(() => result.current.loadMore());
+    const lastId = `v${all.length - 1}`;
+    const before = result.current.versions;
+    all = [{ ...all[0]!, versionId: "new", id: "new" }, ...all];
+    failFollowUp = true;
+
+    await act(async () => {
+      await livePull.current?.();
+    });
+
+    expect(result.current.source).toBe("server");
+    expect(result.current.versions).toBe(before);
+    expect(result.current.versions.at(-1)?.versionId).toBe(lastId);
+  });
+
   it("reloads more than 500 listed versions on a push", async () => {
     const all = Array.from({ length: 520 }, (_, i) => ({
       ...mockFileVersions[0]!,
