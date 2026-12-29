@@ -66,8 +66,9 @@ export const ComposeAndSend: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "New email" }));
     const dialog = await within(document.body).findByRole("dialog");
+    // The form loads on first use: wait for it, not only for the dialog around it.
     await userEvent.type(
-      within(dialog).getByRole("combobox", { name: "To" }),
+      await within(dialog).findByRole("combobox", { name: "To" }),
       "sam@example.org{Enter}",
     );
     // A known address becomes a chip with the contact's name.
@@ -86,9 +87,12 @@ export const NewFolderFromTheCreateMenu: Story = {
       await within(document.body).findByRole("menuitem", { name: "New folder…" }),
     );
     const dialog = await within(document.body).findByRole("dialog", { name: "New folder" });
-    const create = within(dialog).getByRole("button", { name: "Create" });
+    const create = await within(dialog).findByRole("button", { name: "Create" });
     await expect(create).toBeDisabled();
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trip planning");
+    await userEvent.type(
+      await within(dialog).findByRole("textbox", { name: "Name" }),
+      "Trip planning",
+    );
     await userEvent.click(create);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     await expect(await canvas.findByRole("heading", { name: "Trip planning" })).toBeInTheDocument();

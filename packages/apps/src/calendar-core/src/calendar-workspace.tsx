@@ -1,5 +1,5 @@
 import { CalendarDays, MoreHorizontal, Trash2 } from "lucide-react";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   type ChangeEvent,
   useCallback,

@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import type { AgendaDay } from "@/lib/calendar-elements/utils/agenda-days";
 import type { ConfirmDialogRequest } from "@/hooks/use-confirm-dialog";

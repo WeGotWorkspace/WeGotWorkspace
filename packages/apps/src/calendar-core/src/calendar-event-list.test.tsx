@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import { createCalendarAppBootstrap } from "@/lib/api/mock/calendar-bootstrap";
 import { calendarEventsToEngineMap } from "@/calendar-core/src/calendar-event-model";
 import type { AgendaDay } from "@/lib/calendar-elements/utils/agenda-days";

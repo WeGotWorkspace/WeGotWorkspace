@@ -1,20 +1,27 @@
 {
   "SettingsProfileRequest": {
     "type": "object",
+    "description": "The update of `singleton` in `UserSettings/set` (urn:wgw:jmap:settings, #3221). Every property is optional; another property is refused with the SetError `invalidProperties`. `password` and `currentPassword` are write-only. A new email or password needs `currentPassword`: a wrong one is the SetError `forbidden` with `code: current_password_invalid`, and past the sign-in rate limit the SetError is `rateLimit` with `retryAfter` in seconds. A new password signs out every session. Invited guests get `forbidden`.",
     "properties": {
       "displayName": {
-        "type": "string"
+        "type": "string",
+        "maxLength": 255
       },
       "email": {
-        "type": "string"
+        "type": "string",
+        "maxLength": 255
       },
       "password": {
-        "type": "string"
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 4096,
+        "writeOnly": true
       },
       "currentPassword": {
         "type": "string",
         "maxLength": 4096,
-        "description": "Current password. Required when password or email is changed."
+        "description": "Current password. Required when password or email is changed.",
+        "writeOnly": true
       }
     },
     "example": {
