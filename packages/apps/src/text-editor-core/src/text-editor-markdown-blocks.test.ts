@@ -336,6 +336,24 @@ describe("per-block Markdown: same bytes as the whole document", () => {
     expectSameBytes(editor);
   });
 
+  it("renumbers the delimiter of an unchanged ordered list when a list above it goes or comes", () => {
+    const editor = make(
+      SETS.docs(),
+      doc(
+        list("orderedList", "one"),
+        list("orderedList", "two"),
+        list("orderedList", "three"),
+        list("orderedList", "four"),
+      ),
+    );
+    expect(expectSameBytes(editor)).toBe("1. one\n\n\n1) two\n\n\n1. three\n\n\n1) four");
+    // The third and fourth lists keep their node and the node before them, but not their place in the run.
+    editor.commands.deleteRange({ from: 0, to: editor.state.doc.child(0).nodeSize });
+    expect(expectSameBytes(editor)).toBe("1. two\n\n\n1) three\n\n\n1. four");
+    editor.commands.insertContentAt(0, list("orderedList", "zero"));
+    expect(expectSameBytes(editor)).toBe("1. zero\n\n\n1) two\n\n\n1. three\n\n\n1) four");
+  });
+
   it("a long document: same bytes, and one key re-renders at most two blocks", () => {
     const { editor, ydoc } = makeCollab(longDocumentMarkdown(60));
     expectSameBytes(editor);
