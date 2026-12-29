@@ -60,13 +60,13 @@ export function createVisibilityProbes({ client }) {
   const c = (p) => client(p, "oracle");
   return {
     async lists(p) {
-      const [inv, princ, chans, lists, books] = await Promise.all([
+      const [inv, princ, chans, lists] = await Promise.all([
         c(p).request("GET", "/api/v1/calendars/scheduling/invitees"),
         c(p).request("GET", "/api/v1/files/shares/principals?query="),
         c(p).request("GET", "/api/v1/chat/channels"),
         jmap1(c(p), USING.tasks, "TaskList/get", { accountId: p, ids: null, properties: ["id", "wgw:groupSlug"] }),
-        c(p).request("GET", "/api/v1/notes/notebooks"),
       ]);
+      const books = await jmap1(c(p), USING.notes, "Notebook/get", { accountId: p, ids: null, properties: ["id", "groupSlug"] });
       const top = await jmap1(c(p), USING.files, "FileNode/query", { accountId: p, filter: { isTopLevel: true } });
       const nodes = await jmap1(c(p), USING.files, "FileNode/get", { accountId: p, ids: top.ids, properties: ["name"] });
       const cals = await jmap1(c(p), USING.calendars, "Calendar/get", { accountId: p, ids: null, properties: ["id", "name"] });
@@ -84,7 +84,7 @@ export function createVisibilityProbes({ client }) {
         sharePrincipals: (princ.json?.data ?? []).map((x) => x.principal),
         channels: chans.json?.list ?? [],
         groupTaskLists: (lists.list ?? []).map((l) => l["wgw:groupSlug"]).filter(Boolean),
-        groupNotebooks: (books.json?.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),
+        groupNotebooks: (books.list ?? []).map((b) => b.groupSlug ?? (b.id?.startsWith("group-") ? b.id.slice(6) : null)).filter(Boolean),
         groupFolders: (nodes.list ?? []).map((n) => n.name).filter((n) => n !== p),
         groupCalendars: (cals.list ?? []).map((x) => (x.id?.startsWith("group-") ? x.id.slice(6) : null)).filter(Boolean),
         teamMembers,

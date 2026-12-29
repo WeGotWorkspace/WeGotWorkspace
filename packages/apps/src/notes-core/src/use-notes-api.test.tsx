@@ -49,7 +49,7 @@ vi.mock("@/lib/offline/notes/notes-offline-store", () => ({
 }));
 
 vi.mock("@/lib/offline/notes/notes-inbound-sync", () => ({
-  syncNotesInboundFromRest: (...args: unknown[]) => mockInbound(...args),
+  syncNotesInbound: (...args: unknown[]) => mockInbound(...args),
 }));
 
 vi.mock("@/lib/api/wgw/http", async () => {
@@ -58,6 +58,10 @@ vi.mock("@/lib/api/wgw/http", async () => {
 });
 
 vi.mock("@/lib/jmap-client", () => ({
+  NOTES_USING: [],
+  JmapNotesClient: class {},
+  JmapMethodError: class extends Error {},
+  JmapRequestError: class extends Error {},
   JmapClient: class {
     isConnected = false;
     connect() {
@@ -348,7 +352,7 @@ describe("useNotesAPI", () => {
     expect(mockInbound).not.toHaveBeenCalled();
   });
 
-  it("logs and starts the REST interval when live initialize rejects", async () => {
+  it("logs and starts the fallback interval when live initialize rejects", async () => {
     mockLiveApiEnabled = true;
     mockInitialize.mockRejectedValueOnce(new Error("no notes capability"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

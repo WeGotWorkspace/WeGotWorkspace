@@ -53,10 +53,9 @@ export function createReaders({ client, origin }) {
       return { state, mismatch: want && state.status !== want ? `status is ${state.status}, expected ${want}` : undefined };
     },
     async note(p, o) {
-      const res = await c(p).request("GET", `/api/v1/notes/items/${encodeURIComponent(o.ids.noteId)}`);
-      if (gone(res)) return absent;
-      if (!res.ok) throw new Error(`note HTTP ${res.status}`);
-      return { state: { title: res.json.title, body: sha(res.json.body ?? ""), status: res.json.status ?? null } };
+      const [note] = (await jmap1(c(p), USING.notes, "Note/get", { accountId: p, ids: [o.ids.noteId] })).list ?? [];
+      if (!note) return absent;
+      return { state: { title: note.title, body: sha(note.body ?? ""), status: note.status ?? null } };
     },
     async doc(p, o) {
       const res = await c(p).request("GET", `/api/v1/files/content?path=${encodeURIComponent(o.ids.path)}`, { headers: { accept: "*/*" } });

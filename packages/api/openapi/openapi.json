@@ -11371,6 +11371,8 @@
     "/notes/notebooks/changes": {
       "get": {
         "operationId": "listNotesNotebooksChanges",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11416,6 +11418,8 @@
     "/notes/notebooks": {
       "get": {
         "operationId": "listNotesNotebooks",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11447,6 +11451,8 @@
       },
       "post": {
         "operationId": "createNotesNotebook",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11496,6 +11502,8 @@
     "/notes/notebooks/{notebookId}": {
       "get": {
         "operationId": "getNotesNotebook",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11540,6 +11548,8 @@
       },
       "patch": {
         "operationId": "updateNotesNotebook",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11600,6 +11610,8 @@
       },
       "delete": {
         "operationId": "deleteNotesNotebook",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11674,6 +11686,8 @@
     "/notes/items/changes": {
       "get": {
         "operationId": "listNotesItemsChanges",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11730,6 +11744,8 @@
     "/notes/items": {
       "get": {
         "operationId": "listNotesItems",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -11801,11 +11817,12 @@
       },
       "post": {
         "operationId": "createNotesItem",
+        "deprecated": true,
         "tags": [
           "Notes"
         ],
         "summary": "Create a note",
-        "description": "Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.",
+        "description": "Deprecated: The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it. Send `uid` (a UUID the client picked) to make the create idempotent; a `uid` that is not a UUID is ignored. If that note already exists in a notebook the caller can write, it is returned with 200 instead of a second note. A UID held by any other note is a 409. Without `uid` the server mints one.",
         "security": [
           {
             "bearerAuth": []
@@ -12164,6 +12181,8 @@
       },
       "patch": {
         "operationId": "updateNotesItem",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -12271,6 +12290,8 @@
       },
       "delete": {
         "operationId": "deleteNotesItem",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -12567,6 +12588,8 @@
     "/notes/items/{noteId}/star": {
       "post": {
         "operationId": "createNotesItemStar",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
@@ -12603,6 +12626,8 @@
       },
       "delete": {
         "operationId": "deleteNotesItemStar",
+        "deprecated": true,
+        "description": "The web app syncs Notes over JMAP (Note/set, Notebook/set, Note/changes). Kept only until the load test moves to JMAP; do not build on it.",
         "tags": [
           "Notes"
         ],
