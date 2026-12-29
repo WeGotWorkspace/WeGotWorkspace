@@ -10,8 +10,8 @@ use App\Services\Jmap\Methods\Concerns\HandlesQueryArguments;
 /**
  * `Foo/query` of an admin type (Epic #3216): the ids in the type's one fixed order, paged with
  * `position`/`limit`, with `total` (the paging rule of #3134). A filter condition is a property
- * the record must equal; no sort. The query state is the type's state; queryChanges is not
- * offered, so a client runs the query again when the state moves.
+ * the record must equal; no sort. The query state is the type's state; queryChanges always
+ * answers cannotCalculateChanges, so a client runs the query again when the state moves.
  */
 abstract class AdminQueryMethod extends AdminMethod
 {
