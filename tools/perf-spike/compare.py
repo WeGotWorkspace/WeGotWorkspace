@@ -5,7 +5,9 @@ Usage: compare.py <label>=<run-dir> [<label>=<run-dir> ...]
 Each run dir holds timing.json and renders.json (reruns timing-*.json / renders-*.json win
 per app, as in make_tables.py). The first run is the baseline for the change columns.
 """
-import glob, json, os, re, sys
+import re, sys
+
+from compare_lib import merged, g
 
 RUNS = []
 for arg in sys.argv[1:]:
@@ -15,29 +17,7 @@ for arg in sys.argv[1:]:
 TYPED = len(" the quick brown fox jumps over the dog")  # keys per typing step
 
 
-def merged(run, prefix):
-    out = {}
-    base = os.path.join(run, f"{prefix}.json")
-    if os.path.exists(base):
-        out.update(json.load(open(base)))
-    for f in sorted(glob.glob(os.path.join(run, f"{prefix}-*.json"))):
-        for k, v in json.load(open(f)).items():
-            if "error" not in v or k not in out:
-                out[k] = v
-    return out
-
-
 DATA = [(label, merged(d, "timing"), merged(d, "renders")) for label, d in RUNS]
-
-
-def g(d, *ks):
-    for k in ks:
-        if not isinstance(d, dict) or k not in d:
-            return None
-        d = d[k]
-    if isinstance(d, dict) and "error" in d:
-        return None
-    return d
 
 
 def fmt(v):
@@ -172,6 +152,7 @@ FAMILIES = {
     "Tooltip*": re.compile(r"^Tooltip"),
     "Popper*": re.compile(r"^Popper"),
     "Presence": re.compile(r"^Presence$"),
+    "Menu*": re.compile(r"^(DropdownMenu|Menu)"),
 }
 
 
@@ -196,10 +177,11 @@ ATTR_CASES = [
     ("Mail: compose typing", ("mail", "steps", "type 40 chars in compose")),
 ] + [(f"Idle: {a}", (a, "idle")) for a in IDLE_APPS]
 
-print("\n### Share of renders from Tooltip*, Popper* and Presence (render pass)\n")
-print("Per run: Tooltip* / Popper* / Presence / anonymous `?` as a share of all renders in that step. "
+print("\n### Share of renders from Tooltip*, Popper*, Presence and DropdownMenu/Menu* (render pass)\n")
+print("Per run: Tooltip* / Popper* / Presence / DropdownMenu+Menu* / anonymous `?` as a share of all renders in that step. "
+      "Radix menus use Popper and Presence too, so Popper is shared between tooltips and menus. "
       "A share is a lower bound when the run listed only its top components (run1: top 8).\n")
-print("| Case | " + " | ".join(f"{l}: renders · Tooltip / Popper / Presence / ?" for l in labels) + " |")
+print("| Case | " + " | ".join(f"{l}: renders · Tooltip / Popper / Presence / Menu / ?" for l in labels) + " |")
 print("|---|" + "---|" * len(labels))
 for name, path in ATTR_CASES:
     cells = []
@@ -209,7 +191,7 @@ for name, path in ATTR_CASES:
         if s is None:
             cells.append("–")
         else:
-            cells.append(f"{fmt(e['rendered'])} · {s['Tooltip*']:.0%} / {s['Popper*']:.0%} / {s['Presence']:.0%} / {s['anonymous (?)']:.0%}")
+            cells.append(f"{fmt(e['rendered'])} · {s['Tooltip*']:.0%} / {s['Popper*']:.0%} / {s['Presence']:.0%} / {s['Menu*']:.0%} / {s['anonymous (?)']:.0%}")
     print(f"| {name} | " + " | ".join(cells) + " |")
 
 # --- idle top request groups (background sync) ----------------------------------------------

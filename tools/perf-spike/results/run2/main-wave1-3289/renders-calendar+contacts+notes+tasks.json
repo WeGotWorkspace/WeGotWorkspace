@@ -1,0 +1,9993 @@
+{
+  "calendar": {
+    "route": "/calendar",
+    "cold": {
+      "readyMs": 11233,
+      "fcp": 612,
+      "lcp": 848,
+      "cls": 0,
+      "nav": {
+        "dcl": 253,
+        "load": 255
+      },
+      "longTasks": 14,
+      "longTaskMs": 2836,
+      "maxLongTask": 1303,
+      "tbt": 2136,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 37,
+      "rendered": 11256,
+      "mounted": 1723,
+      "top": [
+        [
+          "?",
+          3877
+        ],
+        [
+          "Presence",
+          648
+        ],
+        [
+          "Popper",
+          440
+        ],
+        [
+          "PopperProvider",
+          440
+        ],
+        [
+          "PopperAnchor",
+          440
+        ],
+        [
+          "TooltipProvider",
+          430
+        ],
+        [
+          "Tooltip",
+          336
+        ],
+        [
+          "TooltipTrigger",
+          336
+        ],
+        [
+          "TooltipPortal",
+          336
+        ],
+        [
+          "TooltipPortalProvider",
+          336
+        ],
+        [
+          "IconButton2",
+          172
+        ],
+        [
+          "DropdownMenu",
+          124
+        ],
+        [
+          "MenuProvider",
+          124
+        ],
+        [
+          "Dialog",
+          124
+        ],
+        [
+          "DialogProvider",
+          124
+        ],
+        [
+          "DialogPortal",
+          104
+        ],
+        [
+          "DialogPortalProvider",
+          104
+        ],
+        [
+          "TooltipProviderProvider",
+          94
+        ],
+        [
+          "SelectItem",
+          76
+        ],
+        [
+          "SelectItemProvider",
+          76
+        ],
+        [
+          "SelectItemText",
+          76
+        ],
+        [
+          "AppRailItem",
+          64
+        ],
+        [
+          "SelectProvider",
+          63
+        ],
+        [
+          "DropdownMenuProvider",
+          62
+        ],
+        [
+          "Menu",
+          62
+        ],
+        [
+          "DropdownMenuTrigger",
+          62
+        ],
+        [
+          "MenuAnchor",
+          62
+        ],
+        [
+          "DropdownMenuPortal",
+          62
+        ],
+        [
+          "MenuPortal",
+          62
+        ],
+        [
+          "MenuPortalProvider",
+          62
+        ],
+        [
+          "SelectItemIndicator",
+          60
+        ],
+        [
+          "CollectionSidebarRow",
+          59
+        ],
+        [
+          "VisibilityDot",
+          59
+        ],
+        [
+          "TruncatedLabel",
+          59
+        ],
+        [
+          "AlertDialog",
+          58
+        ],
+        [
+          "SelectSeparator",
+          45
+        ],
+        [
+          "AlertDialogPortal",
+          39
+        ],
+        [
+          "SidebarSection",
+          38
+        ],
+        [
+          "ViewHeader",
+          38
+        ],
+        [
+          "SegmentedControl",
+          38
+        ],
+        [
+          "CollectionGhostButton2",
+          38
+        ],
+        [
+          "GhostContent",
+          38
+        ],
+        [
+          "Select",
+          32
+        ],
+        [
+          "SelectGroup",
+          30
+        ],
+        [
+          "SelectGroupProvider",
+          30
+        ],
+        [
+          "SelectLabel",
+          30
+        ],
+        [
+          "UserAvatar",
+          26
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "AppSidebar",
+          21
+        ],
+        [
+          "AppSidebarNotifications",
+          21
+        ],
+        [
+          "AppSidebarInboxTray",
+          21
+        ],
+        [
+          "NotificationInboxTray",
+          21
+        ],
+        [
+          "Popover",
+          21
+        ],
+        [
+          "PopoverProvider",
+          21
+        ],
+        [
+          "PopoverTrigger",
+          21
+        ],
+        [
+          "PopoverPortal",
+          21
+        ],
+        [
+          "PopoverPortalProvider",
+          21
+        ],
+        [
+          "AppSidebarPrimaryProvider",
+          21
+        ],
+        [
+          "WorkspaceSidebarToggle2",
+          21
+        ],
+        [
+          "SelectCollectionProvider",
+          21
+        ]
+      ],
+      "requests": {
+        "total": 459,
+        "api": 55,
+        "assets": 404,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "5x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "29x POST /api/v1/jmap",
+          "4x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 37,
+        "groups": [
+          [
+            "POST /jmap CalendarEvent/get",
+            14
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            6
+          ],
+          [
+            "GET /jmap/session",
+            5
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            4
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "POST /jmap Calendar/get",
+            2
+          ],
+          [
+            "POST /jmap TaskList/get+Task/query+Task/get",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/query+CalendarEvent/get",
+            2
+          ],
+          [
+            "GET page calendar",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /calendars/{id}",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "next period x3": {
+        "wallMs": 3263,
+        "longTasks": 4,
+        "longTaskMs": 971,
+        "maxLongTask": 385,
+        "tbt": 771,
+        "interactions": 3,
+        "worstEvent": 400,
+        "p75Event": 400,
+        "commits": 17,
+        "rendered": 7477,
+        "mounted": 116,
+        "top": [
+          [
+            "?",
+            2530
+          ],
+          [
+            "Presence",
+            421
+          ],
+          [
+            "TooltipProvider",
+            333
+          ],
+          [
+            "Popper",
+            303
+          ],
+          [
+            "PopperProvider",
+            303
+          ],
+          [
+            "PopperAnchor",
+            303
+          ],
+          [
+            "Tooltip",
+            240
+          ],
+          [
+            "TooltipTrigger",
+            240
+          ],
+          [
+            "TooltipPortal",
+            240
+          ],
+          [
+            "TooltipPortalProvider",
+            240
+          ],
+          [
+            "IconButton2",
+            114
+          ],
+          [
+            "TooltipProviderProvider",
+            93
+          ],
+          [
+            "DropdownMenu",
+            86
+          ],
+          [
+            "MenuProvider",
+            86
+          ],
+          [
+            "CollectionSidebarRow",
+            70
+          ],
+          [
+            "VisibilityDot",
+            70
+          ],
+          [
+            "TruncatedLabel",
+            70
+          ],
+          [
+            "Dialog",
+            69
+          ],
+          [
+            "DialogProvider",
+            69
+          ],
+          [
+            "DialogPortal",
+            59
+          ],
+          [
+            "DialogPortalProvider",
+            59
+          ],
+          [
+            "DropdownMenuProvider",
+            43
+          ],
+          [
+            "Menu",
+            43
+          ],
+          [
+            "DropdownMenuTrigger",
+            43
+          ],
+          [
+            "MenuAnchor",
+            43
+          ],
+          [
+            "DropdownMenuPortal",
+            43
+          ],
+          [
+            "MenuPortal",
+            43
+          ],
+          [
+            "MenuPortalProvider",
+            43
+          ],
+          [
+            "SelectItem",
+            40
+          ],
+          [
+            "SelectItemProvider",
+            40
+          ],
+          [
+            "SelectItemIndicator",
+            40
+          ],
+          [
+            "SelectItemText",
+            40
+          ],
+          [
+            "AppRailItem",
+            33
+          ],
+          [
+            "AlertDialog",
+            33
+          ],
+          [
+            "SelectProvider",
+            30
+          ],
+          [
+            "SelectSeparator",
+            30
+          ],
+          [
+            "SidebarSection",
+            24
+          ],
+          [
+            "AlertDialogPortal",
+            23
+          ],
+          [
+            "Select",
+            20
+          ],
+          [
+            "UserAvatar",
+            20
+          ],
+          [
+            "SelectGroup",
+            20
+          ],
+          [
+            "SelectGroupProvider",
+            20
+          ],
+          [
+            "SelectLabel",
+            20
+          ],
+          [
+            "ViewHeader",
+            20
+          ],
+          [
+            "SegmentedControl",
+            20
+          ],
+          [
+            "CollectionGhostButton2",
+            20
+          ],
+          [
+            "GhostContent",
+            20
+          ],
+          [
+            "CatchBoundary",
+            18
+          ],
+          [
+            "CatchBoundaryImpl",
+            18
+          ],
+          [
+            "SafeFragment",
+            15
+          ],
+          [
+            "CalendarWorkspace",
+            10
+          ],
+          [
+            "WorkspaceAppLayout",
+            10
+          ],
+          [
+            "CalendarWorkspaceSidebar",
+            10
+          ],
+          [
+            "AppSidebar",
+            10
+          ],
+          [
+            "AppSidebarNotifications",
+            10
+          ],
+          [
+            "AppSidebarInboxTray",
+            10
+          ],
+          [
+            "NotificationInboxTray",
+            10
+          ],
+          [
+            "Popover",
+            10
+          ],
+          [
+            "PopoverProvider",
+            10
+          ],
+          [
+            "PopoverTrigger",
+            10
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "POST /jmap Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get+Task/query+Task/get",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "switch to list view": {
+        "wallMs": 2300,
+        "longTasks": 1,
+        "longTaskMs": 198,
+        "maxLongTask": 198,
+        "tbt": 148,
+        "interactions": 1,
+        "worstEvent": 224,
+        "p75Event": 224,
+        "commits": 10,
+        "rendered": 6560,
+        "mounted": 3625,
+        "top": [
+          [
+            "?",
+            2003
+          ],
+          [
+            "CalendarEventListRow2",
+            615
+          ],
+          [
+            "ListItem",
+            615
+          ],
+          [
+            "CollectionColorDot",
+            615
+          ],
+          [
+            "Presence",
+            222
+          ],
+          [
+            "TooltipProvider",
+            189
+          ],
+          [
+            "Popper",
+            156
+          ],
+          [
+            "PopperProvider",
+            156
+          ],
+          [
+            "PopperAnchor",
+            156
+          ],
+          [
+            "Tooltip",
+            124
+          ],
+          [
+            "TooltipTrigger",
+            124
+          ],
+          [
+            "TooltipPortal",
+            124
+          ],
+          [
+            "TooltipPortalProvider",
+            124
+          ],
+          [
+            "TooltipProviderProvider",
+            65
+          ],
+          [
+            "IconButton2",
+            57
+          ],
+          [
+            "CollectionSidebarRow",
+            50
+          ],
+          [
+            "VisibilityDot",
+            50
+          ],
+          [
+            "TruncatedLabel",
+            50
+          ],
+          [
+            "DropdownMenu",
+            40
+          ],
+          [
+            "MenuProvider",
+            40
+          ],
+          [
+            "Dialog",
+            38
+          ],
+          [
+            "DialogProvider",
+            38
+          ],
+          [
+            "CalendarEventListDayHeading2",
+            35
+          ],
+          [
+            "ListStickyHeader",
+            35
+          ],
+          [
+            "DialogPortal",
+            33
+          ],
+          [
+            "DialogPortalProvider",
+            33
+          ],
+          [
+            "SelectItem",
+            24
+          ],
+          [
+            "SelectItemProvider",
+            24
+          ],
+          [
+            "SelectItemText",
+            24
+          ],
+          [
+            "SelectProvider",
+            21
+          ],
+          [
+            "DropdownMenuProvider",
+            20
+          ],
+          [
+            "Menu",
+            20
+          ],
+          [
+            "DropdownMenuTrigger",
+            20
+          ],
+          [
+            "MenuAnchor",
+            20
+          ],
+          [
+            "DropdownMenuPortal",
+            20
+          ],
+          [
+            "MenuPortal",
+            20
+          ],
+          [
+            "MenuPortalProvider",
+            20
+          ],
+          [
+            "AlertDialog",
+            16
+          ],
+          [
+            "SelectItemIndicator",
+            16
+          ],
+          [
+            "SidebarSection",
+            15
+          ],
+          [
+            "WorkspaceAppIcon2",
+            12
+          ],
+          [
+            "SelectSeparator",
+            12
+          ],
+          [
+            "AppRailItem",
+            11
+          ],
+          [
+            "AlertDialogPortal",
+            11
+          ],
+          [
+            "Select",
+            10
+          ],
+          [
+            "UserAvatar",
+            10
+          ],
+          [
+            "CollectionGhostButton2",
+            10
+          ],
+          [
+            "GhostContent",
+            10
+          ],
+          [
+            "SelectGroup",
+            8
+          ],
+          [
+            "SelectGroupProvider",
+            8
+          ],
+          [
+            "SelectLabel",
+            8
+          ],
+          [
+            "SelectCollectionProvider",
+            7
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            7
+          ],
+          [
+            "SelectTrigger",
+            7
+          ],
+          [
+            "SelectContent",
+            7
+          ],
+          [
+            "SelectContentFragment",
+            7
+          ],
+          [
+            "CatchBoundary",
+            6
+          ],
+          [
+            "CatchBoundaryImpl",
+            6
+          ],
+          [
+            "SelectContentProvider",
+            6
+          ],
+          [
+            "CalendarWorkspace",
+            5
+          ]
+        ],
+        "requests": {
+          "total": 3,
+          "api": 3,
+          "assets": 0,
+          "duplicates": [
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "POST /jmap ContactCard/get",
+              2
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 2513,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 0,
+        "rendered": 0,
+        "mounted": 0,
+        "top": [],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "back to calendar view": {
+        "wallMs": 3011,
+        "longTasks": 1,
+        "longTaskMs": 529,
+        "maxLongTask": 529,
+        "tbt": 479,
+        "interactions": 1,
+        "worstEvent": 552,
+        "p75Event": 552,
+        "commits": 10,
+        "rendered": 3980,
+        "mounted": 1007,
+        "top": [
+          [
+            "?",
+            1327
+          ],
+          [
+            "Presence",
+            222
+          ],
+          [
+            "TooltipProvider",
+            193
+          ],
+          [
+            "Popper",
+            164
+          ],
+          [
+            "PopperProvider",
+            164
+          ],
+          [
+            "PopperAnchor",
+            164
+          ],
+          [
+            "Tooltip",
+            132
+          ],
+          [
+            "TooltipTrigger",
+            132
+          ],
+          [
+            "TooltipPortal",
+            132
+          ],
+          [
+            "TooltipPortalProvider",
+            132
+          ],
+          [
+            "TooltipProviderProvider",
+            61
+          ],
+          [
+            "IconButton2",
+            61
+          ],
+          [
+            "CollectionSidebarRow",
+            50
+          ],
+          [
+            "VisibilityDot",
+            50
+          ],
+          [
+            "TruncatedLabel",
+            50
+          ],
+          [
+            "DropdownMenu",
+            40
+          ],
+          [
+            "MenuProvider",
+            40
+          ],
+          [
+            "Dialog",
+            34
+          ],
+          [
+            "DialogProvider",
+            34
+          ],
+          [
+            "DialogPortal",
+            29
+          ],
+          [
+            "DialogPortalProvider",
+            29
+          ],
+          [
+            "SelectItem",
+            24
+          ],
+          [
+            "SelectItemProvider",
+            24
+          ],
+          [
+            "SelectItemText",
+            24
+          ],
+          [
+            "SelectProvider",
+            21
+          ],
+          [
+            "DropdownMenuProvider",
+            20
+          ],
+          [
+            "Menu",
+            20
+          ],
+          [
+            "DropdownMenuTrigger",
+            20
+          ],
+          [
+            "MenuAnchor",
+            20
+          ],
+          [
+            "DropdownMenuPortal",
+            20
+          ],
+          [
+            "MenuPortal",
+            20
+          ],
+          [
+            "MenuPortalProvider",
+            20
+          ],
+          [
+            "SelectItemIndicator",
+            16
+          ],
+          [
+            "AlertDialog",
+            16
+          ],
+          [
+            "SidebarSection",
+            15
+          ],
+          [
+            "SelectSeparator",
+            12
+          ],
+          [
+            "WorkspaceAppIcon2",
+            12
+          ],
+          [
+            "AlertDialogPortal",
+            11
+          ],
+          [
+            "AppRailItem",
+            11
+          ],
+          [
+            "Select",
+            10
+          ],
+          [
+            "UserAvatar",
+            10
+          ],
+          [
+            "CollectionGhostButton2",
+            10
+          ],
+          [
+            "GhostContent",
+            10
+          ],
+          [
+            "ViewHeader",
+            9
+          ],
+          [
+            "SegmentedControl",
+            9
+          ],
+          [
+            "SelectGroup",
+            8
+          ],
+          [
+            "SelectGroupProvider",
+            8
+          ],
+          [
+            "SelectLabel",
+            8
+          ],
+          [
+            "SelectCollectionProvider",
+            7
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            7
+          ],
+          [
+            "SelectTrigger",
+            7
+          ],
+          [
+            "SelectContent",
+            7
+          ],
+          [
+            "SelectContentFragment",
+            7
+          ],
+          [
+            "SelectContentProvider",
+            6
+          ],
+          [
+            "CatchBoundary",
+            6
+          ],
+          [
+            "CatchBoundaryImpl",
+            6
+          ],
+          [
+            "CalendarWorkspace",
+            5
+          ],
+          [
+            "WorkspaceAppLayout",
+            5
+          ],
+          [
+            "CalendarWorkspaceSidebar",
+            5
+          ],
+          [
+            "AppSidebar",
+            5
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "open event": {
+        "wallMs": 2176,
+        "longTasks": 3,
+        "longTaskMs": 208,
+        "maxLongTask": 84,
+        "tbt": 58,
+        "interactions": 1,
+        "worstEvent": 16,
+        "p75Event": 16,
+        "commits": 2,
+        "rendered": 1472,
+        "mounted": 0,
+        "top": [
+          [
+            "?",
+            506
+          ],
+          [
+            "Presence",
+            80
+          ],
+          [
+            "TooltipProvider",
+            72
+          ],
+          [
+            "Popper",
+            60
+          ],
+          [
+            "PopperProvider",
+            60
+          ],
+          [
+            "PopperAnchor",
+            60
+          ],
+          [
+            "Tooltip",
+            48
+          ],
+          [
+            "TooltipTrigger",
+            48
+          ],
+          [
+            "TooltipPortal",
+            48
+          ],
+          [
+            "TooltipPortalProvider",
+            48
+          ],
+          [
+            "TooltipProviderProvider",
+            24
+          ],
+          [
+            "IconButton2",
+            24
+          ],
+          [
+            "CollectionSidebarRow",
+            20
+          ],
+          [
+            "VisibilityDot",
+            20
+          ],
+          [
+            "TruncatedLabel",
+            20
+          ],
+          [
+            "DropdownMenu",
+            16
+          ],
+          [
+            "MenuProvider",
+            16
+          ],
+          [
+            "Dialog",
+            12
+          ],
+          [
+            "DialogProvider",
+            12
+          ],
+          [
+            "DialogPortal",
+            10
+          ],
+          [
+            "DialogPortalProvider",
+            10
+          ],
+          [
+            "DropdownMenuProvider",
+            8
+          ],
+          [
+            "Menu",
+            8
+          ],
+          [
+            "DropdownMenuTrigger",
+            8
+          ],
+          [
+            "MenuAnchor",
+            8
+          ],
+          [
+            "DropdownMenuPortal",
+            8
+          ],
+          [
+            "MenuPortal",
+            8
+          ],
+          [
+            "MenuPortalProvider",
+            8
+          ],
+          [
+            "SelectItem",
+            8
+          ],
+          [
+            "SelectItemProvider",
+            8
+          ],
+          [
+            "SelectItemIndicator",
+            8
+          ],
+          [
+            "SelectItemText",
+            8
+          ],
+          [
+            "SidebarSection",
+            6
+          ],
+          [
+            "SelectProvider",
+            6
+          ],
+          [
+            "SelectSeparator",
+            6
+          ],
+          [
+            "AlertDialog",
+            6
+          ],
+          [
+            "Select",
+            4
+          ],
+          [
+            "UserAvatar",
+            4
+          ],
+          [
+            "SelectGroup",
+            4
+          ],
+          [
+            "SelectGroupProvider",
+            4
+          ],
+          [
+            "SelectLabel",
+            4
+          ],
+          [
+            "ViewHeader",
+            4
+          ],
+          [
+            "SegmentedControl",
+            4
+          ],
+          [
+            "CollectionGhostButton2",
+            4
+          ],
+          [
+            "GhostContent",
+            4
+          ],
+          [
+            "AlertDialogPortal",
+            4
+          ],
+          [
+            "CalendarWorkspace",
+            2
+          ],
+          [
+            "WorkspaceAppLayout",
+            2
+          ],
+          [
+            "CalendarWorkspaceSidebar",
+            2
+          ],
+          [
+            "AppSidebar",
+            2
+          ],
+          [
+            "AppSidebarNotifications",
+            2
+          ],
+          [
+            "AppSidebarInboxTray",
+            2
+          ],
+          [
+            "NotificationInboxTray",
+            2
+          ],
+          [
+            "Popover",
+            2
+          ],
+          [
+            "PopoverProvider",
+            2
+          ],
+          [
+            "PopoverTrigger",
+            2
+          ],
+          [
+            "PopoverPortal",
+            2
+          ],
+          [
+            "PopoverPortalProvider",
+            2
+          ],
+          [
+            "AppSidebarPrimaryProvider",
+            2
+          ],
+          [
+            "CalendarNewMenu",
+            2
+          ]
+        ],
+        "requests": {
+          "total": 6,
+          "api": 6,
+          "assets": 0,
+          "duplicates": [
+            "5x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 4,
+          "groups": [
+            [
+              "POST /jmap ContactCard/changes",
+              2
+            ],
+            [
+              "GET /jmap/session",
+              1
+            ],
+            [
+              "POST /jmap AddressBook/get",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ],
+            [
+              "POST /jmap AddressBook/changes",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 14,
+        "api": 14,
+        "assets": 0,
+        "duplicates": [
+          "7x POST /api/v1/jmap",
+          "7x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 12,
+        "groups": [
+          [
+            "POST /jmap ContactCard/get",
+            7
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            7
+          ]
+        ]
+      },
+      "longTasks": 12,
+      "longTaskMs": 738,
+      "maxLongTask": 81,
+      "tbt": 138,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 12,
+      "rendered": 8832,
+      "mounted": 0,
+      "top": [
+        [
+          "?",
+          3036
+        ],
+        [
+          "Presence",
+          480
+        ],
+        [
+          "TooltipProvider",
+          432
+        ],
+        [
+          "Popper",
+          360
+        ],
+        [
+          "PopperProvider",
+          360
+        ],
+        [
+          "PopperAnchor",
+          360
+        ],
+        [
+          "Tooltip",
+          288
+        ],
+        [
+          "TooltipTrigger",
+          288
+        ],
+        [
+          "TooltipPortal",
+          288
+        ],
+        [
+          "TooltipPortalProvider",
+          288
+        ],
+        [
+          "TooltipProviderProvider",
+          144
+        ],
+        [
+          "IconButton2",
+          144
+        ],
+        [
+          "CollectionSidebarRow",
+          120
+        ],
+        [
+          "VisibilityDot",
+          120
+        ],
+        [
+          "TruncatedLabel",
+          120
+        ],
+        [
+          "DropdownMenu",
+          96
+        ],
+        [
+          "MenuProvider",
+          96
+        ],
+        [
+          "Dialog",
+          72
+        ],
+        [
+          "DialogProvider",
+          72
+        ],
+        [
+          "DialogPortal",
+          60
+        ],
+        [
+          "DialogPortalProvider",
+          60
+        ],
+        [
+          "DropdownMenuProvider",
+          48
+        ],
+        [
+          "Menu",
+          48
+        ],
+        [
+          "DropdownMenuTrigger",
+          48
+        ],
+        [
+          "MenuAnchor",
+          48
+        ],
+        [
+          "DropdownMenuPortal",
+          48
+        ],
+        [
+          "MenuPortal",
+          48
+        ],
+        [
+          "MenuPortalProvider",
+          48
+        ],
+        [
+          "SelectItem",
+          48
+        ],
+        [
+          "SelectItemProvider",
+          48
+        ],
+        [
+          "SelectItemIndicator",
+          48
+        ],
+        [
+          "SelectItemText",
+          48
+        ],
+        [
+          "SidebarSection",
+          36
+        ],
+        [
+          "SelectProvider",
+          36
+        ],
+        [
+          "SelectSeparator",
+          36
+        ],
+        [
+          "AlertDialog",
+          36
+        ],
+        [
+          "Select",
+          24
+        ],
+        [
+          "UserAvatar",
+          24
+        ],
+        [
+          "SelectGroup",
+          24
+        ],
+        [
+          "SelectGroupProvider",
+          24
+        ],
+        [
+          "SelectLabel",
+          24
+        ],
+        [
+          "ViewHeader",
+          24
+        ],
+        [
+          "SegmentedControl",
+          24
+        ],
+        [
+          "CollectionGhostButton2",
+          24
+        ],
+        [
+          "GhostContent",
+          24
+        ],
+        [
+          "AlertDialogPortal",
+          24
+        ],
+        [
+          "CalendarWorkspace",
+          12
+        ],
+        [
+          "WorkspaceAppLayout",
+          12
+        ],
+        [
+          "CalendarWorkspaceSidebar",
+          12
+        ],
+        [
+          "AppSidebar",
+          12
+        ],
+        [
+          "AppSidebarNotifications",
+          12
+        ],
+        [
+          "AppSidebarInboxTray",
+          12
+        ],
+        [
+          "NotificationInboxTray",
+          12
+        ],
+        [
+          "Popover",
+          12
+        ],
+        [
+          "PopoverProvider",
+          12
+        ],
+        [
+          "PopoverTrigger",
+          12
+        ],
+        [
+          "PopoverPortal",
+          12
+        ],
+        [
+          "PopoverPortalProvider",
+          12
+        ],
+        [
+          "AppSidebarPrimaryProvider",
+          12
+        ],
+        [
+          "CalendarNewMenu",
+          12
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 2770,
+      "fcp": 420,
+      "lcp": 620,
+      "cls": 0.011,
+      "nav": {
+        "dcl": 143,
+        "load": 144
+      },
+      "longTasks": 10,
+      "longTaskMs": 2904,
+      "maxLongTask": 1382,
+      "tbt": 2404,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 31,
+      "rendered": 10889,
+      "mounted": 1862,
+      "top": [
+        [
+          "?",
+          3729
+        ],
+        [
+          "Presence",
+          617
+        ],
+        [
+          "TooltipProvider",
+          437
+        ],
+        [
+          "Popper",
+          433
+        ],
+        [
+          "PopperProvider",
+          433
+        ],
+        [
+          "PopperAnchor",
+          433
+        ],
+        [
+          "Tooltip",
+          332
+        ],
+        [
+          "TooltipTrigger",
+          332
+        ],
+        [
+          "TooltipPortal",
+          332
+        ],
+        [
+          "TooltipPortalProvider",
+          332
+        ],
+        [
+          "IconButton2",
+          164
+        ],
+        [
+          "DropdownMenu",
+          126
+        ],
+        [
+          "MenuProvider",
+          126
+        ],
+        [
+          "Dialog",
+          110
+        ],
+        [
+          "DialogProvider",
+          110
+        ],
+        [
+          "TooltipProviderProvider",
+          105
+        ],
+        [
+          "DialogPortal",
+          92
+        ],
+        [
+          "DialogPortalProvider",
+          92
+        ],
+        [
+          "CollectionSidebarRow",
+          73
+        ],
+        [
+          "VisibilityDot",
+          73
+        ],
+        [
+          "TruncatedLabel",
+          73
+        ],
+        [
+          "SelectItem",
+          72
+        ],
+        [
+          "SelectItemProvider",
+          72
+        ],
+        [
+          "SelectItemText",
+          72
+        ],
+        [
+          "AppRailItem",
+          64
+        ],
+        [
+          "DropdownMenuProvider",
+          63
+        ],
+        [
+          "Menu",
+          63
+        ],
+        [
+          "DropdownMenuTrigger",
+          63
+        ],
+        [
+          "MenuAnchor",
+          63
+        ],
+        [
+          "DropdownMenuPortal",
+          63
+        ],
+        [
+          "MenuPortal",
+          63
+        ],
+        [
+          "MenuPortalProvider",
+          63
+        ],
+        [
+          "SelectProvider",
+          60
+        ],
+        [
+          "SelectItemIndicator",
+          56
+        ],
+        [
+          "AlertDialog",
+          52
+        ],
+        [
+          "SelectSeparator",
+          42
+        ],
+        [
+          "SidebarSection",
+          38
+        ],
+        [
+          "AlertDialogPortal",
+          35
+        ],
+        [
+          "ViewHeader",
+          34
+        ],
+        [
+          "SegmentedControl",
+          34
+        ],
+        [
+          "CollectionGhostButton2",
+          34
+        ],
+        [
+          "GhostContent",
+          34
+        ],
+        [
+          "Select",
+          30
+        ],
+        [
+          "SelectGroup",
+          28
+        ],
+        [
+          "SelectGroupProvider",
+          28
+        ],
+        [
+          "SelectLabel",
+          28
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "UserAvatar",
+          24
+        ],
+        [
+          "SelectCollectionProvider",
+          20
+        ],
+        [
+          "SelectCollectionProviderProvider",
+          20
+        ],
+        [
+          "SelectTrigger",
+          20
+        ],
+        [
+          "SelectContent",
+          20
+        ],
+        [
+          "SelectContentFragment",
+          20
+        ],
+        [
+          "AppSidebar",
+          18
+        ],
+        [
+          "AppSidebarNotifications",
+          18
+        ],
+        [
+          "AppSidebarInboxTray",
+          18
+        ],
+        [
+          "NotificationInboxTray",
+          18
+        ],
+        [
+          "Popover",
+          18
+        ],
+        [
+          "PopoverProvider",
+          18
+        ],
+        [
+          "PopoverTrigger",
+          18
+        ]
+      ],
+      "requests": {
+        "total": 28,
+        "api": 27,
+        "assets": 1,
+        "duplicates": [
+          "4x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "3x GET /api/v1/calendars/scheduling/notifications",
+          "10x POST /api/v1/jmap",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 16,
+        "groups": [
+          [
+            "GET /jmap/session",
+            4
+          ],
+          [
+            "GET /calendars/{id}/notifications",
+            3
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "POST /jmap Calendar/get",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            2
+          ],
+          [
+            "POST /jmap CalendarEvent/get",
+            2
+          ],
+          [
+            "HEAD page ",
+            1
+          ],
+          [
+            "GET /calendars/{id}/invitees",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "GET /calendars/{id}",
+            1
+          ],
+          [
+            "POST /jmap TeamMember/get",
+            1
+          ],
+          [
+            "POST /jmap CalendarEvent/query+CalendarEvent/get",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  },
+  "contacts": {
+    "route": "/contacts/all",
+    "cold": {
+      "readyMs": 1253,
+      "fcp": 504,
+      "lcp": 1136,
+      "cls": 0.128,
+      "nav": {
+        "dcl": 255,
+        "load": 256
+      },
+      "longTasks": 2,
+      "longTaskMs": 169,
+      "maxLongTask": 98,
+      "tbt": 69,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 31,
+      "rendered": 6123,
+      "mounted": 1684,
+      "top": [
+        [
+          "?",
+          1787
+        ],
+        [
+          "Presence",
+          314
+        ],
+        [
+          "ContactsListRow2",
+          203
+        ],
+        [
+          "TooltipProvider",
+          184
+        ],
+        [
+          "Popper",
+          172
+        ],
+        [
+          "PopperProvider",
+          172
+        ],
+        [
+          "PopperAnchor",
+          172
+        ],
+        [
+          "UserAvatar",
+          137
+        ],
+        [
+          "Tooltip",
+          127
+        ],
+        [
+          "TooltipTrigger",
+          127
+        ],
+        [
+          "TooltipPortal",
+          127
+        ],
+        [
+          "TooltipPortalProvider",
+          127
+        ],
+        [
+          "ListItem",
+          118
+        ],
+        [
+          "ContactUserAvatar",
+          118
+        ],
+        [
+          "ContactsListAddressBook",
+          118
+        ],
+        [
+          "CollectionColorDot",
+          118
+        ],
+        [
+          "Dialog",
+          85
+        ],
+        [
+          "DialogProvider",
+          85
+        ],
+        [
+          "DialogPortal",
+          71
+        ],
+        [
+          "DialogPortalProvider",
+          71
+        ],
+        [
+          "IconButton2",
+          59
+        ],
+        [
+          "TooltipProviderProvider",
+          57
+        ],
+        [
+          "SelectItem",
+          56
+        ],
+        [
+          "SelectItemProvider",
+          56
+        ],
+        [
+          "SelectItemText",
+          56
+        ],
+        [
+          "AppRailItem",
+          54
+        ],
+        [
+          "SelectProvider",
+          48
+        ],
+        [
+          "AlertDialog",
+          40
+        ],
+        [
+          "SelectItemIndicator",
+          40
+        ],
+        [
+          "SelectSeparator",
+          30
+        ],
+        [
+          "DropdownMenu",
+          28
+        ],
+        [
+          "MenuProvider",
+          28
+        ],
+        [
+          "AlertDialogPortal",
+          27
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "Select",
+          22
+        ],
+        [
+          "SidebarSection",
+          21
+        ],
+        [
+          "SelectGroup",
+          20
+        ],
+        [
+          "SelectGroupProvider",
+          20
+        ],
+        [
+          "SelectLabel",
+          20
+        ],
+        [
+          "TruncatedLabel",
+          18
+        ],
+        [
+          "SelectCollectionProvider",
+          16
+        ],
+        [
+          "SelectCollectionProviderProvider",
+          16
+        ],
+        [
+          "SelectTrigger",
+          16
+        ],
+        [
+          "SelectContent",
+          16
+        ],
+        [
+          "SelectContentFragment",
+          16
+        ],
+        [
+          "CollectionSidebarRow",
+          16
+        ],
+        [
+          "VisibilityDot",
+          16
+        ],
+        [
+          "AppSidebar",
+          15
+        ],
+        [
+          "AppSidebarNotifications",
+          15
+        ],
+        [
+          "AppSidebarInboxTray",
+          15
+        ],
+        [
+          "NotificationInboxTray",
+          15
+        ],
+        [
+          "Popover",
+          15
+        ],
+        [
+          "PopoverProvider",
+          15
+        ],
+        [
+          "PopoverTrigger",
+          15
+        ],
+        [
+          "PopoverPortal",
+          15
+        ],
+        [
+          "PopoverPortalProvider",
+          15
+        ],
+        [
+          "AppSidebarPrimaryProvider",
+          15
+        ],
+        [
+          "DropdownMenuProvider",
+          14
+        ],
+        [
+          "Menu",
+          14
+        ],
+        [
+          "DropdownMenuTrigger",
+          14
+        ]
+      ],
+      "requests": {
+        "total": 409,
+        "api": 21,
+        "assets": 388,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/session",
+          "4x POST /api/v1/jmap",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 7,
+        "groups": [
+          [
+            "POST /jmap ContactCard/get",
+            3
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "GET page contacts",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "POST /notifications/local-ack",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get+ContactCard/query+ContactCard/query+ContactCard/get",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "sidebar click": {
+        "wallMs": 3465,
+        "longTasks": 3,
+        "longTaskMs": 202,
+        "maxLongTask": 75,
+        "tbt": 52,
+        "interactions": 2,
+        "worstEvent": 96,
+        "p75Event": 96,
+        "commits": 15,
+        "rendered": 3103,
+        "mounted": 18,
+        "top": [
+          [
+            "?",
+            855
+          ],
+          [
+            "ContactsListRow2",
+            165
+          ],
+          [
+            "Presence",
+            137
+          ],
+          [
+            "UserAvatar",
+            98
+          ],
+          [
+            "ListItem",
+            84
+          ],
+          [
+            "ContactUserAvatar",
+            84
+          ],
+          [
+            "ContactsListAddressBook",
+            84
+          ],
+          [
+            "CollectionColorDot",
+            84
+          ],
+          [
+            "TooltipProvider",
+            81
+          ],
+          [
+            "Popper",
+            65
+          ],
+          [
+            "PopperProvider",
+            65
+          ],
+          [
+            "PopperAnchor",
+            65
+          ],
+          [
+            "Tooltip",
+            44
+          ],
+          [
+            "TooltipTrigger",
+            44
+          ],
+          [
+            "TooltipPortal",
+            44
+          ],
+          [
+            "TooltipPortalProvider",
+            44
+          ],
+          [
+            "Dialog",
+            43
+          ],
+          [
+            "DialogProvider",
+            43
+          ],
+          [
+            "TooltipProviderProvider",
+            37
+          ],
+          [
+            "DialogPortal",
+            36
+          ],
+          [
+            "DialogPortalProvider",
+            36
+          ],
+          [
+            "IconButton2",
+            28
+          ],
+          [
+            "SelectItem",
+            28
+          ],
+          [
+            "SelectItemProvider",
+            28
+          ],
+          [
+            "SelectItemIndicator",
+            28
+          ],
+          [
+            "SelectItemText",
+            28
+          ],
+          [
+            "SelectProvider",
+            21
+          ],
+          [
+            "SelectSeparator",
+            21
+          ],
+          [
+            "AlertDialog",
+            21
+          ],
+          [
+            "TruncatedLabel",
+            16
+          ],
+          [
+            "SidebarSection",
+            14
+          ],
+          [
+            "CollectionSidebarRow",
+            14
+          ],
+          [
+            "VisibilityDot",
+            14
+          ],
+          [
+            "Select",
+            14
+          ],
+          [
+            "SelectGroup",
+            14
+          ],
+          [
+            "SelectGroupProvider",
+            14
+          ],
+          [
+            "SelectLabel",
+            14
+          ],
+          [
+            "DropdownMenu",
+            14
+          ],
+          [
+            "MenuProvider",
+            14
+          ],
+          [
+            "AlertDialogPortal",
+            14
+          ],
+          [
+            "CatchBoundary",
+            12
+          ],
+          [
+            "CatchBoundaryImpl",
+            12
+          ],
+          [
+            "SafeFragment",
+            10
+          ],
+          [
+            "ContactsWorkspace",
+            7
+          ],
+          [
+            "WorkspaceApp2",
+            7
+          ],
+          [
+            "WorkspaceAppLayout",
+            7
+          ],
+          [
+            "AppSidebar",
+            7
+          ],
+          [
+            "AppSidebarNotifications",
+            7
+          ],
+          [
+            "AppSidebarInboxTray",
+            7
+          ],
+          [
+            "NotificationInboxTray",
+            7
+          ],
+          [
+            "Popover",
+            7
+          ],
+          [
+            "PopoverProvider",
+            7
+          ],
+          [
+            "PopoverTrigger",
+            7
+          ],
+          [
+            "PopoverPortal",
+            7
+          ],
+          [
+            "PopoverPortalProvider",
+            7
+          ],
+          [
+            "AppSidebarPrimaryProvider",
+            7
+          ],
+          [
+            "ContactsNewMenu",
+            7
+          ],
+          [
+            "SidebarSegmentedNewMenu",
+            7
+          ],
+          [
+            "ContactsSidebarBookRows",
+            7
+          ],
+          [
+            "WorkspaceSidebarAccountFooter",
+            7
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 3673,
+        "longTasks": 2,
+        "longTaskMs": 214,
+        "maxLongTask": 119,
+        "tbt": 114,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 48,
+        "rendered": 4343,
+        "mounted": 1644,
+        "top": [
+          [
+            "?",
+            722
+          ],
+          [
+            "ContactsListRow2",
+            375
+          ],
+          [
+            "UserAvatar",
+            336
+          ],
+          [
+            "ListItem",
+            324
+          ],
+          [
+            "ContactUserAvatar",
+            324
+          ],
+          [
+            "ContactsListAddressBook",
+            324
+          ],
+          [
+            "CollectionColorDot",
+            324
+          ],
+          [
+            "Presence",
+            118
+          ],
+          [
+            "WorkspaceListSpacer",
+            111
+          ],
+          [
+            "TooltipProvider",
+            66
+          ],
+          [
+            "Popper",
+            54
+          ],
+          [
+            "PopperProvider",
+            54
+          ],
+          [
+            "PopperAnchor",
+            54
+          ],
+          [
+            "ListStickyHeader",
+            49
+          ],
+          [
+            "WorkspaceList",
+            46
+          ],
+          [
+            "WorkspaceSwipeList",
+            46
+          ],
+          [
+            "ListSelectionProvider",
+            46
+          ],
+          [
+            "Dialog",
+            38
+          ],
+          [
+            "DialogProvider",
+            38
+          ],
+          [
+            "Tooltip",
+            36
+          ],
+          [
+            "TooltipTrigger",
+            36
+          ],
+          [
+            "TooltipPortal",
+            36
+          ],
+          [
+            "TooltipPortalProvider",
+            36
+          ],
+          [
+            "DialogPortal",
+            32
+          ],
+          [
+            "DialogPortalProvider",
+            32
+          ],
+          [
+            "TooltipProviderProvider",
+            30
+          ],
+          [
+            "IconButton2",
+            24
+          ],
+          [
+            "SelectItem",
+            24
+          ],
+          [
+            "SelectItemProvider",
+            24
+          ],
+          [
+            "SelectItemIndicator",
+            24
+          ],
+          [
+            "SelectItemText",
+            24
+          ],
+          [
+            "SelectProvider",
+            18
+          ],
+          [
+            "SelectSeparator",
+            18
+          ],
+          [
+            "AlertDialog",
+            18
+          ],
+          [
+            "SidebarSection",
+            12
+          ],
+          [
+            "CollectionSidebarRow",
+            12
+          ],
+          [
+            "VisibilityDot",
+            12
+          ],
+          [
+            "TruncatedLabel",
+            12
+          ],
+          [
+            "Select",
+            12
+          ],
+          [
+            "SelectGroup",
+            12
+          ],
+          [
+            "SelectGroupProvider",
+            12
+          ],
+          [
+            "SelectLabel",
+            12
+          ],
+          [
+            "DropdownMenu",
+            12
+          ],
+          [
+            "MenuProvider",
+            12
+          ],
+          [
+            "AlertDialogPortal",
+            12
+          ],
+          [
+            "ContactsWorkspace",
+            6
+          ],
+          [
+            "WorkspaceApp2",
+            6
+          ],
+          [
+            "WorkspaceAppLayout",
+            6
+          ],
+          [
+            "AppSidebar",
+            6
+          ],
+          [
+            "AppSidebarNotifications",
+            6
+          ],
+          [
+            "AppSidebarInboxTray",
+            6
+          ],
+          [
+            "NotificationInboxTray",
+            6
+          ],
+          [
+            "Popover",
+            6
+          ],
+          [
+            "PopoverProvider",
+            6
+          ],
+          [
+            "PopoverTrigger",
+            6
+          ],
+          [
+            "PopoverPortal",
+            6
+          ],
+          [
+            "PopoverPortalProvider",
+            6
+          ],
+          [
+            "AppSidebarPrimaryProvider",
+            6
+          ],
+          [
+            "ContactsNewMenu",
+            6
+          ],
+          [
+            "SidebarSegmentedNewMenu",
+            6
+          ]
+        ],
+        "requests": {
+          "total": 4,
+          "api": 4,
+          "assets": 0,
+          "duplicates": [
+            "2x GET /api/v1/jmap/events/*/state/0",
+            "2x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 2,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              2
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              2
+            ]
+          ]
+        }
+      },
+      "type search 'adams'": {
+        "wallMs": 1333,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 6,
+        "worstEvent": 48,
+        "p75Event": 48,
+        "commits": 9,
+        "rendered": 466,
+        "mounted": 76,
+        "top": [
+          [
+            "?",
+            147
+          ],
+          [
+            "Presence",
+            19
+          ],
+          [
+            "UserAvatar",
+            14
+          ],
+          [
+            "ContactsListRow2",
+            12
+          ],
+          [
+            "ListItem",
+            12
+          ],
+          [
+            "ContactUserAvatar",
+            12
+          ],
+          [
+            "ContactsListAddressBook",
+            12
+          ],
+          [
+            "CollectionColorDot",
+            12
+          ],
+          [
+            "TooltipProvider",
+            11
+          ],
+          [
+            "Popper",
+            9
+          ],
+          [
+            "PopperProvider",
+            9
+          ],
+          [
+            "PopperAnchor",
+            9
+          ],
+          [
+            "ViewHeader",
+            6
+          ],
+          [
+            "CollectionSearchInput",
+            6
+          ],
+          [
+            "SearchInput",
+            6
+          ],
+          [
+            "Tooltip",
+            6
+          ],
+          [
+            "TooltipTrigger",
+            6
+          ],
+          [
+            "TooltipPortal",
+            6
+          ],
+          [
+            "TooltipPortalProvider",
+            6
+          ],
+          [
+            "Dialog",
+            6
+          ],
+          [
+            "DialogProvider",
+            6
+          ],
+          [
+            "TooltipProviderProvider",
+            5
+          ],
+          [
+            "DialogPortal",
+            5
+          ],
+          [
+            "DialogPortalProvider",
+            5
+          ],
+          [
+            "IconButton2",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "WorkspaceList",
+            3
+          ],
+          [
+            "WorkspaceSwipeList",
+            3
+          ],
+          [
+            "ListSelectionProvider",
+            3
+          ],
+          [
+            "WorkspaceListSpacer",
+            3
+          ],
+          [
+            "AlertDialog",
+            3
+          ],
+          [
+            "SidebarSection",
+            2
+          ],
+          [
+            "CollectionSidebarRow",
+            2
+          ],
+          [
+            "VisibilityDot",
+            2
+          ],
+          [
+            "TruncatedLabel",
+            2
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "DropdownMenu",
+            2
+          ],
+          [
+            "MenuProvider",
+            2
+          ],
+          [
+            "AlertDialogPortal",
+            2
+          ],
+          [
+            "ListStickyHeader",
+            2
+          ],
+          [
+            "ContactsWorkspace",
+            1
+          ],
+          [
+            "WorkspaceApp2",
+            1
+          ],
+          [
+            "WorkspaceAppLayout",
+            1
+          ],
+          [
+            "AppSidebar",
+            1
+          ],
+          [
+            "AppSidebarNotifications",
+            1
+          ],
+          [
+            "AppSidebarInboxTray",
+            1
+          ],
+          [
+            "NotificationInboxTray",
+            1
+          ],
+          [
+            "Popover",
+            1
+          ],
+          [
+            "PopoverProvider",
+            1
+          ],
+          [
+            "PopoverTrigger",
+            1
+          ],
+          [
+            "PopoverPortal",
+            1
+          ],
+          [
+            "PopoverPortalProvider",
+            1
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "clear search": {
+        "wallMs": 814,
+        "longTasks": 1,
+        "longTaskMs": 114,
+        "maxLongTask": 114,
+        "tbt": 64,
+        "interactions": 1,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 4,
+        "rendered": 543,
+        "mounted": 107,
+        "top": [
+          [
+            "?",
+            123
+          ],
+          [
+            "ContactsListRow2",
+            41
+          ],
+          [
+            "UserAvatar",
+            31
+          ],
+          [
+            "ListItem",
+            29
+          ],
+          [
+            "ContactUserAvatar",
+            29
+          ],
+          [
+            "ContactsListAddressBook",
+            29
+          ],
+          [
+            "CollectionColorDot",
+            29
+          ],
+          [
+            "Presence",
+            19
+          ],
+          [
+            "TooltipProvider",
+            11
+          ],
+          [
+            "Popper",
+            9
+          ],
+          [
+            "PopperProvider",
+            9
+          ],
+          [
+            "PopperAnchor",
+            9
+          ],
+          [
+            "Tooltip",
+            6
+          ],
+          [
+            "TooltipTrigger",
+            6
+          ],
+          [
+            "TooltipPortal",
+            6
+          ],
+          [
+            "TooltipPortalProvider",
+            6
+          ],
+          [
+            "Dialog",
+            6
+          ],
+          [
+            "DialogProvider",
+            6
+          ],
+          [
+            "TooltipProviderProvider",
+            5
+          ],
+          [
+            "WorkspaceListSpacer",
+            5
+          ],
+          [
+            "DialogPortal",
+            5
+          ],
+          [
+            "DialogPortalProvider",
+            5
+          ],
+          [
+            "IconButton2",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "AlertDialog",
+            3
+          ],
+          [
+            "ViewHeader",
+            2
+          ],
+          [
+            "CollectionSearchInput",
+            2
+          ],
+          [
+            "SearchInput",
+            2
+          ],
+          [
+            "SidebarSection",
+            2
+          ],
+          [
+            "CollectionSidebarRow",
+            2
+          ],
+          [
+            "VisibilityDot",
+            2
+          ],
+          [
+            "TruncatedLabel",
+            2
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "DropdownMenu",
+            2
+          ],
+          [
+            "MenuProvider",
+            2
+          ],
+          [
+            "WorkspaceList",
+            2
+          ],
+          [
+            "WorkspaceSwipeList",
+            2
+          ],
+          [
+            "ListSelectionProvider",
+            2
+          ],
+          [
+            "ListStickyHeader",
+            2
+          ],
+          [
+            "AlertDialogPortal",
+            2
+          ],
+          [
+            "ContactsWorkspace",
+            1
+          ],
+          [
+            "WorkspaceApp2",
+            1
+          ],
+          [
+            "WorkspaceAppLayout",
+            1
+          ],
+          [
+            "AppSidebar",
+            1
+          ],
+          [
+            "AppSidebarNotifications",
+            1
+          ],
+          [
+            "AppSidebarInboxTray",
+            1
+          ],
+          [
+            "NotificationInboxTray",
+            1
+          ],
+          [
+            "Popover",
+            1
+          ],
+          [
+            "PopoverProvider",
+            1
+          ],
+          [
+            "PopoverTrigger",
+            1
+          ],
+          [
+            "PopoverPortal",
+            1
+          ],
+          [
+            "PopoverPortalProvider",
+            1
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "open contact": {
+        "wallMs": 1846,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 32,
+        "p75Event": 32,
+        "commits": 14,
+        "rendered": 3564,
+        "mounted": 223,
+        "top": [
+          [
+            "?",
+            1055
+          ],
+          [
+            "ContactsListRow2",
+            177
+          ],
+          [
+            "Presence",
+            133
+          ],
+          [
+            "UserAvatar",
+            106
+          ],
+          [
+            "CollectionColorDot",
+            104
+          ],
+          [
+            "ContactUserAvatar",
+            96
+          ],
+          [
+            "ListItem",
+            92
+          ],
+          [
+            "ContactsListAddressBook",
+            92
+          ],
+          [
+            "Popper",
+            77
+          ],
+          [
+            "PopperProvider",
+            77
+          ],
+          [
+            "PopperAnchor",
+            77
+          ],
+          [
+            "TooltipProvider",
+            72
+          ],
+          [
+            "SelectProvider",
+            57
+          ],
+          [
+            "SelectItem",
+            56
+          ],
+          [
+            "SelectItemProvider",
+            56
+          ],
+          [
+            "SelectItemText",
+            56
+          ],
+          [
+            "Tooltip",
+            46
+          ],
+          [
+            "TooltipTrigger",
+            46
+          ],
+          [
+            "TooltipPortal",
+            46
+          ],
+          [
+            "TooltipPortalProvider",
+            46
+          ],
+          [
+            "SelectItemIndicator",
+            44
+          ],
+          [
+            "Dialog",
+            33
+          ],
+          [
+            "DialogProvider",
+            33
+          ],
+          [
+            "DialogPortal",
+            28
+          ],
+          [
+            "DialogPortalProvider",
+            28
+          ],
+          [
+            "TooltipProviderProvider",
+            26
+          ],
+          [
+            "Select",
+            26
+          ],
+          [
+            "IconButton2",
+            25
+          ],
+          [
+            "WorkspaceListSpacer",
+            21
+          ],
+          [
+            "SelectCollectionProvider",
+            19
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            19
+          ],
+          [
+            "SelectTrigger",
+            19
+          ],
+          [
+            "SelectContent",
+            19
+          ],
+          [
+            "SelectContentFragment",
+            19
+          ],
+          [
+            "SelectContentProvider",
+            17
+          ],
+          [
+            "AlertDialog",
+            16
+          ],
+          [
+            "SelectSeparator",
+            15
+          ],
+          [
+            "SelectPortal",
+            13
+          ],
+          [
+            "SelectPortalProvider",
+            13
+          ],
+          [
+            "Portal",
+            13
+          ],
+          [
+            "SelectScrollUpButton",
+            13
+          ],
+          [
+            "SelectViewport",
+            13
+          ],
+          [
+            "SelectScrollDownButton",
+            13
+          ],
+          [
+            "DropdownMenu",
+            12
+          ],
+          [
+            "MenuProvider",
+            12
+          ],
+          [
+            "AlertDialogPortal",
+            11
+          ],
+          [
+            "AppRailItem",
+            11
+          ],
+          [
+            "SidebarSection",
+            10
+          ],
+          [
+            "CollectionSidebarRow",
+            10
+          ],
+          [
+            "VisibilityDot",
+            10
+          ],
+          [
+            "TruncatedLabel",
+            10
+          ],
+          [
+            "SelectGroup",
+            10
+          ],
+          [
+            "SelectGroupProvider",
+            10
+          ],
+          [
+            "SelectLabel",
+            10
+          ],
+          [
+            "CollectionGhostSelectTrigger2",
+            8
+          ],
+          [
+            "GhostContent",
+            8
+          ],
+          [
+            "NamePartInput",
+            8
+          ],
+          [
+            "WorkspaceList",
+            7
+          ],
+          [
+            "WorkspaceSwipeList",
+            7
+          ],
+          [
+            "ListSelectionProvider",
+            7
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      },
+      "open next contact": {
+        "wallMs": 1859,
+        "longTasks": 1,
+        "longTaskMs": 133,
+        "maxLongTask": 133,
+        "tbt": 83,
+        "interactions": 1,
+        "worstEvent": 40,
+        "p75Event": 40,
+        "commits": 16,
+        "rendered": 4947,
+        "mounted": 297,
+        "top": [
+          [
+            "?",
+            1493
+          ],
+          [
+            "ContactsListRow2",
+            228
+          ],
+          [
+            "Presence",
+            177
+          ],
+          [
+            "UserAvatar",
+            151
+          ],
+          [
+            "CollectionColorDot",
+            151
+          ],
+          [
+            "ContactUserAvatar",
+            137
+          ],
+          [
+            "ListItem",
+            130
+          ],
+          [
+            "ContactsListAddressBook",
+            130
+          ],
+          [
+            "Popper",
+            101
+          ],
+          [
+            "PopperProvider",
+            101
+          ],
+          [
+            "PopperAnchor",
+            101
+          ],
+          [
+            "TooltipProvider",
+            97
+          ],
+          [
+            "SelectItem",
+            78
+          ],
+          [
+            "SelectItemProvider",
+            78
+          ],
+          [
+            "SelectItemText",
+            78
+          ],
+          [
+            "SelectProvider",
+            72
+          ],
+          [
+            "SelectItemIndicator",
+            70
+          ],
+          [
+            "Tooltip",
+            61
+          ],
+          [
+            "TooltipTrigger",
+            61
+          ],
+          [
+            "TooltipPortal",
+            61
+          ],
+          [
+            "TooltipPortalProvider",
+            61
+          ],
+          [
+            "Dialog",
+            45
+          ],
+          [
+            "DialogProvider",
+            45
+          ],
+          [
+            "Select",
+            42
+          ],
+          [
+            "DialogPortal",
+            38
+          ],
+          [
+            "DialogPortalProvider",
+            38
+          ],
+          [
+            "TooltipProviderProvider",
+            36
+          ],
+          [
+            "IconButton2",
+            36
+          ],
+          [
+            "WorkspaceListSpacer",
+            29
+          ],
+          [
+            "SelectCollectionProvider",
+            24
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            24
+          ],
+          [
+            "SelectTrigger",
+            24
+          ],
+          [
+            "SelectContent",
+            24
+          ],
+          [
+            "SelectContentFragment",
+            24
+          ],
+          [
+            "SelectContentProvider",
+            23
+          ],
+          [
+            "AlertDialog",
+            22
+          ],
+          [
+            "SelectPortal",
+            21
+          ],
+          [
+            "SelectPortalProvider",
+            21
+          ],
+          [
+            "Portal",
+            21
+          ],
+          [
+            "SelectScrollUpButton",
+            21
+          ],
+          [
+            "SelectViewport",
+            21
+          ],
+          [
+            "SelectSeparator",
+            21
+          ],
+          [
+            "SelectScrollDownButton",
+            21
+          ],
+          [
+            "DropdownMenu",
+            16
+          ],
+          [
+            "MenuProvider",
+            16
+          ],
+          [
+            "AlertDialogPortal",
+            15
+          ],
+          [
+            "SidebarSection",
+            14
+          ],
+          [
+            "CollectionSidebarRow",
+            14
+          ],
+          [
+            "VisibilityDot",
+            14
+          ],
+          [
+            "TruncatedLabel",
+            14
+          ],
+          [
+            "SelectGroup",
+            14
+          ],
+          [
+            "SelectGroupProvider",
+            14
+          ],
+          [
+            "SelectLabel",
+            14
+          ],
+          [
+            "CollectionGhostSelectTrigger2",
+            14
+          ],
+          [
+            "GhostContent",
+            14
+          ],
+          [
+            "NamePartInput",
+            14
+          ],
+          [
+            "AppRailItem",
+            11
+          ],
+          [
+            "WorkspaceList",
+            9
+          ],
+          [
+            "WorkspaceSwipeList",
+            9
+          ],
+          [
+            "ListSelectionProvider",
+            9
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "POST /jmap ContactCard/get",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 20,
+        "api": 20,
+        "assets": 0,
+        "duplicates": [
+          "7x GET /api/v1/jmap/events/*/state/0",
+          "12x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 17,
+        "groups": [
+          [
+            "POST /jmap ContactCard/get",
+            8
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            7
+          ],
+          [
+            "POST /jmap ContactCard/changes",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/changes",
+            1
+          ]
+        ]
+      },
+      "longTasks": 9,
+      "longTaskMs": 1739,
+      "maxLongTask": 239,
+      "tbt": 1289,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 40,
+      "rendered": 21033,
+      "mounted": 302,
+      "top": [
+        [
+          "?",
+          6326
+        ],
+        [
+          "ContactsListRow2",
+          1126
+        ],
+        [
+          "Presence",
+          714
+        ],
+        [
+          "UserAvatar",
+          667
+        ],
+        [
+          "CollectionColorDot",
+          667
+        ],
+        [
+          "ContactUserAvatar",
+          609
+        ],
+        [
+          "ListItem",
+          580
+        ],
+        [
+          "ContactsListAddressBook",
+          580
+        ],
+        [
+          "Popper",
+          404
+        ],
+        [
+          "PopperProvider",
+          404
+        ],
+        [
+          "PopperAnchor",
+          404
+        ],
+        [
+          "TooltipProvider",
+          364
+        ],
+        [
+          "SelectItem",
+          294
+        ],
+        [
+          "SelectItemProvider",
+          294
+        ],
+        [
+          "SelectItemText",
+          294
+        ],
+        [
+          "SelectItemIndicator",
+          290
+        ],
+        [
+          "SelectProvider",
+          264
+        ],
+        [
+          "Tooltip",
+          219
+        ],
+        [
+          "TooltipTrigger",
+          219
+        ],
+        [
+          "TooltipPortal",
+          219
+        ],
+        [
+          "TooltipPortalProvider",
+          219
+        ],
+        [
+          "IconButton2",
+          184
+        ],
+        [
+          "Dialog",
+          184
+        ],
+        [
+          "DialogProvider",
+          184
+        ],
+        [
+          "Select",
+          174
+        ],
+        [
+          "DialogPortal",
+          155
+        ],
+        [
+          "DialogPortalProvider",
+          155
+        ],
+        [
+          "TooltipProviderProvider",
+          145
+        ],
+        [
+          "DropdownMenu",
+          136
+        ],
+        [
+          "MenuProvider",
+          136
+        ],
+        [
+          "WorkspaceListSpacer",
+          116
+        ],
+        [
+          "DetailFieldList",
+          93
+        ],
+        [
+          "SelectCollectionProvider",
+          88
+        ],
+        [
+          "SelectCollectionProviderProvider",
+          88
+        ],
+        [
+          "SelectTrigger",
+          88
+        ],
+        [
+          "SelectContent",
+          88
+        ],
+        [
+          "SelectContentFragment",
+          88
+        ],
+        [
+          "SelectContentProvider",
+          88
+        ],
+        [
+          "SelectPortal",
+          87
+        ],
+        [
+          "SelectPortalProvider",
+          87
+        ],
+        [
+          "Portal",
+          87
+        ],
+        [
+          "SelectScrollUpButton",
+          87
+        ],
+        [
+          "SelectViewport",
+          87
+        ],
+        [
+          "SelectSeparator",
+          87
+        ],
+        [
+          "SelectScrollDownButton",
+          87
+        ],
+        [
+          "AlertDialog",
+          87
+        ],
+        [
+          "DetailFieldRow",
+          77
+        ],
+        [
+          "CardRow",
+          77
+        ],
+        [
+          "DropdownMenuProvider",
+          68
+        ],
+        [
+          "Menu",
+          68
+        ],
+        [
+          "DropdownMenuTrigger",
+          68
+        ],
+        [
+          "MenuAnchor",
+          68
+        ],
+        [
+          "DropdownMenuPortal",
+          68
+        ],
+        [
+          "MenuPortal",
+          68
+        ],
+        [
+          "MenuPortalProvider",
+          68
+        ],
+        [
+          "SidebarSection",
+          58
+        ],
+        [
+          "CollectionSidebarRow",
+          58
+        ],
+        [
+          "VisibilityDot",
+          58
+        ],
+        [
+          "TruncatedLabel",
+          58
+        ],
+        [
+          "SelectGroup",
+          58
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 855,
+      "fcp": 316,
+      "lcp": 856,
+      "cls": 0,
+      "nav": {
+        "dcl": 132,
+        "load": 133
+      },
+      "longTasks": 5,
+      "longTaskMs": 819,
+      "maxLongTask": 252,
+      "tbt": 569,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 35,
+      "rendered": 8116,
+      "mounted": 1647,
+      "top": [
+        [
+          "?",
+          2346
+        ],
+        [
+          "Presence",
+          405
+        ],
+        [
+          "ContactsListRow2",
+          309
+        ],
+        [
+          "TooltipProvider",
+          228
+        ],
+        [
+          "Popper",
+          219
+        ],
+        [
+          "PopperProvider",
+          219
+        ],
+        [
+          "PopperAnchor",
+          219
+        ],
+        [
+          "UserAvatar",
+          193
+        ],
+        [
+          "ListItem",
+          166
+        ],
+        [
+          "ContactUserAvatar",
+          166
+        ],
+        [
+          "ContactsListAddressBook",
+          166
+        ],
+        [
+          "CollectionColorDot",
+          166
+        ],
+        [
+          "Tooltip",
+          151
+        ],
+        [
+          "TooltipTrigger",
+          151
+        ],
+        [
+          "TooltipPortal",
+          151
+        ],
+        [
+          "TooltipPortalProvider",
+          151
+        ],
+        [
+          "Dialog",
+          111
+        ],
+        [
+          "DialogProvider",
+          111
+        ],
+        [
+          "DialogPortal",
+          93
+        ],
+        [
+          "DialogPortalProvider",
+          93
+        ],
+        [
+          "IconButton2",
+          86
+        ],
+        [
+          "TooltipProviderProvider",
+          77
+        ],
+        [
+          "SelectItem",
+          72
+        ],
+        [
+          "SelectItemProvider",
+          72
+        ],
+        [
+          "SelectItemText",
+          72
+        ],
+        [
+          "SelectProvider",
+          60
+        ],
+        [
+          "DropdownMenu",
+          58
+        ],
+        [
+          "MenuProvider",
+          58
+        ],
+        [
+          "SelectItemIndicator",
+          56
+        ],
+        [
+          "AppRailItem",
+          54
+        ],
+        [
+          "AlertDialog",
+          52
+        ],
+        [
+          "SelectSeparator",
+          42
+        ],
+        [
+          "AlertDialogPortal",
+          35
+        ],
+        [
+          "Select",
+          30
+        ],
+        [
+          "DropdownMenuProvider",
+          29
+        ],
+        [
+          "Menu",
+          29
+        ],
+        [
+          "DropdownMenuTrigger",
+          29
+        ],
+        [
+          "MenuAnchor",
+          29
+        ],
+        [
+          "DropdownMenuPortal",
+          29
+        ],
+        [
+          "MenuPortal",
+          29
+        ],
+        [
+          "MenuPortalProvider",
+          29
+        ],
+        [
+          "SidebarSection",
+          29
+        ],
+        [
+          "SelectGroup",
+          28
+        ],
+        [
+          "SelectGroupProvider",
+          28
+        ],
+        [
+          "SelectLabel",
+          28
+        ],
+        [
+          "TruncatedLabel",
+          26
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "CollectionSidebarRow",
+          24
+        ],
+        [
+          "VisibilityDot",
+          24
+        ],
+        [
+          "SelectCollectionProvider",
+          20
+        ],
+        [
+          "SelectCollectionProviderProvider",
+          20
+        ],
+        [
+          "SelectTrigger",
+          20
+        ],
+        [
+          "SelectContent",
+          20
+        ],
+        [
+          "SelectContentFragment",
+          20
+        ],
+        [
+          "AppSidebar",
+          19
+        ],
+        [
+          "AppSidebarNotifications",
+          19
+        ],
+        [
+          "AppSidebarInboxTray",
+          19
+        ],
+        [
+          "NotificationInboxTray",
+          19
+        ],
+        [
+          "Popover",
+          19
+        ],
+        [
+          "PopoverProvider",
+          19
+        ]
+      ],
+      "requests": {
+        "total": 20,
+        "api": 16,
+        "assets": 4,
+        "duplicates": [
+          "3x GET /api/v1/jmap/session",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/events/*/state/0",
+          "6x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 9,
+        "groups": [
+          [
+            "GET /jmap/session",
+            3
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/get",
+            2
+          ],
+          [
+            "POST /jmap ContactCard/changes",
+            2
+          ],
+          [
+            "HEAD page ",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/get",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "POST /jmap AddressBook/changes",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  },
+  "notes": {
+    "route": "/notes/all",
+    "cold": {
+      "readyMs": 546,
+      "fcp": 524,
+      "lcp": 2948,
+      "cls": 0.007,
+      "nav": {
+        "dcl": 235,
+        "load": 236
+      },
+      "longTasks": 6,
+      "longTaskMs": 1060,
+      "maxLongTask": 486,
+      "tbt": 760,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 28,
+      "rendered": 4367,
+      "mounted": 1043,
+      "top": [
+        [
+          "?",
+          1344
+        ],
+        [
+          "Presence",
+          266
+        ],
+        [
+          "TooltipProvider",
+          139
+        ],
+        [
+          "Popper",
+          138
+        ],
+        [
+          "PopperProvider",
+          138
+        ],
+        [
+          "PopperAnchor",
+          138
+        ],
+        [
+          "Tooltip",
+          97
+        ],
+        [
+          "TooltipTrigger",
+          97
+        ],
+        [
+          "TooltipPortal",
+          97
+        ],
+        [
+          "TooltipPortalProvider",
+          97
+        ],
+        [
+          "Dialog",
+          83
+        ],
+        [
+          "DialogProvider",
+          83
+        ],
+        [
+          "DialogPortal",
+          64
+        ],
+        [
+          "DialogPortalProvider",
+          64
+        ],
+        [
+          "Tag",
+          51
+        ],
+        [
+          "IconButton2",
+          47
+        ],
+        [
+          "AlertDialog",
+          46
+        ],
+        [
+          "AppRailItem",
+          43
+        ],
+        [
+          "TooltipProviderProvider",
+          42
+        ],
+        [
+          "DropdownMenu",
+          40
+        ],
+        [
+          "MenuProvider",
+          40
+        ],
+        [
+          "SelectItem",
+          36
+        ],
+        [
+          "SelectItemProvider",
+          36
+        ],
+        [
+          "SelectItemText",
+          36
+        ],
+        [
+          "SelectProvider",
+          30
+        ],
+        [
+          "AlertDialogPortal",
+          28
+        ],
+        [
+          "SelectItemIndicator",
+          28
+        ],
+        [
+          "NotesListRow2",
+          24
+        ],
+        [
+          "ListItem",
+          24
+        ],
+        [
+          "NotesListNotebook",
+          24
+        ],
+        [
+          "CollectionColorDot",
+          24
+        ],
+        [
+          "SelectSeparator",
+          21
+        ],
+        [
+          "DropdownMenuProvider",
+          20
+        ],
+        [
+          "Menu",
+          20
+        ],
+        [
+          "DropdownMenuTrigger",
+          20
+        ],
+        [
+          "MenuAnchor",
+          20
+        ],
+        [
+          "DropdownMenuPortal",
+          20
+        ],
+        [
+          "MenuPortal",
+          20
+        ],
+        [
+          "MenuPortalProvider",
+          20
+        ],
+        [
+          "ChangeNotebookDialog",
+          18
+        ],
+        [
+          "CollectionMoveDialog",
+          18
+        ],
+        [
+          "SidebarSection",
+          15
+        ],
+        [
+          "TruncatedLabel",
+          15
+        ],
+        [
+          "Select",
+          14
+        ],
+        [
+          "SelectGroup",
+          14
+        ],
+        [
+          "SelectGroupProvider",
+          14
+        ],
+        [
+          "SelectLabel",
+          14
+        ],
+        [
+          "WorkspaceAppIcon2",
+          12
+        ],
+        [
+          "CollectionSidebarRow",
+          12
+        ],
+        [
+          "VisibilityDot",
+          12
+        ],
+        [
+          "AppSidebar",
+          11
+        ],
+        [
+          "AppSidebarNotifications",
+          11
+        ],
+        [
+          "AppSidebarInboxTray",
+          11
+        ],
+        [
+          "NotificationInboxTray",
+          11
+        ],
+        [
+          "Popover",
+          11
+        ],
+        [
+          "PopoverProvider",
+          11
+        ],
+        [
+          "PopoverTrigger",
+          11
+        ],
+        [
+          "PopoverPortal",
+          11
+        ],
+        [
+          "PopoverPortalProvider",
+          11
+        ],
+        [
+          "AppSidebarPrimaryProvider",
+          11
+        ]
+      ],
+      "requests": {
+        "total": 429,
+        "api": 23,
+        "assets": 406,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/session",
+          "2x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 4,
+        "groups": [
+          [
+            "GET /notes/items?notebookId",
+            4
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "GET page notes",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "POST /notifications/local-ack",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /notes/notebooks",
+            1
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "sidebar click": {
+        "wallMs": 3334,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 2,
+        "worstEvent": 40,
+        "p75Event": 40,
+        "commits": 16,
+        "rendered": 3717,
+        "mounted": 120,
+        "top": [
+          [
+            "?",
+            1126
+          ],
+          [
+            "Presence",
+            208
+          ],
+          [
+            "TooltipProvider",
+            136
+          ],
+          [
+            "Popper",
+            120
+          ],
+          [
+            "PopperProvider",
+            120
+          ],
+          [
+            "PopperAnchor",
+            120
+          ],
+          [
+            "Tag",
+            102
+          ],
+          [
+            "Tooltip",
+            88
+          ],
+          [
+            "TooltipTrigger",
+            88
+          ],
+          [
+            "TooltipPortal",
+            88
+          ],
+          [
+            "TooltipPortalProvider",
+            88
+          ],
+          [
+            "Dialog",
+            56
+          ],
+          [
+            "DialogProvider",
+            56
+          ],
+          [
+            "TooltipProviderProvider",
+            48
+          ],
+          [
+            "DialogPortal",
+            44
+          ],
+          [
+            "DialogPortalProvider",
+            44
+          ],
+          [
+            "IconButton2",
+            42
+          ],
+          [
+            "DropdownMenu",
+            40
+          ],
+          [
+            "MenuProvider",
+            40
+          ],
+          [
+            "AlertDialog",
+            32
+          ],
+          [
+            "TruncatedLabel",
+            28
+          ],
+          [
+            "CollectionSidebarRow",
+            24
+          ],
+          [
+            "VisibilityDot",
+            24
+          ],
+          [
+            "SelectItem",
+            24
+          ],
+          [
+            "SelectItemProvider",
+            24
+          ],
+          [
+            "SelectItemIndicator",
+            24
+          ],
+          [
+            "SelectItemText",
+            24
+          ],
+          [
+            "NotesListRow2",
+            24
+          ],
+          [
+            "ListItem",
+            24
+          ],
+          [
+            "NotesListNotebook",
+            24
+          ],
+          [
+            "CollectionColorDot",
+            24
+          ],
+          [
+            "AppRailItem",
+            22
+          ],
+          [
+            "DropdownMenuProvider",
+            20
+          ],
+          [
+            "Menu",
+            20
+          ],
+          [
+            "DropdownMenuTrigger",
+            20
+          ],
+          [
+            "MenuAnchor",
+            20
+          ],
+          [
+            "DropdownMenuPortal",
+            20
+          ],
+          [
+            "MenuPortal",
+            20
+          ],
+          [
+            "MenuPortalProvider",
+            20
+          ],
+          [
+            "AlertDialogPortal",
+            20
+          ],
+          [
+            "SidebarSection",
+            18
+          ],
+          [
+            "SelectProvider",
+            18
+          ],
+          [
+            "SelectSeparator",
+            18
+          ],
+          [
+            "Select",
+            12
+          ],
+          [
+            "UserAvatar",
+            12
+          ],
+          [
+            "SelectGroup",
+            12
+          ],
+          [
+            "SelectGroupProvider",
+            12
+          ],
+          [
+            "SelectLabel",
+            12
+          ],
+          [
+            "ChangeNotebookDialog",
+            12
+          ],
+          [
+            "CollectionMoveDialog",
+            12
+          ],
+          [
+            "CatchBoundary",
+            12
+          ],
+          [
+            "CatchBoundaryImpl",
+            12
+          ],
+          [
+            "SafeFragment",
+            10
+          ],
+          [
+            "WorkspaceList",
+            9
+          ],
+          [
+            "WorkspaceSwipeList",
+            9
+          ],
+          [
+            "ListSelectionProvider",
+            9
+          ],
+          [
+            "WorkspaceListSpacer",
+            9
+          ],
+          [
+            "Transitioner",
+            7
+          ],
+          [
+            "NotesWorkspace",
+            6
+          ],
+          [
+            "WorkspaceApp2",
+            6
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 3622,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 105,
+        "rendered": 1138,
+        "mounted": 802,
+        "top": [
+          [
+            "NotesListRow2",
+            200
+          ],
+          [
+            "ListItem",
+            200
+          ],
+          [
+            "NotesListNotebook",
+            200
+          ],
+          [
+            "CollectionColorDot",
+            200
+          ],
+          [
+            "WorkspaceListSpacer",
+            134
+          ],
+          [
+            "WorkspaceList",
+            68
+          ],
+          [
+            "WorkspaceSwipeList",
+            68
+          ],
+          [
+            "ListSelectionProvider",
+            68
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "type search 'review'": {
+        "wallMs": 1413,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 3,
+        "worstEvent": 16,
+        "p75Event": 16,
+        "commits": 9,
+        "rendered": 579,
+        "mounted": 26,
+        "top": [
+          [
+            "?",
+            189
+          ],
+          [
+            "Presence",
+            29
+          ],
+          [
+            "TooltipProvider",
+            17
+          ],
+          [
+            "Tag",
+            17
+          ],
+          [
+            "Popper",
+            15
+          ],
+          [
+            "PopperProvider",
+            15
+          ],
+          [
+            "PopperAnchor",
+            15
+          ],
+          [
+            "Tooltip",
+            10
+          ],
+          [
+            "TooltipTrigger",
+            10
+          ],
+          [
+            "TooltipPortal",
+            10
+          ],
+          [
+            "TooltipPortalProvider",
+            10
+          ],
+          [
+            "Dialog",
+            9
+          ],
+          [
+            "DialogProvider",
+            9
+          ],
+          [
+            "ViewHeader",
+            7
+          ],
+          [
+            "CollectionSearchInput",
+            7
+          ],
+          [
+            "SearchInput",
+            7
+          ],
+          [
+            "TooltipProviderProvider",
+            7
+          ],
+          [
+            "IconButton2",
+            7
+          ],
+          [
+            "DialogPortal",
+            7
+          ],
+          [
+            "DialogPortalProvider",
+            7
+          ],
+          [
+            "DropdownMenu",
+            6
+          ],
+          [
+            "MenuProvider",
+            6
+          ],
+          [
+            "NotesListRow2",
+            6
+          ],
+          [
+            "ListItem",
+            6
+          ],
+          [
+            "NotesListNotebook",
+            6
+          ],
+          [
+            "CollectionColorDot",
+            6
+          ],
+          [
+            "AlertDialog",
+            5
+          ],
+          [
+            "CollectionSidebarRow",
+            4
+          ],
+          [
+            "VisibilityDot",
+            4
+          ],
+          [
+            "TruncatedLabel",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "WorkspaceListSpacer",
+            4
+          ],
+          [
+            "DropdownMenuProvider",
+            3
+          ],
+          [
+            "Menu",
+            3
+          ],
+          [
+            "DropdownMenuTrigger",
+            3
+          ],
+          [
+            "MenuAnchor",
+            3
+          ],
+          [
+            "DropdownMenuPortal",
+            3
+          ],
+          [
+            "MenuPortal",
+            3
+          ],
+          [
+            "MenuPortalProvider",
+            3
+          ],
+          [
+            "SidebarSection",
+            3
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "AlertDialogPortal",
+            3
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "UserAvatar",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "WorkspaceList",
+            2
+          ],
+          [
+            "WorkspaceSwipeList",
+            2
+          ],
+          [
+            "ListSelectionProvider",
+            2
+          ],
+          [
+            "ChangeNotebookDialog",
+            2
+          ],
+          [
+            "CollectionMoveDialog",
+            2
+          ],
+          [
+            "NotesWorkspace",
+            1
+          ],
+          [
+            "WorkspaceApp2",
+            1
+          ],
+          [
+            "WorkspaceAppLayout",
+            1
+          ],
+          [
+            "AppSidebar",
+            1
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "clear search": {
+        "wallMs": 834,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 4,
+        "rendered": 535,
+        "mounted": 24,
+        "top": [
+          [
+            "?",
+            160
+          ],
+          [
+            "Presence",
+            29
+          ],
+          [
+            "TooltipProvider",
+            17
+          ],
+          [
+            "Tag",
+            17
+          ],
+          [
+            "Popper",
+            15
+          ],
+          [
+            "PopperProvider",
+            15
+          ],
+          [
+            "PopperAnchor",
+            15
+          ],
+          [
+            "Tooltip",
+            10
+          ],
+          [
+            "TooltipTrigger",
+            10
+          ],
+          [
+            "TooltipPortal",
+            10
+          ],
+          [
+            "TooltipPortalProvider",
+            10
+          ],
+          [
+            "Dialog",
+            9
+          ],
+          [
+            "DialogProvider",
+            9
+          ],
+          [
+            "TooltipProviderProvider",
+            7
+          ],
+          [
+            "IconButton2",
+            7
+          ],
+          [
+            "DialogPortal",
+            7
+          ],
+          [
+            "DialogPortalProvider",
+            7
+          ],
+          [
+            "DropdownMenu",
+            6
+          ],
+          [
+            "MenuProvider",
+            6
+          ],
+          [
+            "NotesListRow2",
+            6
+          ],
+          [
+            "ListItem",
+            6
+          ],
+          [
+            "NotesListNotebook",
+            6
+          ],
+          [
+            "CollectionColorDot",
+            6
+          ],
+          [
+            "AlertDialog",
+            5
+          ],
+          [
+            "CollectionSidebarRow",
+            4
+          ],
+          [
+            "VisibilityDot",
+            4
+          ],
+          [
+            "TruncatedLabel",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "WorkspaceListSpacer",
+            4
+          ],
+          [
+            "DropdownMenuProvider",
+            3
+          ],
+          [
+            "Menu",
+            3
+          ],
+          [
+            "DropdownMenuTrigger",
+            3
+          ],
+          [
+            "MenuAnchor",
+            3
+          ],
+          [
+            "DropdownMenuPortal",
+            3
+          ],
+          [
+            "MenuPortal",
+            3
+          ],
+          [
+            "MenuPortalProvider",
+            3
+          ],
+          [
+            "SidebarSection",
+            3
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "AlertDialogPortal",
+            3
+          ],
+          [
+            "ViewHeader",
+            2
+          ],
+          [
+            "CollectionSearchInput",
+            2
+          ],
+          [
+            "SearchInput",
+            2
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "UserAvatar",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "WorkspaceList",
+            2
+          ],
+          [
+            "WorkspaceSwipeList",
+            2
+          ],
+          [
+            "ListSelectionProvider",
+            2
+          ],
+          [
+            "ChangeNotebookDialog",
+            2
+          ],
+          [
+            "CollectionMoveDialog",
+            2
+          ],
+          [
+            "NotesWorkspace",
+            1
+          ],
+          [
+            "WorkspaceApp2",
+            1
+          ],
+          [
+            "WorkspaceAppLayout",
+            1
+          ],
+          [
+            "AppSidebar",
+            1
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "open note": {
+        "wallMs": 2368,
+        "longTasks": 1,
+        "longTaskMs": 74,
+        "maxLongTask": 74,
+        "tbt": 24,
+        "interactions": 1,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 26,
+        "rendered": 3561,
+        "mounted": 479,
+        "top": [
+          [
+            "?",
+            1102
+          ],
+          [
+            "Presence",
+            188
+          ],
+          [
+            "Popper",
+            114
+          ],
+          [
+            "PopperProvider",
+            114
+          ],
+          [
+            "PopperAnchor",
+            114
+          ],
+          [
+            "TooltipProvider",
+            100
+          ],
+          [
+            "Tooltip",
+            71
+          ],
+          [
+            "TooltipTrigger",
+            71
+          ],
+          [
+            "TooltipPortal",
+            71
+          ],
+          [
+            "TooltipPortalProvider",
+            71
+          ],
+          [
+            "Tag",
+            68
+          ],
+          [
+            "SelectItem",
+            46
+          ],
+          [
+            "SelectItemProvider",
+            46
+          ],
+          [
+            "SelectItemText",
+            46
+          ],
+          [
+            "Dialog",
+            45
+          ],
+          [
+            "DialogProvider",
+            45
+          ],
+          [
+            "IconButton2",
+            40
+          ],
+          [
+            "DropdownMenu",
+            39
+          ],
+          [
+            "DialogPortal",
+            37
+          ],
+          [
+            "DialogPortalProvider",
+            37
+          ],
+          [
+            "MenuProvider",
+            36
+          ],
+          [
+            "SelectProvider",
+            36
+          ],
+          [
+            "TooltipProviderProvider",
+            29
+          ],
+          [
+            "SelectItemIndicator",
+            26
+          ],
+          [
+            "AlertDialog",
+            21
+          ],
+          [
+            "CollectionColorDot",
+            19
+          ],
+          [
+            "DropdownMenuProvider",
+            18
+          ],
+          [
+            "Menu",
+            18
+          ],
+          [
+            "DropdownMenuTrigger",
+            18
+          ],
+          [
+            "MenuAnchor",
+            18
+          ],
+          [
+            "DropdownMenuPortal",
+            18
+          ],
+          [
+            "MenuPortal",
+            18
+          ],
+          [
+            "MenuPortalProvider",
+            18
+          ],
+          [
+            "CollectionSidebarRow",
+            16
+          ],
+          [
+            "VisibilityDot",
+            16
+          ],
+          [
+            "TruncatedLabel",
+            16
+          ],
+          [
+            "SelectSeparator",
+            14
+          ],
+          [
+            "Popover",
+            13
+          ],
+          [
+            "PopoverProvider",
+            13
+          ],
+          [
+            "PopoverPortal",
+            13
+          ],
+          [
+            "PopoverPortalProvider",
+            13
+          ],
+          [
+            "AlertDialogPortal",
+            13
+          ],
+          [
+            "WorkspaceListSpacer",
+            12
+          ],
+          [
+            "SidebarSection",
+            12
+          ],
+          [
+            "Select",
+            12
+          ],
+          [
+            "SelectCollectionProvider",
+            12
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            12
+          ],
+          [
+            "SelectTrigger",
+            12
+          ],
+          [
+            "SelectContent",
+            12
+          ],
+          [
+            "SelectContentFragment",
+            12
+          ],
+          [
+            "ListItem",
+            11
+          ],
+          [
+            "AppRailItem",
+            11
+          ],
+          [
+            "TextEditorSheet",
+            11
+          ],
+          [
+            "TextEditorImageBar",
+            11
+          ],
+          [
+            "TextEditorTableControls",
+            11
+          ],
+          [
+            "SelectContentProvider",
+            10
+          ],
+          [
+            "NotesListRow2",
+            9
+          ],
+          [
+            "NotesListNotebook",
+            9
+          ],
+          [
+            "NotesDetailActionBar",
+            9
+          ],
+          [
+            "ActionBar",
+            9
+          ]
+        ],
+        "requests": {
+          "total": 8,
+          "api": 8,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /rooms/{id}/events?peerId&sig&since",
+              2
+            ],
+            [
+              "GET /notes/items/{id}",
+              1
+            ],
+            [
+              "GET /notes/items/{id}?format",
+              1
+            ],
+            [
+              "GET /rooms/{id}/configuration",
+              1
+            ],
+            [
+              "POST /rooms/{id}/participants",
+              1
+            ],
+            [
+              "GET /rooms/{id}/events?peerId&since",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "type 40 chars in note": {
+        "wallMs": 4756,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 11,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 88,
+        "rendered": 2403,
+        "mounted": 46,
+        "top": [
+          [
+            "?",
+            761
+          ],
+          [
+            "Presence",
+            119
+          ],
+          [
+            "Popper",
+            85
+          ],
+          [
+            "PopperProvider",
+            85
+          ],
+          [
+            "PopperAnchor",
+            85
+          ],
+          [
+            "TooltipProvider",
+            81
+          ],
+          [
+            "Tooltip",
+            67
+          ],
+          [
+            "TooltipTrigger",
+            67
+          ],
+          [
+            "TooltipPortal",
+            67
+          ],
+          [
+            "TooltipPortalProvider",
+            67
+          ],
+          [
+            "CollabSessionPresence",
+            44
+          ],
+          [
+            "DocsCollabPresenceChrome",
+            44
+          ],
+          [
+            "DocsCollabPresence",
+            44
+          ],
+          [
+            "PeopleStack",
+            44
+          ],
+          [
+            "TextEditorTableControls",
+            44
+          ],
+          [
+            "Tag",
+            34
+          ],
+          [
+            "CollectionColorDot",
+            23
+          ],
+          [
+            "Dialog",
+            21
+          ],
+          [
+            "DialogProvider",
+            21
+          ],
+          [
+            "DropdownMenu",
+            18
+          ],
+          [
+            "MenuProvider",
+            18
+          ],
+          [
+            "SelectItem",
+            18
+          ],
+          [
+            "SelectItemProvider",
+            18
+          ],
+          [
+            "SelectItemIndicator",
+            18
+          ],
+          [
+            "SelectItemText",
+            18
+          ],
+          [
+            "IconButton2",
+            17
+          ],
+          [
+            "DialogPortal",
+            17
+          ],
+          [
+            "DialogPortalProvider",
+            17
+          ],
+          [
+            "NotesListRow2",
+            15
+          ],
+          [
+            "TooltipProviderProvider",
+            14
+          ],
+          [
+            "ListItem",
+            13
+          ],
+          [
+            "NotesListNotebook",
+            13
+          ],
+          [
+            "SelectProvider",
+            12
+          ],
+          [
+            "AlertDialog",
+            10
+          ],
+          [
+            "DropdownMenuProvider",
+            9
+          ],
+          [
+            "Menu",
+            9
+          ],
+          [
+            "DropdownMenuTrigger",
+            9
+          ],
+          [
+            "MenuAnchor",
+            9
+          ],
+          [
+            "DropdownMenuPortal",
+            9
+          ],
+          [
+            "MenuPortal",
+            9
+          ],
+          [
+            "MenuPortalProvider",
+            9
+          ],
+          [
+            "CollectionSidebarRow",
+            8
+          ],
+          [
+            "VisibilityDot",
+            8
+          ],
+          [
+            "TruncatedLabel",
+            8
+          ],
+          [
+            "Select",
+            8
+          ],
+          [
+            "SelectSeparator",
+            8
+          ],
+          [
+            "WorkspaceListSpacer",
+            6
+          ],
+          [
+            "SidebarSection",
+            6
+          ],
+          [
+            "AlertDialogPortal",
+            6
+          ],
+          [
+            "Popover",
+            5
+          ],
+          [
+            "PopoverProvider",
+            5
+          ],
+          [
+            "PopoverPortal",
+            5
+          ],
+          [
+            "PopoverPortalProvider",
+            5
+          ],
+          [
+            "WorkspaceList",
+            4
+          ],
+          [
+            "WorkspaceSwipeList",
+            4
+          ],
+          [
+            "ListSelectionProvider",
+            4
+          ],
+          [
+            "SelectCollectionProvider",
+            4
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            4
+          ],
+          [
+            "SelectTrigger",
+            4
+          ],
+          [
+            "UserAvatar",
+            4
+          ]
+        ],
+        "requests": {
+          "total": 2,
+          "api": 2,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "PUT /notes/items/{id}",
+              1
+            ]
+          ]
+        }
+      },
+      "open other note": {
+        "wallMs": 2411,
+        "longTasks": 2,
+        "longTaskMs": 1296,
+        "maxLongTask": 650,
+        "tbt": 1196,
+        "interactions": 1,
+        "worstEvent": 40,
+        "p75Event": 40,
+        "commits": 29,
+        "rendered": 6588,
+        "mounted": 286,
+        "top": [
+          [
+            "?",
+            2067
+          ],
+          [
+            "Presence",
+            339
+          ],
+          [
+            "Popper",
+            197
+          ],
+          [
+            "PopperProvider",
+            197
+          ],
+          [
+            "PopperAnchor",
+            197
+          ],
+          [
+            "TooltipProvider",
+            179
+          ],
+          [
+            "Tag",
+            136
+          ],
+          [
+            "Tooltip",
+            122
+          ],
+          [
+            "TooltipTrigger",
+            122
+          ],
+          [
+            "TooltipPortal",
+            122
+          ],
+          [
+            "TooltipPortalProvider",
+            122
+          ],
+          [
+            "Dialog",
+            87
+          ],
+          [
+            "DialogProvider",
+            87
+          ],
+          [
+            "SelectItem",
+            82
+          ],
+          [
+            "SelectItemProvider",
+            82
+          ],
+          [
+            "SelectItemText",
+            82
+          ],
+          [
+            "DropdownMenu",
+            75
+          ],
+          [
+            "IconButton2",
+            72
+          ],
+          [
+            "MenuProvider",
+            72
+          ],
+          [
+            "SelectItemIndicator",
+            72
+          ],
+          [
+            "DialogPortal",
+            71
+          ],
+          [
+            "DialogPortalProvider",
+            71
+          ],
+          [
+            "CollectionColorDot",
+            62
+          ],
+          [
+            "TooltipProviderProvider",
+            57
+          ],
+          [
+            "SelectProvider",
+            57
+          ],
+          [
+            "NotesListRow2",
+            44
+          ],
+          [
+            "AlertDialog",
+            41
+          ],
+          [
+            "DropdownMenuProvider",
+            36
+          ],
+          [
+            "Menu",
+            36
+          ],
+          [
+            "DropdownMenuTrigger",
+            36
+          ],
+          [
+            "MenuAnchor",
+            36
+          ],
+          [
+            "DropdownMenuPortal",
+            36
+          ],
+          [
+            "MenuPortal",
+            36
+          ],
+          [
+            "MenuPortalProvider",
+            36
+          ],
+          [
+            "CollectionSidebarRow",
+            32
+          ],
+          [
+            "VisibilityDot",
+            32
+          ],
+          [
+            "TruncatedLabel",
+            32
+          ],
+          [
+            "Select",
+            32
+          ],
+          [
+            "SelectSeparator",
+            32
+          ],
+          [
+            "AlertDialogPortal",
+            25
+          ],
+          [
+            "ListItem",
+            25
+          ],
+          [
+            "SidebarSection",
+            24
+          ],
+          [
+            "NotesListNotebook",
+            22
+          ],
+          [
+            "Popover",
+            20
+          ],
+          [
+            "PopoverProvider",
+            20
+          ],
+          [
+            "PopoverPortal",
+            20
+          ],
+          [
+            "PopoverPortalProvider",
+            20
+          ],
+          [
+            "SelectCollectionProvider",
+            19
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            19
+          ],
+          [
+            "SelectTrigger",
+            19
+          ],
+          [
+            "SelectContent",
+            19
+          ],
+          [
+            "SelectContentFragment",
+            19
+          ],
+          [
+            "SelectContentProvider",
+            18
+          ],
+          [
+            "CollabSessionPresence",
+            16
+          ],
+          [
+            "UserAvatar",
+            16
+          ],
+          [
+            "SelectPortal",
+            16
+          ],
+          [
+            "SelectPortalProvider",
+            16
+          ],
+          [
+            "Portal",
+            16
+          ],
+          [
+            "SelectScrollUpButton",
+            16
+          ],
+          [
+            "SelectViewport",
+            16
+          ]
+        ],
+        "requests": {
+          "total": 12,
+          "api": 12,
+          "assets": 0,
+          "duplicates": [
+            "4x POST /api/v1/jmap"
+          ],
+          "duplicateCount": 3,
+          "groups": [
+            [
+              "GET /notes/items/{id}?format",
+              2
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /notes/items/{id}",
+              1
+            ],
+            [
+              "POST /jmap Notebook/changes",
+              1
+            ],
+            [
+              "PUT /notes/items/{id}",
+              1
+            ],
+            [
+              "POST /jmap Notebook/get",
+              1
+            ],
+            [
+              "POST /jmap Note/changes",
+              1
+            ],
+            [
+              "POST /jmap Note/get",
+              1
+            ],
+            [
+              "GET /rooms/{id}/configuration",
+              1
+            ],
+            [
+              "POST /rooms/{id}/participants",
+              1
+            ],
+            [
+              "GET /rooms/{id}/events?peerId&since",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 9,
+        "api": 9,
+        "assets": 0,
+        "duplicates": [
+          "6x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 5,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            6
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&sig&since",
+            2
+          ],
+          [
+            "POST /rooms/{id}/participants/d423c3b8e921539d",
+            1
+          ]
+        ]
+      },
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 1,
+      "rendered": 20,
+      "mounted": 0,
+      "top": [
+        [
+          "?",
+          7
+        ],
+        [
+          "CollabSessionPresence",
+          1
+        ],
+        [
+          "DocsCollabPresenceChrome",
+          1
+        ],
+        [
+          "Tooltip",
+          1
+        ],
+        [
+          "Popper",
+          1
+        ],
+        [
+          "PopperProvider",
+          1
+        ],
+        [
+          "TooltipProvider",
+          1
+        ],
+        [
+          "TooltipTrigger",
+          1
+        ],
+        [
+          "PopperAnchor",
+          1
+        ],
+        [
+          "TooltipPortal",
+          1
+        ],
+        [
+          "TooltipPortalProvider",
+          1
+        ],
+        [
+          "Presence",
+          1
+        ],
+        [
+          "DocsCollabPresence",
+          1
+        ],
+        [
+          "PeopleStack",
+          1
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 428,
+      "fcp": 396,
+      "lcp": 1268,
+      "cls": 0,
+      "nav": {
+        "dcl": 179,
+        "load": 181
+      },
+      "longTasks": 5,
+      "longTaskMs": 1198,
+      "maxLongTask": 474,
+      "tbt": 948,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 26,
+      "rendered": 4149,
+      "mounted": 1040,
+      "top": [
+        [
+          "?",
+          1264
+        ],
+        [
+          "Presence",
+          250
+        ],
+        [
+          "Popper",
+          136
+        ],
+        [
+          "PopperProvider",
+          136
+        ],
+        [
+          "PopperAnchor",
+          136
+        ],
+        [
+          "TooltipProvider",
+          135
+        ],
+        [
+          "Tooltip",
+          95
+        ],
+        [
+          "TooltipTrigger",
+          95
+        ],
+        [
+          "TooltipPortal",
+          95
+        ],
+        [
+          "TooltipPortalProvider",
+          95
+        ],
+        [
+          "Dialog",
+          74
+        ],
+        [
+          "DialogProvider",
+          74
+        ],
+        [
+          "DialogPortal",
+          57
+        ],
+        [
+          "DialogPortalProvider",
+          57
+        ],
+        [
+          "Tag",
+          51
+        ],
+        [
+          "IconButton2",
+          47
+        ],
+        [
+          "DropdownMenu",
+          44
+        ],
+        [
+          "MenuProvider",
+          44
+        ],
+        [
+          "AppRailItem",
+          43
+        ],
+        [
+          "AlertDialog",
+          41
+        ],
+        [
+          "TooltipProviderProvider",
+          40
+        ],
+        [
+          "SelectItem",
+          32
+        ],
+        [
+          "SelectItemProvider",
+          32
+        ],
+        [
+          "SelectItemText",
+          32
+        ],
+        [
+          "SelectProvider",
+          27
+        ],
+        [
+          "AlertDialogPortal",
+          25
+        ],
+        [
+          "SelectItemIndicator",
+          24
+        ],
+        [
+          "NotesListRow2",
+          24
+        ],
+        [
+          "ListItem",
+          24
+        ],
+        [
+          "NotesListNotebook",
+          24
+        ],
+        [
+          "CollectionColorDot",
+          24
+        ],
+        [
+          "DropdownMenuProvider",
+          22
+        ],
+        [
+          "Menu",
+          22
+        ],
+        [
+          "DropdownMenuTrigger",
+          22
+        ],
+        [
+          "MenuAnchor",
+          22
+        ],
+        [
+          "DropdownMenuPortal",
+          22
+        ],
+        [
+          "MenuPortal",
+          22
+        ],
+        [
+          "MenuPortalProvider",
+          22
+        ],
+        [
+          "SelectSeparator",
+          18
+        ],
+        [
+          "ChangeNotebookDialog",
+          16
+        ],
+        [
+          "CollectionMoveDialog",
+          16
+        ],
+        [
+          "TruncatedLabel",
+          15
+        ],
+        [
+          "SidebarSection",
+          14
+        ],
+        [
+          "WorkspaceAppIcon2",
+          12
+        ],
+        [
+          "Select",
+          12
+        ],
+        [
+          "SelectGroup",
+          12
+        ],
+        [
+          "SelectGroupProvider",
+          12
+        ],
+        [
+          "SelectLabel",
+          12
+        ],
+        [
+          "CollectionSidebarRow",
+          12
+        ],
+        [
+          "VisibilityDot",
+          12
+        ],
+        [
+          "AppSidebar",
+          10
+        ],
+        [
+          "AppSidebarNotifications",
+          10
+        ],
+        [
+          "AppSidebarInboxTray",
+          10
+        ],
+        [
+          "NotificationInboxTray",
+          10
+        ],
+        [
+          "Popover",
+          10
+        ],
+        [
+          "PopoverProvider",
+          10
+        ],
+        [
+          "PopoverTrigger",
+          10
+        ],
+        [
+          "PopoverPortal",
+          10
+        ],
+        [
+          "PopoverPortalProvider",
+          10
+        ],
+        [
+          "AppSidebarPrimaryProvider",
+          10
+        ]
+      ],
+      "requests": {
+        "total": 19,
+        "api": 15,
+        "assets": 4,
+        "duplicates": [
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/session",
+          "2x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 3,
+        "groups": [
+          [
+            "GET /notes/items?notebookId",
+            4
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "HEAD page ",
+            1
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /notes/notebooks",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "POST /jmap Notebook/get",
+            1
+          ],
+          [
+            "POST /jmap Note/get",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  },
+  "tasks": {
+    "route": "/tasks",
+    "cold": {
+      "readyMs": 11806,
+      "fcp": 600,
+      "lcp": 780,
+      "cls": 0,
+      "nav": {
+        "dcl": 230,
+        "load": 232
+      },
+      "longTasks": 3,
+      "longTaskMs": 289,
+      "maxLongTask": 119,
+      "tbt": 139,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 33,
+      "rendered": 8286,
+      "mounted": 2621,
+      "top": [
+        [
+          "?",
+          2743
+        ],
+        [
+          "Presence",
+          527
+        ],
+        [
+          "TooltipProvider",
+          264
+        ],
+        [
+          "Popper",
+          263
+        ],
+        [
+          "PopperProvider",
+          263
+        ],
+        [
+          "PopperAnchor",
+          263
+        ],
+        [
+          "Tooltip",
+          198
+        ],
+        [
+          "TooltipTrigger",
+          198
+        ],
+        [
+          "TooltipPortal",
+          198
+        ],
+        [
+          "TooltipPortalProvider",
+          198
+        ],
+        [
+          "Dialog",
+          125
+        ],
+        [
+          "DialogProvider",
+          125
+        ],
+        [
+          "DialogPortal",
+          108
+        ],
+        [
+          "DialogPortalProvider",
+          108
+        ],
+        [
+          "CheckboxProvider",
+          96
+        ],
+        [
+          "Tag",
+          93
+        ],
+        [
+          "IconButton2",
+          76
+        ],
+        [
+          "SelectItem",
+          68
+        ],
+        [
+          "SelectItemProvider",
+          68
+        ],
+        [
+          "SelectItemText",
+          68
+        ],
+        [
+          "TooltipProviderProvider",
+          66
+        ],
+        [
+          "AlertDialog",
+          65
+        ],
+        [
+          "SelectProvider",
+          57
+        ],
+        [
+          "DropdownMenu",
+          56
+        ],
+        [
+          "MenuProvider",
+          56
+        ],
+        [
+          "AppRailItem",
+          54
+        ],
+        [
+          "SelectItemIndicator",
+          52
+        ],
+        [
+          "AlertDialogPortal",
+          49
+        ],
+        [
+          "CheckboxTrigger",
+          48
+        ],
+        [
+          "CheckboxIndicator",
+          48
+        ],
+        [
+          "SelectSeparator",
+          39
+        ],
+        [
+          "SidebarSection",
+          38
+        ],
+        [
+          "DropdownMenuProvider",
+          28
+        ],
+        [
+          "Menu",
+          28
+        ],
+        [
+          "DropdownMenuTrigger",
+          28
+        ],
+        [
+          "MenuAnchor",
+          28
+        ],
+        [
+          "DropdownMenuPortal",
+          28
+        ],
+        [
+          "MenuPortal",
+          28
+        ],
+        [
+          "MenuPortalProvider",
+          28
+        ],
+        [
+          "Select",
+          28
+        ],
+        [
+          "TruncatedLabel",
+          26
+        ],
+        [
+          "SelectGroup",
+          26
+        ],
+        [
+          "SelectGroupProvider",
+          26
+        ],
+        [
+          "SelectLabel",
+          26
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "TasksListRow2",
+          24
+        ],
+        [
+          "ListItem",
+          24
+        ],
+        [
+          "TasksListRowMarks",
+          24
+        ],
+        [
+          "PriorityMark",
+          24
+        ],
+        [
+          "TaskAssigneeAvatars",
+          24
+        ],
+        [
+          "TasksListRowMeta",
+          24
+        ],
+        [
+          "CollectionColorDot",
+          24
+        ],
+        [
+          "Checkbox",
+          24
+        ],
+        [
+          "UserAvatar",
+          20
+        ],
+        [
+          "SelectCollectionProvider",
+          19
+        ],
+        [
+          "SelectCollectionProviderProvider",
+          19
+        ],
+        [
+          "SelectTrigger",
+          19
+        ],
+        [
+          "SelectContent",
+          19
+        ],
+        [
+          "SelectContentFragment",
+          19
+        ],
+        [
+          "AppSidebar",
+          18
+        ]
+      ],
+      "requests": {
+        "total": 453,
+        "api": 23,
+        "assets": 430,
+        "duplicates": [
+          "2x GET /api/v1/settings/state",
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/session",
+          "5x GET /api/v1/jmap/events/*/state/0",
+          "2x POST /api/v1/jmap"
+        ],
+        "duplicateCount": 8,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            5
+          ],
+          [
+            "GET /settings/state",
+            2
+          ],
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/session",
+            2
+          ],
+          [
+            "GET page tasks",
+            1
+          ],
+          [
+            "GET page index.html",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "POST /notifications/local-ack",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ],
+          [
+            "POST /jmap TaskList/get+Task/query+Task/get",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&sig&since",
+            1
+          ]
+        ]
+      }
+    },
+    "steps": {
+      "sidebar click": {
+        "wallMs": 3402,
+        "longTasks": 1,
+        "longTaskMs": 54,
+        "maxLongTask": 54,
+        "tbt": 4,
+        "interactions": 2,
+        "worstEvent": 64,
+        "p75Event": 64,
+        "commits": 13,
+        "rendered": 5311,
+        "mounted": 816,
+        "top": [
+          [
+            "?",
+            1625
+          ],
+          [
+            "Presence",
+            325
+          ],
+          [
+            "TooltipProvider",
+            198
+          ],
+          [
+            "Tag",
+            186
+          ],
+          [
+            "Popper",
+            182
+          ],
+          [
+            "PopperProvider",
+            182
+          ],
+          [
+            "PopperAnchor",
+            182
+          ],
+          [
+            "Tooltip",
+            144
+          ],
+          [
+            "TooltipTrigger",
+            144
+          ],
+          [
+            "TooltipPortal",
+            144
+          ],
+          [
+            "TooltipPortalProvider",
+            144
+          ],
+          [
+            "CheckboxProvider",
+            102
+          ],
+          [
+            "TooltipProviderProvider",
+            54
+          ],
+          [
+            "IconButton2",
+            54
+          ],
+          [
+            "DropdownMenu",
+            52
+          ],
+          [
+            "MenuProvider",
+            52
+          ],
+          [
+            "Dialog",
+            52
+          ],
+          [
+            "DialogProvider",
+            52
+          ],
+          [
+            "CheckboxTrigger",
+            51
+          ],
+          [
+            "CheckboxIndicator",
+            51
+          ],
+          [
+            "DialogPortal",
+            46
+          ],
+          [
+            "DialogPortalProvider",
+            46
+          ],
+          [
+            "TruncatedLabel",
+            34
+          ],
+          [
+            "CollectionSidebarRow",
+            30
+          ],
+          [
+            "VisibilityDot",
+            30
+          ],
+          [
+            "DropdownMenuProvider",
+            26
+          ],
+          [
+            "Menu",
+            26
+          ],
+          [
+            "DropdownMenuTrigger",
+            26
+          ],
+          [
+            "MenuAnchor",
+            26
+          ],
+          [
+            "DropdownMenuPortal",
+            26
+          ],
+          [
+            "MenuPortal",
+            26
+          ],
+          [
+            "MenuPortalProvider",
+            26
+          ],
+          [
+            "TasksListRow2",
+            26
+          ],
+          [
+            "ListItem",
+            26
+          ],
+          [
+            "TasksListRowMarks",
+            26
+          ],
+          [
+            "PriorityMark",
+            26
+          ],
+          [
+            "TaskAssigneeAvatars",
+            26
+          ],
+          [
+            "TasksListRowMeta",
+            26
+          ],
+          [
+            "CollectionColorDot",
+            26
+          ],
+          [
+            "Checkbox",
+            26
+          ],
+          [
+            "AlertDialog",
+            26
+          ],
+          [
+            "SidebarSection",
+            24
+          ],
+          [
+            "SelectItem",
+            24
+          ],
+          [
+            "SelectItemProvider",
+            24
+          ],
+          [
+            "SelectItemIndicator",
+            24
+          ],
+          [
+            "SelectItemText",
+            24
+          ],
+          [
+            "AppRailItem",
+            22
+          ],
+          [
+            "AlertDialogPortal",
+            20
+          ],
+          [
+            "SelectProvider",
+            18
+          ],
+          [
+            "SelectSeparator",
+            18
+          ],
+          [
+            "Select",
+            12
+          ],
+          [
+            "UserAvatar",
+            12
+          ],
+          [
+            "SelectGroup",
+            12
+          ],
+          [
+            "SelectGroupProvider",
+            12
+          ],
+          [
+            "SelectLabel",
+            12
+          ],
+          [
+            "CatchBoundary",
+            12
+          ],
+          [
+            "CatchBoundaryImpl",
+            12
+          ],
+          [
+            "SafeFragment",
+            10
+          ],
+          [
+            "Transitioner",
+            7
+          ],
+          [
+            "TasksWorkspace",
+            6
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "scroll list": {
+        "wallMs": 3698,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 0,
+        "worstEvent": 0,
+        "p75Event": 0,
+        "commits": 80,
+        "rendered": 10705,
+        "mounted": 8833,
+        "top": [
+          [
+            "?",
+            2972
+          ],
+          [
+            "CheckboxProvider",
+            1116
+          ],
+          [
+            "Presence",
+            837
+          ],
+          [
+            "CheckboxTrigger",
+            558
+          ],
+          [
+            "CheckboxIndicator",
+            558
+          ],
+          [
+            "TasksListRow2",
+            279
+          ],
+          [
+            "ListItem",
+            279
+          ],
+          [
+            "TasksListRowMarks",
+            279
+          ],
+          [
+            "PriorityMark",
+            279
+          ],
+          [
+            "TaskAssigneeAvatars",
+            279
+          ],
+          [
+            "TasksListRowMeta",
+            279
+          ],
+          [
+            "CollectionColorDot",
+            279
+          ],
+          [
+            "Tooltip",
+            279
+          ],
+          [
+            "Popper",
+            279
+          ],
+          [
+            "PopperProvider",
+            279
+          ],
+          [
+            "TooltipProvider",
+            279
+          ],
+          [
+            "TooltipTrigger",
+            279
+          ],
+          [
+            "PopperAnchor",
+            279
+          ],
+          [
+            "Checkbox",
+            279
+          ],
+          [
+            "TooltipPortal",
+            279
+          ],
+          [
+            "TooltipPortalProvider",
+            279
+          ],
+          [
+            "WorkspaceListSpacer",
+            80
+          ],
+          [
+            "WorkspaceList",
+            40
+          ],
+          [
+            "WorkspaceSwipeList",
+            40
+          ],
+          [
+            "ListSelectionProvider",
+            40
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "type search 'review'": {
+        "wallMs": 1429,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 4,
+        "worstEvent": 16,
+        "p75Event": 16,
+        "commits": 9,
+        "rendered": 1942,
+        "mounted": 1173,
+        "top": [
+          [
+            "?",
+            604
+          ],
+          [
+            "Presence",
+            124
+          ],
+          [
+            "CheckboxProvider",
+            108
+          ],
+          [
+            "TooltipProvider",
+            60
+          ],
+          [
+            "Popper",
+            58
+          ],
+          [
+            "PopperProvider",
+            58
+          ],
+          [
+            "PopperAnchor",
+            58
+          ],
+          [
+            "CheckboxTrigger",
+            54
+          ],
+          [
+            "CheckboxIndicator",
+            54
+          ],
+          [
+            "Tooltip",
+            52
+          ],
+          [
+            "TooltipTrigger",
+            52
+          ],
+          [
+            "TooltipPortal",
+            52
+          ],
+          [
+            "TooltipPortalProvider",
+            52
+          ],
+          [
+            "TasksListRow2",
+            37
+          ],
+          [
+            "ListItem",
+            37
+          ],
+          [
+            "TasksListRowMarks",
+            37
+          ],
+          [
+            "PriorityMark",
+            37
+          ],
+          [
+            "TaskAssigneeAvatars",
+            37
+          ],
+          [
+            "TasksListRowMeta",
+            37
+          ],
+          [
+            "CollectionColorDot",
+            37
+          ],
+          [
+            "Checkbox",
+            37
+          ],
+          [
+            "Tag",
+            31
+          ],
+          [
+            "IconButton2",
+            9
+          ],
+          [
+            "TooltipProviderProvider",
+            8
+          ],
+          [
+            "DropdownMenu",
+            8
+          ],
+          [
+            "MenuProvider",
+            8
+          ],
+          [
+            "ViewHeader",
+            7
+          ],
+          [
+            "CollectionSearchInput",
+            7
+          ],
+          [
+            "SearchInput",
+            7
+          ],
+          [
+            "Dialog",
+            7
+          ],
+          [
+            "DialogProvider",
+            7
+          ],
+          [
+            "DialogPortal",
+            6
+          ],
+          [
+            "DialogPortalProvider",
+            6
+          ],
+          [
+            "CollectionSidebarRow",
+            5
+          ],
+          [
+            "VisibilityDot",
+            5
+          ],
+          [
+            "TruncatedLabel",
+            5
+          ],
+          [
+            "DropdownMenuProvider",
+            4
+          ],
+          [
+            "Menu",
+            4
+          ],
+          [
+            "DropdownMenuTrigger",
+            4
+          ],
+          [
+            "MenuAnchor",
+            4
+          ],
+          [
+            "DropdownMenuPortal",
+            4
+          ],
+          [
+            "MenuPortal",
+            4
+          ],
+          [
+            "MenuPortalProvider",
+            4
+          ],
+          [
+            "SidebarSection",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "WorkspaceListSpacer",
+            4
+          ],
+          [
+            "AlertDialog",
+            4
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "AlertDialogPortal",
+            3
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "UserAvatar",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "WorkspaceList",
+            2
+          ],
+          [
+            "WorkspaceSwipeList",
+            2
+          ]
+        ],
+        "requests": {
+          "total": 1,
+          "api": 1,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "clear search": {
+        "wallMs": 820,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 16,
+        "p75Event": 16,
+        "commits": 4,
+        "rendered": 1922,
+        "mounted": 1177,
+        "top": [
+          [
+            "?",
+            584
+          ],
+          [
+            "Presence",
+            127
+          ],
+          [
+            "CheckboxProvider",
+            114
+          ],
+          [
+            "TooltipProvider",
+            60
+          ],
+          [
+            "Popper",
+            58
+          ],
+          [
+            "PopperProvider",
+            58
+          ],
+          [
+            "PopperAnchor",
+            58
+          ],
+          [
+            "CheckboxTrigger",
+            57
+          ],
+          [
+            "CheckboxIndicator",
+            57
+          ],
+          [
+            "Tooltip",
+            52
+          ],
+          [
+            "TooltipTrigger",
+            52
+          ],
+          [
+            "TooltipPortal",
+            52
+          ],
+          [
+            "TooltipPortalProvider",
+            52
+          ],
+          [
+            "TasksListRow2",
+            37
+          ],
+          [
+            "ListItem",
+            37
+          ],
+          [
+            "TasksListRowMarks",
+            37
+          ],
+          [
+            "PriorityMark",
+            37
+          ],
+          [
+            "TaskAssigneeAvatars",
+            37
+          ],
+          [
+            "TasksListRowMeta",
+            37
+          ],
+          [
+            "CollectionColorDot",
+            37
+          ],
+          [
+            "Checkbox",
+            37
+          ],
+          [
+            "Tag",
+            31
+          ],
+          [
+            "IconButton2",
+            9
+          ],
+          [
+            "TooltipProviderProvider",
+            8
+          ],
+          [
+            "DropdownMenu",
+            8
+          ],
+          [
+            "MenuProvider",
+            8
+          ],
+          [
+            "Dialog",
+            7
+          ],
+          [
+            "DialogProvider",
+            7
+          ],
+          [
+            "DialogPortal",
+            6
+          ],
+          [
+            "DialogPortalProvider",
+            6
+          ],
+          [
+            "CollectionSidebarRow",
+            5
+          ],
+          [
+            "VisibilityDot",
+            5
+          ],
+          [
+            "TruncatedLabel",
+            5
+          ],
+          [
+            "DropdownMenuProvider",
+            4
+          ],
+          [
+            "Menu",
+            4
+          ],
+          [
+            "DropdownMenuTrigger",
+            4
+          ],
+          [
+            "MenuAnchor",
+            4
+          ],
+          [
+            "DropdownMenuPortal",
+            4
+          ],
+          [
+            "MenuPortal",
+            4
+          ],
+          [
+            "MenuPortalProvider",
+            4
+          ],
+          [
+            "SidebarSection",
+            4
+          ],
+          [
+            "SelectItem",
+            4
+          ],
+          [
+            "SelectItemProvider",
+            4
+          ],
+          [
+            "SelectItemIndicator",
+            4
+          ],
+          [
+            "SelectItemText",
+            4
+          ],
+          [
+            "WorkspaceListSpacer",
+            4
+          ],
+          [
+            "AlertDialog",
+            4
+          ],
+          [
+            "SelectProvider",
+            3
+          ],
+          [
+            "SelectSeparator",
+            3
+          ],
+          [
+            "AlertDialogPortal",
+            3
+          ],
+          [
+            "ViewHeader",
+            2
+          ],
+          [
+            "CollectionSearchInput",
+            2
+          ],
+          [
+            "SearchInput",
+            2
+          ],
+          [
+            "Select",
+            2
+          ],
+          [
+            "UserAvatar",
+            2
+          ],
+          [
+            "SelectGroup",
+            2
+          ],
+          [
+            "SelectGroupProvider",
+            2
+          ],
+          [
+            "SelectLabel",
+            2
+          ],
+          [
+            "WorkspaceList",
+            2
+          ],
+          [
+            "WorkspaceSwipeList",
+            2
+          ]
+        ],
+        "requests": {
+          "total": 0,
+          "api": 0,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": []
+        }
+      },
+      "open task": {
+        "wallMs": 2383,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 35,
+        "rendered": 12033,
+        "mounted": 1645,
+        "top": [
+          [
+            "?",
+            4661
+          ],
+          [
+            "Presence",
+            462
+          ],
+          [
+            "Popper",
+            312
+          ],
+          [
+            "PopperProvider",
+            312
+          ],
+          [
+            "PopperAnchor",
+            312
+          ],
+          [
+            "SelectItem",
+            306
+          ],
+          [
+            "SelectItemProvider",
+            306
+          ],
+          [
+            "SelectItemText",
+            306
+          ],
+          [
+            "Tag",
+            258
+          ],
+          [
+            "SelectProvider",
+            228
+          ],
+          [
+            "TooltipProvider",
+            227
+          ],
+          [
+            "SelectItemIndicator",
+            214
+          ],
+          [
+            "Tooltip",
+            163
+          ],
+          [
+            "TooltipTrigger",
+            163
+          ],
+          [
+            "TooltipPortal",
+            163
+          ],
+          [
+            "TooltipPortalProvider",
+            163
+          ],
+          [
+            "Select",
+            110
+          ],
+          [
+            "IconButton2",
+            79
+          ],
+          [
+            "SelectCollectionProvider",
+            76
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            76
+          ],
+          [
+            "SelectTrigger",
+            76
+          ],
+          [
+            "SelectContent",
+            76
+          ],
+          [
+            "SelectContentFragment",
+            76
+          ],
+          [
+            "GhostContent",
+            68
+          ],
+          [
+            "Dialog",
+            67
+          ],
+          [
+            "DialogProvider",
+            67
+          ],
+          [
+            "SelectContentProvider",
+            66
+          ],
+          [
+            "CheckboxProvider",
+            64
+          ],
+          [
+            "TooltipProviderProvider",
+            64
+          ],
+          [
+            "DropdownMenu",
+            64
+          ],
+          [
+            "MenuProvider",
+            64
+          ],
+          [
+            "TaskFieldOption",
+            64
+          ],
+          [
+            "CollectionColorDot",
+            61
+          ],
+          [
+            "TasksDetailField",
+            60
+          ],
+          [
+            "DetailFieldRow",
+            60
+          ],
+          [
+            "CardRow",
+            60
+          ],
+          [
+            "DialogPortal",
+            59
+          ],
+          [
+            "DialogPortalProvider",
+            59
+          ],
+          [
+            "SelectPortal",
+            55
+          ],
+          [
+            "SelectPortalProvider",
+            55
+          ],
+          [
+            "Portal",
+            55
+          ],
+          [
+            "CollectionGhostSelectTrigger2",
+            47
+          ],
+          [
+            "SelectScrollUpButton",
+            46
+          ],
+          [
+            "SelectViewport",
+            46
+          ],
+          [
+            "SelectScrollDownButton",
+            46
+          ],
+          [
+            "Popover",
+            41
+          ],
+          [
+            "PopoverProvider",
+            41
+          ],
+          [
+            "PopoverPortal",
+            41
+          ],
+          [
+            "PopoverPortalProvider",
+            41
+          ],
+          [
+            "CollectionSidebarRow",
+            40
+          ],
+          [
+            "VisibilityDot",
+            40
+          ],
+          [
+            "TruncatedLabel",
+            40
+          ],
+          [
+            "CheckboxTrigger",
+            32
+          ],
+          [
+            "CheckboxIndicator",
+            32
+          ],
+          [
+            "DropdownMenuProvider",
+            32
+          ],
+          [
+            "Menu",
+            32
+          ],
+          [
+            "DropdownMenuTrigger",
+            32
+          ],
+          [
+            "MenuAnchor",
+            32
+          ],
+          [
+            "DropdownMenuPortal",
+            32
+          ],
+          [
+            "MenuPortal",
+            32
+          ]
+        ],
+        "requests": {
+          "total": 16,
+          "api": 16,
+          "assets": 0,
+          "duplicates": [
+            "4x GET /api/v1/tasks/tasklists/spike-inbox/members",
+            "2x GET /api/v1/threads/task/campaign-metrics-inbox-267-669842b3/entries",
+            "3x GET /api/v1/tasks/items/campaign-metrics-inbox-267-669842b3/text",
+            "2x GET /api/v1/tasks/items/campaign-metrics-inbox-267-669842b3/text?format=yjs"
+          ],
+          "duplicateCount": 7,
+          "groups": [
+            [
+              "GET /tasks/tasklists/{id}/members",
+              4
+            ],
+            [
+              "GET /tasks/items/{id}/text",
+              3
+            ],
+            [
+              "GET /threads/{id}/campaign-metrics-inbox-267-669842b3/entries",
+              2
+            ],
+            [
+              "GET /tasks/items/{id}/text?format",
+              2
+            ],
+            [
+              "GET /rooms/{id}/configuration",
+              1
+            ],
+            [
+              "POST /rooms/{id}/participants",
+              1
+            ],
+            [
+              "GET /rooms/{id}/events?peerId&since",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /threads/{id}/campaign-metrics-inbox-267-669842b3/changes?since",
+              1
+            ]
+          ]
+        }
+      },
+      "open other task": {
+        "wallMs": 2381,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "maxLongTask": 0,
+        "tbt": 0,
+        "interactions": 1,
+        "worstEvent": 24,
+        "p75Event": 24,
+        "commits": 289,
+        "rendered": 15802,
+        "mounted": 3678,
+        "top": [
+          [
+            "?",
+            5712
+          ],
+          [
+            "Presence",
+            666
+          ],
+          [
+            "Popper",
+            389
+          ],
+          [
+            "PopperProvider",
+            389
+          ],
+          [
+            "PopperAnchor",
+            389
+          ],
+          [
+            "SelectItem",
+            329
+          ],
+          [
+            "SelectItemProvider",
+            329
+          ],
+          [
+            "SelectItemText",
+            329
+          ],
+          [
+            "CheckboxProvider",
+            314
+          ],
+          [
+            "TooltipProvider",
+            293
+          ],
+          [
+            "WorkspaceListSpacer",
+            286
+          ],
+          [
+            "Tag",
+            259
+          ],
+          [
+            "SelectProvider",
+            243
+          ],
+          [
+            "SelectItemIndicator",
+            237
+          ],
+          [
+            "Tooltip",
+            229
+          ],
+          [
+            "TooltipTrigger",
+            229
+          ],
+          [
+            "TooltipPortal",
+            229
+          ],
+          [
+            "TooltipPortalProvider",
+            229
+          ],
+          [
+            "CheckboxTrigger",
+            157
+          ],
+          [
+            "CheckboxIndicator",
+            157
+          ],
+          [
+            "WorkspaceList",
+            143
+          ],
+          [
+            "WorkspaceSwipeList",
+            143
+          ],
+          [
+            "ListSelectionProvider",
+            143
+          ],
+          [
+            "CollectionColorDot",
+            129
+          ],
+          [
+            "Select",
+            120
+          ],
+          [
+            "Checkbox",
+            84
+          ],
+          [
+            "SelectCollectionProvider",
+            81
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            81
+          ],
+          [
+            "SelectTrigger",
+            81
+          ],
+          [
+            "SelectContent",
+            81
+          ],
+          [
+            "SelectContentFragment",
+            81
+          ],
+          [
+            "IconButton2",
+            80
+          ],
+          [
+            "ListItem",
+            76
+          ],
+          [
+            "GhostContent",
+            75
+          ],
+          [
+            "TasksListRow2",
+            73
+          ],
+          [
+            "TasksListRowMarks",
+            73
+          ],
+          [
+            "PriorityMark",
+            73
+          ],
+          [
+            "TaskAssigneeAvatars",
+            73
+          ],
+          [
+            "TasksListRowMeta",
+            73
+          ],
+          [
+            "TaskFieldOption",
+            72
+          ],
+          [
+            "SelectContentProvider",
+            71
+          ],
+          [
+            "Dialog",
+            68
+          ],
+          [
+            "DialogProvider",
+            68
+          ],
+          [
+            "TasksDetailField",
+            66
+          ],
+          [
+            "DetailFieldRow",
+            66
+          ],
+          [
+            "CardRow",
+            66
+          ],
+          [
+            "TooltipProviderProvider",
+            64
+          ],
+          [
+            "DropdownMenu",
+            64
+          ],
+          [
+            "MenuProvider",
+            64
+          ],
+          [
+            "SelectPortal",
+            60
+          ],
+          [
+            "SelectPortalProvider",
+            60
+          ],
+          [
+            "Portal",
+            60
+          ],
+          [
+            "DialogPortal",
+            60
+          ],
+          [
+            "DialogPortalProvider",
+            60
+          ],
+          [
+            "CollectionGhostSelectTrigger2",
+            52
+          ],
+          [
+            "SelectScrollUpButton",
+            51
+          ],
+          [
+            "SelectViewport",
+            51
+          ],
+          [
+            "SelectScrollDownButton",
+            51
+          ],
+          [
+            "Popover",
+            47
+          ],
+          [
+            "PopoverProvider",
+            47
+          ]
+        ],
+        "requests": {
+          "total": 16,
+          "api": 16,
+          "assets": 0,
+          "duplicates": [
+            "3x GET /api/v1/tasks/items/campaign-interview-inbox-287-10a863c9/text",
+            "4x GET /api/v1/tasks/tasklists/spike-inbox/members",
+            "2x GET /api/v1/threads/task/campaign-interview-inbox-287-10a863c9/entries",
+            "2x GET /api/v1/tasks/items/campaign-interview-inbox-287-10a863c9/text?format=yjs"
+          ],
+          "duplicateCount": 7,
+          "groups": [
+            [
+              "GET /tasks/tasklists/{id}/members",
+              4
+            ],
+            [
+              "GET /tasks/items/{id}/text",
+              3
+            ],
+            [
+              "GET /rooms/{id}/events?peerId&sig&since",
+              2
+            ],
+            [
+              "GET /threads/{id}/campaign-interview-inbox-287-10a863c9/entries",
+              2
+            ],
+            [
+              "GET /tasks/items/{id}/text?format",
+              2
+            ],
+            [
+              "GET /rooms/{id}/configuration",
+              1
+            ],
+            [
+              "POST /rooms/{id}/participants",
+              1
+            ],
+            [
+              "GET /rooms/{id}/events?peerId&since",
+              1
+            ]
+          ]
+        }
+      },
+      "switch to board": {
+        "wallMs": 3818,
+        "longTasks": 2,
+        "longTaskMs": 924,
+        "maxLongTask": 871,
+        "tbt": 824,
+        "interactions": 1,
+        "worstEvent": 912,
+        "p75Event": 912,
+        "commits": 12,
+        "rendered": 30932,
+        "mounted": 29684,
+        "top": [
+          [
+            "?",
+            6561
+          ],
+          [
+            "Tag",
+            3062
+          ],
+          [
+            "TasksListRowMarks",
+            3003
+          ],
+          [
+            "TaskAssigneeAvatars",
+            3003
+          ],
+          [
+            "TasksListRowMeta",
+            3003
+          ],
+          [
+            "CollectionColorDot",
+            3003
+          ],
+          [
+            "TasksBoardCard2",
+            3000
+          ],
+          [
+            "TagGroup",
+            3000
+          ],
+          [
+            "PriorityMark",
+            2252
+          ],
+          [
+            "Presence",
+            88
+          ],
+          [
+            "Popper",
+            60
+          ],
+          [
+            "PopperProvider",
+            60
+          ],
+          [
+            "PopperAnchor",
+            60
+          ],
+          [
+            "TooltipProvider",
+            56
+          ],
+          [
+            "Tooltip",
+            40
+          ],
+          [
+            "TooltipTrigger",
+            40
+          ],
+          [
+            "TooltipPortal",
+            40
+          ],
+          [
+            "TooltipPortalProvider",
+            40
+          ],
+          [
+            "DropdownMenu",
+            28
+          ],
+          [
+            "MenuProvider",
+            28
+          ],
+          [
+            "IconButton2",
+            27
+          ],
+          [
+            "TooltipProviderProvider",
+            16
+          ],
+          [
+            "DropdownMenuProvider",
+            14
+          ],
+          [
+            "Menu",
+            14
+          ],
+          [
+            "DropdownMenuTrigger",
+            14
+          ],
+          [
+            "MenuAnchor",
+            14
+          ],
+          [
+            "DropdownMenuPortal",
+            14
+          ],
+          [
+            "MenuPortal",
+            14
+          ],
+          [
+            "MenuPortalProvider",
+            14
+          ],
+          [
+            "Dialog",
+            14
+          ],
+          [
+            "DialogProvider",
+            14
+          ],
+          [
+            "CheckboxProvider",
+            12
+          ],
+          [
+            "DialogPortal",
+            12
+          ],
+          [
+            "DialogPortalProvider",
+            12
+          ],
+          [
+            "WorkspaceListSpacer",
+            10
+          ],
+          [
+            "CollectionSidebarRow",
+            10
+          ],
+          [
+            "VisibilityDot",
+            10
+          ],
+          [
+            "TruncatedLabel",
+            10
+          ],
+          [
+            "SidebarSection",
+            8
+          ],
+          [
+            "SelectItem",
+            8
+          ],
+          [
+            "SelectItemProvider",
+            8
+          ],
+          [
+            "SelectItemIndicator",
+            8
+          ],
+          [
+            "SelectItemText",
+            8
+          ],
+          [
+            "AlertDialog",
+            8
+          ],
+          [
+            "CheckboxTrigger",
+            6
+          ],
+          [
+            "CheckboxIndicator",
+            6
+          ],
+          [
+            "SelectProvider",
+            6
+          ],
+          [
+            "SelectSeparator",
+            6
+          ],
+          [
+            "TasksBoardColumn2",
+            6
+          ],
+          [
+            "TasksQuickAdd",
+            6
+          ],
+          [
+            "TasksQuickAddListMenu",
+            6
+          ],
+          [
+            "AlertDialogPortal",
+            6
+          ],
+          [
+            "WorkspaceList",
+            5
+          ],
+          [
+            "WorkspaceSwipeList",
+            5
+          ],
+          [
+            "ListSelectionProvider",
+            5
+          ],
+          [
+            "Popover",
+            4
+          ],
+          [
+            "PopoverProvider",
+            4
+          ],
+          [
+            "Select",
+            4
+          ],
+          [
+            "UserAvatar",
+            4
+          ],
+          [
+            "SelectGroup",
+            4
+          ]
+        ],
+        "requests": {
+          "total": 4,
+          "api": 4,
+          "assets": 0,
+          "duplicates": [],
+          "duplicateCount": 0,
+          "groups": [
+            [
+              "GET /rooms/{id}/events?peerId&sig&since",
+              3
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ]
+          ]
+        }
+      },
+      "switch to list": {
+        "wallMs": 3041,
+        "longTasks": 1,
+        "longTaskMs": 124,
+        "maxLongTask": 124,
+        "tbt": 74,
+        "interactions": 1,
+        "worstEvent": 144,
+        "p75Event": 144,
+        "commits": 21,
+        "rendered": 6248,
+        "mounted": 1658,
+        "top": [
+          [
+            "?",
+            2363
+          ],
+          [
+            "Presence",
+            265
+          ],
+          [
+            "Popper",
+            160
+          ],
+          [
+            "PopperProvider",
+            160
+          ],
+          [
+            "PopperAnchor",
+            160
+          ],
+          [
+            "SelectItem",
+            149
+          ],
+          [
+            "SelectItemProvider",
+            149
+          ],
+          [
+            "SelectItemText",
+            149
+          ],
+          [
+            "TooltipProvider",
+            113
+          ],
+          [
+            "SelectProvider",
+            111
+          ],
+          [
+            "CheckboxProvider",
+            110
+          ],
+          [
+            "SelectItemIndicator",
+            103
+          ],
+          [
+            "Tag",
+            98
+          ],
+          [
+            "Tooltip",
+            89
+          ],
+          [
+            "TooltipTrigger",
+            89
+          ],
+          [
+            "TooltipPortal",
+            89
+          ],
+          [
+            "TooltipPortalProvider",
+            89
+          ],
+          [
+            "CheckboxTrigger",
+            55
+          ],
+          [
+            "CheckboxIndicator",
+            55
+          ],
+          [
+            "Select",
+            52
+          ],
+          [
+            "CollectionColorDot",
+            50
+          ],
+          [
+            "SelectCollectionProvider",
+            37
+          ],
+          [
+            "SelectCollectionProviderProvider",
+            37
+          ],
+          [
+            "SelectTrigger",
+            37
+          ],
+          [
+            "SelectContent",
+            37
+          ],
+          [
+            "SelectContentFragment",
+            37
+          ],
+          [
+            "GhostContent",
+            34
+          ],
+          [
+            "IconButton2",
+            33
+          ],
+          [
+            "SelectContentProvider",
+            32
+          ],
+          [
+            "TaskFieldOption",
+            32
+          ],
+          [
+            "Checkbox",
+            30
+          ],
+          [
+            "TasksDetailField",
+            30
+          ],
+          [
+            "DetailFieldRow",
+            30
+          ],
+          [
+            "CardRow",
+            30
+          ],
+          [
+            "Dialog",
+            28
+          ],
+          [
+            "DialogProvider",
+            28
+          ],
+          [
+            "SelectPortal",
+            26
+          ],
+          [
+            "SelectPortalProvider",
+            26
+          ],
+          [
+            "Portal",
+            26
+          ],
+          [
+            "TasksListRow2",
+            25
+          ],
+          [
+            "ListItem",
+            25
+          ],
+          [
+            "TasksListRowMarks",
+            25
+          ],
+          [
+            "PriorityMark",
+            25
+          ],
+          [
+            "TaskAssigneeAvatars",
+            25
+          ],
+          [
+            "TasksListRowMeta",
+            25
+          ],
+          [
+            "DialogPortal",
+            25
+          ],
+          [
+            "DialogPortalProvider",
+            25
+          ],
+          [
+            "TooltipProviderProvider",
+            24
+          ],
+          [
+            "DropdownMenu",
+            24
+          ],
+          [
+            "MenuProvider",
+            24
+          ],
+          [
+            "CollectionGhostSelectTrigger2",
+            23
+          ],
+          [
+            "Popover",
+            22
+          ],
+          [
+            "PopoverProvider",
+            22
+          ],
+          [
+            "PopoverPortal",
+            22
+          ],
+          [
+            "PopoverPortalProvider",
+            22
+          ],
+          [
+            "SelectScrollUpButton",
+            22
+          ],
+          [
+            "SelectViewport",
+            22
+          ],
+          [
+            "SelectScrollDownButton",
+            22
+          ],
+          [
+            "CollectionSidebarRow",
+            15
+          ],
+          [
+            "VisibilityDot",
+            15
+          ]
+        ],
+        "requests": {
+          "total": 7,
+          "api": 7,
+          "assets": 0,
+          "duplicates": [
+            "2x GET /api/v1/tasks/tasklists/spike-inbox/members"
+          ],
+          "duplicateCount": 1,
+          "groups": [
+            [
+              "GET /tasks/tasklists/{id}/members",
+              2
+            ],
+            [
+              "GET /threads/{id}/campaign-interview-inbox-287-10a863c9/entries",
+              1
+            ],
+            [
+              "GET /tasks/items/{id}/text",
+              1
+            ],
+            [
+              "GET /tasks/items/{id}/text?format",
+              1
+            ],
+            [
+              "GET /jmap/events/{types}/{closeafter}/{ping}",
+              1
+            ],
+            [
+              "GET /threads/{id}/campaign-interview-inbox-287-10a863c9/changes?since",
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "idle": {
+      "minutes": 0.3333333333333333,
+      "requests": {
+        "total": 10,
+        "api": 10,
+        "assets": 0,
+        "duplicates": [
+          "7x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 6,
+        "groups": [
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            7
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&sig&since",
+            2
+          ],
+          [
+            "POST /rooms/{id}/participants/077a0b7378395154",
+            1
+          ]
+        ]
+      },
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "maxLongTask": 0,
+      "tbt": 0,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 1,
+      "rendered": 20,
+      "mounted": 0,
+      "top": [
+        [
+          "?",
+          7
+        ],
+        [
+          "CollabSessionPresence",
+          1
+        ],
+        [
+          "DocsCollabPresenceChrome",
+          1
+        ],
+        [
+          "Tooltip",
+          1
+        ],
+        [
+          "Popper",
+          1
+        ],
+        [
+          "PopperProvider",
+          1
+        ],
+        [
+          "TooltipProvider",
+          1
+        ],
+        [
+          "TooltipTrigger",
+          1
+        ],
+        [
+          "PopperAnchor",
+          1
+        ],
+        [
+          "TooltipPortal",
+          1
+        ],
+        [
+          "TooltipPortalProvider",
+          1
+        ],
+        [
+          "Presence",
+          1
+        ],
+        [
+          "DocsCollabPresence",
+          1
+        ],
+        [
+          "PeopleStack",
+          1
+        ]
+      ]
+    },
+    "warm": {
+      "readyMs": 672,
+      "fcp": 368,
+      "lcp": 660,
+      "cls": 0.051,
+      "nav": {
+        "dcl": 121,
+        "load": 122
+      },
+      "longTasks": 2,
+      "longTaskMs": 156,
+      "maxLongTask": 94,
+      "tbt": 56,
+      "interactions": 0,
+      "worstEvent": 0,
+      "p75Event": 0,
+      "commits": 36,
+      "rendered": 11933,
+      "mounted": 2644,
+      "top": [
+        [
+          "?",
+          3774
+        ],
+        [
+          "Presence",
+          719
+        ],
+        [
+          "TooltipProvider",
+          430
+        ],
+        [
+          "Popper",
+          411
+        ],
+        [
+          "PopperProvider",
+          411
+        ],
+        [
+          "PopperAnchor",
+          411
+        ],
+        [
+          "Tag",
+          341
+        ],
+        [
+          "Tooltip",
+          311
+        ],
+        [
+          "TooltipTrigger",
+          311
+        ],
+        [
+          "TooltipPortal",
+          311
+        ],
+        [
+          "TooltipPortalProvider",
+          311
+        ],
+        [
+          "Dialog",
+          141
+        ],
+        [
+          "DialogProvider",
+          141
+        ],
+        [
+          "IconButton2",
+          136
+        ],
+        [
+          "CheckboxProvider",
+          128
+        ],
+        [
+          "DialogPortal",
+          122
+        ],
+        [
+          "DialogPortalProvider",
+          122
+        ],
+        [
+          "DropdownMenu",
+          120
+        ],
+        [
+          "MenuProvider",
+          120
+        ],
+        [
+          "TooltipProviderProvider",
+          119
+        ],
+        [
+          "AlertDialog",
+          73
+        ],
+        [
+          "SelectItem",
+          72
+        ],
+        [
+          "SelectItemProvider",
+          72
+        ],
+        [
+          "SelectItemText",
+          72
+        ],
+        [
+          "TruncatedLabel",
+          67
+        ],
+        [
+          "CheckboxTrigger",
+          64
+        ],
+        [
+          "CheckboxIndicator",
+          64
+        ],
+        [
+          "DropdownMenuProvider",
+          60
+        ],
+        [
+          "Menu",
+          60
+        ],
+        [
+          "DropdownMenuTrigger",
+          60
+        ],
+        [
+          "MenuAnchor",
+          60
+        ],
+        [
+          "DropdownMenuPortal",
+          60
+        ],
+        [
+          "MenuPortal",
+          60
+        ],
+        [
+          "MenuPortalProvider",
+          60
+        ],
+        [
+          "SelectProvider",
+          60
+        ],
+        [
+          "SidebarSection",
+          58
+        ],
+        [
+          "SelectItemIndicator",
+          56
+        ],
+        [
+          "TasksListRow2",
+          56
+        ],
+        [
+          "AlertDialogPortal",
+          55
+        ],
+        [
+          "CollectionSidebarRow",
+          55
+        ],
+        [
+          "VisibilityDot",
+          55
+        ],
+        [
+          "AppRailItem",
+          54
+        ],
+        [
+          "SelectSeparator",
+          42
+        ],
+        [
+          "ListItem",
+          40
+        ],
+        [
+          "TasksListRowMarks",
+          40
+        ],
+        [
+          "PriorityMark",
+          40
+        ],
+        [
+          "TaskAssigneeAvatars",
+          40
+        ],
+        [
+          "TasksListRowMeta",
+          40
+        ],
+        [
+          "CollectionColorDot",
+          40
+        ],
+        [
+          "Checkbox",
+          40
+        ],
+        [
+          "UserAvatar",
+          30
+        ],
+        [
+          "Select",
+          30
+        ],
+        [
+          "SelectGroup",
+          28
+        ],
+        [
+          "SelectGroupProvider",
+          28
+        ],
+        [
+          "SelectLabel",
+          28
+        ],
+        [
+          "WorkspaceAppIcon2",
+          24
+        ],
+        [
+          "AppSidebar",
+          20
+        ],
+        [
+          "AppSidebarNotifications",
+          20
+        ],
+        [
+          "AppSidebarInboxTray",
+          20
+        ],
+        [
+          "NotificationInboxTray",
+          20
+        ]
+      ],
+      "requests": {
+        "total": 14,
+        "api": 13,
+        "assets": 1,
+        "duplicates": [
+          "2x GET /api/v1/notifications?unread=1",
+          "2x GET /api/v1/jmap/events/*/state/0"
+        ],
+        "duplicateCount": 2,
+        "groups": [
+          [
+            "GET /notifications?unread",
+            2
+          ],
+          [
+            "GET /jmap/events/{types}/{closeafter}/{ping}",
+            2
+          ],
+          [
+            "GET /settings/state",
+            1
+          ],
+          [
+            "HEAD /health",
+            1
+          ],
+          [
+            "GET /jmap/session",
+            1
+          ],
+          [
+            "GET /rooms/{id}/configuration",
+            1
+          ],
+          [
+            "GET /projects",
+            1
+          ],
+          [
+            "GET /me",
+            1
+          ],
+          [
+            "POST /rooms/{id}/participants",
+            1
+          ],
+          [
+            "POST /jmap TaskList/get",
+            1
+          ],
+          [
+            "GET /rooms/{id}/events?peerId&since",
+            1
+          ]
+        ]
+      }
+    },
+    "pageErrors": []
+  }
+}

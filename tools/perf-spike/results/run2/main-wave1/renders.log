@@ -1,0 +1,23 @@
+
+Running 15 tests using 1 worker
+
+  ✓   1 measure.spec.ts:275:3 › renders home (33.9s)
+  ✓   2 measure.spec.ts:275:3 › renders calendar (58.4s)
+  ✓   3 measure.spec.ts:275:3 › renders contacts (48.2s)
+  ✓   4 measure.spec.ts:275:3 › renders notes (53.0s)
+  ✓   5 measure.spec.ts:275:3 › renders tasks (1.1m)
+  ✓   6 measure.spec.ts:275:3 › renders drive (1.2m)
+  ✓   7 measure.spec.ts:275:3 › renders docs-home (47.4s)
+  ✓   8 measure.spec.ts:275:3 › renders docs-long (1.4m)
+  ✓   9 measure.spec.ts:275:3 › renders sheets-home (40.3s)
+  ✓  10 measure.spec.ts:275:3 › renders sheets-big (44.0s)
+  ✓  11 measure.spec.ts:275:3 › renders meet-home (34.2s)
+  ✓  12 measure.spec.ts:275:3 › renders meet-channel (44.7s)
+  ✓  13 measure.spec.ts:275:3 › renders mail (55.5s)
+  ✓  14 measure.spec.ts:275:3 › renders settings (33.8s)
+  ✓  15 measure.spec.ts:339:3 › renders navigation between apps (1.4m)
+
+  Slow test file: measure.spec.ts (13.2m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  15 passed (13.8m)
+ALL-DONE

@@ -19,6 +19,10 @@ Results and recommendations: [`RESULTS.md`](../../RESULTS.md) and
 | `experiments/` | The two throwaway changes measured in RESULTS.md |
 | `results/run1/` | Raw data of the reported run |
 | `run-all.sh` | Runs timing, renders and both Lighthouse presets one after another |
+| `run-passes.sh` | #3263 re-measure: timing and render passes only, preview ports as variables |
+| `seed-mail.spec.ts` | #3263: connect admin's Mail to the local test Dovecot (alice) |
+| `compare.py`, `summary.py`, `compare_lib.py` | #3263: before/after tables across run directories |
+| `results/run2/` | #3263 re-measure on `main` and `main` + wave-1 PRs; see `REMEASURE.md` at the root of the `perf/remeasure-3263` branch |
 
 ## Recipe
 

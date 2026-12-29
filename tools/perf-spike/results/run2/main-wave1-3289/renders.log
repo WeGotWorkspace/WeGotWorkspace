@@ -1,0 +1,10 @@
+
+Running 4 tests using 1 worker
+
+  ✓  1 measure.spec.ts:275:3 › renders calendar (1.0m)
+  ✓  2 measure.spec.ts:275:3 › renders contacts (48.7s)
+  ✓  3 measure.spec.ts:275:3 › renders notes (53.0s)
+  ✓  4 measure.spec.ts:275:3 › renders tasks (1.1m)
+
+  4 passed (3.8m)
+ALL-DONE

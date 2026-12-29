@@ -1,0 +1,22 @@
+
+Running 15 tests using 1 worker
+
+  ✓   1 measure.spec.ts:275:3 › timing home (1.2m)
+  ✓   2 measure.spec.ts:275:3 › timing calendar (1.8m)
+  ✓   3 measure.spec.ts:275:3 › timing contacts (1.5m)
+  ✓   4 measure.spec.ts:275:3 › timing notes (1.6m)
+  ✓   5 measure.spec.ts:275:3 › timing tasks (1.7m)
+  ✓   6 measure.spec.ts:275:3 › timing drive (1.8m)
+  ✓   7 measure.spec.ts:275:3 › timing docs-home (1.5m)
+  ✓   8 measure.spec.ts:275:3 › timing docs-long (2.1m)
+  ✓   9 measure.spec.ts:275:3 › timing sheets-home (1.3m)
+  ✓  10 measure.spec.ts:275:3 › timing sheets-big (1.4m)
+  ✓  11 measure.spec.ts:275:3 › timing meet-home (1.2m)
+  ✓  12 measure.spec.ts:275:3 › timing meet-channel (1.4m)
+  ✓  13 measure.spec.ts:275:3 › timing mail (1.6m)
+  ✓  14 measure.spec.ts:275:3 › timing settings (1.2m)
+  ✓  15 measure.spec.ts:339:3 › timing navigation between apps (1.4m)
+
+  Slow test file: measure.spec.ts (22.9m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  15 passed (23.4m)
