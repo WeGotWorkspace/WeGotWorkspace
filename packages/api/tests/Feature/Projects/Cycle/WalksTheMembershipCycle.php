@@ -65,11 +65,11 @@ trait WalksTheMembershipCycle
         $this->assertViews('member removed', content: ['fred' => false, 'dave' => true, 'erin' => false], team: ['fred' => false, 'dave' => true, 'erin' => false]);
 
         // 3. Archive: the Project's collections and folder go for everyone, the Team's asset stays.
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/archive')->assertOk();
+        $this->asUser('bob')->projects()->archive($this->project['id'])->assertOk();
         $this->assertViews('archived', content: ['bob' => false, 'dave' => false, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);
 
         // 4. Purge (the team admin does it): gone, the Team's asset stays.
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'])->assertNoContent();
+        $this->asUser('bob')->projects()->purge($this->project['id'])->assertNoContent();
         $this->assertNull(Project::query()->find($this->project['id']));
         // The folder is in the trash of the team admin who purged it, so only that file node is still readable (bob).
         $this->assertViews('purged', content: ['bob' => $this->purgedFolderStaysInTheTrash(), 'dave' => false, 'fred' => false, 'erin' => false], team: ['dave' => true, 'fred' => false, 'erin' => false]);

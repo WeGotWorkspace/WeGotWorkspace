@@ -124,21 +124,21 @@ final class OwnershipRegistry
             ];
         }
         foreach ([
-            'GET /projects',
-            'POST /projects',
-            'GET /projects/{projectId}',
-            'PATCH /projects/{projectId}',
-            'POST /projects/{projectId}/archive',
-            'POST /projects/{projectId}/unarchive',
-            'DELETE /projects/{projectId}',
-            'GET /projects/{projectId}/people',
-            'GET /projects/{projectId}/collaborators',
-            'POST /projects/{projectId}/collaborators',
-            'DELETE /projects/{projectId}/collaborators/{username}',
-        ] as $operation) {
-            $exempt[$operation] = [
+            'Project/get',
+            'Project/changes',
+            'Project/query',
+            'Project/queryChanges',
+            'Project/set',
+            'ProjectCollaborator/get',
+            'ProjectCollaborator/changes',
+            'ProjectCollaborator/query',
+            'ProjectCollaborator/queryChanges',
+            'ProjectCollaborator/set',
+            'ProjectPerson/get',
+        ] as $method) {
+            $exempt[self::jmapKey($method)] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+                'why' => 'Projects of the caller\'s Teams (#817, over JMAP since #3226): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the notFound of an unknown Project or Team (JmapProjectAccessMatrixTest).',
             ];
         }
 

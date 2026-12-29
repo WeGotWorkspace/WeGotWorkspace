@@ -32,7 +32,7 @@ describe("useLivePull", () => {
       return true;
     });
     renderHook(() => useLivePull("Projects", pull, { hub, afterRing: () => order.push("after") }));
-    expect(hub.types).toEqual(["Project"]);
+    expect(hub.types).toEqual(["Project", "ProjectCollaborator"]);
     expect(await hub.ring()).toEqual([true]);
     expect(pull).toHaveBeenCalledWith({ states: { Project: "s1" }, accountId: "a" });
     expect(order).toEqual(["pull", "after"]);
