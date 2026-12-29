@@ -83,7 +83,8 @@ final class JmapEventSourceTeamsTest extends WgwDatabaseTestCase
             'e' => $this->sampleCalendarEventPayload(CalendarCollectionUris::groupCalendarApiId('studio')),
         ]], 'c0']])->assertJsonPath('methodResponses.0.1.notCreated', []);
 
-        $this->assertChangedTypes(['CalendarEvent', 'Calendar'], 'bob', $bob);
+        // A Team calendar can hold a member's copy of an invitation, so the scheduling inbox rings too (#3228).
+        $this->assertChangedTypes(['CalendarEvent', 'Calendar', 'CalendarSchedulingNotification'], 'bob', $bob);
         $this->assertNothingChanged('carol', $carol);
     }
 

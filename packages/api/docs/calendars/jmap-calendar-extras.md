@@ -17,7 +17,7 @@ The caller's iTIP inbox (Sabre `schedulingobjects`): invitations and updates tha
 | `CalendarSchedulingNotification/set` | `destroy` dismisses without a REPLY. `create` and `update` are `forbidden`: the server writes the inbox |
 | `CalendarSchedulingNotification/respond` | `{ id, participationStatus: accepted\|tentative\|declined, calendarId?, recurrenceId?, scope?: this\|future }`. Sends the REPLY; returns `{ notification, newState }`. A missing or foreign id is `notFound` |
 
-The state moves when an inbox row changes and when one of the caller's event calendars changes, so an RSVP or a delivered invite rings the type.
+The state moves when an inbox row changes and when one of the caller's own or Team event calendars changes (a calendar someone else shares with them does not count), so an RSVP or a delivered invite rings the type.
 
 ## `urn:wgw:jmap:calendar-settings`
 

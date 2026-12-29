@@ -8,15 +8,17 @@ use App\Models\CalendarInstance;
 use App\Models\SchedulingObject;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\Snapshots\JmapSnapshotChanges;
+use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
 /**
  * The scheduling inbox as the JMAP type `CalendarSchedulingNotification` (#3228).
  *
  * The state is cheap, so the push stream can read it every round: a hash over the
- * user's RFC 6638 inbox rows (uri and etag) and the sync tokens of the event
- * calendars the user can see. An answer to an invitation lands in the user's own
- * copy of the event, so the calendar tokens carry it. The hash holds no uid,
- * name or address.
+ * user's RFC 6638 inbox rows (uri and etag) and the sync tokens of the user's own
+ * and Team event calendars. An answer to an invitation lands in the user's copy of
+ * the event, which only those calendars hold (scheduling.md), so their tokens carry
+ * it; a calendar someone else shares with the user never does, and a write there
+ * does not ring the inbox. The hash holds no uid, name or address.
  */
 final class CalendarSchedulingInbox
 {
@@ -53,7 +55,13 @@ final class CalendarSchedulingInbox
             ->get(['uri', 'etag'])
             ->map(static fn (SchedulingObject $row): string => $row->uri.'='.$row->etag)
             ->implode(',');
-        $calendars = JmapAccountStateCodec::compose($this->calendars->syncTokensFor($eventCalendars));
+        $copies = [];
+        foreach ($eventCalendars as $instance) {
+            if (! in_array((int) $instance->access, [SharingPlugin::ACCESS_READ, SharingPlugin::ACCESS_READWRITE], true)) {
+                $copies[] = $instance;
+            }
+        }
+        $calendars = JmapAccountStateCodec::compose($this->calendars->syncTokensFor($copies));
 
         return JmapSnapshotChanges::stateOf('i', $rows.'|'.$calendars);
     }
