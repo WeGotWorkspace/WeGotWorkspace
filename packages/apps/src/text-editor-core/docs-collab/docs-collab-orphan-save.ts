@@ -2,14 +2,14 @@ import { useEffect } from "react";
 import * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
 import {
+  hasServerBase,
+  loadServerBaseMath,
   noteServerHolds,
   noteServerSeedOnly,
   noteServerStateRead,
   onServerSaveLanded,
   onServerStateRead,
   serverBaseOf,
-  snapshotCovers,
-  snapshotTag,
 } from "@/lib/collab/collab-server-base";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
 import { isRemoteUpdateOrigin } from "@/lib/collab/docs-collab-utils";
@@ -37,19 +37,6 @@ export const ORPHAN_SAVE_QUIET_MS = 8_000;
 export const ORPHAN_SAVE_STAGGER_MS = 3_000;
 /** The awareness field that carries the tag of what this tab's last save carried. */
 export const SAVED_TAG_FIELD = "savedTag";
-
-export type OrphanSaveVerdict = "covered" | "peer-saved" | "save";
-
-/** What to do with a document no local edit of this tab is pending in. */
-export function orphanSaveVerdict(
-  base: Y.Snapshot,
-  local: Y.Snapshot,
-  peerSavedTags: readonly string[],
-): OrphanSaveVerdict {
-  if (snapshotCovers(base, local)) return "covered";
-  if (peerSavedTags.length > 0 && peerSavedTags.includes(snapshotTag(local))) return "peer-saved";
-  return "save";
-}
 
 /** This tab's place among the tabs on the document, lowest client id first. */
 export function orphanSaveRank(selfId: number, liveIds: Iterable<number>): number {
@@ -112,19 +99,30 @@ export function useDocsCollabOrphanSave({
     };
     noteTags([...awareness.getStates().keys()]);
 
-    const check = () => {
-      timer = null;
-      if (refs.ydocRef.current !== ydoc || !getConnectivitySnapshot()) return;
-      if (refs.externalWriteHoldRef.current) return;
-      if (refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY) return;
+    let stopped = false;
+    // Whether this tab may take over a save now: false when its own save path has the document.
+    const mayTakeOver = () =>
+      !stopped &&
+      refs.ydocRef.current === ydoc &&
+      getConnectivitySnapshot() &&
+      !refs.externalWriteHoldRef.current &&
+      refs.nextSaveAttemptAtRef.current !== Number.POSITIVE_INFINITY &&
       // This tab's own save carries the whole document.
-      if (refs.localDirtySinceLastSaveRef.current || refs.pendingServerSaveRef.current) return;
+      !refs.localDirtySinceLastSaveRef.current &&
+      !refs.pendingServerSaveRef.current;
+
+    const check = async () => {
+      timer = null;
+      if (!mayTakeOver()) return;
       if (refs.saveInFlightRef.current) {
         arm();
         return;
       }
-      const base = serverBaseOf(ydoc);
-      if (!base) return;
+      const [base, { orphanSaveVerdict }] = await Promise.all([
+        serverBaseOf(ydoc),
+        loadServerBaseMath(),
+      ]);
+      if (!base || !mayTakeOver() || refs.saveInFlightRef.current) return;
       const local = Y.snapshot(ydoc);
       const verdict = orphanSaveVerdict(base, local, [...peerTags.values()]);
       if (verdict === "peer-saved") noteServerHolds(ydoc, local);
@@ -136,7 +134,7 @@ export function useDocsCollabOrphanSave({
     function arm() {
       if (timer !== null) clearTimeout(timer);
       const rank = orphanSaveRank(awareness.clientID, awareness.getStates().keys());
-      timer = setTimeout(check, ORPHAN_SAVE_QUIET_MS + rank * ORPHAN_SAVE_STAGGER_MS);
+      timer = setTimeout(() => void check(), ORPHAN_SAVE_QUIET_MS + rank * ORPHAN_SAVE_STAGGER_MS);
     }
 
     const onUpdate = (_update: Uint8Array, origin: unknown) => {
@@ -158,14 +156,17 @@ export function useDocsCollabOrphanSave({
     ydoc.on("update", onUpdate);
     awareness.on("change", onAwarenessChange);
     const offSaved = onServerSaveLanded(ydoc, (sent) => {
-      if (awareness.getLocalState() !== null) {
-        awareness.setLocalStateField(SAVED_TAG_FIELD, snapshotTag(sent));
-      }
+      void loadServerBaseMath().then(({ snapshotTag }) => {
+        if (!stopped && awareness.getLocalState() !== null) {
+          awareness.setLocalStateField(SAVED_TAG_FIELD, snapshotTag(sent));
+        }
+      });
     });
     // A (re)load: the local copy may hold typing a reload cut off before its save.
     const offRead = onServerStateRead(ydoc, arm);
-    if (serverBaseOf(ydoc)) arm();
+    if (hasServerBase(ydoc)) arm();
     return () => {
+      stopped = true;
       if (timer !== null) clearTimeout(timer);
       ydoc.off("update", onUpdate);
       awareness.off("change", onAwarenessChange);

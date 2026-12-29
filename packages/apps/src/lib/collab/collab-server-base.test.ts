@@ -8,9 +8,8 @@ import {
   onServerSaveLanded,
   onServerStateRead,
   serverBaseOf,
-  snapshotCovers,
-  snapshotTag,
 } from "./collab-server-base";
+import { snapshotCovers, snapshotTag } from "./collab-server-base-math";
 
 function docWith(text: string, clientID: number): Y.Doc {
   const doc = new Y.Doc();
@@ -27,20 +26,20 @@ function copyOf(doc: Y.Doc, clientID: number): Y.Doc {
 }
 
 describe("snapshotCovers", () => {
-  it("covers a document whose items and deletions the base holds", () => {
+  it("covers a document whose items and deletions the base holds", async () => {
     const doc = docWith("hello world", 1);
     doc.getText("t").delete(0, 6);
     expect(snapshotCovers(Y.snapshot(doc), Y.snapshot(doc))).toBe(true);
   });
 
-  it("does not cover an item typed after the base", () => {
+  it("does not cover an item typed after the base", async () => {
     const doc = docWith("hello", 1);
     const base = Y.snapshot(doc);
     doc.getText("t").insert(5, "!");
     expect(snapshotCovers(base, Y.snapshot(doc))).toBe(false);
   });
 
-  it("does not cover a deletion made after the base, though the vector did not move", () => {
+  it("does not cover a deletion made after the base, though the vector did not move", async () => {
     const doc = docWith("hello world", 1);
     const base = Y.snapshot(doc);
     doc.getText("t").delete(0, 6);
@@ -48,7 +47,7 @@ describe("snapshotCovers", () => {
     expect(snapshotCovers(base, Y.snapshot(doc))).toBe(false);
   });
 
-  it("covers a deletion the base holds as several pieces", () => {
+  it("covers a deletion the base holds as several pieces", async () => {
     const doc = docWith("abcdef", 1);
     doc.getText("t").delete(0, 4);
     const local = Y.snapshot(doc);
@@ -64,7 +63,7 @@ describe("snapshotCovers", () => {
 });
 
 describe("snapshotTag", () => {
-  it("is the same on two peers that reached one state in a different order", () => {
+  it("is the same on two peers that reached one state in a different order", async () => {
     const a = docWith("one", 1);
     const b = docWith("two", 2);
     const left = copyOf(a, 10);
@@ -76,7 +75,7 @@ describe("snapshotTag", () => {
     expect(snapshotTag(Y.snapshot(left))).toBe(snapshotTag(Y.snapshot(right)));
   });
 
-  it("differs once one more character is typed or deleted", () => {
+  it("differs once one more character is typed or deleted", async () => {
     const doc = docWith("text", 1);
     const before = snapshotTag(Y.snapshot(doc));
     doc.getText("t").delete(0, 1);
@@ -87,51 +86,51 @@ describe("snapshotTag", () => {
 });
 
 describe("server base", () => {
-  it("is unknown until a read or a save", () => {
-    expect(serverBaseOf(new Y.Doc())).toBeNull();
+  it("is unknown until a read or a save", async () => {
+    expect(await serverBaseOf(new Y.Doc())).toBeNull();
   });
 
-  it("takes a read snapshot, and a landed save raises it", () => {
+  it("takes a read snapshot, and a landed save raises it", async () => {
     const server = docWith("stored", 1);
     const local = copyOf(server, 2);
     const read = vi.fn();
     onServerStateRead(local, read);
     noteServerStateRead(local, Y.encodeStateAsUpdate(server));
     expect(read).toHaveBeenCalledTimes(1);
-    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
+    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
 
     local.getText("t").insert(0, "new ");
-    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(false);
+    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(false);
     const saved = vi.fn();
     onServerSaveLanded(local, saved);
     const sent = Y.snapshot(local);
     noteServerSaveLanded(local, sent);
     expect(saved).toHaveBeenCalledWith(sent);
-    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
+    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
   });
 
-  it("keeps what it knew when a later read is older than a save", () => {
+  it("keeps what it knew when a later read is older than a save", async () => {
     const server = docWith("v1", 1);
     const local = copyOf(server, 2);
     local.getText("t").insert(0, "v2 ");
     noteServerSaveLanded(local, Y.snapshot(local));
     noteServerStateRead(local, Y.encodeStateAsUpdate(server));
-    expect(snapshotCovers(serverBaseOf(local)!, Y.snapshot(local))).toBe(true);
+    expect(snapshotCovers((await serverBaseOf(local))!, Y.snapshot(local))).toBe(true);
   });
 
-  it("ignores a read it cannot decode", () => {
+  it("ignores a read it cannot decode", async () => {
     const doc = docWith("x", 1);
     noteServerStateRead(doc, new Uint8Array([255, 255, 255]));
-    expect(serverBaseOf(doc)).toBeNull();
+    expect(await serverBaseOf(doc)).toBeNull();
   });
 
-  it("learns a peer-saved state without a read", () => {
+  it("learns a peer-saved state without a read", async () => {
     const doc = docWith("peer typed", 1);
     noteServerHolds(doc, Y.snapshot(doc));
-    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(true);
+    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(true);
   });
 
-  it("works out a seed-only base when first asked, once", () => {
+  it("works out a seed-only base when first asked, once", async () => {
     const seed = vi.fn((target: Y.Doc) => {
       target.clientID = 77;
       target.getText("t").insert(0, "seeded text");
@@ -144,9 +143,9 @@ describe("server base", () => {
     noteServerSeedOnly(doc, seed);
     expect(read).toHaveBeenCalledTimes(1);
     expect(seed).not.toHaveBeenCalled();
-    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(true);
+    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(true);
     doc.getText("t").insert(0, "typed ");
-    expect(snapshotCovers(serverBaseOf(doc)!, Y.snapshot(doc))).toBe(false);
+    expect(snapshotCovers((await serverBaseOf(doc))!, Y.snapshot(doc))).toBe(false);
     expect(seed).toHaveBeenCalledTimes(1);
   });
 });

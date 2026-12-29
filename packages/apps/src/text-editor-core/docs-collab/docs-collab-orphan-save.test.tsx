@@ -8,14 +8,13 @@ import {
   noteServerSeedOnly,
   noteServerStateRead,
   serverBaseOf,
-  snapshotTag,
 } from "@/lib/collab/collab-server-base";
+import { orphanSaveVerdict, snapshotTag } from "@/lib/collab/collab-server-base-math";
 import { MESH_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import {
   ORPHAN_SAVE_QUIET_MS,
   ORPHAN_SAVE_STAGGER_MS,
   orphanSaveRank,
-  orphanSaveVerdict,
   rememberAbsentSnapshot,
   SAVED_TAG_FIELD,
   useDocsCollabOrphanSave,
@@ -92,7 +91,7 @@ afterEach(() => {
 });
 
 describe("orphanSaveVerdict", () => {
-  it("saves content the server lacks that no peer reports as saved", () => {
+  it("saves content the server lacks that no peer reports as saved", async () => {
     const doc = new Y.Doc();
     const base = Y.snapshot(doc);
     doc.getText("t").insert(0, "typed");
@@ -105,14 +104,14 @@ describe("orphanSaveVerdict", () => {
 });
 
 describe("orphanSaveRank", () => {
-  it("counts the live tabs with a lower client id", () => {
+  it("counts the live tabs with a lower client id", async () => {
     expect(orphanSaveRank(5, [5, 9, 12])).toBe(0);
     expect(orphanSaveRank(12, [5, 9, 12])).toBe(2);
   });
 });
 
 describe("rememberAbsentSnapshot", () => {
-  it("bases on the seed of the server text, but not when the text failed to load", () => {
+  it("bases on the seed of the server text, but not when the text failed to load", async () => {
     const seed = (target: Y.Doc, markdown: string) => {
       target.clientID = 42;
       target.getText("t").insert(0, markdown);
@@ -120,11 +119,11 @@ describe("rememberAbsentSnapshot", () => {
     const doc = new Y.Doc();
     seed(doc, "from the file");
     rememberAbsentSnapshot("room-a", doc, { markdown: "from the file" }, seed);
-    expect(orphanSaveVerdict(serverBaseOf(doc)!, Y.snapshot(doc), [])).toBe("covered");
+    expect(orphanSaveVerdict((await serverBaseOf(doc))!, Y.snapshot(doc), [])).toBe("covered");
 
     const failed = new Y.Doc();
     rememberAbsentSnapshot("room-b", failed, { markdown: "", markdownError: new Error("x") }, seed);
-    expect(serverBaseOf(failed)).toBeNull();
+    expect(await serverBaseOf(failed)).toBeNull();
   });
 });
 
@@ -158,7 +157,7 @@ describe("useDocsCollabOrphanSave", () => {
     await advance(ORPHAN_SAVE_QUIET_MS * 2);
     expect(persistToServer).not.toHaveBeenCalled();
     // Learned without a request: a later check finds the document covered.
-    expect(orphanSaveVerdict(serverBaseOf(ydoc)!, Y.snapshot(ydoc), [])).toBe("covered");
+    expect(orphanSaveVerdict((await serverBaseOf(ydoc))!, Y.snapshot(ydoc), [])).toBe("covered");
   });
 
   it("sends nothing when the peer that saved this state has already left", async () => {
@@ -234,6 +233,8 @@ describe("useDocsCollabOrphanSave", () => {
     ydoc.getText("t").insert(0, "mine ");
     const sent = Y.snapshot(ydoc);
     noteServerSaveLanded(ydoc, sent);
+    // The tag waits for the lazily loaded snapshot math.
+    await advance(0);
     expect(awareness.getLocalState()?.[SAVED_TAG_FIELD]).toBe(snapshotTag(sent));
   });
 
