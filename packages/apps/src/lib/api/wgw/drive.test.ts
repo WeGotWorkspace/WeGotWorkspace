@@ -36,7 +36,7 @@ import {
   setDriveFileStar,
 } from "@/lib/api/wgw/drive";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { resetDriveSharesJmapClientForTests } from "@/lib/api/wgw/drive-shares";
+import { resetDriveSharesJmapClientForTests } from "@/lib/api/wgw/drive-share-jmap";
 import {
   DRIVE_READ_BLOB_MAX_BYTES,
   DriveFileTooLargeToOpenError,

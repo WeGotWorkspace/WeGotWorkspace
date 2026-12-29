@@ -1,19 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createWgwDriveShareOperations } from "@/lib/api/wgw/drive-shares";
 import {
+  FILE_SHARE_PAGE_SIZE,
+  fetchDriveSharedWithMe,
+  resetDriveSharesJmapClientForTests,
   createDriveShare,
   createDriveShareInvite,
   deleteDriveShare,
   deleteDriveShareInvite,
-  FILE_SHARE_PAGE_SIZE,
   fetchDriveShareAtPath,
   fetchDriveShareByPrincipal,
-  fetchDriveSharedWithMe,
   patchDriveShare,
   resendDriveShareInvite,
-  resetDriveSharesJmapClientForTests,
   revokeAllDrivePublicShares,
   searchDriveSharePrincipals,
-} from "@/lib/api/wgw/drive-shares";
+} from "@/lib/api/wgw/drive-share-jmap";
 import { CORE_CAPABILITY, FILESHARE_CAPABILITY, type JmapRequest } from "@/lib/jmap-client";
 
 const { wgwFetch } = vi.hoisted(() => ({ wgwFetch: vi.fn() }));
@@ -284,6 +285,20 @@ describe("drive-shares client over JMAP", () => {
     });
 
     await expect(searchDriveSharePrincipals("  al ")).resolves.toEqual([principal]);
+    expect(calls(requests)).toEqual([
+      ["FileShare/searchPrincipals", { accountId: ACCOUNT, query: "al" }],
+    ]);
+  });
+
+  it("the share operations load the dialog's calls on first use and send them", async () => {
+    const principal = { principal: "alice", type: "user" };
+    const requests = serve({
+      "FileShare/searchPrincipals": () => ["FileShare/searchPrincipals", { list: [principal] }],
+    });
+
+    await expect(createWgwDriveShareOperations().searchPrincipals("al")).resolves.toEqual([
+      principal,
+    ]);
     expect(calls(requests)).toEqual([
       ["FileShare/searchPrincipals", { accountId: ACCOUNT, query: "al" }],
     ]);
