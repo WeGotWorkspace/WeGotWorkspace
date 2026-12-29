@@ -22,5 +22,6 @@ No chunk starts while its decision in plan.md, Open decisions, is open. Each chu
 ## Notes
 
 - Chunk `id` values match `plan.md` chunk IDs and multitask handoff names.
+- Delivery Tasks under Epic #401: `mail-search-client-worker` #3319, `mail-search-local-index` #3320, `mail-search-provider-rest` #3321, `mail-search-fallbacks` #3322. `mail-search-verify` runs inside the last of them.
 - The chunks run in order; none runs in parallel with another.
 - On scope change: update the **issue first**, then re-sync spec/plan/tasks and the `Source:` body-hash in spec.md.
