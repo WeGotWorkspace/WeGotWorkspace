@@ -22,12 +22,12 @@ const props = {
 
 async function importLoader() {
   return Promise.all([
-    import("@/tasks-core/src/tasks-detail-pane"),
+    import("@/tasks-core/src/tasks-detail-lazy"),
     import("@/tasks-core/src/tasks-detail-loader"),
   ]).then(([pane, loader]) => ({ ...pane, ...loader }));
 }
 
-describe("tasks-detail-pane", () => {
+describe("tasks-detail-lazy", () => {
   beforeEach(() => {
     vi.resetModules();
     chunk.fail = false;
@@ -36,11 +36,15 @@ describe("tasks-detail-pane", () => {
   afterEach(cleanup);
 
   it("renders the pane directly once its chunk has loaded", async () => {
-    const { TasksDetailPane, TasksThreadPane } = await importLoader();
+    const { LazyTasksDetailView, LazyTasksThreadSection } = await importLoader();
     const first = render(
       <>
-        <TasksDetailPane {...props} />
-        <TasksThreadPane task={{ id: "t1", taskListId: "l1" }} canPost session={null as never} />
+        <LazyTasksDetailView {...props} />
+        <LazyTasksThreadSection
+          task={{ id: "t1", taskListId: "l1" }}
+          canPost
+          session={null as never}
+        />
       </>,
     );
     expect(await screen.findByText("detail Buy milk")).toBeTruthy();
@@ -48,28 +52,28 @@ describe("tasks-detail-pane", () => {
     first.unmount();
 
     // The next open does not go through Suspense: the pane is there in the same render.
-    render(<TasksDetailPane {...props} />);
+    render(<LazyTasksDetailView {...props} />);
     expect(screen.getByText("detail Buy milk")).toBeTruthy();
   });
 
   it("preloads the chunk so the first open renders directly", async () => {
-    const { TasksDetailPane, loadTasksDetail } = await importLoader();
+    const { LazyTasksDetailView, loadTasksDetail } = await importLoader();
     await act(() => loadTasksDetail().then(() => undefined));
-    render(<TasksDetailPane {...props} />);
+    render(<LazyTasksDetailView {...props} />);
     expect(screen.getByText("detail Buy milk")).toBeTruthy();
   });
 
   it("says so when the chunk cannot load, and tries again on the next open", async () => {
     chunk.fail = true;
-    const { TasksDetailPane } = await importLoader();
-    const first = render(<TasksDetailPane {...props} />);
+    const { LazyTasksDetailView } = await importLoader();
+    const first = render(<LazyTasksDetailView {...props} />);
     expect(await screen.findByText(defaultTasksLabels.detailLoadFailed)).toBeTruthy();
     first.unmount();
 
     chunk.fail = false;
     vi.resetModules();
     mockChunk();
-    render(<TasksDetailPane {...props} />);
+    render(<LazyTasksDetailView {...props} />);
     expect(await screen.findByText("detail Buy milk")).toBeTruthy();
   });
 });

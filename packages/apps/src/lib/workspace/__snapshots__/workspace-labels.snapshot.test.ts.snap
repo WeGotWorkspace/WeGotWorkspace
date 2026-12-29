@@ -3739,6 +3739,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: tasks 1`
     "Alarm Alpha",
     "Alarm Alpha",
   ],
+  "detailLoadFailed": "Couldn't open this task. Check your connection and open it again.",
   "detailNotesPlaceholder": "Add notes…",
   "dueAllDay": "All day",
   "dueLabel": "Due",

@@ -47,7 +47,7 @@ function NothingWhenFailed() {
  * Suspense again would hold it back (React shows suspended content in steps of up to 300 ms).
  * Before that, the pane stays empty (no spinner, nothing to flash) for the moment it loads.
  */
-export function TasksDetailPane(props: TasksDetailViewProps) {
+export function LazyTasksDetailView(props: TasksDetailViewProps) {
   const View = useChunkComponent((chunk) => chunk.TasksDetailView, DetailLoadFailed);
   return (
     <Suspense fallback={null}>
@@ -57,7 +57,7 @@ export function TasksDetailPane(props: TasksDetailViewProps) {
 }
 
 /** `TasksThreadSection` (the task's comments) from the same chunk as the detail pane. */
-export function TasksThreadPane(props: TasksThreadSectionProps) {
+export function LazyTasksThreadSection(props: TasksThreadSectionProps) {
   const Section = useChunkComponent((chunk) => chunk.TasksThreadSection, NothingWhenFailed);
   return (
     <Suspense fallback={null}>

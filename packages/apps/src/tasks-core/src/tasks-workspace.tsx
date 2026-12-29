@@ -52,7 +52,7 @@ import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar } from "@/tasks-core/src/tasks-detail-action-bar";
 import { usePreloadTasksDetail } from "@/tasks-core/src/tasks-detail-loader";
-import { TasksDetailPane, TasksThreadPane } from "@/tasks-core/src/tasks-detail-pane";
+import { LazyTasksDetailView, LazyTasksThreadSection } from "@/tasks-core/src/tasks-detail-lazy";
 import { useTaskSubtasksUi } from "@/tasks-core/src/use-task-subtasks-ui";
 import { subtaskProgressByParentId } from "@/lib/models/task-subtasks";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
@@ -581,7 +581,7 @@ export function TasksWorkspace({
               actions={selectionBarButtons}
             />
           ) : editingTask ? (
-            <TasksDetailPane
+            <LazyTasksDetailView
               key={editingTask.id}
               task={editingTask}
               L={L}
@@ -604,7 +604,7 @@ export function TasksWorkspace({
               footer={
                 <>
                   {subtasksUi?.section}
-                  <TasksThreadPane
+                  <LazyTasksThreadSection
                     key={`${editingTask.id}:${editingTask.taskListId}`}
                     task={editingTask}
                     canPost={activeTaskWritable}
