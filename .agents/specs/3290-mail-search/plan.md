@@ -55,7 +55,7 @@ Considered: MiniSearch and FlexSearch in a worker — rejected; 150 MB heap with
 Considered: the `opfs` VFS — rejected; it needs COOP/COEP headers for SharedArrayBuffer, which the app does not send. `opfs-sahpool` works without them.
 Considered: a SharedWorker owning the database — rejected; sync access handles exist only in dedicated workers, so it would still proxy to one tab.
 Considered: the existing `runWhileLeader` (Web Locks) for the leader tab, and the existing background sync pacer for the body-text pass — both chosen.
-Considered: indexing only bodies the device already keeps (full-message window) — left to decision (e); it adds no traffic but leaves older bodies to the provider.
+Considered: indexing only bodies the device already keeps (full-message window) — rejected by the product lead on 2026-12-29 (decision (e)): it adds no traffic but leaves older bodies to the slow provider search.
 
 ## Affected packages
 
@@ -66,17 +66,16 @@ Considered: indexing only bodies the device already keeps (full-message window) 
 ## Dependencies
 
 1. Chunk 1 (client worker and shared match rules) first.
-2. Chunk 2 (local index) after chunk 1. Decision (e) sets only its default reach. Decision (d) blocks it on phones only.
+2. Chunk 2 (local index) after chunk 1. Decision (d) blocks it on phones only.
 3. Chunk 3 (provider search for what is not local) after chunk 2: it needs the coverage window.
 4. Chunk 4 (fallbacks) after chunk 3.
 5. V last.
 
 ## Open decisions
 
-Options and advice are in spec.md, "Open product decisions". Decisions (a), (b) and (c) are settled there. The product lead decides the rest.
+Options and advice are in spec.md, "Open product decisions". Decisions (a), (b), (c) and (e) are settled there. The product lead decides the rest.
 
 - [ ] (d) Phone budgets — blocks `mail-search-local-index` on phones and the phone rows of `mail-search-fallbacks`.
-- [ ] (e) How far back the device index reaches — sets the default reach of `mail-search-local-index`; the chunk builds the reach as a setting and may start.
 
 ## Invariants
 
@@ -107,7 +106,7 @@ Options and advice are in spec.md, "Open product decisions". Decisions (a), (b) 
 - **id:** `mail-search-local-index`
 - **Skill:** workspace, api, security
 - **Inputs:** leader election helper. `path: packages/apps/src/lib/jmap-client/push/web-locks-leader.ts:28`; body fetch batches and pacer. `path: packages/apps/src/lib/offline/mail/mail-sync.ts:488`, `path: packages/apps/src/lib/offline/core/background-sync-pacer.ts:2`; `Email/get` reads whole messages, 50 per call. `path: packages/api/app/Services/Jmap/Methods/EmailGetMethod.php:35`
-- **Done when:** a lazy `@sqlite.org/sqlite-wasm` worker with `opfs-sahpool` and a pool named per user; one tab leads through `runWhileLeader`, others query over a `BroadcastChannel` and resend open queries on a leader change; FTS5 contentless with `contentless_delete=1` and the shared `MATCH` strings; envelopes and previews indexed from the Mail tables, new mail from `/changes`; a body-text pass, newest first, resumable, through the pacer, reusing `mail_bodies` where present, with the reach as a setting (default from decision (e)); `Email/get` reads only the text part for a text-only call, up to `maxBodyValueBytes`, 100 Emails per call, and stores nothing (feature test against `FakeImapServer` with multipart, HTML-only, quoted-printable and base64 bodies); the coverage window per account is kept with the index; the storage gate covers OPFS (shared device and `off` keep nothing, the per-domain wipe deletes the pool); the index size shows in Settings → Mail; the bundle-size ratchet shows the WASM only in a lazy chunk; the traffic harness reports calls, IMAP time per call and hours to fill 10k and 100k messages, inside Epic #2284; a Playwright check with two tabs shows one pool owner and answers in both.
+- **Done when:** a lazy `@sqlite.org/sqlite-wasm` worker with `opfs-sahpool` and a pool named per user; one tab leads through `runWhileLeader`, others query over a `BroadcastChannel` and resend open queries on a leader change; FTS5 contentless with `contentless_delete=1` and the shared `MATCH` strings; envelopes and previews indexed from the Mail tables, new mail from `/changes`; a body-text pass, newest first, resumable, through the pacer, reusing `mail_bodies` where present, covering all mail the device lists (decision (e)); `Email/get` reads only the text part for a text-only call, up to `maxBodyValueBytes`, 100 Emails per call, and stores nothing (feature test against `FakeImapServer` with multipart, HTML-only, quoted-printable and base64 bodies); the coverage window per account is kept with the index; the storage gate covers OPFS (shared device and `off` keep nothing, the per-domain wipe deletes the pool); the index size has its own line in Settings → Mail; the bundle-size ratchet shows the WASM only in a lazy chunk; the traffic harness reports calls, IMAP time per call and hours to fill 10k and 100k messages, inside Epic #2284; a Playwright check with two tabs shows one pool owner and answers in both.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`; `pnpm test:apps-done-gate`; `node tools/bundle-size-ratchet.mjs check`; traffic harness report and Playwright two-tab check named in the chunk's PR
 - **Parallel with:** none
 

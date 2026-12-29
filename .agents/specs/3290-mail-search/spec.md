@@ -1,4 +1,4 @@
-Source: #3290 (body-hash: b5c4d387)
+Source: #3290 (body-hash: 8f1bbffe)
 Goal: WeGotWorkspace/Product#18
 
 # Mail search: a full-text index on the device, the provider for the rest
@@ -49,7 +49,7 @@ One definition, written once as shared test cases (`packages/api/tests/Fixtures/
 - **Request budget (Epic #2284).** The body-text pass is background traffic and goes through the background sync pacer, which keeps one browser-wide request rate, backs off on 429 and pauses while the user acts. Its cost is real: a first build of a 100k mailbox is about 1,000 `Email/get` calls of 100 messages, each one IMAP session on the server, spread over hours. Every device builds its own index, so the cost is per device. The chunk measures the calls, the IMAP time per call and the hours to fill 10k and 100k messages, and the traffic harness shows the per-user rates stay inside the budget.
 - **Provider search for what is not local.** The local index keeps a coverage window per account: every message received between `coveredFrom` and `coveredTo` is indexed with its body text. The client sends `text` and `body` words to the server only for the rest: `before: coveredFrom` OR `after: coveredTo`. `MailProviderTextSearch` passes those bounds to IMAP as `SEARCH BEFORE` and `SINCE`, so the provider searches only the uncovered part. When an account is fully covered, the client sends no text search to the server for it. A search with only operators (`from:`, `is:unread`) still uses the server index as today.
 - **Skipping nothing.** Until the local index covers an account, the provider search covers the rest, with `searchIncomplete` when it could not finish, as today. The Epic decision of 2026-12-27 ("does not skip things") holds at every step.
-- **Storage gate (#2642).** The OPFS pool is mail data: a shared device and `off` mode keep none, the per-domain wipe and sign-out delete the pool, and the storage-gate test learns about OPFS. The pool name is per signed-in user, so two users of one browser never share an index. The index size counts against the Mail budget and shows in Settings → Mail. How far back the index reaches is decision (e).
+- **Storage gate (#2642).** The OPFS pool is mail data: a shared device and `off` mode keep none, the per-domain wipe and sign-out delete the pool, and the storage-gate test learns about OPFS. The pool name is per signed-in user, so two users of one browser never share an index. The index covers all mail the device lists (the preview window, all mail by default), not only the 3-month window of whole messages (decision (e)). Its size counts against the Mail budget and has its own line in Settings → Mail.
 - **Fallbacks.** No OPFS or no sync access handles (plain `http://`, private windows, Safari before 16.4, a failed install), a shared device or `off` mode, or a local index still building: the worker filter over what the device keeps, plus the provider search and the server's header and preview filter. No IndexedDB either: the in-memory filter plus the server. Offline without a local index: the worker filter, and the UI says only mail on this device was searched (the existing `offline` state).
 - **File size and hooks.** No counted source file over 800 lines; no hook over the hook-size limits. The leader, worker and index plumbing live in `lib/`, not in `mail-core` hooks.
 
@@ -79,6 +79,7 @@ The product lead decides open items. The plan does not start a chunk whose decis
 - **(a) Body text on the server.** Decided 2026-12-29: no index of message text on the server, in any form. See the decision at the top.
 - **(b) Partitioning per account on shared databases.** Moot: no full-text index on the server.
 - **(c) Local index in v1 or later.** Decided 2026-12-29: the local index is the core of Mail search, not a later step.
+- **(e) How far back the device index reaches.** Decided 2026-12-29: all mail, not only the 3-month window of whole messages. The body-text pass fetches text for every message the device lists and drops it after indexing; the index size gets its own line in Settings → Mail. Cost: about 210 MB per 100k messages on the device, and the first-build traffic under Request budget.
 
 ### (d) Phone budgets
 
@@ -90,18 +91,9 @@ Open. Blocks the local index on phones (`mail-search-local-index`) and the phone
 
 **Advice: D2, measured first.** With no server index, D1 leaves phones with the slowest search. D3 is too much disk and data for a phone without one real measurement. Measure one Safari and one Android Chrome device at 10k before choosing the cap.
 
-### (e) How far back the device index reaches
-
-Open. Sets only the default reach in `mail-search-local-index`; the chunk builds with the reach as a setting and can start. Today an own device keeps previews of all mail and full messages of the last 3 months (#2642 defaults). The index needs body text to search bodies.
-
-- **E1. The preview window (default all mail).** The body-text pass fetches text for every message and drops it after indexing. Body search is local for all mail. Cost: about 210 MB per 100k messages on the device, and the first-build traffic above.
-- **E2. The full-message window (default 3 months).** No extra body downloads: the index uses the bodies the device already keeps. Cost: body search for older mail always goes to the provider, which is the slow path the decision of 2026-12-29 wants to leave.
-- **E3. A separate "search index" window** in Settings → Mail, next to the two windows of #2642, defaulting to all mail on own devices.
-
-**Advice: E1 as the default, shown as its own line in Settings → Mail (E3's display without a third window).** Fast, complete body search was the point of the 2026-12-29 decision, and the index holds no readable text. The person still sees the disk it costs, and lowering the preview window lowers it.
-
 ## Removed since previous revision
 
 - **(a) Body text on the server, against the non-goal …** → renamed to the item (a) under Decided: decided 2026-12-29, no server text index.
 - **(b) Partitioning per account on shared databases** → moved under Decided as moot: there is no server full-text index to partition.
 - **(c) Does the local index ship with Mail v1 or later?** → moved under Decided: the local index is the core.
+- **(e) How far back the device index reaches** → moved under Decided: all mail, decided 2026-12-29.
