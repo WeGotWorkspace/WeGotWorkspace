@@ -203,7 +203,7 @@ export function createMailJmapSource(
     if (!username) throw new MailError("accountNotFound");
     return username;
   };
-  const windowsOf = (account: MailSessionAccount) => mailWindows(account.id, account.kind);
+  const windowsOf = (account: MailSessionAccount) => mailWindows(account.id);
 
   /**
    * A queued write laid over its mailbox. A queued draft also brings its body, and its files,
