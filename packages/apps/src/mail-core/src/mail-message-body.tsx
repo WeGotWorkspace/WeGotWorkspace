@@ -26,12 +26,18 @@ function blocks(paragraph: string): Block[] {
  * the thread shows those messages itself.
  */
 export function MailMessageBody({
+  pending = false,
   paragraphs,
   html,
   remoteImages = "ask",
   L,
   images,
 }: {
+  /**
+   * The body is not loaded yet, so `paragraphs` is only the server's preview: cut from the
+   * first bytes of the message, it can be a sender's CSS. Quiet lines stand in until it loads.
+   */
+  pending?: boolean;
   paragraphs: readonly string[];
   /** Untrusted sender markup; shown in a sandboxed frame instead of the text. */
   html?: string;
@@ -70,6 +76,15 @@ export function MailMessageBody({
       />
     ) : null;
 
+  if (pending) {
+    return (
+      <div className="mail-body__placeholder" aria-hidden>
+        <span />
+        <span />
+        <span />
+      </div>
+    );
+  }
   if (split.html && html && L) {
     return (
       <>
