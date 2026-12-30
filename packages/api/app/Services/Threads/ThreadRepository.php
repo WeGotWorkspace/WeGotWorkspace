@@ -87,6 +87,22 @@ final class ThreadRepository
     }
 
     /**
+     * How many entries {@see listAll()} would list, without reading or presenting them
+     * (ThreadEntry/queryChanges `total` when nothing changed, #3224).
+     */
+    public function countAll(ThreadSubject $subject): int
+    {
+        $pool = $this->pools->find($subject->type, $subject->poolOwner);
+        if ($pool === null) {
+            return 0;
+        }
+        $uids = $this->threadRows($pool, $subject)->orderBy('created_at')->orderBy('uid')->limit(self::MAX_ENTRIES)->pluck('uid')->all();
+
+        // listAll presents only rows with a stored object.
+        return $this->store->countStored((int) $pool->calendarid, array_values(array_map('strval', $uids)));
+    }
+
+    /**
      * @param  array{id: string, body: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, scopeId?: string|null}  $payload
      * @return array{entry: array<string, mixed>, created: bool}
      */

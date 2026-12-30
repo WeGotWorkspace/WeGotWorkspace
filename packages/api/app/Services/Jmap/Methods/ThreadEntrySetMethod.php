@@ -69,7 +69,8 @@ final class ThreadEntrySetMethod implements JmapMethodInterface
             }
         }
 
-        return ['accountId' => $username, 'oldState' => $oldState, 'newState' => $this->state->state($username)] + $result;
+        // oldState was remembered for this batch; newState is read again, after the writes above.
+        return ['accountId' => $username, 'oldState' => $oldState, 'newState' => $this->state->freshState($username)] + $result;
     }
 
     /**
