@@ -50,8 +50,6 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
 // No automatic skipWaiting in production: a new worker waits until the page asks for it
 // (the SKIP_WAITING message handled below), which sw-update.ts sends per update
 // (not on localhost / 127.0.0.1, where it returns early).
-// Icons and manifests carry `?v=` (cache bust); without ignoring it every app
-// switch fetched them from the host instead of the precache (shared hosting budget).
 // Shell only (#2642): this worker precaches the build and answers navigations from it. It
 // registers no runtime cache for API responses, so a shared device profile has no synced data
 // in Cache Storage either, and the policy needs no second strategy for it.
@@ -77,6 +75,8 @@ self.addEventListener("activate", (event) => {
   void precache.activate(event);
 });
 const precacheCache = () => self.caches.open(precache.strategy.cacheName);
+// Icons and manifests carry `?v=` (cache bust); without ignoring it every app
+// switch fetched them from the host instead of the precache (shared hosting budget).
 const precacheMatch = new PrecacheRoute(precache, {
   ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
 });
