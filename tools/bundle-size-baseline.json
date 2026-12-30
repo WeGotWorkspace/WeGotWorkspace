@@ -60,8 +60,8 @@
     "reason": "Mail (#401) lands from integration/401-mail (#3060): the Mail client and its shared helpers (+82.4 KiB gzip over main; the Mail route itself is lazy, 90.6 KiB). Measured as CI main baseline plus the local delta merged minus main, 2026-12-28; local builds read calendar ~22 KiB higher than CI, so absolute local numbers are not used."
   },
   "route:mail": {
-    "gzip": 92759,
-    "brotli": 82352,
-    "reason": "Mail (#401) lands on main (#3060): its own lazy chunk after Rollup moved the helpers it shares with other apps into shared chunks. Measured locally on the merged build, 2026-12-28."
+    "gzip": 95096,
+    "brotli": 84382,
+    "reason": "Mail (#401) lands on main (#3060): its own lazy chunk after Rollup moved the helpers it shares with other apps into shared chunks. Raised +2.3 KiB gzip for JMAP-backed signatures (mail-signatures store, signature default in compose, settings pane); CI measured 95096 gzip / 84382 brotli on 170f885b1, 2026-12-30."
   }
 }
