@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeFramedPayload, encodeFramedPayload } from "./framed-payload";
+import { encodeFramedPayload } from "./framed-payload";
+import { decodeFramedPayload } from "./framed-payload-decode";
 
 const encoder = new TextEncoder();
 

@@ -3,7 +3,8 @@ import "fake-indexeddb/auto";
 import { act, renderHook } from "@testing-library/react";
 import * as decoding from "lib0/decoding";
 import { useCallback, useEffect, useRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
@@ -32,6 +33,11 @@ import type { DocsRtcSession } from "./docs-rtc-session";
 import { useDocsCollabJoin } from "./use-docs-collab-join";
 import { useDocsCollabMesh } from "./use-docs-collab-mesh";
 import { useDocsCollabSessionRefs } from "./use-docs-collab-session-refs";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 vi.mock("./docs-collab-leave-room", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./docs-collab-leave-room")>();

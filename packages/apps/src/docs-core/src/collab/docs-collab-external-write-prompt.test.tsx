@@ -1,12 +1,13 @@
 import "fake-indexeddb/auto";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { resetConnectivityHubForTests } from "@/lib/offline/core/browser-online";
 import { DEFAULT_RTC_SETTINGS } from "@/lib/rtc/types";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
+import { setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
 import {
   applyContentSeedToYDoc,
   readContentFromYDoc,
@@ -26,6 +27,11 @@ import {
   useDocsExternalWritePrompt,
   useDocsExternalWriteRequest,
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
+
+// These mocks speak the legacy wire (`format=yjs`, full-state PUT).
+// `collab-app-conformance.test.ts` runs both wires (#2446).
+beforeAll(() => setCollabLogSavesForTests(false));
+afterAll(() => setCollabLogSavesForTests(null));
 
 vi.mock("@/text-editor-core/docs-collab/docs-rtc-session", () => ({
   DocsRtcSession: class MockDocsRtcSession {

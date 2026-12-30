@@ -66,7 +66,7 @@ final class NotesController
             return CollabLogHttp::run(function () use ($request, $principal, $noteId): Response {
                 $loaded = $this->collaboration->logLoad($principal['username'], $noteId);
 
-                return CollabLogHttp::frame($request, $loaded['body'], $loaded['etag'], $loaded['externalWrite']);
+                return CollabLogHttp::frame($request, $loaded['body'], $loaded['etag'], $loaded['externalWrite'], CollabLogHttp::stateContentTagHeader($loaded['stateContentTag']));
             });
         }
         if ($request->query('format') === 'yjs') {

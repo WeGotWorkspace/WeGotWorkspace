@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
-import { decodeFramedPayload } from "@/lib/wire/framed-payload";
+import { encodeFramedPayload } from "@/lib/wire/framed-payload";
+import { decodeFramedPayload } from "@/lib/wire/framed-payload-decode";
+import { COLLAB_EPOCH_HEADER, setCollabLogSavesForTests } from "@/lib/collab/collab-log-io";
+import { resetCollabLogPositionsForTests } from "@/lib/collab/collab-log-wire";
 import { loadBootstrapInParallel } from "@/lib/collab/docs-collab-bootstrap";
 import {
   rememberSidecarEtag,
@@ -55,7 +58,7 @@ type ServerDocument = StoredDocument & {
   textRevision: number;
 };
 
-type UrlMatch = { id: string; yjs: boolean } | null;
+type UrlMatch = { id: string; yjs: boolean; log?: boolean } | null;
 
 function etagFor(document: ServerDocument): string | null {
   return document.yjs ? `"rev-${document.revision}"` : null;
@@ -64,6 +67,7 @@ function etagFor(document: ServerDocument): string | null {
 function readFramedSave(body: BodyInit | null | undefined): {
   markdown?: string;
   yjs?: Uint8Array;
+  textMatch?: string;
 } {
   const bytes =
     body instanceof Uint8Array ? body : body instanceof ArrayBuffer ? new Uint8Array(body) : null;
@@ -77,7 +81,22 @@ function readFramedSave(body: BodyInit | null | undefined): {
   ) {
     return {};
   }
-  const lengths = framed.header as { documentLen?: number | null; yjsLen?: number | null };
+  const lengths = framed.header as {
+    documentLen?: number | null;
+    yjsLen?: number | null;
+    textLen?: number | null;
+    textMatch?: string;
+  };
+  if (typeof lengths.textLen === "number" || "foldsThrough" in framed.header) {
+    // #2446 fold: the Yjs part first, then the optional text under `textMatch`.
+    const yjsLen = lengths.yjsLen ?? 0;
+    const yjs = framed.tail.subarray(0, yjsLen);
+    const markdown =
+      typeof lengths.textLen === "number"
+        ? new TextDecoder().decode(framed.tail.subarray(yjsLen, yjsLen + lengths.textLen))
+        : undefined;
+    return { markdown, yjs, textMatch: lengths.textMatch };
+  }
   let offset = 0;
   let markdown: string | undefined;
   if (typeof lengths.documentLen === "number") {
@@ -118,6 +137,29 @@ function createCollabFakeServer(options: {
     if (!document) return new Response("not found", { status: 404 });
 
     const method = init?.method ?? "GET";
+    if (method === "GET" && matched.log) {
+      // #2446 phase 1: base plus an empty log, `mode: fold`.
+      const base = document.yjs ?? new Uint8Array();
+      const frame = encodeFramedPayload(
+        {
+          epoch: "e0",
+          parent: null,
+          baseEtag: etagFor(document),
+          lastSeq: 0,
+          contentTag: textEtagFor(document),
+          compactedBytes: null,
+          mode: "fold",
+          baseLen: base.byteLength,
+          entries: [],
+        },
+        [base],
+      );
+      const headers: Record<string, string> = { ETag: `"${etagFor(document) ?? "-"}.e0.0"` };
+      if (document.yjs && document.markdown !== document.savedMarkdown) {
+        headers[EXTERNAL_WRITE_HEADER] = "1";
+      }
+      return new Response(frame as unknown as BodyInit, { status: 200, headers });
+    }
     if (method === "GET" && matched.yjs) {
       if (!document.yjs) return new Response(null, { status: 204 });
       const headers: Record<string, string> = { ETag: etagFor(document)! };
@@ -131,20 +173,51 @@ function createCollabFakeServer(options: {
     const ifMatch = header(init, "If-Match");
     const ifNoneMatch = header(init, "If-None-Match");
     const current = etagFor(document);
+    const fold = header(init, COLLAB_EPOCH_HEADER) !== undefined;
+    if (fold && ifMatch === undefined && ifNoneMatch === undefined) {
+      return problem(428, "precondition_required");
+    }
     if (body.yjs && ifMatch === undefined && ifNoneMatch === undefined && current !== null) {
       return new Response(JSON.stringify({ error: "precondition_required" }), { status: 428 });
     }
     const refused =
       (ifMatch !== undefined && ifMatch !== current) || (ifNoneMatch === "*" && current !== null);
     if (refused) {
-      return new Response(JSON.stringify({ error: "precondition_failed" }), { status: 412 });
+      return fold
+        ? problem(412, "precondition_failed")
+        : new Response(JSON.stringify({ error: "precondition_failed" }), { status: 412 });
     }
     const unseenExternalWrite =
       document.yjs !== null &&
       document.markdown !== document.savedMarkdown &&
       header(init, EXTERNAL_WRITE_HEADER) !== textEtagFor(document);
     if (unseenExternalWrite) {
-      return new Response(JSON.stringify({ error: "external_write" }), { status: 409 });
+      return fold
+        ? problem(409, "external_write")
+        : new Response(JSON.stringify({ error: "external_write" }), { status: 409 });
+    }
+    if (fold) {
+      if (body.yjs) {
+        document.yjs = body.yjs.slice();
+        document.revision += 1;
+      }
+      const text: Record<string, unknown> = {};
+      if (typeof body.markdown === "string") {
+        // The text lands only while `textMatch` names the stored text.
+        if (body.textMatch === textEtagFor(document)) {
+          document.markdown = body.markdown;
+          document.savedMarkdown = body.markdown;
+          document.textRevision += 1;
+          text.textWritten = true;
+        } else {
+          text.textWritten = false;
+        }
+        text.contentTag = textEtagFor(document);
+      }
+      return new Response(
+        JSON.stringify({ epoch: "e0", lastSeq: 0, baseEtag: etagFor(document), ...text }),
+        { status: 200, headers: { ETag: `"${etagFor(document)}.e0.0"` } },
+      );
     }
 
     if (body.yjs) {
@@ -188,6 +261,16 @@ function createCollabFakeServer(options: {
   };
 }
 
+function problem(status: number, code: string): Response {
+  return new Response(
+    JSON.stringify({ type: "about:blank", title: code, status, code, error: code }),
+    {
+      status,
+      headers: { "Content-Type": "application/problem+json" },
+    },
+  );
+}
+
 function installFetch(handle: (url: string, init?: RequestInit) => Promise<Response>): void {
   vi.stubGlobal(
     "fetch",
@@ -214,7 +297,8 @@ function createDocsCollabApp(): CollabApp {
       if (parsed.pathname !== "/api/v1/files/collaboration") return null;
       const id = parsed.searchParams.get("path");
       if (!id) return null;
-      return { id, yjs: parsed.searchParams.get("format") === "yjs" };
+      const format = parsed.searchParams.get("format");
+      return { id, yjs: format === "yjs", log: format === "yjs_log" };
     },
     markdownResponse(markdown, etag) {
       return new Response(markdown, {
@@ -260,7 +344,8 @@ function createNotesCollabApp(): CollabApp {
       if (!parsed.pathname.startsWith(prefix)) return null;
       const id = decodeURIComponent(parsed.pathname.slice(prefix.length));
       if (!id) return null;
-      return { id, yjs: parsed.searchParams.get("format") === "yjs" };
+      const format = parsed.searchParams.get("format");
+      return { id, yjs: format === "yjs", log: format === "yjs_log" };
     },
     markdownResponse(markdown, etag) {
       // The journal ETag moves with tags too; the content tag names the text.
@@ -590,24 +675,50 @@ const scenarios: Scenario[] = [
   },
 ];
 
-describe.each(appFactories)("collab app conformance ($name)", ({ create }) => {
-  let app: CollabApp;
+const wires = [
+  { wire: "legacy full save", log: false },
+  { wire: "log fold (#2446)", log: true },
+];
 
-  beforeEach(() => {
-    resetSidecarEtagsForTests();
-    setDocsSyncConflictListener(undefined);
-    // The shared save only remerges while the client is online.
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-    app = create();
-  });
+describe.each(appFactories.flatMap((factory) => wires.map((wire) => ({ ...factory, ...wire }))))(
+  "collab app conformance ($name, $wire)",
+  ({ create, log }) => {
+    let app: CollabApp;
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    resetSidecarEtagsForTests();
-    setDocsSyncConflictListener(undefined);
-  });
+    beforeEach(() => {
+      setCollabLogSavesForTests(log);
+      resetCollabLogPositionsForTests();
+      resetSidecarEtagsForTests();
+      setDocsSyncConflictListener(undefined);
+      // The shared save only remerges while the client is online.
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+      app = create();
+    });
 
-  for (const scenario of scenarios) {
-    it(scenario.name, () => scenario.run(app));
-  }
-});
+    afterEach(() => {
+      const calls = vi.mocked(fetch).mock.calls;
+      const legacyReads = calls.filter(([input]) => /[?&]format=yjs(&|$)/.test(String(input)));
+      const puts = calls.filter(([, init]) => init?.method === "PUT");
+      const folds = puts.filter(([, init]) => header(init, COLLAB_EPOCH_HEADER) !== undefined);
+      if (log) {
+        // The log wire never reads `format=yjs`; every PUT with a precondition is a fold.
+        expect(legacyReads).toEqual([]);
+        const withPrecondition = puts.filter(
+          ([, init]) => header(init, "If-Match") ?? header(init, "If-None-Match"),
+        );
+        expect(folds).toHaveLength(withPrecondition.length);
+      } else {
+        expect(folds).toEqual([]);
+      }
+      setCollabLogSavesForTests(null);
+      resetCollabLogPositionsForTests();
+      vi.unstubAllGlobals();
+      resetSidecarEtagsForTests();
+      setDocsSyncConflictListener(undefined);
+    });
+
+    for (const scenario of scenarios) {
+      it(scenario.name, () => scenario.run(app));
+    }
+  },
+);
