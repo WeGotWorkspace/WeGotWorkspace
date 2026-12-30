@@ -183,3 +183,51 @@ component that re-rendered while its parent did not, i.e. where a state change s
 This links back to the data layer. The data work itself is cheap. What costs time is how
 often its results land in top-level React state: 13–18 whole-app re-renders per cold load.
 A worker does not change that; batching and transitions do.
+
+## Follow-up 2: do transitions alone help? (measured: barely)
+
+**Change.** Spike only, behind localStorage `wgw.spike.transitions` = "1", so one build serves
+both sides. In `useHybridBootstrap` (the shared hook behind Contacts, Calendar, Notes, Tasks,
+Docs, Drive and chat), every data update after the first paint lands inside `startTransition`:
+progress pages, the final snapshot, the background reload after a cache hit, and
+`patchBootstrap`.
+
+**How it was measured.** Same build both sides, interleaved off/on, 6 rounds each. The Mac was
+on battery, 27% → 15%. Rounds 5–6 ran below 20% with more dropped frames on *both* sides.
+
+- **Contacts at 6x** (`ab-transitions.mjs`): open cold, then straight away, while the first
+  download and its passes are still running, three loops of: type in search, clear it, open
+  4 contacts, switch between 3 lists, scroll. Latency is the Event Timing duration (input until
+  the next paint), the maximum per interaction.
+- **Calendar week at 4x** (`trace-breakdown.mjs` with `FLAG`): the long-task breakdown.
+
+| | ready | TBT | long-task ms | interactions p50 / p95 | search p95 | open contact p95 | switch list p95 | frames > 50 ms |
+|---|---|---|---|---|---|---|---|---|
+| Contacts 6x, off | 1431 | 335 | 583 | 32 / 64 ms (n=283) | 64 | 64 | 80 | 107 / 1437 |
+| Contacts 6x, on | 1387 | 296 | 559 | 32 / 64 ms (n=280) | 56 | 64 | 72 | 135 / 1437 |
+
+| | ready | long-task ms | TBT | React | style/layout |
+|---|---|---|---|---|---|
+| Calendar 4x, off | 2486 | 1787 | 1237 | 270 | 750 |
+| Calendar 4x, on | 2445 | 1717 | 1167 | 256 | 750 |
+
+**Result.**
+- TBT drops 12% on Contacts and 6% on Calendar, both within the spread between rounds.
+- Interaction latency is the same: p50 32 ms and p95 64 ms on both sides.
+- Frame drops while scrolling are not better either: 107 → 135, mostly from the low-battery
+  rounds, on both sides.
+- Transitions only help when a click or keystroke collides with a data render. After ready
+  there are only 4–7 long tasks in 25 s, so collisions are rare. What the user feels is the
+  render that the interaction causes itself: 200–385 components, the shell included. Calendar's
+  long tasks are mostly layout and the Lit timeline, which a transition does not touch.
+
+**Conclusion.** Transitions are a cheap safety net, but not the fix. The gain has to come from
+rendering less per update:
+1. app data in a store with selectors, so that the list, sidebar and detail panel each read
+   only their own piece;
+2. the React Compiler, which is not in the project yet (React 19.3), to memoise automatically
+   and keep the shell stable;
+3. closed menus and dialogs not mounted.
+
+The next spike to measure this: Contacts with the React Compiler on, counted with
+`render-count.mjs` and timed with `ab-transitions.mjs`.

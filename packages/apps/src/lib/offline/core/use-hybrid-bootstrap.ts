@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
+
+/** SPIKE (#2780): localStorage `wgw.spike.transitions` = "1" lands data updates after the first paint as transitions. */
+const spikeTransitions =
+  typeof window !== "undefined" && window.localStorage?.getItem("wgw.spike.transitions") === "1";
+const later = (fn: () => void) => (spikeTransitions ? startTransition(fn) : fn());
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { guardOfflineCacheStep } from "@/lib/offline/core/offline-cache-guard";
 import { shareUnchanged } from "@/lib/offline/core/stable-rows";
@@ -50,9 +55,11 @@ export function useHybridBootstrap<T>({
 
   const publishInPlace = useCallback(
     (next: T) => {
-      setData(next);
-      setPhase("ready");
-      setError(null);
+      later(() => {
+        setData(next);
+        setPhase("ready");
+        setError(null);
+      });
     },
     [setData],
   );
@@ -74,7 +81,7 @@ export function useHybridBootstrap<T>({
       .then((next) => {
         if (painted) publishInPlace(next);
         else applySuccess(next);
-        setComplete(true);
+        later(() => setComplete(true));
       })
       .catch((e: unknown) => {
         if (painted) {
@@ -105,9 +112,11 @@ export function useHybridBootstrap<T>({
               if (cancelled) return;
               // Cache already mounted the workspace — do not bump successVersion
               // (that remounts *App trees keyed on it and drops optimistic UI).
-              setData(next);
-              setPhase("ready");
-              setError(null);
+              later(() => {
+                setData(next);
+                setPhase("ready");
+                setError(null);
+              });
             })
             .catch(() => undefined);
         }
@@ -122,7 +131,7 @@ export function useHybridBootstrap<T>({
 
   const patchBootstrap = useCallback(
     (updater: (prev: T | null) => T | null) => {
-      setData(updater);
+      later(() => setData(updater));
     },
     [setData],
   );

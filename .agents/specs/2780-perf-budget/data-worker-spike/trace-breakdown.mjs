@@ -72,6 +72,7 @@ await context.addInitScript((t) => {
   localStorage.setItem("wgw.api.access_token", t);
   localStorage.setItem("wgw.api.session_kind", "member");
 }, token);
+if (process.env.FLAG) await context.addInitScript((k) => localStorage.setItem(k, "1"), process.env.FLAG);
 await context.addInitScript(JSON_WRAP);
 const tab = await context.newPage();
 await tab.goto("/favicon.ico").catch(() => undefined); // origin + init scripts, nothing of the app yet
