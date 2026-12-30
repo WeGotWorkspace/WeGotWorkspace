@@ -69,12 +69,12 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'alice-peer',
             'name' => 'Alice',
-            'caps' => ['bin', 'ice-batch', 'nonsense'],
-            'net' => 'udp-blocked',
+            'caps' => ['bin', 'ice_batch', 'ice-batch', 'nonsense'],
+            'net' => 'udp_blocked',
         ])->assertOk();
 
         $peer = MeetPeer::query()->where('peer_id', 'alice-peer')->firstOrFail();
-        // Stored under the new names (#3144), whichever name the client sent.
+        // Unknown caps, the names from before #3144 included, are dropped.
         $this->assertSame('bin,ice_batch', $peer->caps);
         $this->assertSame('udp_blocked', $peer->net);
 
@@ -83,9 +83,8 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
             'name' => 'Bob',
         ])->json('peers');
         $alice = collect($roster)->firstWhere('id', 'alice-peer');
-        // Until #3146 the roster names a renamed cap both ways and keeps the old net class name.
-        $this->assertSame(['bin', 'ice_batch', 'ice-batch'], $alice['caps']);
-        $this->assertSame('udp-blocked', $alice['net']);
+        $this->assertSame(['bin', 'ice_batch'], $alice['caps']);
+        $this->assertSame('udp_blocked', $alice['net']);
     }
 
     public function test_an_unrecognised_net_class_is_dropped_instead_of_stored(): void

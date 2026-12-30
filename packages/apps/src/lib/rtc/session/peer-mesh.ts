@@ -310,7 +310,7 @@ export class RtcPeerMesh {
     this.pollLoop.kick();
   }
 
-  /** Collab mailbox send (`yjs` / `yjs-sv`). Piggybacked rows still hit the poll. */
+  /** Collab mailbox send (`yjs` / `yjs_sv`). Piggybacked rows still hit the poll. */
   sendMailbox(to: string, type: string, payload: unknown): Promise<void> {
     return this.sendSignal(to, type, payload);
   }

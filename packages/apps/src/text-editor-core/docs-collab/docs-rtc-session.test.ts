@@ -152,7 +152,7 @@ describe("DocsRtcSession send failure", () => {
 
     captured.mesh.kickPoll.mockClear();
     captured.meshOptions?.onPollData?.({
-      peers: [{ id: "peer-b", name: "Bea", caps: ["yjs-http"] }],
+      peers: [{ id: "peer-b", name: "Bea", caps: ["yjs_http"] }],
       messages: [],
     });
     const kicksBeforeRejection = captured.mesh.kickPoll.mock.calls.length;
@@ -1022,7 +1022,7 @@ describe("DocsRtcSession HTTP mailbox delivery", () => {
     const update = Y.encodeStateAsUpdate(remote);
     const onPollData = captured.meshOptions?.onPollData as unknown as (data: unknown) => void;
     onPollData({
-      peers: [{ id: "peer-b", name: "Bea", user: "member", access: "write", caps: ["yjs-http"] }],
+      peers: [{ id: "peer-b", name: "Bea", user: "member", access: "write", caps: ["yjs_http"] }],
       messages: [{ from: "peer-b", type: "yjs", payload: encodeYjsHttpPayload(update, 1) }],
     });
 

@@ -33,12 +33,12 @@ For meet rooms, `roomId` equals the room code (e.g. `abcd-efgh-jklm`). The code 
 
 Meet used to delete a message when it was *read*, so a lost poll response dropped the offer, the answer, ICE candidates, chat, or an `admit` for good — a guest in the lobby waited forever (#1086). `since` is now an **acknowledgement**, per peer:
 
-- A peer that advertises the `caps: ["since_ack"]` capability on join (or `since-ack`, its name before #3144) polls with `RtcSignalingPollMode::SinceCursor`. On every poll, rows with `id <= since` for that peer are deleted and rows above it are returned with their `id`. A response that never arrives leaves the cursor where it was, so the next poll redelivers the same rows — exactly once each, because the client acks every row it receives, chat and control included, and whether or not it is handling RTC signals.
+- A peer that advertises the `caps: ["since_ack"]` capability on join polls with `RtcSignalingPollMode::SinceCursor`. On every poll, rows with `id <= since` for that peer are deleted and rows above it are returned with their `id`. A response that never arrives leaves the cursor where it was, so the next poll redelivers the same rows — exactly once each, because the client acks every row it receives, chat and control included, and whether or not it is handling RTC signals.
 - A peer **without** the capability keeps `RtcSignalingPollMode::DeleteOnRead` and gets no row ids. That is what stops a cached old client from being handed its whole mailbox on every poll, and it is why a mixed room (one old client, one new) works for both.
 - The ack runs before the conditional 204 fast path, so a `{unchanged: true}` poll still shrinks the mailbox.
 - Message retention (600 s) and the peer-timeout sweep still prune whatever no cursor ever reaches.
 
-Client side: `createRtcSignalingClient()` advertises `since_ack` (and `since-ack` until #3146) for the `meet` channel, and `MeshSignalInbox` owns the cursor. The poll `fetch` carries `AbortSignal.timeout(10_000)` so a hung request cannot wedge the poll loop.
+Client side: `createRtcSignalingClient()` advertises `since_ack` for the `meet` channel, and `MeshSignalInbox` owns the cursor. The poll `fetch` carries `AbortSignal.timeout(10_000)` so a hung request cannot wedge the poll loop.
 
 ## Channel-linked rooms (chat ACL join policy)
 

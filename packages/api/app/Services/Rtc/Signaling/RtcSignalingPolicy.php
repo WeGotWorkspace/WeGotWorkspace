@@ -52,7 +52,7 @@ final readonly class RtcSignalingPolicy
     ) {}
 
     /**
-     * Meet mailboxes are acked, not drained: a client that advertises `since_ack` (or `since-ack`)
+     * Meet mailboxes are acked, not drained: a client that advertises `since_ack`
      * polls with a cursor, so a lost response redelivers the offer, the chat line,
      * or the `admit` instead of dropping it. Clients without the capability keep
      * delete-on-read.

@@ -12,7 +12,7 @@ use Tests\Support\WgwDatabaseTestCase;
  * Acked mailboxes on GET /rooms/{roomId}/events (#1086). Meet used to delete
  * messages when they were read, so a lost poll response dropped the offer, the
  * chat line, or the `admit` and left a guest waiting in the lobby forever. A
- * peer that advertises the `since-ack` capability now polls with a cursor:
+ * peer that advertises the `since_ack` capability now polls with a cursor:
  * `since` is an ack, rows above it are redelivered until it moves. A peer
  * without the capability keeps delete-on-read, so a cached old client is not
  * handed its whole mailbox on every poll.
@@ -26,7 +26,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
     private const CONTROL_PREFIX = '__wgw_meet_control__:';
 
     /** @var list<string> */
-    private const SINCE_ACK = ['since-ack'];
+    private const SINCE_ACK = ['since_ack'];
 
     protected function setUp(): void
     {
@@ -70,10 +70,10 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->messages($drained));
     }
 
-    /** #3144: one browser on the old build, one on the new, both on the acked mailbox. */
-    public function test_old_and_new_cap_names_in_one_call_both_poll_with_a_cursor(): void
+    /** The cap names from before #3144 are unknown now: the roster lists only the new ones. */
+    public function test_the_roster_lists_only_the_snake_case_cap_names(): void
     {
-        $host = $this->authenticatedHost(caps: ['since-ack', 'ice-batch', 'relay-jit', 'meet-dc']);
+        $host = $this->authenticatedHost(caps: ['since_ack', 'ice_batch', 'relay_jit', 'meet_dc', 'since-ack', 'meet-dc']);
         $guest = $this->guestJoin('guest-peer', 'Visitor', caps: ['since_ack', 'ice_batch', 'relay_jit', 'meet_dc']);
 
         $this->sendAs($host, 'host-peer', 'guest-peer', 'offer');
@@ -87,7 +87,7 @@ final class MeetPollAckTest extends WgwDatabaseTestCase
 
         $peers = $this->poll('guest-peer', $guest['sessionKey'])->json('peers');
         $this->assertSame(
-            ['since_ack', 'since-ack', 'ice_batch', 'ice-batch', 'relay_jit', 'relay-jit', 'meet_dc', 'meet-dc'],
+            ['since_ack', 'ice_batch', 'relay_jit', 'meet_dc'],
             $peers[0]['caps'],
         );
     }

@@ -144,8 +144,7 @@ function advertiseWithoutIceBatch(): void {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (init?.method === "POST" && /\/rooms\/[^/?]+\/participants$/.test(url.split("?")[0]!)) {
       const body = JSON.parse(String(init.body)) as { caps?: string[] };
-      if (body.caps)
-        body.caps = body.caps.filter((cap) => cap !== "ice_batch" && cap !== "ice-batch");
+      if (body.caps) body.caps = body.caps.filter((cap) => cap !== "ice_batch");
       return original(input, { ...init, body: JSON.stringify(body) });
     }
     return original(input, init);
@@ -497,7 +496,7 @@ for (const kind of ["presence", "collab"] as const) {
     });
   });
 
-  test(`${kind}: old/new mix, a member without ice-batch gets one candidate per post`, async () => {
+  test(`${kind}: old/new mix, a member without ice_batch gets one candidate per post`, async () => {
     test.skip(OLD_APP !== undefined && OLD_MEMBERS >= PEOPLE, "counting run: every member is old");
     const posts: Post[] = [];
     const peers = new Map<string, string>();

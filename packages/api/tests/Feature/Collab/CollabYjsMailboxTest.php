@@ -93,28 +93,26 @@ final class CollabYjsMailboxTest extends WgwDatabaseTestCase
         $carol = $this->join($this->carolBearerToken(), 'Carol');
         $bob = $this->join($this->userBearerToken(), 'Bob');
 
-        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs-sv', $this->payload(2))
-            ->assertOk();
-
-        $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
-    }
-
-    /** #3144: a new client asks under yjs_sv; an old one in the room still reads yjs-sv. */
-    public function test_a_state_vector_request_under_the_snake_case_name_reaches_an_old_peer(): void
-    {
-        [$bob, $carol] = $this->twoWriters();
-
         $this->send($this->carolBearerToken(), $carol, $bob, 'yjs_sv', $this->payload(2))
             ->assertOk();
 
-        $this->assertSame('yjs-sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
+        $this->assertSame('yjs_sv', $this->poll($this->userBearerToken(), $bob)[0]['type']);
+    }
+
+    /** The name from before #3144 is no longer a signal type. */
+    public function test_a_state_vector_request_under_the_old_name_is_refused(): void
+    {
+        [$bob, $carol] = $this->twoWriters();
+
+        $this->send($this->carolBearerToken(), $carol, $bob, 'yjs-sv', $this->payload(2))
+            ->assertStatus(400);
     }
 
     public function test_a_state_vector_cannot_fan_out(): void
     {
         $bob = $this->join($this->userBearerToken(), 'Bob');
 
-        $this->send($this->userBearerToken(), $bob, '*', 'yjs-sv', $this->payload(1))
+        $this->send($this->userBearerToken(), $bob, '*', 'yjs_sv', $this->payload(1))
             ->assertStatus(400)
             ->assertProblem('invalid_peer', 'invalid_peer');
     }

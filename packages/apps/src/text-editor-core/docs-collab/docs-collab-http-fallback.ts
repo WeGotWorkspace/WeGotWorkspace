@@ -1,4 +1,3 @@
-import { hasCap } from "@/lib/rtc/signal-names";
 import { YJS_HTTP_FALLBACK_AFTER_MS, YJS_HTTP_RELAY_AFTER_MS } from "./docs-collab-http-wire";
 
 export type HttpFallbackPeer = {
@@ -10,7 +9,7 @@ export type HttpFallbackPeer = {
 };
 
 function advertises(peer: HttpFallbackPeer, cap: string): boolean {
-  return hasCap(peer.caps, cap);
+  return peer.caps?.includes(cap) === true;
 }
 
 /** Peers that should receive local updates on the mailbox right now. */

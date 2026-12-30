@@ -145,7 +145,7 @@ final class HttpSignalingMailbox
                 'id' => (int) $row->getAttribute('id'),
                 'from' => (string) $row->getAttribute('from'),
                 'to' => (string) $row->getAttribute('to'),
-                'type' => RtcSignalNames::wire((string) $row->getAttribute('type')),
+                'type' => (string) $row->getAttribute('type'),
                 'payload' => json_decode((string) $row->getAttribute('payload'), true),
             ];
         }
@@ -174,7 +174,7 @@ final class HttpSignalingMailbox
         foreach ($rows as $row) {
             $messages[] = [
                 'from' => (string) $row->getAttribute('from'),
-                'type' => RtcSignalNames::wire((string) $row->getAttribute('type')),
+                'type' => (string) $row->getAttribute('type'),
                 'payload' => json_decode((string) $row->getAttribute('payload'), true),
             ];
         }

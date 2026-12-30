@@ -38,7 +38,7 @@ export type RoomRelayCredentialPorts = {
  * minute across tabs, so a mint per peer runs out with two tabs open.
  *
  * Concurrent asks share one POST. A failure is not kept: the next ask posts.
- * A reused credential sends no `relay-hint`, which only kicks the other
+ * A reused credential sends no `relay_hint`, which only kicks the other
  * side's poll; that side still asks for its own relay on its next poll.
  */
 export class RoomRelayCredential {

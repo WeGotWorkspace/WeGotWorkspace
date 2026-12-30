@@ -9,7 +9,7 @@ import {
 function peer(partial: Partial<HttpFallbackPeer> & Pick<HttpFallbackPeer, "id">): HttpFallbackPeer {
   return {
     name: partial.id,
-    caps: ["yjs-http", "relay-jit"],
+    caps: ["yjs_http", "relay_jit"],
     connected: false,
     seenAt: 0,
     ...partial,
@@ -35,7 +35,7 @@ describe("http fallback timing", () => {
     const peers = [
       peer({ id: "open", connected: true }),
       peer({ id: "plain", caps: ["bin"] }),
-      peer({ id: "http", caps: ["yjs-http"] }),
+      peer({ id: "http", caps: ["yjs_http"] }),
     ];
     expect(httpFallbackPeers(peers, 9_000, false).map((item) => item.id)).toEqual(["http"]);
     expect(relayDuePeers(peers, 9_000, false, new Set(["http"]))).toEqual([]);

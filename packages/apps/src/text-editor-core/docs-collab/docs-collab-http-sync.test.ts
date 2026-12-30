@@ -26,16 +26,16 @@ function harness(access: DocsCollabAccess, doc: Y.Doc) {
 }
 
 describe("DocsCollabHttpSync state-vector answers", () => {
-  it("answers a state-vector request under the old and the new name (#3144)", () => {
+  it("answers a state-vector request", () => {
     const doc = new Y.Doc();
     doc.getXmlFragment("default").insert(0, [new Y.XmlText("body")]);
     const asking = Y.encodeStateVector(new Y.Doc());
-    for (const type of ["yjs-sv", "yjs_sv"]) {
-      const writer = harness("write", doc);
-      writer.sync.ingest([{ from: "peer-b", type, payload: encodeYjsHttpPayload(asking, 1) }]);
-      expect(writer.sent.length, type).toBeGreaterThan(0);
-      expect(writer.sent.every((row) => row.to === "peer-b" && row.type === "yjs")).toBe(true);
-    }
+    const writer = harness("write", doc);
+    writer.sync.ingest([
+      { from: "peer-b", type: "yjs_sv", payload: encodeYjsHttpPayload(asking, 1) },
+    ]);
+    expect(writer.sent.length).toBeGreaterThan(0);
+    expect(writer.sent.every((row) => row.to === "peer-b" && row.type === "yjs")).toBe(true);
   });
 
   it("publishes a diff only when this client may write", () => {
@@ -44,7 +44,7 @@ describe("DocsCollabHttpSync state-vector answers", () => {
     const asking = new Y.Doc();
     const message = {
       from: "peer-b",
-      type: "yjs-sv",
+      type: "yjs_sv",
       payload: encodeYjsHttpPayload(Y.encodeStateVector(asking), 1),
     };
 
@@ -76,7 +76,7 @@ describe("DocsCollabHttpSync relay refresh", () => {
     const sync = new DocsCollabHttpSync({
       now: () => now,
       peers: () => [
-        { id: "peer-b", name: "Bea", caps: ["relay-jit", "yjs-http"], connected: false },
+        { id: "peer-b", name: "Bea", caps: ["relay_jit", "yjs_http"], connected: false },
       ],
       webrtcUnavailable: () => true,
       send: () => {},
@@ -123,7 +123,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     const doc = new Y.Doc();
     const sync = new DocsCollabHttpSync({
       now: () => Date.now(),
-      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }],
+      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs_http"], connected: false }],
       webrtcUnavailable: () => false,
       send: (to, type) => {
         sent.push({ to, type });
@@ -155,7 +155,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     const doc = new Y.Doc();
     const sync = new DocsCollabHttpSync({
       now: () => Date.now(),
-      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }],
+      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs_http"], connected: false }],
       webrtcUnavailable: () => true,
       send: () => {},
       sendStateVectorOnChannel: () => {},
@@ -205,7 +205,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
         {
           id: "peer-b",
           name: "Bea",
-          caps: ["yjs-http", "relay-jit"],
+          caps: ["yjs_http", "relay_jit"],
           connected: false,
         },
       ],
@@ -234,7 +234,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     const sync = new DocsCollabHttpSync({
       now: () => Date.now(),
       peers: () => [
-        { id: "peer-b", name: "Bea", caps: ["yjs-http", "relay-jit"], connected: true },
+        { id: "peer-b", name: "Bea", caps: ["yjs_http", "relay_jit"], connected: true },
       ],
       webrtcUnavailable: () => false,
       send: (to, type) => {
@@ -261,7 +261,7 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     const sent: Array<{ to: string; type: string }> = [];
     const sync = new DocsCollabHttpSync({
       now: () => Date.now(),
-      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }],
+      peers: () => [{ id: "peer-b", name: "Bea", caps: ["yjs_http"], connected: false }],
       webrtcUnavailable: () => false,
       send: (to, type) => {
         sent.push({ to, type });
