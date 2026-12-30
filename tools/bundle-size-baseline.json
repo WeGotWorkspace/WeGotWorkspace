@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 340400,
-    "brotli": 213700,
-    "reason": "Main measured 338869 gzip (2026-12-28); Mail (#401) adds ~1.4 KiB of shared chunks to this route (CI measured 340135 on integration/401-mail before main's +254 B). Set on the merge of main into #3060, 2026-12-28."
+    "gzip": 345272,
+    "brotli": 218039,
+    "reason": "Calendar list view windowing (#3273): the list now renders through the shared WorkspaceList (windowing, row measuring, reorder animation) and the list keymap, which this route did not load before. Raised by the local delta of the branch over main measured in one container on 2026-12-29 (gzip 341264 -> 346136, +4872; brotli 214592 -> 218931, +4339) on top of the previous baseline 340400 / 213700; local builds read calendar higher than CI, so absolute local numbers are not used."
   },
   "route:contacts": {
     "gzip": 122220,

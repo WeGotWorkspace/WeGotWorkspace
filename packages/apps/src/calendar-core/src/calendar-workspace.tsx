@@ -25,7 +25,7 @@ import { CalendarWorkspaceHeader } from "@/calendar-core/src/calendar-workspace-
 import { CalendarWorkspaceSidebar } from "@/calendar-core/src/calendar-workspace-sidebar";
 import { CalendarSearchResultsList } from "@/calendar-core/src/calendar-search-results";
 import {
-  calendarListRows,
+  useCalendarListRows,
   useCalendarListSelection,
 } from "@/calendar-core/src/use-calendar-list-selection";
 import { useCalendarListDetail } from "@/calendar-core/src/use-calendar-list-detail";
@@ -293,13 +293,6 @@ export function CalendarWorkspace({
   const icsFileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  useWorkspaceListKeyboardShortcuts({
-    searchInputRef,
-    selectedCount: 0,
-    onRequestDeleteSelection: () => {},
-    onUndoQueuedAction: undoLatest,
-    listNavigationEnabled: false,
-  });
   const [eventPreview, setEventPreview] = useState<{
     model: CalendarEventPreviewModel;
     origin?: CalendarEventSelectionOrigin;
@@ -712,13 +705,10 @@ export function CalendarWorkspace({
     [dateRange, listEvents, listLayout, surfaceDisplay.timezone, visibleCalendarIds],
   );
   const activeEventKey = liveEventPreview ? eventPreviewOccurrenceKey(liveEventPreview) : undefined;
-  const listRows = useMemo(
-    () => calendarListRows(periodDays, searching ? searchResults : null),
-    [periodDays, searchResults, searching],
-  );
+  const listRows = useCalendarListRows(periodDays, searching ? searchResults : null);
   const listSelection = useCalendarListSelection({
     L,
-    rows: listRows,
+    rows: listRows.rows,
     resetKey: `${presentation}|${view}|${anchor}|${searching ? searchQuery : ""}`,
     activeKey: activeEventKey ?? "",
     calendars,
@@ -729,6 +719,13 @@ export function CalendarWorkspace({
     moveEvents: (keys, calendarId) => moveCalendarEvents(keys, calendarId, editor),
   });
   const multiSelected = listLayout && listSelection.multiSelected;
+  useWorkspaceListKeyboardShortcuts({
+    searchInputRef,
+    selectedCount: 0,
+    onRequestDeleteSelection: () => {},
+    onUndoQueuedAction: undoLatest,
+    onNavigateList: listLayout ? listSelection.navigateListByKeyboard : undefined,
+  });
 
   const sidebarEl = (
     <CalendarWorkspaceSidebar
@@ -851,6 +848,7 @@ export function CalendarWorkspace({
       labels={L}
       locale={locale}
       selection={listSelection.selection}
+      onPaintedKeysChange={listRows.onPaintedKeysChange}
     />
   ) : (
     <CalendarEventList
