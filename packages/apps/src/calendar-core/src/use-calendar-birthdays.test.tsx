@@ -125,6 +125,34 @@ describe("useCalendarBirthdays", () => {
     );
   });
 
+  it("picks up a renamed address book for the same birthdays", () => {
+    const contacts = contactsOf(cards);
+    const { result } = renderHook(() =>
+      useCalendarBirthdays({
+        contacts,
+        hidden: false,
+        range,
+        online: true,
+        contactsCacheComplete: true,
+      }),
+    );
+    const bookOf = (name: string) =>
+      result.current.markers.find((marker) => marker.occurrence.birthday.name === name)!.occurrence
+        .birthday.addressBookName;
+    expect(bookOf("Mia")).toBe("Personal");
+    act(() =>
+      contacts.set({
+        cards,
+        addressBooks: [
+          { id: "default", name: "Family" },
+          ...addressBooks.slice(1),
+        ] as unknown as AddressBook[],
+        cacheComplete: true,
+      }),
+    );
+    expect(bookOf("Mia")).toBe("Family");
+  });
+
   it("paints nothing while hidden", () => {
     expect(names({ hidden: true })).toEqual([]);
   });

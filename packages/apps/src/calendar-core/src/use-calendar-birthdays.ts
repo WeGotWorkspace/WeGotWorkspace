@@ -55,7 +55,9 @@ export function sameBirthdayOverlay(a: BirthdayOverlayModel, b: BirthdayOverlayM
     return (
       marker.key === other.key &&
       marker.title === other.title &&
-      marker.event.overlayLabel === other.event.overlayLabel
+      marker.event.overlayLabel === other.event.overlayLabel &&
+      marker.occurrence.birthday.addressBookName === other.occurrence.birthday.addressBookName &&
+      marker.occurrence.birthday.addressBookId === other.occurrence.birthday.addressBookId
     );
   });
 }
