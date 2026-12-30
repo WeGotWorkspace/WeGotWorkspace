@@ -37,6 +37,15 @@ def chain(vals):
     return " → ".join(k(v) for v in vals)
 
 
+def group_dups(T, app, phase):
+    """Repeats of the same request group (endpoint + JMAP methods) in one load, push stream excluded.
+    Method + URL alone would count every JMAP call as a repeat of `POST /jmap`."""
+    groups = g(T, app, phase, "requests", "groups")
+    if groups is None:
+        return None
+    return sum(n - 1 for k, n in groups if n > 1 and not k.startswith("GET /jmap/events"))
+
+
 def open_avg(R, app, steps):
     vals = [g(R, app, "steps", s, "rendered") for s in steps]
     vals = [v for v in vals if v is not None]
@@ -66,8 +75,8 @@ for label, a, *_ in APPS:
     print(f"| {label} | " + " | ".join(chain([g(T, a, *p) for T, _ in RUNS]) for p in
           [("cold", "readyMs"), ("warm", "readyMs"), ("cold", "tbt"), ("warm", "tbt"), ("idle", "tbt")]) + " |")
 
-print("\n**API requests per load** (timing pass; duplicates = same method and URL again in the same load)\n")
-print("| App | Cold | Warm | Duplicates cold | Duplicates warm | Idle / min |")
+print("\n**API requests per load** (timing pass; repeats = the same request group, endpoint plus JMAP methods, again in the same load, push stream excluded)\n")
+print("| App | Cold | Warm | Repeats cold | Repeats warm | Idle / min |")
 print("|---|---|---|---|---|---|")
 for label, a, *_ in APPS:
     idle = []
@@ -75,5 +84,6 @@ for label, a, *_ in APPS:
         n, m = g(T, a, "idle", "requests", "api"), g(T, a, "idle", "minutes")
         idle.append(None if n is None or not m else round(n / m))
     print(f"| {label} | " + " | ".join(chain([g(T, a, *p) for T, _ in RUNS]) for p in
-          [("cold", "requests", "api"), ("warm", "requests", "api"),
-           ("cold", "requests", "duplicateCount"), ("warm", "requests", "duplicateCount")]) + f" | {chain(idle)} |")
+          [("cold", "requests", "api"), ("warm", "requests", "api")]) + " | "
+          + chain([group_dups(T, a, "cold") for T, _ in RUNS]) + " | " + chain([group_dups(T, a, "warm") for T, _ in RUNS])
+          + f" | {chain(idle)} |")
