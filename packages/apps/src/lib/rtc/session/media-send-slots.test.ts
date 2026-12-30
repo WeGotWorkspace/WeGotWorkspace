@@ -12,12 +12,13 @@ import {
 
 type Kind = "audio" | "video";
 
-function track(kind: Kind): MediaStreamTrack {
-  return { kind } as MediaStreamTrack;
+function track(kind: Kind, readyState: MediaStreamTrackState = "live"): MediaStreamTrack {
+  return { kind, readyState } as MediaStreamTrack;
 }
 
 function stream(...tracks: MediaStreamTrack[]): MediaStream {
   return {
+    getTracks: () => tracks,
     getAudioTracks: () => tracks.filter((t) => t.kind === "audio"),
     getVideoTracks: () => tracks.filter((t) => t.kind === "video"),
   } as unknown as MediaStream;

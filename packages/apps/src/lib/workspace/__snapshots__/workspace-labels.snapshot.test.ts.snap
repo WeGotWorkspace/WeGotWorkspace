@@ -2009,6 +2009,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   ],
   "attachmentsMore": "More for all attachments",
   "bcc": "Bcc",
+  "bodyNeedsConnection": "Only the start of this message is on this device. The rest loads when you're back online.",
   "cc": "Cc",
   "compose": "New email",
   "composeAddRecipient": "Add recipient",
@@ -2230,7 +2231,8 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "quoteSubject": "Subject",
   "quoteTo": "To",
   "refreshList": "Check for new mail",
-  "remoteImagesBlocked": "Images from the web are hidden to protect your privacy.",
+  "remoteImagesBlocked": "Images are hidden",
+  "remoteImagesOptions": "More ways to load images",
   "reply": "Reply",
   "replyAll": "Reply all",
   "saveAllToDrive": "Save all to Drive",
@@ -2969,6 +2971,12 @@ exports[`workspace label snapshot > resolved labels match the snapshot: meet 1`]
   "youLabel": "You",
   "youWereLetIn": "You were let in.",
   "yourNameLabel": "Your name",
+}
+`;
+
+exports[`workspace label snapshot > resolved labels match the snapshot: meetSharePause 1`] = `
+{
+  "why": "Phones, iPhone in particular, stop or slow down screen sharing in the background. It continues when you come back to the call.",
 }
 `;
 

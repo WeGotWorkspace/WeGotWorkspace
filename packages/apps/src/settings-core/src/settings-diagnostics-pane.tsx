@@ -3,7 +3,6 @@ import { Button } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { wgwBuildVersion } from "@/lib/diagnostics/build-version";
 import {
-  ERROR_DIAGNOSTICS_LIMIT,
   readErrorDiagnostics,
   type ErrorDiagnosticEntry,
 } from "@/lib/diagnostics/error-diagnostics-store";
@@ -14,21 +13,8 @@ import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { copyShareText } from "@/share-ui/share-path-utils";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Textarea } from "@/ui/textarea";
+import { settingsDiagnosticsLabels } from "@/settings-core/src/settings-diagnostics-labels";
 import "./settings-diagnostics-pane.css";
-
-export const settingsDiagnosticsLabels = {
-  panel: "Diagnostics",
-  panelDescription: `When something goes wrong in this browser, the last ${ERROR_DIAGNOSTICS_LIMIT} errors are kept on this device. Nothing is sent anywhere. Copy them into your bug report, together with how live updates are doing. Signing out clears them.`,
-  row: "Recent errors",
-  copy: "Copy diagnostics",
-  copied: "Diagnostics copied",
-  checking: "Checking this device…",
-  empty: "No errors recorded on this device.",
-  unreadable: "Could not read the errors kept on this device.",
-  previewLabel: "Diagnostics text",
-  copyBlocked:
-    "This browser blocked copying. The text below is selected: press Ctrl+C (⌘C on a Mac) to copy it.",
-} as const;
 
 type Props = {
   load?: () => Promise<ErrorDiagnosticEntry[]>;

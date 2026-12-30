@@ -17,10 +17,11 @@ import {
   useSettingsController,
   type SettingsControllerState,
 } from "@/settings-core/src/use-settings-controller";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDocumentTitle } from "@/lib/document-title";
 import { reachabilityFromSettingsData } from "@/settings-core/src/settings-reachability";
 import { SettingsPanelHost } from "@/settings-core/src/settings-panel-host";
+import { preloadAllSettingsPanels } from "@/settings-core/src/settings-registry";
 import type { SettingsWorkspaceProps } from "@/settings-core/src/settings-workspace-props";
 import { cn } from "@/lib/utils";
 import { AutosaveStatusProvider, AutosaveStatusTag } from "@/ui/autosave-status";
@@ -49,6 +50,11 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps) {
   });
 
   useDocumentTitle(controller.currentSection.label);
+  // The panes load lazily (#3272): once this page shows, load the rest, so going from one
+  // section to the next does not wait for its code.
+  useEffect(() => {
+    preloadAllSettingsPanels();
+  }, []);
 
   // Panes autosave, as in the Settings dialog: the page title row shows the same Saving / Saved tag.
   return (

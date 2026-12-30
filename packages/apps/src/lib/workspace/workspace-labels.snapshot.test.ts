@@ -19,6 +19,7 @@ import { docsPageSetupLabels } from "@/lib/docs-page-setup-labels";
 import { workspaceDestructiveDialogLabels } from "@/lib/workspace/destructive-dialog";
 import { defaultMailLabels } from "@/mail-core/src/mail-labels";
 import { meetLabels } from "@/meet-core/src/meet-labels";
+import { meetSharePauseLabels } from "@/meet-core/src/meet-share-pause-labels";
 import { defaultNotesLabels } from "@/notes-core/src/notes-labels";
 import { MCP_SCOPE_CATALOG } from "@/settings-core/src/mcp-scope-labels";
 import {
@@ -78,6 +79,7 @@ const BAGS: Record<string, unknown> = {
   mail: defaultMailLabels,
   mcpScopes: MCP_SCOPE_CATALOG,
   meet: meetLabels,
+  meetSharePause: meetSharePauseLabels,
   notes: defaultNotesLabels,
   ownerScope: defaultOwnerScopeLabels,
   share: { ...shareLabels, noPeopleOrTeamsFoundCopy, noTeamYetCopy },
