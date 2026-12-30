@@ -123,18 +123,6 @@ export async function driveJmapSession(): Promise<DriveJmapSession> {
   return pendingSession.promise;
 }
 
-/**
- * The Drive JMAP client when this page has already fetched its Session, or is fetching it,
- * so another capability on the same server (FileShare) sends its request without a Session
- * round trip of its own. Null when Drive has not connected yet: the caller makes its own client.
- */
-export function connectingDriveJmapClient(): Promise<JmapClient> | null {
-  const owner = wgwSessionOwner();
-  if (cachedSession && cachedSessionOwner === owner) return Promise.resolve(cachedSession.client);
-  if (pendingSession?.owner === owner) return pendingSession.promise.then(({ client }) => client);
-  return null;
-}
-
 async function connectDriveJmapSession(owner: string): Promise<DriveJmapSession> {
   const client = createDriveJmapClient();
   const session = await client.connect();
