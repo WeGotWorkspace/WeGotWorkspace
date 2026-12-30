@@ -248,12 +248,17 @@ describe("drive-shares client over JMAP", () => {
     const requests = serve({
       "FileSharePath/get": (args) => [
         "FileSharePath/get",
-        { list: [{ id: (args.ids as string[])[0], path: "/users/demo.user/report.md" }] },
+        {
+          list: [
+            { id: (args.ids as string[])[0], path: "/users/demo.user/report.md", myRights: RIGHTS },
+          ],
+        },
       ],
     });
 
     await expect(fetchDriveShareAtPath("users/demo.user/report.md/")).resolves.toEqual({
       path: "/users/demo.user/report.md",
+      myRights: RIGHTS,
     });
     expect(calls(requests)).toEqual([
       ["FileSharePath/get", { accountId: ACCOUNT, ids: ["/users/demo.user/report.md"] }],
@@ -264,7 +269,11 @@ describe("drive-shares client over JMAP", () => {
     const requests = serve({
       "FileSharePath/get": (args) => [
         "FileSharePath/get",
-        { list: [{ id: (args.ids as string[])[0], path: "/users/demo.user/report.md" }] },
+        {
+          list: [
+            { id: (args.ids as string[])[0], path: "/users/demo.user/report.md", myRights: RIGHTS },
+          ],
+        },
       ],
     });
     const drive = new JmapClient({
@@ -281,6 +290,7 @@ describe("drive-shares client over JMAP", () => {
 
     await expect(fetchDriveShareAtPath("/users/demo.user/report.md")).resolves.toEqual({
       path: "/users/demo.user/report.md",
+      myRights: RIGHTS,
     });
     expect(wgwFetch.mock.calls.map(([path]) => path)).toEqual(["/jmap"]);
     expect(requests).toHaveLength(1);
@@ -290,12 +300,29 @@ describe("drive-shares client over JMAP", () => {
     serve({
       "FileSharePath/get": (args) => [
         "FileSharePath/get",
-        { list: [{ id: (args.ids as string[])[0], path: "/users/demo.user/report.md" }] },
+        {
+          list: [
+            { id: (args.ids as string[])[0], path: "/users/demo.user/report.md", myRights: RIGHTS },
+          ],
+        },
       ],
     });
 
     await fetchDriveShareAtPath("/users/demo.user/report.md");
     expect(wgwFetch.mock.calls.map(([path]) => path)).toEqual(["/jmap/session", "/jmap"]);
+  });
+
+  it("at-path answers 403 for a view without rights", async () => {
+    serve({
+      "FileSharePath/get": (args) => [
+        "FileSharePath/get",
+        { list: [{ id: (args.ids as string[])[0], path: "/users/alice/secret.md" }] },
+      ],
+    });
+
+    await expect(fetchDriveShareAtPath("/users/alice/secret.md")).rejects.toMatchObject({
+      status: 403,
+    });
   });
 
   it("at-path answers 403 for a path the caller may not share", async () => {

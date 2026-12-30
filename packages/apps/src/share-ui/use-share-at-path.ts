@@ -12,7 +12,7 @@ type UseShareAtPathArgs = {
 
 /**
  * The last answer, with the path it is for: another file's rights never stand in for this one.
- * `final` marks a refusal (403/404) that a retry would only repeat.
+ * `final` marks a refusal (see {@link isFinalShareRefusal}) that a retry would only repeat.
  */
 type Answer = {
   path: string;
@@ -26,9 +26,15 @@ export function shareReadRetryMs(failures: number): number {
   return Math.min(30_000, 1_000 * 2 ** Math.max(0, Math.min(failures - 1, 5)));
 }
 
-function isFinalRefusal(cause: unknown): boolean {
+/**
+ * The server's answer, not a failure to reach it: a 4xx other than a timeout or a rate
+ * limit. A network error (no status) and a 5xx are worth another try.
+ */
+export function isFinalShareRefusal(cause: unknown): boolean {
   const status = (cause as { status?: unknown } | null)?.status;
-  return status === 403 || status === 404;
+  return (
+    typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429
+  );
 }
 
 /**
@@ -76,15 +82,18 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
       return result;
     } catch (cause) {
       if (fresh()) {
-        // Not `applied()`: a failure must not make an older read still in flight look stale.
         const message = cause instanceof Error ? cause.message : "Failed to load share data";
         failuresRef.current += 1;
-        // A failed re-read keeps the answer already shown for this path.
+        const final = isFinalShareRefusal(cause);
+        // A refusal is an answer: an older read still in flight must not overturn it. Any other
+        // failure is not, so an older success may still land.
+        if (final) applied();
+        // A failed re-read keeps the answer already shown for this path; a refusal replaces it.
         setAnswer((shown) => ({
           path: requestPath,
-          data: shown?.path === requestPath ? shown.data : null,
+          data: !final && shown?.path === requestPath ? shown.data : null,
           error: message,
-          final: isFinalRefusal(cause),
+          final,
         }));
       }
       return null;
@@ -131,6 +140,8 @@ export function useShareAtPath({ path, operations, enabled = true }: UseShareAtP
     data: shown?.data ?? null,
     loading: active && (shown === null || reading),
     error: shown?.error ?? null,
+    /** The server refused this path (no rights to view it): nothing to retry or fall back on. */
+    refused: shown?.final === true,
     refetch,
   };
 }

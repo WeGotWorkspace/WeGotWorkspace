@@ -3,7 +3,7 @@ import type { DriveRights } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
-import { recallShareRights, rememberShareRights } from "./share-rights-memory";
+import { forgetShareRights, recallShareRights, rememberShareRights } from "./share-rights-memory";
 import { useShareAtPath } from "@/share-ui/use-share-at-path";
 
 export type UseDriveShareMyRightsArgs = {
@@ -31,6 +31,10 @@ export type UseDriveShareMyRightsResult = {
   mayManageStructure: boolean | undefined;
   /** True while enabled and no rights for this path are known yet (a failed read counts). */
   loading: boolean;
+  /** The server answered that the caller has no rights on this path (it stays locked). */
+  refused: boolean;
+  /** Ask the server again (a "Try again" button). */
+  refetch: () => void;
 };
 
 const OWNER_RIGHTS: DriveRights = {
@@ -70,7 +74,13 @@ export function useDriveShareMyRights({
   const owned = wanted ? ownHomeRights(path, username) : null;
   const canFetch = wanted && owned === null;
 
-  const { data, loading, error } = useShareAtPath({
+  const {
+    data,
+    loading,
+    error,
+    refused: readRefused,
+    refetch,
+  } = useShareAtPath({
     path,
     operations: operations!,
     enabled: canFetch,
@@ -78,12 +88,20 @@ export function useDriveShareMyRights({
   const { online } = useConnectivity();
   const memoryUser = username?.trim() ?? "";
 
-  // Keep each answer, so the file opens with these rights offline or while a read fails.
-  useEffect(() => {
-    if (canFetch && data && memoryUser) void rememberShareRights(memoryUser, path, data.myRights);
-  }, [canFetch, data, memoryUser, path]);
+  // The server's answer always wins over memory: rights, or a refusal (no rights here).
+  const refused = canFetch && readRefused;
 
-  const wantsRecall = canFetch && !data && memoryUser !== "" && (!online || error !== null);
+  // Keep each answer, so the file opens with these rights offline or while a read fails; a
+  // refusal drops what was kept.
+  useEffect(() => {
+    if (!canFetch || !memoryUser) return;
+    if (data) void rememberShareRights(memoryUser, path, data.myRights);
+    else if (refused) void forgetShareRights(memoryUser, path);
+  }, [canFetch, data, memoryUser, path, refused]);
+
+  // Memory answers only while the server cannot: offline, or a read that failed to reach it.
+  const wantsRecall =
+    canFetch && !data && !refused && memoryUser !== "" && (!online || error !== null);
   const [recalled, setRecalled] = useState<{ path: string; rights: DriveRights | null } | null>(
     null,
   );
@@ -120,5 +138,12 @@ export function useDriveShareMyRights({
   }, [canFetch, loading, myRights]);
 
   // Until rights for this path are known, a failed read included, the caller stays locked.
-  return { myRights, mayShare, mayManageStructure, loading: wanted && myRights === null };
+  return {
+    myRights,
+    mayShare,
+    mayManageStructure,
+    loading: wanted && myRights === null,
+    refused,
+    refetch,
+  };
 }

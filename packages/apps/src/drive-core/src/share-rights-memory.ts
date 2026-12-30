@@ -18,6 +18,9 @@ const RIGHT_KEYS = [
   "mayShare",
 ] as const;
 
+/** Kept after the server refused the path: neither memory nor the Drive tree may answer. */
+const NO_RIGHTS = "none";
+
 function metaKey(path: string): string {
   return `share-rights:${normalizeApiVirtualPath(path)}`;
 }
@@ -42,9 +45,18 @@ export async function rememberShareRights(
   }
 }
 
+/** The server refused `path`: drop what was kept, and keep the Drive tree from answering. */
+export async function forgetShareRights(username: string, path: string): Promise<void> {
+  try {
+    await writeMeta(username, metaKey(path), NO_RIGHTS, "drive");
+  } catch {
+    // Nothing was kept on a device that stores nothing.
+  }
+}
+
 /**
  * The remembered answer for `path`, else the rights the Drive tree last synced for it,
- * else null.
+ * else null. Null after {@link forgetShareRights}, until a new answer is kept.
  */
 export async function recallShareRights(
   username: string,
@@ -52,6 +64,7 @@ export async function recallShareRights(
 ): Promise<DriveRights | null> {
   try {
     const raw = await readMeta(username, metaKey(path), "drive");
+    if (raw === NO_RIGHTS) return null;
     const remembered = raw ? asRights(JSON.parse(raw)) : null;
     if (remembered) return remembered;
   } catch {

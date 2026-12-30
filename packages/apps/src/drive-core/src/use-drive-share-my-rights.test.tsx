@@ -21,6 +21,9 @@ vi.mock("./share-rights-memory", () => ({
   recallShareRights: vi.fn(async (user: string, path: string) => {
     return env.remembered.get(`${user}:${path}`) ?? null;
   }),
+  forgetShareRights: vi.fn(async (user: string, path: string) => {
+    env.remembered.delete(`${user}:${path}`);
+  }),
 }));
 // A push ring, as the FileShare subscription would deliver it.
 vi.mock("@/lib/live/use-live-pull", () => ({
@@ -293,6 +296,73 @@ describe("useDriveShareMyRights", () => {
       });
       expect(locks.every((locked) => !locked)).toBe(true);
       expect(getAtPath).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the server's answer wins over memory", () => {
+    const PATH = "/users/bob/sheets/budget.ycsv";
+    const status = (code: number) => Object.assign(new Error(`failed (${code})`), { status: code });
+
+    /** Opened offline on remembered edit rights, then the connection comes back. */
+    async function openOfflineThenReconnect(onlineRead: () => Promise<unknown>) {
+      env.remembered.set(`demo.user:${PATH}`, editRights);
+      env.online = false;
+      const getAtPath = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockImplementation(onlineRead);
+      const operations = { getAtPath } as unknown as DriveShareOperations;
+      const locks: boolean[] = [];
+      const view = renderHook(() => {
+        const rights = useDriveShareMyRights({ path: PATH, operations, username: "demo.user" });
+        locks.push(sheetsLocked(rights));
+        return rights;
+      });
+      await waitFor(() => expect(view.result.current.myRights).toEqual(editRights));
+      expect(locks.at(-1)).toBe(false);
+
+      env.online = true;
+      view.rerender();
+      await waitFor(() => expect(getAtPath).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      return { ...view, locks, getAtPath };
+    }
+
+    it("a refusal (no rights for the path) locks and forgets the kept rights", async () => {
+      const { result, locks } = await openOfflineThenReconnect(() => Promise.reject(status(403)));
+      expect(result.current.refused).toBe(true);
+      expect(result.current.myRights).toBeNull();
+      expect(locks.at(-1)).toBe(true);
+      expect(env.remembered.has(`demo.user:${PATH}`)).toBe(false);
+    });
+
+    it("not found locks too", async () => {
+      const { result, locks } = await openOfflineThenReconnect(() => Promise.reject(status(404)));
+      expect(result.current.refused).toBe(true);
+      expect(locks.at(-1)).toBe(true);
+    });
+
+    it("a network error keeps the kept rights", async () => {
+      const { result } = await openOfflineThenReconnect(() =>
+        Promise.reject(new TypeError("Failed to fetch")),
+      );
+      expect(result.current.refused).toBe(false);
+      expect(result.current.myRights).toEqual(editRights);
+    });
+
+    it("a server error keeps the kept rights", async () => {
+      const { result } = await openOfflineThenReconnect(() => Promise.reject(status(503)));
+      expect(result.current.myRights).toEqual(editRights);
+    });
+
+    it("an answer replaces the kept rights", async () => {
+      const { result } = await openOfflineThenReconnect(async () => ({
+        ...mockDriveShareAtPath,
+        path: PATH,
+        myRights: viewRights,
+      }));
+      await waitFor(() => expect(result.current.myRights).toEqual(viewRights));
+      expect(env.remembered.get(`demo.user:${PATH}`)).toEqual(viewRights);
     });
   });
 });

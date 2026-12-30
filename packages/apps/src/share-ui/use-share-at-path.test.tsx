@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { mockDriveShareAtPath } from "@/lib/api/mock/drive-share-fixtures";
-import { shareReadRetryMs, useShareAtPath } from "./use-share-at-path";
+import { isFinalShareRefusal, shareReadRetryMs, useShareAtPath } from "./use-share-at-path";
 
 const connectivity = vi.hoisted(() => ({ online: true }));
 vi.mock("@/hooks/use-connectivity", () => ({
@@ -181,6 +181,54 @@ describe("useShareAtPath", () => {
       rerender();
       await waitFor(() => expect(result.current.data?.myRights.mayEditContent).toBe(false));
       expect(getAtPath).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("a refusal", () => {
+    const status = (code: number) => Object.assign(new Error(`failed (${code})`), { status: code });
+
+    it("is a 4xx answer; a network error, a timeout, a rate limit and a 5xx are not", () => {
+      expect([400, 403, 404, 410].map((code) => isFinalShareRefusal(status(code)))).toEqual([
+        true,
+        true,
+        true,
+        true,
+      ]);
+      expect([408, 429, 500, 503].map((code) => isFinalShareRefusal(status(code)))).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(isFinalShareRefusal(new TypeError("Failed to fetch"))).toBe(false);
+    });
+
+    it("replaces the answer shown, and an older read still in flight cannot bring it back", async () => {
+      const resolvers: ((value: DriveShareAtPath) => void)[] = [];
+      const getAtPath = vi
+        .fn()
+        .mockResolvedValueOnce(answerFor(true))
+        .mockImplementationOnce(
+          () =>
+            new Promise<DriveShareAtPath>((resolve) => {
+              resolvers.push(resolve);
+            }),
+        )
+        .mockRejectedValueOnce(status(403));
+      const operations = { getAtPath } as unknown as DriveShareOperations;
+      const { result } = renderHook(() => useShareAtPath({ path: PATH, operations }));
+      await waitFor(() => expect(result.current.data).not.toBeNull());
+
+      void result.current.refetch();
+      await act(async () => {
+        await result.current.refetch();
+      });
+      expect(result.current.data).toBeNull();
+      expect(result.current.refused).toBe(true);
+
+      await act(async () => resolvers[0]!(answerFor(true)));
+      expect(result.current.data).toBeNull();
+      expect(result.current.refused).toBe(true);
     });
   });
 });

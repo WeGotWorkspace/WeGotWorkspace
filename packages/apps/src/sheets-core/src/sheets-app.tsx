@@ -8,7 +8,7 @@ import { createWgwDriveShareOperations } from "@/lib/api/wgw/drive-shares";
 import { createMockDriveShareOperations } from "@/lib/api/mock/drive-share-mock";
 import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { useDriveShareDialog } from "@/drive-core/src/use-drive-share-dialog";
-import { useDriveShareMyRights } from "@/drive-core/src/use-drive-share-my-rights";
+import { ownHomeRights, useDriveShareMyRights } from "@/drive-core/src/use-drive-share-my-rights";
 import { ShareDialog } from "@/share-ui/share-dialog";
 import {
   isAccessTokenExpired,
@@ -40,6 +40,7 @@ import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsCollabWorkspace } from "@/sheets-core/src/sheets-collab-workspace";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { useSheetsImport } from "@/sheets-core/src/interop/use-sheets-import";
+import { useSheetsAccessEnded } from "@/sheets-core/src/use-sheets-access-ended";
 import "@/sheets-core/src/sheets-workspace.css";
 
 const ROUTE = "/sheets" as const;
@@ -76,6 +77,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     document: routeDocument,
     followPath,
     retry: retryRouteDocument,
+    relocate: relocateRouteDocument,
   } = useDocsRouteDocument({
     search: routeSearch,
     canResolve: wgwLiveApiEnabled() && !isGuestSession,
@@ -124,12 +126,25 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     mayShare,
     myRights,
     loading: rightsLoading,
+    refused: rightsRefused,
+    refetch: refetchRights,
   } = useDriveShareMyRights({
     path: filePath ?? "",
     operations: shareOperations,
     enabled: Boolean(filePath?.trim() && !isGuestSession),
     username: session.user.username,
   });
+  const access = useSheetsAccessEnded({
+    filePath,
+    refused: rightsRefused,
+    ownFile: Boolean(filePath && ownHomeRights(filePath, session.user.username)),
+  });
+  const { end: endAccess } = access;
+  const retryAfterAccessEnded = useCallback(() => {
+    access.reset();
+    refetchRights();
+    retryRouteDocument();
+  }, [access, refetchRights, retryRouteDocument]);
 
   const createSpreadsheet = useCallback(
     (apiPath: string, text: string = NEW_SPREADSHEET_TEXT) => {
@@ -182,13 +197,21 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
         ? {
             ...buildDocsEditorUrls(filePath, fileNodeId),
             authToken,
-            onPersistForbidden: () =>
+            onPersistForbidden: () => {
               showError(routeLabels.accessLostTitle, {
                 description: routeLabels.accessLostMessage,
-              }),
+              });
+              endAccess(filePath);
+            },
+            // A 404 on load or save: moved elsewhere (follow it, as Docs), else gone or no access.
+            onDocumentGone: async () => {
+              const moved = await relocateRouteDocument().catch(() => false);
+              if (!moved) endAccess(filePath);
+              return moved;
+            },
           }
         : undefined,
-    [authToken, fileNodeId, filePath, showError],
+    [authToken, endAccess, fileNodeId, filePath, relocateRouteDocument, showError],
   );
   const wire = useMemo(() => createWgwDocsCollabWire(), []);
   const engine = useMemo(engineFromLocation, []);
@@ -206,6 +229,14 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
           <DocsRouteStatus
             document={routeDocument}
             onRetry={retryRouteDocument}
+            route={ROUTE}
+            labels={routeLabels}
+          />
+        ) : access.ended ? (
+          // In place of the grid: what was typed after access ended is not kept on screen.
+          <DocsRouteStatus
+            document={{ status: "not-found", nodeId: fileNodeId ?? "", offline: false }}
+            onRetry={retryAfterAccessEnded}
             route={ROUTE}
             labels={routeLabels}
           />

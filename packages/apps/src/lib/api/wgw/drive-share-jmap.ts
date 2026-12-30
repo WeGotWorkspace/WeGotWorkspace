@@ -242,8 +242,10 @@ export async function fetchDriveShareAtPath(
     opts?.signal,
   );
   const view = (got as { list: (DriveShareAtPath & { id: string })[] }).list[0];
-  // The route answered 403 for a path the caller may not view or share.
-  if (!view) throw refusal("FileSharePath/get", "forbidden", "Cannot share this path.");
+  // The route answered 403 for a path the caller may not view or share; a view without
+  // rights says the same.
+  if (!view || typeof view.myRights !== "object" || view.myRights === null)
+    throw refusal("FileSharePath/get", "forbidden", "Cannot share this path.");
   const { id: _id, ...atPath } = view;
   return atPath;
 }
