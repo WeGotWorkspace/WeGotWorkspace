@@ -59,58 +59,61 @@ abstract class FederationSetMethod extends AdminDirectoryMethod
 
     protected function handleAsAdmin(string $username, array $args): array
     {
-        $oldState = $this->states->handOut($this->type, $this->type->records());
-        $this->guardIfInState($args, $oldState);
+        $before = $this->states->handOut($this->type, $this->type->records());
+        $this->guardIfInState($args, $before);
         [$create, $update, $destroy] = $this->setOperations($args);
-        foreach ($destroy as $id) {
-            if (! is_string($id) || $id === '') {
-                throw new JmapMethodException('invalidArguments', 'destroy is a list of ids.');
-            }
+        // Every destroy id is checked before anything is written.
+        if (array_filter($destroy, static fn (mixed $id): bool => ! is_string($id) || $id === '') !== []) {
+            throw new JmapMethodException('invalidArguments', 'destroy is a list of ids.');
         }
 
-        $created = [];
-        $notCreated = [];
+        /** @var array{created: array<string, mixed>, updated: array<string, mixed>, destroyed: array<string, mixed>} $done */
+        $done = ['created' => [], 'updated' => [], 'destroyed' => []];
+        /** @var array{created: array<string, mixed>, updated: array<string, mixed>, destroyed: array<string, mixed>} $refused */
+        $refused = $done;
         foreach ($create as $creationId => $object) {
-            try {
-                $created[(string) $creationId] = $this->create($username, self::object($object));
-            } catch (ApiHttpException $e) {
-                $notCreated[(string) $creationId] = FederationSetErrors::from($e);
-            }
+            $this->attempt($done, $refused, 'created', (string) $creationId,
+                fn (): array => $this->create($username, self::object($object)));
         }
-
-        $updated = [];
-        $notUpdated = [];
         foreach ($update as $id => $patch) {
-            try {
-                $changed = $this->update($username, (string) $id, self::object($patch));
-                $updated[(string) $id] = $changed === [] ? null : $changed;
-            } catch (ApiHttpException $e) {
-                $notUpdated[(string) $id] = FederationSetErrors::from($e);
-            }
+            $this->attempt($done, $refused, 'updated', (string) $id,
+                fn (): ?array => $this->update($username, (string) $id, self::object($patch)) ?: null);
         }
-
-        $destroyed = [];
-        $notDestroyed = [];
         foreach ($destroy as $id) {
-            try {
+            $this->attempt($done, $refused, 'destroyed', $id, function () use ($username, $id): bool {
                 $this->destroy($username, $id);
-                $destroyed[] = $id;
-            } catch (ApiHttpException $e) {
-                $notDestroyed[$id] = FederationSetErrors::from($e);
-            }
+
+                return true;
+            });
         }
 
         return [
             'accountId' => $username,
-            'oldState' => $oldState,
+            'oldState' => $before,
             'newState' => $this->states->handOut($this->type, $this->type->records()),
-            'created' => (object) $created,
-            'updated' => (object) $updated,
-            'destroyed' => $destroyed,
-            'notCreated' => (object) $notCreated,
-            'notUpdated' => (object) $notUpdated,
-            'notDestroyed' => (object) $notDestroyed,
+            'created' => (object) $done['created'],
+            'updated' => (object) $done['updated'],
+            'destroyed' => array_map(strval(...), array_keys($done['destroyed'])),
+            'notCreated' => (object) $refused['created'],
+            'notUpdated' => (object) $refused['updated'],
+            'notDestroyed' => (object) $refused['destroyed'],
         ];
+    }
+
+    /**
+     * Runs one write: its answer goes into `$done`, a refusal into `$refused` as a SetError.
+     *
+     * @param  array<string, array<string, mixed>>  $done
+     * @param  array<string, array<string, mixed>>  $refused
+     * @param  callable(): mixed  $write
+     */
+    private function attempt(array &$done, array &$refused, string $kind, string $id, callable $write): void
+    {
+        try {
+            $done[$kind][$id] = $write();
+        } catch (ApiHttpException $e) {
+            $refused[$kind][$id] = FederationSetErrors::from($e);
+        }
     }
 
     /**
