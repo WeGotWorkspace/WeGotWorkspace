@@ -161,6 +161,17 @@ describe("media state on the data channel (#2542)", () => {
     expect(seen).toEqual([["peer-2", { mic: true, camera: true }]]);
   });
 
+  it("carries a paused share to the connection it arrived on (#2938)", () => {
+    const { seen } = media(
+      JSON.stringify(
+        meetMediaStateFrame({ mic: true, camera: false, screen: true, screenPaused: true }),
+      ),
+    );
+    expect(seen).toEqual([
+      ["peer-2", { mic: true, camera: false, screen: true, screenPaused: true }],
+    ]);
+  });
+
   it("ignores control text other than media state", () => {
     const controls = [
       buildMeetControlMessage({ kind: "mute", peerId: "self-1" }),

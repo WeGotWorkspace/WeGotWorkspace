@@ -20,12 +20,16 @@ import type { MeetAPIOperations, MeetRtcSettings } from "@/lib/models/meet-types
 import { useMeetInboundMediaHints } from "@/meet-core/src/use-meet-inbound-media-hints";
 import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
 import { useMeetMediaAnnounce } from "@/meet-core/src/use-meet-media-announce";
+import { applyMeetSharePause } from "@/meet-core/src/meet-share-pause";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
 import { keepMeetPeersIfSame, meetStreamSignature } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
-import { useMeetStoppedCamera } from "@/meet-core/src/use-meet-stopped-camera";
+import {
+  applyMeetVideoLimits,
+  useMeetStoppedCamera,
+} from "@/meet-core/src/use-meet-stopped-camera";
 
 export type UseMeetCallSessionArgs = {
   room: MeetRoomState;
@@ -44,6 +48,8 @@ function localMediaState(room: MeetRoomState) {
         // A camera that stopped (#2959) is off for everyone else.
         camera: room.videoOnRef.current && !room.cameraStoppedRef.current,
         screen: room.screenOnRef.current,
+        // A newcomer learns that the share is paused (#2938).
+        ...(room.screenOnRef.current && room.screenPausedRef.current ? { screenPaused: true } : {}),
       }
     : null;
 }
@@ -202,12 +208,10 @@ export function useMeetCallSession({
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
     onCameraStopped: stoppedCamera.onStopped,
-    onVideoLimits: (limits) => {
-      const blocked = limits.maxVideoProfile === "audio";
-      cameraBlockedRef.current = blocked;
-      setCameraSendingDisabled(blocked);
-      if (blocked) room.setVideoOn(false);
-    },
+    onSharePaused: (on) =>
+      applyMeetSharePause(on, room.setScreenPaused, toast, stoppedCamera.announceNow),
+    onVideoLimits: (limits) =>
+      applyMeetVideoLimits(limits, cameraBlockedRef, setCameraSendingDisabled, room.setVideoOn),
   });
   meetRtcRef.current = meetRtc;
   const { lowData, setLowData } = useMeetSendEncoding(meetRtc);

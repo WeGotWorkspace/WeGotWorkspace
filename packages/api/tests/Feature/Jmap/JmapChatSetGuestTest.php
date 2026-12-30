@@ -55,7 +55,7 @@ final class JmapChatSetGuestTest extends WgwDatabaseTestCase
     public function test_a_collaborator_messages_a_team_member_until_they_leave_the_project(): void
     {
         $project = $this->createProject('bob', 't1', 'Launch');
-        $this->as('bob')->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->as('bob')->projects()->addCollaborator((string) $project['id'], ['username' => $this->guest])->assertCreated();
 
         $dm = $this->chatSet('dave', 'ChatChannel/set', ['create' => ['dm' => ['kind' => 'dm', 'principal' => $this->guest]]])['created']['dm'];
         $channelId = (string) $dm['id'];
@@ -75,7 +75,7 @@ final class JmapChatSetGuestTest extends WgwDatabaseTestCase
         ]]]);
         $this->assertSame('notFound', $notMine['notCreated']['m']['type']);
 
-        $this->as('bob')->deleteJson('/api/v1/projects/'.$project['id'].'/collaborators/'.$this->guest)->assertNoContent();
+        $this->as('bob')->projects()->removeCollaborator((string) $project['id'], $this->guest)->assertNoContent();
         $after = $this->chatSet($this->guest, 'ChatMessage/set', ['create' => ['m' => [
             'channelId' => $channelId, 'id' => '01JZ0000000000000000000032', 'body' => 'still there?',
         ]]]);
