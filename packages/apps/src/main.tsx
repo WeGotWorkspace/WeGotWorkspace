@@ -24,18 +24,9 @@ if (
     hostname: location.hostname,
   })
 ) {
-  // Never reloads a page in a call; see sw-update.ts.
+  // Never reloads a page in a call; see sw-update.ts. Also starts the shell fill (#3275).
   void import("@/lib/offline/core/sw-update-register").then(({ registerServiceWorkerUpdates }) =>
     registerServiceWorkerUpdates(),
-  );
-  // Shell first (#3275): once the page has settled, the worker fetches every other
-  // app's code in the background, so each app opens offline later. Loaded on demand,
-  // like the update logic, to keep it out of the entry chunk.
-  void import("@/lib/offline/core/sw-shell-fill-message").then(
-    ({ loadedAssetUrls, startShellFillNudges }) =>
-      startShellFillNudges(navigator.serviceWorker, window, () =>
-        loadedAssetUrls(performance.getEntriesByType("resource"), location.origin),
-      ),
   );
 }
 
