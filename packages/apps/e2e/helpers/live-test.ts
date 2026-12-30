@@ -11,6 +11,8 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base } from "@playwright/test";
+import { takeCreatedTeams } from "./created-teams";
+import { api } from "./live-matrix";
 import { E2E_USERNAME } from "./notes-live";
 
 // Everything else (`expect`, types) comes from Playwright unchanged; the local `test` wins.
@@ -54,17 +56,36 @@ function accountsOverBudget(report: BudgetReport): string[] {
     .map(([account]) => account);
 }
 
+/**
+ * Deletes the Teams the test created through `api()` (see `created-teams.ts`). Best
+ * effort: a Team that is already gone, or an API that refuses, must not fail a test
+ * that passed.
+ */
+async function deleteCreatedTeams(): Promise<void> {
+  for (const slug of takeCreatedTeams()) {
+    try {
+      await api(E2E_USERNAME, "DELETE", `/admin/groups/${slug}`);
+    } catch {
+      // The next run meets one more leftover Team at worst.
+    }
+  }
+}
+
 export const test = base.extend<{ freshApiBudget: void }>({
   freshApiBudget: [
     // Playwright reads the fixture's dependencies from the first argument.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
+      // Teams made before the test (a worker-wide beforeAll) are not this test's to delete.
+      takeCreatedTeams();
       if (!apiIsLocal()) {
         await use();
+        await deleteCreatedTeams();
         return;
       }
       resetApiBudget();
       await use();
+      await deleteCreatedTeams();
       const report = resetApiBudget();
       const over = accountsOverBudget(report);
       if (over.length > 0) {

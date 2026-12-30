@@ -206,11 +206,56 @@ test("forced HTTP fallback syncs two editors (#1095)", async ({ browser }) => {
     );
     const url = docsUrlForFile(apiPath);
     await Promise.all([left.page.goto(url), right.page.goto(url)]);
-    await expect(left.page.locator(".ProseMirror")).toBeVisible();
-    await expect(right.page.locator(".ProseMirror")).toBeVisible();
+    // Both editors hold the seed before anyone types, like every sibling scenario. A
+    // keystroke before the collab session is hydrated is not sent on the mailbox; only the
+    // 30 s state-vector resync repairs it, which is not the path this scenario checks.
+    await waitForLiveDoc(left.page, "HTTP fallback");
+    await waitForLiveDoc(right.page, "HTTP fallback");
     await typeIntoDoc(left.page, token);
-    await expect(right.page.locator(".ProseMirror")).toContainText(token, { timeout: 2_000 });
+    // The mailbox path (300 ms batch, 1 s fast poll) lands well inside this bound. A
+    // delivery that only comes with the 30 s resync is what must not pass.
+    await expect(right.page.locator(".ProseMirror")).toContainText(token, { timeout: 10_000 });
   } finally {
+    await closeSessions(...sessions);
+  }
+});
+
+test("an edit flushed before any HTTP peer is listed reaches the newcomer", async ({ browser }) => {
+  const token = uniqueId("unsent");
+  const apiPath = `/users/admin/e2e-chaos-unsent-${uniqueId()}.md`;
+  const sessions = await openUsers(browser, ["admin", "admin"]);
+  const [left, right] = sessions;
+  let releaseSaves: () => void = () => undefined;
+  const savesHeld = new Promise<void>((resolve) => {
+    releaseSaves = resolve;
+  });
+  try {
+    await uploadMarkdown(apiPath, "# Unsent\n");
+    await Promise.all(
+      sessions.map((session) =>
+        setRtcTestOverrides(session.context, { debug: true, forceRelay: true }),
+      ),
+    );
+    // The save stays stalled, so the server file keeps the seed and the newcomer can only
+    // get the token from the left editor.
+    await left.context.route("**/api/v1/files/collaboration**", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await savesHeld;
+      return route.abort().catch(() => undefined);
+    });
+    const url = docsUrlForFile(apiPath);
+    await left.page.goto(url);
+    await waitForLiveDoc(left.page, "Unsent");
+    await typeIntoDoc(left.page, token);
+    // Past the 300 ms batch: the flush ran with nobody on the HTTP path.
+    await left.page.waitForTimeout(1_000);
+    expect(await docTokenOnServer(left.page, apiPath, token)).toBe(false);
+
+    await right.page.goto(url);
+    // A delivery that only comes with the 30 s state-vector resync must not pass.
+    await expect(right.page.locator(".ProseMirror")).toContainText(token, { timeout: 10_000 });
+  } finally {
+    releaseSaves();
     await closeSessions(...sessions);
   }
 });
