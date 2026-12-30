@@ -4,12 +4,44 @@ import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "node:path";
+import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { wgwApiViteProxy } from "./scripts/wgw-proxy-target";
 import { resolveWgwBuildVersion } from "./scripts/wgw-build-version";
 import { shellPrecachePlugin } from "./scripts/sw-shell-entries";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** SPIKE (#2780): WGW_REACT_COMPILER=1 compiles src with the React Compiler; WGW_RC_LOG=<file> logs its events (JSONL). */
+const reactCompilerPlugins =
+  process.env.WGW_REACT_COMPILER === "1"
+    ? [
+        [
+          "babel-plugin-react-compiler",
+          {
+            panicThreshold: "none",
+            logger: process.env.WGW_RC_LOG
+              ? {
+                  logEvent(filename: string | null, event: Record<string, unknown>) {
+                    const detail = event.detail as Record<string, unknown> | undefined;
+                    appendFileSync(
+                      process.env.WGW_RC_LOG as string,
+                      JSON.stringify({
+                        file: filename ? path.relative(__dirname, filename) : null,
+                        kind: event.kind,
+                        fnName: event.fnName ?? null,
+                        reason: event.reason ?? detail?.reason ?? detail?.description ?? null,
+                        category: detail?.category ?? null,
+                        memoSlots: event.memoSlots ?? null,
+                      }) + "\n",
+                    );
+                  },
+                }
+              : undefined,
+          },
+        ],
+      ]
+    : [];
 const wgwMonorepoRoot = path.join(__dirname, "..", "..");
 
 const DEFAULT_DEV_PORT = 5173;
@@ -66,7 +98,12 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     plugins: [
-      react(),
+      react({
+        babel: {
+          plugins: reactCompilerPlugins as never,
+          parserOpts: reactCompilerPlugins.length ? { plugins: [["decorators", { version: "2023-11" }], "decoratorAutoAccessors"] as never } : undefined,
+        },
+      }),
       tailwindcss(),
       tsconfigPaths(),
       shellPrecache.plugin,
