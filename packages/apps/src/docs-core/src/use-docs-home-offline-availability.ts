@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hasDocsCollabOfflinePersistence } from "@/lib/offline/docs/docs-collab-offline-availability";
 import {
   listDocsAvailability,
@@ -222,7 +222,9 @@ export function useDocsHomeOpenGuard(args: {
   // Read when a file is opened: a Doc landing offline then does not change the guard,
   // which would re-render every memoised list row of Docs home (#3270).
   const latest = useRef(args);
-  latest.current = args;
+  useLayoutEffect(() => {
+    latest.current = args;
+  });
   return useCallback(async (file: DriveFile): Promise<boolean> => {
     const { isOfflineListing, offlineAvailableIds, username, onUnavailable } = latest.current;
     if (!isOfflineListing || offlineAvailableIds.has(file.id)) {
