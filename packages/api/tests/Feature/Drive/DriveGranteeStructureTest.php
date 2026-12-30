@@ -158,12 +158,12 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
             ->assertJsonPath('methodResponses.0.1.updated.'.$workspaceId, null);
 
         $this->withBearer($this->token('editor'))
-            ->getJson('/api/v1/files/shared-with-me')
+            ->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->assertJsonPath('data.0.share.path', '/users/alice/workspace-renamed');
 
         $this->withBearer($this->token('editor'))
-            ->getJson('/api/v1/files/shares/at-path?path='.urlencode('/users/alice/workspace-renamed/plan.md'))
+            ->shareJmap('GET', '/api/v1/files/shares/at-path?path='.urlencode('/users/alice/workspace-renamed/plan.md'))
             ->assertOk()
             ->assertJsonPath('data.myRights.mayView', true);
     }
@@ -173,7 +173,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
         $workspaceId = $this->workspaceNodeId();
 
         $this->withBearer($this->token('editor'))
-            ->getJson('/api/v1/files/shared-with-me')
+            ->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->assertJsonPath('data.0.fileNodeId', $workspaceId)
             ->assertJsonPath('data.0.entry.myRights.mayManageStructure', false);
@@ -222,7 +222,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
         );
         $trashedPlan = self::OWNER_TRASH.'/workspace/plan.md';
 
-        $public = $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares', [
+        $public = $this->withBearer($this->token('owner'))->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'public',
             'defaultAccess' => 'view',
@@ -235,7 +235,7 @@ final class DriveGranteeStructureTest extends WgwDatabaseTestCase
             ->assertJsonPath('methodResponses.0.1.updated.'.$workspaceId, null);
 
         $this->withBearer($this->token('editor'))
-            ->getJson('/api/v1/files/shared-with-me')
+            ->shareJmap('GET', '/api/v1/files/shared-with-me')
             ->assertOk()
             ->assertJsonPath('data', []);
 

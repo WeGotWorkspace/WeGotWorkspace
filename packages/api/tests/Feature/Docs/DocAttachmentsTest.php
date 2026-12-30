@@ -91,7 +91,7 @@ final class DocAttachmentsTest extends WgwDatabaseTestCase
             ->get('/api/v1/files/content?id='.$personalImage->node_id)
             ->streamedContent());
 
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
             'kind' => 'member',
             'defaultAccess' => 'view',

@@ -18,6 +18,7 @@ import {
   unshareQuietly,
 } from "./helpers/docs-matrix";
 import { jmapFileNodes } from "./helpers/drive-upload-live";
+import { createShareBody, createdShare, FILE_SHARE_JMAP_PATH } from "./helpers/file-shares-jmap";
 import { E2E_USERNAME } from "./helpers/notes-live";
 
 const RUN = Date.now().toString(36);
@@ -130,22 +131,34 @@ test.describe("Drive on the file tree, production build", () => {
     for (const name of [FILE, STARRED, OUTBOUND]) {
       await putDoc(E2E_USERNAME, `${HOME}/${FOLDER}/${name}`, `# ${name}\n`);
     }
-    const outbound = await api(E2E_USERNAME, "POST", "/files/shares", {
-      path: OUTBOUND_PATH,
-      kind: "member",
-      defaultAccess: "view",
-      shareWith: { [TEAMMATE]: { access: "view" } },
-    });
+    const outbound = await api(
+      E2E_USERNAME,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createShareBody(E2E_USERNAME, {
+        path: OUTBOUND_PATH,
+        kind: "member",
+        defaultAccess: "view",
+        shareWith: { [TEAMMATE]: { access: "view" } },
+      }),
+    );
     if (outbound.status >= 300)
       throw new Error(`share ${OUTBOUND}: ${JSON.stringify(outbound.json)}`);
+    createdShare(outbound.json);
     await putDoc(TEAMMATE, INBOUND_PATH, `# ${INBOUND}\n`);
-    const inbound = await api(TEAMMATE, "POST", "/files/shares", {
-      path: INBOUND_PATH,
-      kind: "member",
-      defaultAccess: "view",
-      shareWith: { [E2E_USERNAME]: { access: "view" } },
-    });
+    const inbound = await api(
+      TEAMMATE,
+      "POST",
+      FILE_SHARE_JMAP_PATH,
+      createShareBody(TEAMMATE, {
+        path: INBOUND_PATH,
+        kind: "member",
+        defaultAccess: "view",
+        shareWith: { [E2E_USERNAME]: { access: "view" } },
+      }),
+    );
     if (inbound.status >= 300) throw new Error(`share ${INBOUND}: ${JSON.stringify(inbound.json)}`);
+    createdShare(inbound.json);
   });
 
   test.afterAll(async () => {

@@ -276,7 +276,7 @@ final class DocsNotificationReferencesTest extends WgwDatabaseTestCase
 
     private function share(string $path): string
     {
-        return (string) $this->asUser('bob')->postJson('/api/v1/files/shares', [
+        return (string) $this->asUser('bob')->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'member',
             'defaultAccess' => 'view',

@@ -49,6 +49,20 @@ final class DriveShareService
      */
     public function listForOwner(string $username, ?string $path): array
     {
+        return array_map(
+            fn (DriveShare $share): array => $this->presenter->serializeShareForOwner($share),
+            $this->ownedLiveShares($username, $path),
+        );
+    }
+
+    /**
+     * The shares the owner list shows: not revoked and still in the owner's reach, newest
+     * change first. The owner list and the JMAP `FileShare` state read this one selection.
+     *
+     * @return list<DriveShare>
+     */
+    public function ownedLiveShares(string $username, ?string $path = null): array
+    {
         $query = DriveShare::query()
             ->where('owner_username', strtolower($username))
             ->whereNull('revoked_at')
@@ -61,9 +75,8 @@ final class DriveShareService
 
         /** @var Collection<int, DriveShare> $shares */
         $shares = $query->get();
-        $shares = $shares->filter(fn (DriveShare $share): bool => $this->ownerReach->ownerReachesShare($share));
 
-        return array_values($shares->map(fn (DriveShare $share): array => $this->presenter->serializeShareForOwner($share))->all());
+        return array_values($shares->filter(fn (DriveShare $share): bool => $this->ownerReach->ownerReachesShare($share))->all());
     }
 
     /**
@@ -347,10 +360,22 @@ final class DriveShareService
     public function sharedWithMe(string $username): array
     {
         $rows = [];
-        foreach ($this->memberGrantRows($username) as $row) {
-            $path = (string) ($row['share']['path'] ?? '');
-            if ($this->paths->isNotePath($path)) {
-                continue;
+        foreach ($this->sharedWithMeGrants($username) as $selected) {
+            $share = $selected['share'];
+            $access = (string) $selected['grant']->access;
+            $row = [
+                'share' => $this->presenter->serializeShareForMember($share, $access),
+            ];
+            if ($selected['viaGroup'] !== null) {
+                $row['viaGroup'] = $selected['viaGroup'];
+            }
+            $entry = $this->presenter->directoryEntryForSharePath((string) $share->path, $access);
+            if ($entry !== null) {
+                $row['entry'] = $entry;
+                $fileNodeId = $this->fileNodeIdForSharePath((string) $share->path);
+                if ($fileNodeId !== null) {
+                    $row['fileNodeId'] = $fileNodeId;
+                }
             }
             $rows[] = $row;
         }
@@ -359,9 +384,29 @@ final class DriveShareService
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * The grants behind "shared with me", without note paths: one per share, a direct grant
+     * before a group grant. `GET`-style reads and the JMAP `FileShare` state read this one
+     * selection, so a state never covers a share the list would not show.
+     *
+     * @return list<array{grant: DriveShareGrant, share: DriveShare, viaGroup: string|null}>
      */
-    private function memberGrantRows(string $username): array
+    public function sharedWithMeGrants(string $username): array
+    {
+        $selected = [];
+        foreach ($this->memberGrants($username) as $row) {
+            if ($this->paths->isNotePath((string) $row['share']->path)) {
+                continue;
+            }
+            $selected[] = $row;
+        }
+
+        return $selected;
+    }
+
+    /**
+     * @return list<array{grant: DriveShareGrant, share: DriveShare, viaGroup: string|null}>
+     */
+    private function memberGrants(string $username): array
     {
         $user = strtolower(trim($username));
         $groupSlugs = $this->groups->allowedGroupSlugs($user);
@@ -396,60 +441,27 @@ final class DriveShareService
         $userGrants = $userGrants->filter(fn (DriveShareGrant $grant): bool => $this->grantVisibility->isVisible($grant));
         $groupGrants = $groupGrants->filter(fn (DriveShareGrant $grant): bool => $this->grantVisibility->isVisible($grant));
 
-        $directByShareId = [];
+        $rows = [];
+        $direct = [];
         foreach ($userGrants as $grant) {
             $share = $grant->share;
             if ($share === null || ! $inForce($share)) {
                 continue;
             }
-            $directByShareId[(string) $share->id] = $grant;
-        }
-
-        $rows = [];
-        foreach ($directByShareId as $grant) {
-            $share = $grant->share;
-            if ($share === null) {
+            $shareId = (string) $share->id;
+            if (isset($direct[$shareId])) {
                 continue;
             }
-            $access = (string) $grant->access;
-            $row = [
-                'share' => $this->presenter->serializeShareForMember($share, $access),
-            ];
-            $entry = $this->presenter->directoryEntryForSharePath((string) $share->path, $access);
-            if ($entry !== null) {
-                $row['entry'] = $entry;
-                $fileNodeId = $this->fileNodeIdForSharePath((string) $share->path);
-                if ($fileNodeId !== null) {
-                    $row['fileNodeId'] = $fileNodeId;
-                }
-            }
-            $rows[] = $row;
+            $direct[$shareId] = true;
+            $rows[] = ['grant' => $grant, 'share' => $share, 'viaGroup' => null];
         }
 
         foreach ($groupGrants as $grant) {
             $share = $grant->share;
-            if ($share === null || ! $inForce($share)) {
+            if ($share === null || ! $inForce($share) || isset($direct[(string) $share->id])) {
                 continue;
             }
-            $shareId = (string) $share->id;
-            if (isset($directByShareId[$shareId])) {
-                continue;
-            }
-            $slug = (string) $grant->grantee_group;
-            $access = (string) $grant->access;
-            $row = [
-                'share' => $this->presenter->serializeShareForMember($share, $access),
-                'viaGroup' => 'groups/'.$slug,
-            ];
-            $entry = $this->presenter->directoryEntryForSharePath((string) $share->path, $access);
-            if ($entry !== null) {
-                $row['entry'] = $entry;
-                $fileNodeId = $this->fileNodeIdForSharePath((string) $share->path);
-                if ($fileNodeId !== null) {
-                    $row['fileNodeId'] = $fileNodeId;
-                }
-            }
-            $rows[] = $row;
+            $rows[] = ['grant' => $grant, 'share' => $share, 'viaGroup' => 'groups/'.(string) $grant->grantee_group];
         }
 
         return $rows;

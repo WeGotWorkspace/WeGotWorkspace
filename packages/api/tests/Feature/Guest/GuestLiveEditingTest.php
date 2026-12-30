@@ -49,7 +49,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
             SettingKeys::RTC_TURN_SECRET => 'north',
         ]);
         Mail::fake();
-        $this->shareId = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $this->shareId = (string) $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => self::DOC_PATH,
             'kind' => 'member',
         ])->assertCreated()->json('data.id');
@@ -94,8 +94,8 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $bobPeer = $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
         $this->assertContains($username, $this->rosterUsers($bobPeer));
 
-        $updatedAt = (string) $this->withBearer($this->userBearerToken())->getJson('/api/v1/files/shares/'.$this->shareId)->json('data.updatedAt');
-        $this->withBearer($this->userBearerToken())->patchJson('/api/v1/files/shares/'.$this->shareId, [
+        $updatedAt = (string) $this->withBearer($this->userBearerToken())->shareJmap('GET', '/api/v1/files/shares/'.$this->shareId)->json('data.updatedAt');
+        $this->withBearer($this->userBearerToken())->shareJmap('PATCH', '/api/v1/files/shares/'.$this->shareId, [
             'shareWith' => [$username => null],
             'updatedAt' => $updatedAt,
         ])->assertOk();
@@ -115,7 +115,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->assertContains($username, $this->rosterUsers($bobPeer));
 
         $this->flushHeaders();
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$this->shareId)->assertOk();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)->assertOk();
 
         // The share was the guest's only grant: the session ended, the peer left every room.
         $this->assertSame(401, $this->poll($bearer, $guestPeer)->getStatusCode());
@@ -129,13 +129,13 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
     {
         $this->createDriveFile($this->userBearerToken(), '/users/bob/workspace', 'other.md');
         $this->flushHeaders();
-        $otherShare = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $otherShare = (string) $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/workspace/other.md',
             'kind' => 'member',
         ])->assertCreated()->json('data.id');
         [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
         $this->flushHeaders();
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$otherShare.'/invites', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares/'.$otherShare.'/invites', [
             'email' => 'gina@outside.example',
             'access' => 'view',
         ])->assertCreated();
@@ -153,7 +153,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $bobPeer = (string) $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
 
         $this->flushHeaders();
-        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$this->shareId)->assertOk();
+        $this->withBearer($this->userBearerToken())->shareJmap('DELETE', '/api/v1/files/shares/'.$this->shareId)->assertOk();
 
         // The session stays (another grant is live), so the guest is refused like a member
         // (403) and leaves this room on that poll; the other file still opens.
@@ -187,7 +187,7 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
     private function invitedGuest(string $email, string $name, string $access): array
     {
         Mail::fake();
-        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$this->shareId.'/invites', [
+        $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares/'.$this->shareId.'/invites', [
             'email' => $email,
             'access' => $access,
         ])->assertCreated();

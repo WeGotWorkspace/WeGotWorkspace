@@ -29,7 +29,7 @@ final class ThreadMentionedNotifyTest extends WgwDatabaseTestCase
         $this->seedDocFile('bob', 'budget.ycsv', "a,b\n1,2");
         $this->seedSharedTeamForEveryone();
         foreach (['plan.md', 'budget.ycsv'] as $name) {
-            $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+            $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
                 'path' => '/users/bob/docs/'.$name,
                 'kind' => 'member',
                 'defaultAccess' => 'view',

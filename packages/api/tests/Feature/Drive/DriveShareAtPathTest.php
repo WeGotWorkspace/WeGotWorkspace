@@ -6,6 +6,8 @@ namespace Tests\Feature\Drive;
 
 use App\Models\DriveShareGrant;
 use App\Models\Principal;
+use App\Services\Drive\DriveShareService;
+use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Group;
@@ -42,7 +44,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_at_path_returns_direct_covering_nested_and_effective_grants(): void
     {
-        $ancestor = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $ancestor = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -51,13 +53,13 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $directMember = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $directMember = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'edit',
@@ -67,20 +69,20 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $directPublic = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $directPublic = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'public',
             'defaultAccess' => 'view',
         ])->assertCreated();
 
-        $nested = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $nested = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk()
@@ -117,7 +119,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_expired_covering_share_visible_but_excluded_from_effective_grants(): void
     {
-        $expired = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $expired = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -125,7 +127,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk()
@@ -138,7 +140,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_pending_email_only_in_effective_grants_not_share_with(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -149,7 +151,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         ])->assertCreated()
             ->assertJsonMissingPath('data.shareWith.pending@example.com');
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();
@@ -159,21 +161,21 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_non_owner_without_grant_gets_forbidden(): void
     {
-        $this->withBearer($this->carolBearerToken())->getJson(
+        $this->withBearer($this->carolBearerToken())->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         )->assertStatus(403);
     }
 
     public function test_grantee_at_path_returns_my_rights_without_share_management(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'view']],
         ])->assertCreated();
 
-        $this->withBearer($this->carolBearerToken())->getJson(
+        $this->withBearer($this->carolBearerToken())->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         )
             ->assertOk()
@@ -187,7 +189,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_at_path_route_not_shadowed_by_share_id_param(): void
     {
-        $this->withBearer($this->ownerToken)->getJson(
+        $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         )->assertOk()
             ->assertJsonPath('data.path', '/users/bob/projects/q3/draft.md');
@@ -195,21 +197,21 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_effective_grants_resolves_overlapping_user_grants(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'full']],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -224,21 +226,21 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_grant_sources_lists_all_overlapping_rows(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'full']],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -255,21 +257,21 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_effective_grants_resolves_overlapping_group_grants(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -284,14 +286,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_member_access_expands_group_with_via_group(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -307,7 +309,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_member_access_direct_user_beats_group(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -317,7 +319,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -333,14 +335,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_member_access_group_only_member_not_editable(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/team' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -366,14 +368,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         // Epic #1915: the owner may only share with a Team they are in.
         $this->seedSharedTeam('staff', 'bob');
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['groups/staff' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -383,9 +385,10 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
         DB::connection('wgw')->flushQueryLog();
         DB::connection('wgw')->enableQueryLog();
 
-        $this->withBearer($this->ownerToken)->getJson(
-            '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
-        )->assertOk();
+        // The service call FileSharePath/get makes: the request also reads the FileShare state,
+        // a fixed number of queries that JmapFileShareTest covers.
+        $view = app(DriveShareService::class)->atPath(app(FileNodeAccountSupport::class)->principalFor('bob'), '/users/bob/projects/q3');
+        $this->assertSame('/users/bob/projects/q3', $view['path'] ?? null);
 
         $groupMemberQueries = 0;
         $ownTeamQueries = 0;
@@ -415,7 +418,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_pending_email_includes_invite_id_and_delete_removal(): void
     {
-        $create = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $create = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -428,7 +431,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($grant);
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();
@@ -444,7 +447,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_accepted_guest_shows_patch_removal(): void
     {
-        $create = $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $create = $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -459,7 +462,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
         $guest = (string) $this->acceptGuestInvite((string) $grant->invite_token_cipher)->assertOk()->json('username');
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();
@@ -476,14 +479,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_nested_grant_appears_in_grant_sources_not_effective_grants(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['carol' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -505,7 +508,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_expired_direct_and_covering_shares_in_grant_sources_with_source_status(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -513,7 +516,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'shareWith' => ['alice' => ['access' => 'view']],
         ])->assertCreated();
 
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects',
             'kind' => 'member',
             'defaultAccess' => 'view',
@@ -521,7 +524,7 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             'shareWith' => ['carol' => ['access' => 'edit']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -541,14 +544,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_expired_nested_public_share_in_public_shares(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'public',
             'defaultAccess' => 'view',
             'expiresAt' => Carbon::now()->subHour()->toISOString(),
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3')
         );
         $response->assertOk();
@@ -562,14 +565,14 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
 
     public function test_pending_email_grant_source_status_active(): void
     {
-        $this->withBearer($this->ownerToken)->postJson('/api/v1/files/shares', [
+        $this->withBearer($this->ownerToken)->shareJmap('POST', '/api/v1/files/shares', [
             'path' => '/users/bob/projects/q3/draft.md',
             'kind' => 'member',
             'defaultAccess' => 'view',
             'shareWith' => ['pending@example.com' => ['access' => 'view']],
         ])->assertCreated();
 
-        $response = $this->withBearer($this->ownerToken)->getJson(
+        $response = $this->withBearer($this->ownerToken)->shareJmap('GET',
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();

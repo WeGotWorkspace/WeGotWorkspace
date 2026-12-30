@@ -4,6 +4,13 @@
 // once.
 import { expect, test, type BrowserContext } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
+import {
+  createInviteBody,
+  createShareBody,
+  createdInvite,
+  createdShare,
+  postFileShareJmap,
+} from "./helpers/file-shares-jmap";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -30,19 +37,20 @@ test.describe("Invite a guest to a Doc by email (live app)", () => {
       await seedDocAtPath(shared, "# Shared with a guest\n\nOnly this one.\n");
       await seedDocAtPath(other, "# Not shared\n\nPrivate.\n");
 
-      const created = await owner.request.post(`${API}/api/v1/files/shares`, {
-        headers,
-        data: { path: shared, kind: "member", defaultAccess: "view" },
-      });
-      expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
-      const invited = await owner.request.post(`${API}/api/v1/files/shares/${shareId}/invites`, {
-        headers,
-        data: { email: `guest-${stamp}@outside.example`, access: "view" },
-      });
-      expect(invited.ok(), await invited.text()).toBeTruthy();
-      const link = ((await invited.json()) as { data: { inviteLink: string | null } }).data
-        .inviteLink;
+      const share = createdShare(
+        await postFileShareJmap(
+          owner.request,
+          headers,
+          createShareBody("admin", { path: shared, kind: "member", defaultAccess: "view" }),
+        ),
+      );
+      const link = createdInvite(
+        await postFileShareJmap(
+          owner.request,
+          headers,
+          createInviteBody("admin", share.id, `guest-${stamp}@outside.example`, "view"),
+        ),
+      ).inviteLink;
       const inviteToken = /#token=([a-f0-9]{64})/.exec(link ?? "")?.[1];
       if (!inviteToken) throw new Error(`No invite link: ${link}`);
 

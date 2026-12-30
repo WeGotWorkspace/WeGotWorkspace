@@ -230,7 +230,70 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         parent::tearDown();
     }
 
+    /**
+     * The share rows keep the runners of the routes they replaced (#3223): each one is sent
+     * as its JMAP twin by {@see OwnershipWorld::requestAs()}. The matrix lists them under the
+     * JMAP method, with the old route as the first part of the variant.
+     *
+     * @var array<string, array{0: string, 1: string}> route => [JMAP method, variant tag]
+     */
+    private const SHARE_JMAP = [
+        'GET /files/shared-with-me' => ['JMAP FileShare/query', 'shared-with-me'],
+        'GET /files/shares' => ['JMAP FileShare/get', 'owned'],
+        'POST /files/shares' => ['JMAP FileShare/set', 'create'],
+        'GET /files/shares/at-path' => ['JMAP FileSharePath/get', 'at-path'],
+        'GET /files/shares/by-principal' => ['JMAP FileShare/byPrincipal', 'by-principal'],
+        'GET /files/shares/principals' => ['JMAP FileShare/searchPrincipals', 'principals'],
+        'POST /files/shares/public/revoke-all' => ['JMAP FileShare/revokePublic', 'revoke-public'],
+        'GET /files/shares/{shareId}' => ['JMAP FileShare/get', 'by-id'],
+        'PATCH /files/shares/{shareId}' => ['JMAP FileShare/set', 'update'],
+        'DELETE /files/shares/{shareId}' => ['JMAP FileShare/set', 'destroy'],
+        'GET /files/shares/{shareId}/invites' => ['JMAP FileShare/get', 'invites'],
+        'POST /files/shares/{shareId}/invites' => ['JMAP FileShareInvite/set', 'create'],
+        'POST /files/shares/{shareId}/invites/{inviteId}/resend' => ['JMAP FileShareInvite/set', 'resend'],
+        'DELETE /files/shares/{shareId}/invites/{inviteId}' => ['JMAP FileShareInvite/set', 'destroy'],
+    ];
+
     public static function ownershipCases(): array
+    {
+        return array_map(static function (OwnershipCase $case): OwnershipCase {
+            $jmap = self::SHARE_JMAP[$case->operation] ?? null;
+            if ($jmap === null) {
+                return $case;
+            }
+
+            return new OwnershipCase(
+                $jmap[0], $case->actor, $case->scope, $case->outcome, $case->errorCode, $case->pendingId,
+                $case->variant === null ? $jmap[1] : $jmap[1].':'.$case->variant,
+                $case->observed, $case->observedCode,
+            );
+        }, self::routeCases());
+    }
+
+    /** A matrix row back to the route row its runner knows. */
+    private static function routeCase(OwnershipCase $case): OwnershipCase
+    {
+        foreach (self::SHARE_JMAP as $route => [$method, $tag]) {
+            if ($case->operation !== $method) {
+                continue;
+            }
+            if ($case->variant === $tag || str_starts_with((string) $case->variant, $tag.':')) {
+                $variant = $case->variant === $tag ? null : substr((string) $case->variant, strlen($tag) + 1);
+
+                return new OwnershipCase(
+                    $route, $case->actor, $case->scope, $case->outcome, $case->errorCode, $case->pendingId,
+                    $variant, $case->observed, $case->observedCode,
+                );
+            }
+        }
+
+        return $case;
+    }
+
+    /**
+     * @return list<OwnershipCase>
+     */
+    private static function routeCases(): array
     {
         $cases = [];
         foreach (Actor::signedIn() as $actor) {
@@ -480,7 +543,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
     #[DataProvider('casesProvider')]
     public function test_ownership_case(OwnershipCase $case): void
     {
-        $this->runOwnershipCase($case, fn () => $this->runCase($case));
+        $this->runOwnershipCase($case, fn () => $this->runCase(self::routeCase($case)));
     }
 
     // ---- Case data -------------------------------------------------------

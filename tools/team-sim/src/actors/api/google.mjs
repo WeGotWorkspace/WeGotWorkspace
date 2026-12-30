@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roomCode, ulid, uuid } from "../../client/ids.mjs";
 import { USING, inboxRows, jmap1 } from "../../client/jmap.mjs";
+import { createShare, sharedWithMe, tryCreateShare } from "../../client/file-shares.mjs";
 import { calendarExecutors, createEvent } from "./calendar.mjs";
 import { need, postMessage } from "./collab.mjs";
 import { davMust, davPut, fileBytes, putNew } from "./files.mjs";
@@ -139,14 +140,14 @@ const HABITS = {
   async "team-share"(a, ctx) {
     const c = ctx.client(a.persona);
     const path = await putNew(c, ctx.origin, `/users/${a.persona}`, a.params.name, fileBytes(a.params.name, 40000));
-    const share = await c.post("/api/v1/files/shares", { path, kind: "member", defaultAccess: "view", shareWith: { [`groups/${a.params.team}`]: { access: "edit" } } });
+    const share = await createShare(c, a.persona, { path, kind: "member", defaultAccess: "view", shareWith: { [`groups/${a.params.team}`]: { access: "edit" } } });
     const mate = ctx.world.teamMembersOn(a.params.team, ctx.date).find((m) => m !== a.persona);
     if (mate) {
-      const seen = await ctx.client(mate, "oracle").request("GET", "/api/v1/files/shared-with-me");
-      const names = JSON.stringify(seen.json ?? {});
+      const seen = await sharedWithMe(ctx.client(mate, "oracle"), mate);
+      const names = JSON.stringify(seen);
       if (!names.includes(a.params.name)) throw new Error(`${a.persona} shared "${a.params.name}" with Team ${a.params.team}, but ${mate} does not see it in Shared with me`);
     }
-    return { ids: { path, shareId: (share.data ?? share).id }, extra: { team: a.params.team } };
+    return { ids: { path, shareId: share.id }, extra: { team: a.params.team } };
   },
 
   async "find-a-time"(a, ctx) {
@@ -195,13 +196,12 @@ HABITS["expiring-link"] = async (a, ctx) => {
   const path = need(ctx, a.params.file).ids.path;
   const c = ctx.client(a.persona);
   const expiresAt = new Date(Date.now() + a.params.expiresInDays * 86400000).toISOString();
-  const res = await c.request("POST", "/api/v1/files/shares", { body: JSON.stringify({ path, kind: "public", defaultAccess: "view", expiresAt }), headers: { "content-type": "application/json" } });
-  if (res.status === 403) {
+  const { share, error } = await tryCreateShare(c, a.persona, { path, kind: "public", defaultAccess: "view", expiresAt });
+  if (error?.type === "forbidden") {
     habitFriction(ctx, a, "Only the file's owner can make a share link for a file in a Team folder", "asked the owner to share it");
     return { note: "not allowed to share this Team file" };
   }
-  if (!res.ok) throw new Error(`public link with an expiry date → HTTP ${res.status}: ${res.text.slice(0, 160)}`);
-  const share = res.json?.data ?? res.json;
+  if (error) throw new Error(`public link with an expiry date → ${error.type}: ${(error.description ?? "").slice(0, 160)}`);
   if (!share.expiresAt) throw new Error("asked for a link that expires, but the link has no expiry date");
   const guest = await fetch(`${ctx.origin}/api/v1/files/share-sessions`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ token: share.publicToken }) });
   if (!guest.ok) throw new Error(`a guest cannot open the new link: HTTP ${guest.status}`);

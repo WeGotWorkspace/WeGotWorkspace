@@ -70,7 +70,7 @@
           { "$ref": "#/components/schemas/DriveShareShareWithMap" },
           { "type": "null" }
         ],
-        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview."
+        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on JMAP FileSharePath/get for the full principal overview."
       },
       "myRights": { "$ref": "#/components/schemas/DriveRights" }
     },
@@ -137,7 +137,7 @@
             "type": "null"
           }
         ],
-        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on GET /files/shares/at-path for the full principal overview."
+        "description": "Active user and group grants only (PATCH-editable). Pending email invites are not included — use effectiveGrants on JMAP FileSharePath/get for the full principal overview."
       },
       "myRights": {
         "$ref": "#/components/schemas/DriveRights"

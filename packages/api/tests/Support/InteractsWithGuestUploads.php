@@ -29,7 +29,7 @@ trait InteractsWithGuestUploads
      */
     protected function createGuestLink(string $access = 'edit', string $path = self::GUEST_SHARE_ROOT): array
     {
-        $response = $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+        $response = $this->withBearer($this->userBearerToken())->shareJmap('POST', '/api/v1/files/shares', [
             'path' => $path,
             'kind' => 'public',
             'defaultAccess' => $access,

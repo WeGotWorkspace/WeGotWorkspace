@@ -88,6 +88,16 @@ use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
 use App\Services\Jmap\Methods\FileNodeTagsMethod;
+use App\Services\Jmap\Methods\FileShareByPrincipalMethod;
+use App\Services\Jmap\Methods\FileShareChangesMethod;
+use App\Services\Jmap\Methods\FileShareGetMethod;
+use App\Services\Jmap\Methods\FileShareInviteSetMethod;
+use App\Services\Jmap\Methods\FileSharePathGetMethod;
+use App\Services\Jmap\Methods\FileShareQueryChangesMethod;
+use App\Services\Jmap\Methods\FileShareQueryMethod;
+use App\Services\Jmap\Methods\FileShareRevokePublicMethod;
+use App\Services\Jmap\Methods\FileShareSearchPrincipalsMethod;
+use App\Services\Jmap\Methods\FileShareSetMethod;
 use App\Services\Jmap\Methods\FileVersionChangesMethod;
 use App\Services\Jmap\Methods\FileVersionGetMethod;
 use App\Services\Jmap\Methods\FileVersionImportCheckpointsMethod;
@@ -275,6 +285,17 @@ final class JmapMethodDispatcher
         FileVersionQueryChangesMethod::class,
         FileVersionRestoreMethod::class,
         FileVersionImportCheckpointsMethod::class,
+        // urn:wgw:jmap:fileshare (vendor Drive shares and invitations, #3223)
+        FileShareGetMethod::class,
+        FileShareChangesMethod::class,
+        FileShareQueryMethod::class,
+        FileShareQueryChangesMethod::class,
+        FileShareSetMethod::class,
+        FileShareInviteSetMethod::class,
+        FileSharePathGetMethod::class,
+        FileShareByPrincipalMethod::class,
+        FileShareSearchPrincipalsMethod::class,
+        FileShareRevokePublicMethod::class,
         // urn:ietf:params:jmap:blob (RFC 9404, #1500)
         BlobUploadMethod::class,
         BlobGetMethod::class,
