@@ -21,8 +21,9 @@
   background-color: var(--list-item-bg, var(--list-item-base-bg, transparent));
   outline-color: var(--list-item-accent-color, var(--color-emerald));
   /* Skip layout/paint for off-screen rows. `auto` keeps the last painted size;
-     the fallback only matters before first render. Parents override via
-     `--list-item-intrinsic-block-size`. */
+     the fallback is the content height a row gets before its first render,
+     rows in view included. Each list sets `--list-item-intrinsic-block-size`
+     to its real row content height, or its rows jump once they paint (CLS). */
   content-visibility: auto;
   contain-intrinsic-block-size: auto var(--list-item-intrinsic-block-size, 4.75rem);
   transition:
