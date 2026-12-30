@@ -282,7 +282,7 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
         $this->assertSame(['mailbox'], $set['notUpdated']['singleton']['properties']);
     }
 
-    public function test_a_mailbox_poll_that_only_checks_does_not_move_the_settings_state(): void
+    public function test_a_mailbox_poll_does_not_move_the_settings_state(): void
     {
         CalendarReplyMailbox::query()->create([
             'username' => 'carol', 'host' => 'imap.example.org', 'port' => 993, 'security' => 'ssl',
@@ -294,6 +294,10 @@ final class JmapCalendarExtrasTest extends WgwDatabaseTestCase
 
         CalendarReplyMailbox::query()->whereKey('carol')->update(['last_polled_at' => 2_000]);
         $this->assertSame($before, $objects->state('carol'));
+        // A good poll moves `lastSuccessAt` too; the state must not follow it.
+        CalendarReplyMailbox::query()->whereKey('carol')->update(['last_polled_at' => 3_000, 'last_success_at' => 3_000]);
+        $this->assertSame($before, $objects->state('carol'));
+        $this->assertNotNull($objects->object(CalendarSettingsObjects::REPLY_MAILBOX, 'carol')['mailbox']['lastSuccessAt']);
 
         CalendarReplyMailbox::query()->whereKey('carol')->update(['last_error_code' => 'imap_auth_failed']);
         $this->assertNotSame($before, $objects->state('carol'));

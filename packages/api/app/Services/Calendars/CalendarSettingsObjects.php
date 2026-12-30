@@ -38,14 +38,15 @@ final class CalendarSettingsObjects
     ) {}
 
     /**
-     * The shared state. The reply mailbox's `lastCheckedAt` is left out: the poller moves it
-     * every couple of minutes, and that alone must not make every open settings pane read again.
+     * The shared state. The reply mailbox's `lastCheckedAt` and `lastSuccessAt` are left out:
+     * every poll moves them (a good poll moves both, every couple of minutes), and that alone
+     * must not make every open settings pane read again or fail an `ifInState`.
      */
     public function state(string $username): string
     {
         $objects = array_map(fn (string $type): array => $this->object($type, $username), self::TYPES);
         if (is_array($objects[2]['mailbox'] ?? null)) {
-            unset($objects[2]['mailbox']['lastCheckedAt']);
+            unset($objects[2]['mailbox']['lastCheckedAt'], $objects[2]['mailbox']['lastSuccessAt']);
         }
 
         return JmapSnapshotChanges::stateOf('p', json_encode($objects, JSON_THROW_ON_ERROR));
