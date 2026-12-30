@@ -104,10 +104,12 @@ final class JmapApiController
             return JmapProblem::insufficientStorage();
         }
 
+        // No cache may keep a batch: answers carry private data, and some carry a secret
+        // shown once (a confidential FederationClient's `clientSecret`, #3232).
         return response()->json([
             'methodResponses' => $responses,
             'sessionState' => $sessionState,
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     private function isInvocation(mixed $invocation): bool

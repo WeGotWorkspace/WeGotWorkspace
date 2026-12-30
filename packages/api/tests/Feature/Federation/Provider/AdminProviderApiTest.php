@@ -109,6 +109,19 @@ final class AdminProviderApiTest extends ProviderTestCase
         $this->assertSame([$body['id']], $this->adminCall($this->admin(), 'FederationClient/query')['ids']);
     }
 
+    public function test_the_answer_carrying_the_client_secret_is_not_cached(): void
+    {
+        $response = $this->withBearer($this->admin())->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::ADMIN],
+            'methodCalls' => [[self::CLIENT.'/set', ['accountId' => 'alice', 'create' => ['n' => [
+                'name' => 'Nextcloud', 'redirectUris' => ['https://cloud.example/cb'], 'confidential' => true,
+            ]]], 'c']],
+        ])->assertOk();
+
+        $this->assertNotEmpty($response->json('methodResponses.0.1.created.n.clientSecret'));
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
     public function test_confidential_client_secret_is_shown_once_and_stored_hashed(): void
     {
         $body = $this->adminCreate($this->admin(), self::CLIENT, [
