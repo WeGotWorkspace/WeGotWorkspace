@@ -16,6 +16,11 @@ export type InputProps = Omit<React.ComponentProps<"input">, "size"> & {
   /** Height, padding, and font-size. Radius is global `--control-radius`. Default `md` = 36px. */
   size?: InputSize;
   variant?: InputVariant;
+  /**
+   * `search` only: a control at the field's end, after the clear button (Mail's search scope,
+   * a ghost select). It is part of the field, not of the typed value.
+   */
+  searchEnd?: React.ReactNode;
 };
 
 type WrappedInputProps = Omit<InputProps, "variant" | "size" | "ref"> & {
@@ -49,6 +54,7 @@ function SearchInput({
   defaultValue,
   onChange,
   forwardedRef,
+  searchEnd,
   ...props
 }: WrappedInputProps): React.JSX.Element {
   const fieldRef = React.useRef<HTMLInputElement | null>(null);
@@ -97,6 +103,7 @@ function SearchInput({
           <X className="input__clear-icon" aria-hidden />
         </button>
       ) : null}
+      {searchEnd != null ? <div className="input__search-end">{searchEnd}</div> : null}
     </div>
   );
 }

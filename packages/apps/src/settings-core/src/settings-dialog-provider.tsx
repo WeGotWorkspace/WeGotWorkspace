@@ -1,22 +1,46 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
-import { SettingsPanelHost } from "@/settings-core/src/settings-panel-host";
-import { useSettingsReachability } from "@/settings-core/src/settings-reachability";
-import { getSettingsPanel, type SettingsPanel } from "@/settings-core/src/settings-registry";
+import {
+  getSettingsPanel,
+  preloadSettingsPanel,
+  type SettingsPanel,
+} from "@/settings-core/src/settings-registry";
 import { settingsNavigateTarget } from "@/settings-core/src/settings-section";
 import type { BuiltinPanelId } from "@/lib/models/settings-types";
-import { useSettingsAPI } from "@/settings-core/src/use-settings-api";
-import { useSettingsController } from "@/settings-core/src/use-settings-controller";
 import { AutosaveStatusProvider, AutosaveStatusTag } from "@/ui/autosave-status";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { SettingsDialogContext } from "@/settings-core/src/settings-dialog-context";
 import { useWorkspaceAppSettingsEntry } from "@/settings-core/src/use-workspace-app-settings-entry";
 import { AppSettingsEntryContext } from "@/lib/settings/app-settings-entry";
 import { OpenSettingsPanelContext } from "@/lib/settings/open-settings-panel";
+import { SettingsPanePlaceholder } from "@/settings-core/src/settings-pane-placeholder";
+import { settingsLazyPane } from "@/settings-core/src/settings-lazy-load";
 import "@/settings-core/src/settings-workspace.css";
+
+/**
+ * The panel's content, its Settings API load and the profile form load when a panel
+ * opens, not with the app shell (#3272): they carry zod and react-hook-form.
+ */
+const SettingsDialogBody = settingsLazyPane(() =>
+  import("@/settings-core/src/settings-dialog-body").then((module) => module.SettingsDialogBody),
+);
+
+/**
+ * How long a click waits for the dialog's code before the dialog opens anyway, with the
+ * placeholder. Cached chunks come well inside it, so the dialog opens complete.
+ */
+const OPEN_WAIT_MS = 200;
+
+/** The dialog body and the panel's panes load side by side, not one after the other. */
+function preloadDialogPanel(panel: SettingsPanel): Promise<void> {
+  const loads = Promise.allSettled([
+    SettingsDialogBody.preload(),
+    preloadSettingsPanel(panel.id),
+  ]).then(() => undefined);
+  return Promise.race([loads, new Promise<void>((done) => setTimeout(done, OPEN_WAIT_MS))]);
+}
 
 export {
   useSettingsDialog,
@@ -40,12 +64,24 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }): R
   const [panel, setPanel] = useState<SettingsPanel | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(true);
+  // The latest open or switch wins: one still waiting for its code is dropped.
+  const showRequestRef = useRef(0);
 
-  const openRegisteredPanel = useCallback((next: SettingsPanel) => {
-    openerRef.current = focusReturnTarget(document.activeElement);
-    restoreFocusRef.current = true;
-    setPanel(next);
+  const showWhenLoaded = useCallback((next: SettingsPanel) => {
+    const request = ++showRequestRef.current;
+    void preloadDialogPanel(next).then(() => {
+      if (showRequestRef.current === request) setPanel(next);
+    });
   }, []);
+
+  const openRegisteredPanel = useCallback(
+    (next: SettingsPanel) => {
+      openerRef.current = focusReturnTarget(document.activeElement);
+      restoreFocusRef.current = true;
+      showWhenLoaded(next);
+    },
+    [showWhenLoaded],
+  );
 
   const openPanel = useCallback(
     (id: BuiltinPanelId) => {
@@ -58,6 +94,7 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }): R
 
   const closeDialog = useCallback((restoreFocus: boolean) => {
     restoreFocusRef.current = restoreFocus;
+    showRequestRef.current += 1;
     setPanel(null);
     if (restoreFocus) {
       requestAnimationFrame(() => {
@@ -87,12 +124,12 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }): R
       const next = getSettingsPanel(id);
       if (!next) return;
       if (dialogOpen) {
-        setPanel(next);
+        showWhenLoaded(next);
         return;
       }
       void router.navigate({ ...settingsNavigateTarget(next.id) });
     },
-    [dialogOpen, router],
+    [dialogOpen, router, showWhenLoaded],
   );
 
   const openPanelById = useCallback(
@@ -124,25 +161,24 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }): R
       <Dialog
         open={panel !== null}
         onOpenChange={(open) => {
-          if (!open) setPanel(null);
+          if (open) return;
+          showRequestRef.current += 1;
+          setPanel(null);
         }}
       >
         {panel ? (
-          panel.needsSettingsApi ? (
-            <SettingsDialogApiFrame
-              panel={panel}
-              onDismiss={() => closeDialog(true)}
-              onOpenInSettings={openInSettings}
-              onCloseAutoFocus={onCloseAutoFocus}
-            />
-          ) : (
-            <SettingsDialogLocalFrame
-              panel={panel}
-              onDismiss={() => closeDialog(true)}
-              onOpenInSettings={openInSettings}
-              onCloseAutoFocus={onCloseAutoFocus}
-            />
-          )
+          <SettingsDialogChrome
+            // A panel on the Settings API and a device panel do not share save state.
+            key={panel.needsSettingsApi ? "api" : "local"}
+            panel={panel}
+            onDismiss={() => closeDialog(true)}
+            onOpenInSettings={openInSettings}
+            onCloseAutoFocus={onCloseAutoFocus}
+          >
+            <Suspense fallback={<SettingsPanePlaceholder />}>
+              <SettingsDialogBody panel={panel} />
+            </Suspense>
+          </SettingsDialogChrome>
         ) : null}
       </Dialog>
     </SettingsDialogContext.Provider>
@@ -190,80 +226,5 @@ function SettingsDialogChrome({
         </DialogFooter>
       </DialogContent>
     </AutosaveStatusProvider>
-  );
-}
-
-function SettingsDialogLocalFrame({
-  panel,
-  onDismiss,
-  onOpenInSettings,
-  onCloseAutoFocus,
-}: Omit<SettingsDialogFrameProps, "children">) {
-  const ctx = useSettingsReachability();
-
-  return (
-    <SettingsDialogChrome
-      panel={panel}
-      onDismiss={onDismiss}
-      onOpenInSettings={onOpenInSettings}
-      onCloseAutoFocus={onCloseAutoFocus}
-    >
-      <SettingsPanelHost panelId={panel.id} ctx={ctx} />
-    </SettingsDialogChrome>
-  );
-}
-
-function SettingsDialogApiFrame({
-  panel,
-  onDismiss,
-  onOpenInSettings,
-  onCloseAutoFocus,
-}: Omit<SettingsDialogFrameProps, "children">) {
-  const { phase, error, retry, successVersion, data, operations } = useSettingsAPI();
-  const ctx = useSettingsReachability();
-
-  return (
-    <SettingsDialogChrome
-      panel={panel}
-      onDismiss={onDismiss}
-      onOpenInSettings={onOpenInSettings}
-      onCloseAutoFocus={onCloseAutoFocus}
-    >
-      <WorkspaceLiveAppShell
-        phase={phase}
-        error={error}
-        retry={retry}
-        errorTitle="Could not load settings"
-        successVersion={successVersion}
-        render={() => (
-          <SettingsDialogApiBody panel={panel} data={data} operations={operations} ctx={ctx} />
-        )}
-      />
-    </SettingsDialogChrome>
-  );
-}
-
-function SettingsDialogApiBody({
-  panel,
-  data,
-  operations,
-  ctx,
-}: {
-  panel: SettingsPanel;
-  data: ReturnType<typeof useSettingsAPI>["data"];
-  operations: ReturnType<typeof useSettingsAPI>["operations"];
-  ctx: ReturnType<typeof useSettingsReachability>;
-}) {
-  const controller = useSettingsController({ data, operations });
-  return (
-    <SettingsPanelHost
-      panelId={panel.id}
-      ctx={ctx}
-      slices={{
-        profile: controller.profile,
-        assistants: controller.assistants,
-        memberships: controller.memberships,
-      }}
-    />
   );
 }

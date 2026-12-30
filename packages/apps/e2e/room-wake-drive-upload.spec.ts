@@ -1,10 +1,11 @@
 import type { Browser, BrowserContext } from "./helpers/live-test";
 import { expect, test } from "./helpers/live-test";
 import type { Tab } from "./helpers/live-matrix";
-import { api, openUser } from "./helpers/live-matrix";
+import { openUser } from "./helpers/live-matrix";
 import { meshOpen, recordPushRequests, spyOnMesh } from "./helpers/mesh-spy";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
 import { firstReadAfter, percentile, seenAt, watchForText } from "./helpers/room-wake-world";
+import { getProject } from "./helpers/projects-jmap";
 
 /**
  * #2983 (Epic #2980): a Drive upload through the UI's queue wakes the Team and Project rooms of
@@ -54,7 +55,7 @@ async function openChannel(context: BrowserContext, channelId: string): Promise<
 
 async function uploadRounds(browser: Browser, receiver: "mate" | "collaborator"): Promise<void> {
   const world = await collaboratorWorld();
-  const full = (await ok(api(world.lead, "GET", `/projects/${world.project.id}`))) as {
+  const full = (await ok(getProject(world.lead, world.project.id))) as {
     resources: { driveFolderPath: string; channelId: string };
   };
   const url = folderUrl(full.resources.driveFolderPath);

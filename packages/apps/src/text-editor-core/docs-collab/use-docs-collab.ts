@@ -10,6 +10,7 @@ import {
 import { DEFAULT_DOCS_COLLAB_WIRE } from "./docs-collab-wire";
 import { useDocsCollabJoin } from "./use-docs-collab-join";
 import { useDocsCollabMesh } from "./use-docs-collab-mesh";
+import { useDocsCollabOrphanSave } from "./docs-collab-orphan-save";
 import { useDocsCollabReconnect } from "./use-docs-collab-reconnect";
 import { useDocsCollabSave } from "./use-docs-collab-save";
 import { useDocsCollabSessionRefs } from "./use-docs-collab-session-refs";
@@ -42,6 +43,7 @@ export function useDocsCollab({
   urls: inputUrls = DEFAULT_DOCS_COLLAB_URLS,
   wire = DEFAULT_DOCS_COLLAB_WIRE,
   seedContent,
+  readOnly = false,
 }: UseDocsCollabOptions) {
   const urls = useMemo<DocsCollabUrls>(
     () => ({
@@ -116,6 +118,7 @@ export function useDocsCollab({
   });
 
   useDocsCollabRoomWake({ refs, room, username, joined: joinHook.joined });
+  useDocsCollabOrphanSave({ refs, session: readOnly ? null : joinHook.session, ...save });
 
   const { join, teardown, session, joined, snapshotPreview } = joinHook;
   const { saveNow, registerMarkdownGetter, onMarkdownChange, scheduleSave, persistToServer } = save;

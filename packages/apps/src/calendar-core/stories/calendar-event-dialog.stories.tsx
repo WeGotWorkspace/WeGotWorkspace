@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { CalendarEventDialog } from "@/calendar-core/src/calendar-event-dialog";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   createIntentToForm,
   emptyCalendarEventForm,
@@ -189,7 +189,10 @@ export const WithChannelPicker: Story = {
   args: {
     meetOperations: {
       ...stubMeetOperations,
-      listChannels: async () => MOCK_MEET_CHANNELS,
+      listChannels: async () => ({
+        channels: MOCK_MEET_CHANNELS,
+        total: MOCK_MEET_CHANNELS.length,
+      }),
     },
     workspaceOrigin: "https://workspace.example.com",
   },

@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useMeetRelayAdminRef } from "@/meet-core/src/use-meet-relay-admin";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
-import { presentMeetRelayOutcome } from "@/meet-core/src/meet-relay-present";
+import {
+  applyMeetRelayPresentation,
+  presentMeetRelayOutcome,
+} from "@/meet-core/src/meet-relay-present";
 import { parseUrlList } from "@/lib/rtc/config";
 import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import { rtcLog } from "@/lib/rtc/log";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
 import type { MeetRemotePeer } from "@/meet-core/src/meet-call-types";
 import { acceptMeetDataChat } from "@/meet-core/src/meet-data-chat";
-import { buildMeetControlMessage } from "@/meet-core/src/meet-control-messages";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { createMeetPokeGate, handleMeetDataFrame } from "@/meet-core/src/meet-poll-poke";
 import { shouldAcceptMeetOffer, shouldConnectMeetPeer } from "@/meet-core/src/meet-rtc-peers";
@@ -17,11 +19,17 @@ import type { MeetCallStore } from "@/meet-core/src/meet-call-store";
 import type { MeetAPIOperations, MeetRtcSettings } from "@/lib/models/meet-types";
 import { useMeetInboundMediaHints } from "@/meet-core/src/use-meet-inbound-media-hints";
 import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
+import { useMeetMediaAnnounce } from "@/meet-core/src/use-meet-media-announce";
+import { applyMeetSharePause } from "@/meet-core/src/meet-share-pause";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
 import { keepMeetPeersIfSame, meetStreamSignature } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
+import {
+  applyMeetVideoLimits,
+  useMeetStoppedCamera,
+} from "@/meet-core/src/use-meet-stopped-camera";
 
 export type UseMeetCallSessionArgs = {
   room: MeetRoomState;
@@ -37,8 +45,11 @@ function localMediaState(room: MeetRoomState) {
   return room.statusRef.current === "in-call"
     ? {
         mic: room.micOnRef.current,
-        camera: room.videoOnRef.current,
+        // A camera that stopped (#2959) is off for everyone else.
+        camera: room.videoOnRef.current && !room.cameraStoppedRef.current,
         screen: room.screenOnRef.current,
+        // A newcomer learns that the share is paused (#2938).
+        ...(room.screenOnRef.current && room.screenPausedRef.current ? { screenPaused: true } : {}),
       }
     : null;
 }
@@ -64,6 +75,7 @@ export function useMeetCallSession({
   const adminRef = useMeetRelayAdminRef(isGuestSession);
   const presence = usePresenceStoreContext();
   const cameraBlockedRef = useRef(false);
+  const stoppedCamera = useMeetStoppedCamera(room, cameraBlockedRef);
   const [cameraSendingDisabled, setCameraSendingDisabled] = useState(false);
   const [relayTiles, setRelayTiles] = useState<Readonly<Record<string, string>>>({});
   const operationsRef = useRef(operations);
@@ -192,17 +204,14 @@ export function useMeetCallSession({
         outcome: outcome.outcome,
         admin: adminRef.current,
       });
-      if (presented.toast) toast.show(presented.toast, { severity: "warning" });
-      const { tile } = presented;
-      if (tile) setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
+      applyMeetRelayPresentation(presented, toast, setRelayTiles);
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
-    onVideoLimits: (limits) => {
-      const blocked = limits.maxVideoProfile === "audio";
-      cameraBlockedRef.current = blocked;
-      setCameraSendingDisabled(blocked);
-      if (blocked) room.setVideoOn(false);
-    },
+    onCameraStopped: stoppedCamera.onStopped,
+    onSharePaused: (on) =>
+      applyMeetSharePause(on, room.setScreenPaused, toast, stoppedCamera.announceNow),
+    onVideoLimits: (limits) =>
+      applyMeetVideoLimits(limits, cameraBlockedRef, setCameraSendingDisabled, room.setVideoOn),
   });
   meetRtcRef.current = meetRtc;
   const { lowData, setLowData } = useMeetSendEncoding(meetRtc);
@@ -249,30 +258,12 @@ export function useMeetCallSession({
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
 
-  const announceMediaPresence = useCallback(
-    async (mic: boolean, camera: boolean, screen?: boolean) => {
-      if (!operationsRef.current || !room.roomCodeRef.current || !room.selfIdRef.current) return;
-      if (room.statusRef.current !== "in-call") return;
-      const screenOnNow = screen ?? room.screenOnRef.current;
-      try {
-        await operationsRef.current.chat({
-          room: room.roomCodeRef.current,
-          from: room.selfIdRef.current,
-          text: buildMeetControlMessage({
-            kind: "media",
-            mic,
-            camera,
-            screen: screenOnNow,
-          }),
-          sessionKey: meetRtc.getSessionKey() ?? undefined,
-        });
-      } catch {
-        // Best-effort; peers may still infer from tracks or RTP stats.
-      }
-    },
-    // Room fields are read via refs; omit the room object to keep this callback stable.
-    [meetRtc],
-  );
+  const announceMediaPresence = useMeetMediaAnnounce({
+    room,
+    operations,
+    sessionKey: () => meetRtc.getSessionKey(),
+  });
+  stoppedCamera.announceRef.current = announceMediaPresence;
 
   const {
     localVideoRef,
@@ -312,7 +303,7 @@ export function useMeetCallSession({
     setScreenOn: room.setScreenOn,
     setError: room.setError,
     announceMediaPresence,
-    cameraBlockedRef,
+    cameraBlockedRef: stoppedCamera.gate,
     micOnRef: room.micOnRef,
     videoOnRef: room.videoOnRef,
     screenOnRef: room.screenOnRef,
@@ -375,6 +366,7 @@ export function useMeetCallSession({
     relayTiles,
     switchMic,
     switchCamera,
+    announceMediaPresence,
   };
 }
 

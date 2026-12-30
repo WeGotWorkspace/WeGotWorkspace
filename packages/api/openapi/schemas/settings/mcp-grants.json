@@ -1,21 +1,62 @@
 {
   "SettingsMcpGrant": {
     "type": "object",
-    "required": ["clientId", "clientName", "clientOrigin", "connectedAt", "scopes", "shareCalls"],
+    "required": [
+      "clientId",
+      "clientName",
+      "clientOrigin",
+      "clientRegistration",
+      "connectedAt",
+      "approvedAt",
+      "approvedUserAgent",
+      "scopes",
+      "shareCalls"
+    ],
     "properties": {
-      "clientId": { "type": "string" },
-      "clientName": { "type": "string" },
-      "clientOrigin": { "type": "string" },
-      "connectedAt": { "type": "string", "format": "date-time" },
+      "clientId": {
+        "type": "string"
+      },
+      "clientName": {
+        "type": "string"
+      },
+      "clientOrigin": {
+        "type": "string"
+      },
+      "clientRegistration": {
+        "type": "string",
+        "enum": ["cimd", "dcr"],
+        "description": "How the client registered: `cimd` = client ID metadata document (name and origin come from the vendor's HTTPS metadata), `dcr` = dynamic client registration (name chosen by the client itself; a new client per registration)."
+      },
+      "connectedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "When the user connected this client: the recorded approval, else the first token issued for it."
+      },
+      "approvedAt": {
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When the user approved this client on the consent page. Null for grants approved before approvals were recorded."
+      },
+      "approvedUserAgent": {
+        "type": ["string", "null"],
+        "description": "User agent of the browser the user approved this client in (max 512 characters). No IP address is stored."
+      },
       "scopes": {
         "type": "array",
-        "items": { "type": "string" }
+        "items": {
+          "type": "string"
+        }
       },
-      "lastUsedAt": { "type": ["string", "null"], "format": "date-time" },
+      "lastUsedAt": {
+        "type": ["string", "null"],
+        "format": "date-time"
+      },
       "shareCalls": {
         "type": "array",
         "description": "Last 20 MCP audit rows for this client on drive_share, docs_share, calendar_share, addressbook_share, notebook_share, or tasklist_share, newest first.",
-        "items": { "$ref": "#/components/schemas/SettingsMcpShareCall" }
+        "items": {
+          "$ref": "#/components/schemas/SettingsMcpShareCall"
+        }
       }
     }
   },
@@ -23,10 +64,19 @@
     "type": "object",
     "required": ["tool", "outcome", "createdAt"],
     "properties": {
-      "tool": { "type": "string" },
-      "outcome": { "type": "string" },
-      "createdAt": { "type": "string", "format": "date-time" },
-      "target": { "type": ["string", "null"] }
+      "tool": {
+        "type": "string"
+      },
+      "outcome": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "target": {
+        "type": ["string", "null"]
+      }
     }
   },
   "SettingsMcpGrantList": {
@@ -41,7 +91,9 @@
       },
       "grants": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/SettingsMcpGrant" },
+        "items": {
+          "$ref": "#/components/schemas/SettingsMcpGrant"
+        },
         "deprecated": true,
         "description": "Deprecated: the same items as list, sent for one release so a cached older app keeps working (#3120). Read list."
       }

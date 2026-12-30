@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
+import { isInboxRead, listedRows, localAckIds, type InboxRow } from "./helpers/notifications-jmap";
 import {
   dmChannel,
   postDm,
@@ -9,7 +10,8 @@ import {
 
 /**
  * #1668: a new notification reaches the bell on push, in two tabs of one
- * browser, with one inbox GET and one local-ack for the whole browser. Then
+ * browser, with one inbox read (`Notification/query` + get) and one
+ * `Notification/localAck` for the whole browser. Then
  * the tab that held the stream reloads, and the same holds again.
  *
  * #1834: when the tab that held the stream closes, the other tab takes it
@@ -121,7 +123,7 @@ test("a tab that takes over the stream acks only the new row, not the rows the c
 
 /**
  * `senderToken` posts a DM. Waits until every bell in `tabs` shows the row,
- * then checks one inbox GET and one local-ack for it across the tabs. Returns
+ * then checks one inbox read and one local-ack for it across the tabs. Returns
  * the time from sending to the row showing everywhere, the row's id, and the
  * ids that local-ack sent.
  */
@@ -148,37 +150,29 @@ async function sendDm(
   await expect.poll(() => counter.acks().length, { timeout: 5_000 }).toBeGreaterThanOrEqual(1);
   // A stray second fetch would come with the next stream request (3 s retry).
   await tabs[0]!.waitForTimeout(3_000);
-  expect(counter.gets(), "inbox GETs across the tabs").toHaveLength(1);
+  expect(counter.gets(), "inbox reads across the tabs").toHaveLength(1);
   expect(counter.acks(), "local-acks across the tabs").toHaveLength(1);
   const row = counter.listed().find((item) => item.body?.includes(text));
-  if (!row) throw new Error(`No inbox GET listed the row for "${text}".`);
+  if (!row) throw new Error(`No inbox read listed the row for "${text}".`);
   return { latency, text, rowId: row.id, ackedIds: counter.acks()[0]! };
 }
 
-type ListedRow = { id: string; body?: string | null };
-
-/** Inbox GETs, the ids each local-ack sent, and the rows the GETs listed. */
+/** Inbox reads, the ids each local-ack sent, and the rows the reads listed. */
 function countInboxRequests(pages: Page[]) {
   let gets: string[] = [];
   let acks: string[][] = [];
-  let listed: ListedRow[] = [];
-  const isInboxGet = (request: Request) =>
-    request.method() === "GET" &&
-    /\/api\/v1\/notifications$/.test(new URL(request.url()).pathname) &&
-    new URL(request.url()).searchParams.has("unread");
+  let listed: InboxRow[] = [];
   for (const page of pages) {
     page.on("request", (request) => {
-      if (isInboxGet(request)) gets.push(request.url());
-      if (request.method() === "POST" && /\/notifications\/local-ack$/.test(request.url())) {
-        const body = request.postDataJSON() as { ids?: string[] } | null;
-        acks.push(body?.ids ?? []);
-      }
+      if (isInboxRead(request)) gets.push(request.url());
+      const acked = localAckIds(request);
+      if (acked) acks.push(acked);
     });
     page.on("response", (response) => {
-      if (!isInboxGet(response.request()) || !response.ok()) return;
+      if (!isInboxRead(response.request()) || !response.ok()) return;
       void response
         .json()
-        .then((payload: { list?: ListedRow[] }) => listed.push(...(payload.list ?? [])))
+        .then((payload: unknown) => listed.push(...listedRows(payload)))
         .catch(() => undefined);
     });
   }

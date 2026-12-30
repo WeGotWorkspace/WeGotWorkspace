@@ -101,9 +101,7 @@ describe("AssistantsDisabledPage", () => {
 
   it("tells the person an administrator turned assistants off", () => {
     render(<AssistantsDisabledPage />);
-    expect(
-      screen.getByRole("heading", { name: "Connected assistants are turned off" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "AI assistants are turned off" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Your administrator has disabled");
     expect(screen.queryByRole("button")).toBeNull();
   });

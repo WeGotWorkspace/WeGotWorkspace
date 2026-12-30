@@ -59,6 +59,8 @@ type ViewHeaderProps = {
   searchInputRef?: RefObject<HTMLInputElement | null>;
   /** Steps the floating search aside (e.g. during multi-select); it stays mounted, so the query is kept. */
   searchHidden?: boolean;
+  /** A control at the search field's end, such as a scope select (Mail). */
+  searchEnd?: ReactNode;
 };
 
 export function ViewHeader({
@@ -82,6 +84,7 @@ export function ViewHeader({
   searchMinLength,
   searchInputRef,
   searchHidden = false,
+  searchEnd,
 }: ViewHeaderProps) {
   const { query, setQuery } = useViewHeaderSearchQuery({
     searchValue,
@@ -96,6 +99,7 @@ export function ViewHeader({
       value={query}
       onChange={setQuery}
       placeholder={searchPlaceholder}
+      end={searchEnd}
     />
   ) : null;
 

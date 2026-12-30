@@ -21,6 +21,9 @@ use Tests\Support\Ownership\OwnershipPrincipals;
 use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
+use Tests\Support\Tasks\TasksJmapClient;
+use Tests\Support\Tasks\TasksJmapResult;
+use Tests\Support\Threads\ThreadsJmapClient;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -34,7 +37,8 @@ use Tests\Support\WgwTestDisks;
  * `*-read` is `view` (variant `comment` for the comment level), `*-write` and
  * `user-to-actor-group` are `edit` (variant `full` for the full level). Drive
  * member grants have no sharee-side dismissal, so `grant-dismissed` does not
- * apply.
+ * apply. Threads go over JMAP since #3224: a ThreadEntry/set row names its write
+ * in the variant (`create`, `reply`, `react`, `resolve`), then the level.
  *
  * Search cases seed one object of every searchable source in the scope
  * through the real APIs, then run the same reindex an admin search job runs,
@@ -45,18 +49,20 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     use OwnershipAssertions;
     use OwnershipWorld;
 
-    private const THREAD_READ_OPS = [
-        'GET /files/threads',
-        'GET /files/threads/changes',
-    ];
+    private const QUERY = 'JMAP ThreadEntry/query';
 
-    private const THREAD_COMMENT_OPS = [
-        'POST /files/threads',
-        'POST /files/threads/{threadId}/replies',
-        'POST /files/threads/{threadId}/reactions',
-    ];
+    private const QUERY_CHANGES = 'JMAP ThreadEntry/queryChanges';
 
-    private const THREAD_PATCH = 'PATCH /files/threads/{threadId}';
+    private const GET = 'JMAP ThreadEntry/get';
+
+    private const CHANGES = 'JMAP ThreadEntry/changes';
+
+    private const SET = 'JMAP ThreadEntry/set';
+
+    private const THREAD_READ_OPS = [self::QUERY, self::QUERY_CHANGES, self::GET, self::CHANGES];
+
+    /** ThreadEntry/set writes a commenter may make: a new thread, a reply, a reaction. */
+    private const COMMENT_WRITES = ['create', 'reply', 'react'];
 
     private const SEARCH = 'GET /search/results';
 
@@ -147,7 +153,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                 }
                 $patch = ! $visible ? Outcome::NotFound : (in_array($access, ['view', 'comment'], true) ? Outcome::Forbidden : Outcome::Allowed);
                 if ($level === 'full') {
-                    $cases[] = OwnershipCase::of(self::THREAD_PATCH, $actor, $scope, $patch)->variant($level);
+                    $cases[] = OwnershipCase::of(self::SET, $actor, $scope, $patch)->variant('resolve-'.$level);
 
                     continue;
                 }
@@ -155,30 +161,30 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                 foreach (self::THREAD_READ_OPS as $op) {
                     $cases[] = self::withVariant(OwnershipCase::of($op, $actor, $scope, $visible ? Outcome::Allowed : Outcome::NotFound), $level);
                 }
-                foreach (self::THREAD_COMMENT_OPS as $op) {
+                foreach (self::COMMENT_WRITES as $write) {
                     $outcome = ! $visible ? Outcome::NotFound : ($access === 'view' ? Outcome::Forbidden : Outcome::Allowed);
-                    $cases[] = self::withVariant(OwnershipCase::of($op, $actor, $scope, $outcome), $level);
+                    $cases[] = OwnershipCase::of(self::SET, $actor, $scope, $outcome)->variant($level === null ? $write : $write.'-'.$level);
                 }
 
                 // Resolving someone else's thread needs edit rights on the Doc.
-                $cases[] = self::withVariant(OwnershipCase::of(self::THREAD_PATCH, $actor, $scope, $patch), $level);
+                $cases[] = OwnershipCase::of(self::SET, $actor, $scope, $patch)->variant($level === null ? 'resolve' : 'resolve-'.$level);
             }
 
             // A commenter may resolve the thread it started.
             if ($actor === Actor::Member) {
-                $cases[] = OwnershipCase::of(self::THREAD_PATCH, $actor, Scope::UserToActorRead, Outcome::Allowed)->variant('comment-own-thread');
+                $cases[] = OwnershipCase::of(self::SET, $actor, Scope::UserToActorRead, Outcome::Allowed)->variant('resolve-comment-own-thread');
             }
 
-            // The path names a Doc the actor may edit; the thread lives on
+            // The actor may edit one Doc of the owner; the thread lives on
             // another Doc of the same owner that is not shared.
-            foreach (['POST /files/threads/{threadId}/replies', 'POST /files/threads/{threadId}/reactions', self::THREAD_PATCH] as $op) {
-                $cases[] = OwnershipCase::of($op, $actor, Scope::OtherUser, Outcome::NotFound)->variant('via-shared-doc');
+            foreach (['reply', 'react', 'resolve'] as $write) {
+                $cases[] = OwnershipCase::of(self::SET, $actor, Scope::OtherUser, Outcome::NotFound)->variant($write.'-via-shared-doc');
             }
-            $cases[] = OwnershipCase::of(self::THREAD_PATCH, $actor, Scope::OtherUser, Outcome::NotFound)->variant('change-id-via-shared-doc');
+            $cases[] = OwnershipCase::of(self::SET, $actor, Scope::OtherUser, Outcome::NotFound)->variant('resolve-change-id-via-shared-doc');
 
             // Group membership is checked per request: leaving `crew` ends the access.
             if ($actor === Actor::Member) {
-                $cases[] = OwnershipCase::of('GET /files/threads', $actor, Scope::UserToActorGroup, Outcome::NotFound)->variant('left-crew');
+                $cases[] = OwnershipCase::of(self::QUERY, $actor, Scope::UserToActorGroup, Outcome::NotFound)->variant('left-crew');
             }
 
             foreach (self::SEARCH_SCOPES as $scope) {
@@ -193,7 +199,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             $cases[] = OwnershipCase::of(self::SEARCH_CONTENT, $actor, Scope::OtherUser, Outcome::Rejected)->variant('undecodable');
         }
 
-        foreach (array_merge(self::THREAD_READ_OPS, self::THREAD_COMMENT_OPS, [self::THREAD_PATCH, self::SEARCH, self::SEARCH_CONTENT]) as $op) {
+        foreach ([...self::THREAD_READ_OPS, self::SET, self::SEARCH, self::SEARCH_CONTENT] as $op) {
             $cases[] = OwnershipCase::of($op, Actor::Anonymous, Scope::OtherUser, Outcome::Unauthenticated);
         }
 
@@ -252,27 +258,43 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
 
     private function runAnonymous(OwnershipCase $case): void
     {
-        $path = '?path='.urlencode('/users/carol/doc.md');
-        $threadId = $this->nextUlid();
-        [$method, $uri] = match ($case->operation) {
-            'GET /files/threads' => ['GET', '/files/threads'.$path],
-            'GET /files/threads/changes' => ['GET', '/files/threads/changes'.$path],
-            'POST /files/threads' => ['POST', '/files/threads'.$path],
-            'POST /files/threads/{threadId}/replies' => ['POST', '/files/threads/'.$threadId.'/replies'.$path],
-            'POST /files/threads/{threadId}/reactions' => ['POST', '/files/threads/'.$threadId.'/reactions'.$path],
-            self::THREAD_PATCH => ['PATCH', '/files/threads/'.$threadId.$path],
-            self::SEARCH => ['GET', '/search/results?q=anything'],
-            self::SEARCH_CONTENT => ['GET', '/search/results/'.$this->resultIdFor('caldav', 'carol|default|x.ics').'/content'],
+        if (in_array($case->operation, [...self::THREAD_READ_OPS, self::SET], true)) {
+            $method = substr($case->operation, strlen('JMAP '));
+            $this->assertRestOutcome($this->jmapAs(Actor::Anonymous, [[$method, ['accountId' => OwnershipPrincipals::CAROL], 'c0']], [JmapCapabilities::CORE, JmapCapabilities::THREADS]), $case);
+
+            return;
+        }
+        $uri = match ($case->operation) {
+            self::SEARCH => '/search/results?q=anything',
+            self::SEARCH_CONTENT => '/search/results/'.$this->resultIdFor('caldav', 'carol|default|x.ics').'/content',
             default => throw new LogicException('No anonymous request for '.$case->operation),
         };
 
-        $this->assertRestOutcome($this->requestAs(Actor::Anonymous, $method, $uri), $case);
+        $this->assertRestOutcome($this->requestAs(Actor::Anonymous, 'GET', $uri), $case);
     }
 
     // ---- Threads: target seeding ------------------------------------------
 
     /**
-     * @return array{owner: string, path: string, threadId: string, body: string}
+     * The ThreadEntry/set write a SET case runs (`create`, `reply`, `react`, `resolve`),
+     * or null for a read.
+     */
+    private static function writeOf(OwnershipCase $case): ?string
+    {
+        return $case->operation === self::SET ? explode('-', (string) $case->variant, 2)[0] : null;
+    }
+
+    /**
+     * The rest of the variant: a share level (`comment`, `full`), `left-crew`, or a
+     * special target (`comment-own-thread`, `via-shared-doc`, `change-id-via-shared-doc`).
+     */
+    private static function extraOf(OwnershipCase $case): ?string
+    {
+        return $case->operation === self::SET ? (explode('-', (string) $case->variant, 2)[1] ?? null) : $case->variant;
+    }
+
+    /**
+     * @return array{owner: string, path: string, threadId: string, body: string, since: string, accountSince: string}
      */
     private function seedThreadTarget(OwnershipCase $case): array
     {
@@ -281,6 +303,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         $carol = OwnershipPrincipals::CAROL;
         $otherActor = $this->usernameFor($actor === Actor::Admin ? Actor::Member : Actor::Admin);
         $name = 'doc-'.$case->scope->value.'.md';
+        $extra = self::extraOf($case);
 
         [$owner, $root] = match ($case->scope) {
             Scope::OwnUser => [$self, '/users/'.$self],
@@ -297,15 +320,15 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         // On the actor's own Doc a commenter starts the thread, so resolving
         // it is a non-author write too.
         $author = $owner;
-        if ($case->scope === Scope::OwnUser && $case->operation === self::THREAD_PATCH) {
+        if ($case->scope === Scope::OwnUser && self::writeOf($case) === 'resolve') {
             $this->shareDoc($owner, $path, $carol, 'comment');
             $author = $carol;
         }
 
-        $access = self::accessFor($case->scope, match ($case->variant) {
+        $access = self::accessFor($case->scope, match ($extra) {
             'comment-own-thread' => 'comment',
             'left-crew' => null,
-            default => $case->variant,
+            default => $extra,
         });
         $shareId = null;
         switch ($case->scope) {
@@ -323,8 +346,10 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                 break;
         }
 
-        $body = $case->variant === 'comment-own-thread' ? 'from the commenter' : 'thread on '.$case->scope->value;
-        $threadId = $this->createThread($case->variant === 'comment-own-thread' ? $self : $author, $path, $body);
+        $since = (string) $this->threadsAsUsername($owner)->thread(ThreadsJmapClient::FILE, $path)->assertSucceeded()->json('state');
+        $accountSince = $this->threadsFor($actor)->state();
+        $body = $extra === 'comment-own-thread' ? 'from the commenter' : 'thread on '.$case->scope->value;
+        $threadId = $this->createThread($extra === 'comment-own-thread' ? $self : $author, $path, $body);
 
         if ($case->scope === Scope::GrantRevoked && $shareId !== null) {
             $this->requestAsUsername($owner, 'DELETE', '/files/shares/'.$shareId)->assertSuccessful();
@@ -333,7 +358,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             $this->leaveFormerGroup($actor);
         }
 
-        return ['owner' => $owner, 'path' => $path, 'threadId' => $threadId, 'body' => $body];
+        return ['owner' => $owner, 'path' => $path, 'threadId' => $threadId, 'body' => $body, 'since' => $since, 'accountSince' => $accountSince];
     }
 
     /**
@@ -363,7 +388,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         if ($changeId !== null) {
             $payload['changeId'] = $changeId;
         }
-        $this->requestAsUsername($author, 'POST', '/files/threads?path='.urlencode($path), $payload)->assertCreated();
+        $this->threadsAsUsername($author)->post(ThreadsJmapClient::FILE, $path, $payload)->assertSucceeded()->assertJsonPath('id', $id);
 
         return $id;
     }
@@ -379,6 +404,16 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             .'A';
     }
 
+    private function threadsFor(Actor $actor): ThreadsJmapClient
+    {
+        return new ThreadsJmapClient($this->accountIdFor($actor), fn (array $body): TestResponse => $this->requestAs($actor, 'POST', '/jmap', $body));
+    }
+
+    private function threadsAsUsername(string $username): ThreadsJmapClient
+    {
+        return new ThreadsJmapClient($username, fn (array $body): TestResponse => $this->requestAsUsername($username, 'POST', '/jmap', $body));
+    }
+
     /**
      * The owner's view of the threads on a Doc, for proving a denied write
      * changed nothing.
@@ -387,9 +422,8 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
      */
     private function threadSnapshot(string $owner, string $path): array
     {
-        $rows = $this->requestAsUsername($owner, 'GET', '/files/threads?path='.urlencode($path))->assertOk()->json('list');
         $out = [];
-        foreach (is_array($rows) ? $rows : [] as $thread) {
+        foreach ($this->ownerThreads($owner, $path) as $thread) {
             $out[] = [
                 'id' => $thread['id'] ?? null,
                 'resolved' => $thread['resolved'] ?? null,
@@ -403,12 +437,21 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     }
 
     /**
+     * @return list<array<string, mixed>>
+     */
+    private function ownerThreads(string $owner, string $path): array
+    {
+        $rows = $this->threadsAsUsername($owner)->docThreads($path)->assertSucceeded()->json('list');
+
+        return is_array($rows) ? array_values($rows) : [];
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     private function ownerThread(string $owner, string $path, string $threadId): ?array
     {
-        $rows = $this->requestAsUsername($owner, 'GET', '/files/threads?path='.urlencode($path))->assertOk()->json('list');
-        foreach (is_array($rows) ? $rows : [] as $thread) {
+        foreach ($this->ownerThreads($owner, $path) as $thread) {
             if (($thread['id'] ?? null) === $threadId) {
                 return $thread;
             }
@@ -437,119 +480,112 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
 
     private function runThreadCase(OwnershipCase $case): void
     {
-        if (in_array($case->variant, ['via-shared-doc', 'change-id-via-shared-doc'], true)) {
+        if (in_array(self::extraOf($case), ['via-shared-doc', 'change-id-via-shared-doc'], true)) {
             $this->runViaSharedDoc($case);
 
             return;
         }
 
         $target = $this->seedThreadTarget($case);
-        $query = '?path='.urlencode($target['path']);
         if ($case->variant === 'left-crew') {
-            $this->runLeftCrew($case, $target, '/files/threads'.$query);
+            $this->runLeftCrew($case, $target);
 
             return;
         }
 
-        match ($case->operation) {
-            'GET /files/threads' => $this->runThreadIndex($case, $target, '/files/threads'.$query),
-            'GET /files/threads/changes' => $this->runThreadChanges($case, $target, '/files/threads/changes'.$query),
-            default => $this->runThreadWrite($case, $target, $query),
-        };
+        if ($case->operation === self::SET) {
+            $this->runThreadWrite($case, $target);
+
+            return;
+        }
+        $this->runThreadRead($case, $target);
     }
 
     /**
-     * @param  array{owner: string, path: string, threadId: string, body: string}  $target
+     * @param  array{owner: string, path: string, threadId: string, body: string, since: string, accountSince: string}  $target
      */
-    private function runLeftCrew(OwnershipCase $case, array $target, string $uri): void
+    private function runLeftCrew(OwnershipCase $case, array $target): void
     {
-        $listed = fn (TestResponse $response): array => array_column(is_array($response->json('list')) ? $response->json('list') : [], 'id');
-        $this->assertContains($target['threadId'], $listed($this->requestAs($case->actor, 'GET', $uri)), $case->key());
+        $actor = $this->threadsFor($case->actor);
+        $listed = fn (TasksJmapResult $result): array => array_column((array) ($result->succeeded() ? $result->json('list') : []), 'id');
+        $this->assertContains($target['threadId'], $listed($actor->thread(ThreadsJmapClient::FILE, $target['path'])), $case->key());
 
         $this->assertUnchanged(fn () => $this->threadSnapshot($target['owner'], $target['path']), fn () => $this->leaveCrew($case->actor), $case->key());
 
         // Same token as before leaving.
-        $response = $this->requestAs($case->actor, 'GET', $uri);
-        $this->assertIdsAbsent([$target['threadId']], $listed($response), $case->key());
-        $this->assertNoThreadContent($response, $target, $case);
-        $this->assertRestOutcome($response, $case);
-        $this->assertContains($target['threadId'], $listed($this->requestAsUsername(OwnershipPrincipals::DAVE, 'GET', $uri)), $case->key().': dave lost access.');
+        $result = $actor->thread(ThreadsJmapClient::FILE, $target['path']);
+        $this->assertIdsAbsent([$target['threadId']], $listed($result), $case->key());
+        $this->assertNoThreadContent($result, $target, $case);
+        $result->assertSetError('forbidden');
+        $this->assertContains($target['threadId'], $listed($this->threadsAsUsername(OwnershipPrincipals::DAVE)->thread(ThreadsJmapClient::FILE, $target['path'])), $case->key().': dave lost access.');
     }
 
     /**
-     * @param  array{owner: string, path: string, threadId: string, body: string}  $target
+     * A query or queryChanges of the Doc's thread is the method error `forbidden` when the
+     * Doc is not readable; a get answers the id in `notFound`; ThreadEntry/changes leaves it out.
+     *
+     * @param  array{owner: string, path: string, threadId: string, body: string, since: string, accountSince: string}  $target
      */
-    private function runThreadIndex(OwnershipCase $case, array $target, string $uri): void
+    private function runThreadRead(OwnershipCase $case, array $target): void
     {
-        $response = $this->requestAs($case->actor, 'GET', $uri);
-        $listed = array_column(is_array($response->json('list')) ? $response->json('list') : [], 'id');
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($response, $case);
-            $this->assertContains($target['threadId'], $listed, $case->key());
-
-            return;
-        }
-
-        $this->assertIdsAbsent([$target['threadId']], $listed, $case->key());
-        $this->assertNoThreadContent($response, $target, $case);
-        $this->assertRestOutcome($response, $case);
-    }
-
-    /**
-     * @param  array{owner: string, path: string, threadId: string, body: string}  $target
-     */
-    private function runThreadChanges(OwnershipCase $case, array $target, string $uri): void
-    {
-        $response = $this->requestAs($case->actor, 'GET', $uri);
-        $changed = array_merge(
-            array_map('strval', (array) $response->json('created')),
-            array_map('strval', (array) $response->json('updated')),
-        );
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($response, $case);
-            $this->assertContains($target['threadId'], $changed, $case->key());
-
-            return;
-        }
-
-        $this->assertIdsAbsent([$target['threadId']], $changed, $case->key());
-        $this->assertNoThreadContent($response, $target, $case);
-        $this->assertRestOutcome($response, $case);
-    }
-
-    /**
-     * @param  array{owner: string, path: string, threadId: string, body: string}  $target
-     */
-    private function runThreadWrite(OwnershipCase $case, array $target, string $query): void
-    {
-        $newId = $this->nextUlid();
-        [$method, $uri, $body] = match ($case->operation) {
-            'POST /files/threads' => ['POST', '/files/threads'.$query, ['id' => $newId, 'kind' => 'comment', 'body' => 'by actor', 'anchorText' => 'Doc']],
-            'POST /files/threads/{threadId}/replies' => ['POST', '/files/threads/'.$target['threadId'].'/replies'.$query, ['id' => $newId, 'body' => 'reply by actor']],
-            'POST /files/threads/{threadId}/reactions' => ['POST', '/files/threads/'.$target['threadId'].'/reactions'.$query, ['emoji' => "\u{1F44D}"]],
-            self::THREAD_PATCH => ['PATCH', '/files/threads/'.$target['threadId'].$query, ['resolved' => true]],
+        $actor = $this->threadsFor($case->actor);
+        [$result, $ids] = match ($case->operation) {
+            self::QUERY => [$r = $actor->thread(ThreadsJmapClient::FILE, $target['path']), $r->succeeded() ? array_column((array) $r->json('list'), 'id') : []],
+            self::QUERY_CHANGES => [$r = $actor->changes(ThreadsJmapClient::FILE, $target['path'], $target['since']), $r->succeeded() ? (array) $r->json('changed') : []],
+            self::GET => [$r = $actor->getAnswer([$target['threadId']]), array_column((array) ($r->succeeded() ? $r->json('list') : []), 'id')],
+            self::CHANGES => [$r = $actor->accountChanges($target['accountSince'])->assertSucceeded(), [...(array) $r->json('created'), ...(array) $r->json('updated')]],
             default => throw new LogicException('No thread runner for '.$case->operation),
         };
-        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, $uri, $body);
-
-        if ($case->outcome !== Outcome::Allowed) {
-            $response = $this->assertUnchanged(fn () => $this->threadSnapshot($target['owner'], $target['path']), $send, $case->key());
-            $this->assertNoThreadContent($response, $target, $case);
-            $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $result->assertSucceeded();
+            $this->assertContains($target['threadId'], $ids, $case->key());
 
             return;
         }
 
-        $this->assertRestOutcome($send(), $case);
-        $self = $this->usernameFor($case->actor);
+        $this->assertIdsAbsent([$target['threadId']], array_map('strval', $ids), $case->key());
+        $this->assertNoThreadContent($result, $target, $case);
         match ($case->operation) {
-            'POST /files/threads' => $this->assertNotNull($this->ownerThread($target['owner'], $target['path'], $newId), $case->key().': thread missing for the owner.'),
-            'POST /files/threads/{threadId}/replies' => $this->assertContains(
+            self::QUERY, self::QUERY_CHANGES => $result->assertSetError('forbidden'),
+            self::GET => $this->assertContains($target['threadId'], (array) $result->json('notFound'), $case->key()),
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array{owner: string, path: string, threadId: string, body: string, since: string, accountSince: string}  $target
+     */
+    private function runThreadWrite(OwnershipCase $case, array $target): void
+    {
+        $actor = $this->threadsFor($case->actor);
+        $newId = $this->nextUlid();
+        $write = self::writeOf($case);
+        $send = fn (): TasksJmapResult => match ($write) {
+            'create' => $actor->post(ThreadsJmapClient::FILE, $target['path'], ['id' => $newId, 'kind' => 'comment', 'body' => 'by actor', 'anchorText' => 'Doc']),
+            'reply' => $actor->post(ThreadsJmapClient::FILE, $target['path'], ['id' => $newId, 'parentId' => $target['threadId'], 'body' => 'reply by actor']),
+            'react' => $actor->react($target['threadId'], "\u{1F44D}"),
+            'resolve' => $actor->set(['update' => [$target['threadId'] => ['resolved' => true]]], 'updated', $target['threadId']),
+            default => throw new LogicException('No ThreadEntry/set write '.$write),
+        };
+
+        if ($case->outcome !== Outcome::Allowed) {
+            $result = $this->assertUnchanged(fn () => $this->threadSnapshot($target['owner'], $target['path']), $send, $case->key());
+            $this->assertNoThreadContent($result, $target, $case);
+            $result->assertSetError($case->outcome === Outcome::Forbidden ? 'forbidden' : 'notFound');
+
+            return;
+        }
+
+        $send()->assertSucceeded();
+        $self = $this->usernameFor($case->actor);
+        match ($write) {
+            'create' => $this->assertNotNull($this->ownerThread($target['owner'], $target['path'], $newId), $case->key().': thread missing for the owner.'),
+            'reply' => $this->assertContains(
                 $newId,
                 array_column((array) ($this->ownerThread($target['owner'], $target['path'], $target['threadId'])['messages'] ?? []), 'id'),
                 $case->key().': reply missing for the owner.',
             ),
-            'POST /files/threads/{threadId}/reactions' => $this->assertContains(
+            'react' => $this->assertContains(
                 $self,
                 $this->reactionUsers((array) ($this->ownerThread($target['owner'], $target['path'], $target['threadId'])['reactions'] ?? [])),
                 $case->key().': reaction missing for the owner.',
@@ -564,18 +600,18 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     /**
      * A refused thread request carries none of the target thread's content.
      *
-     * @param  array{owner: string, path: string, threadId: string, body: string}  $target
+     * @param  array{owner: string, path: string, threadId: string, body: string, since: string, accountSince: string}  $target
      */
-    private function assertNoThreadContent(TestResponse $response, array $target, OwnershipCase $case): void
+    private function assertNoThreadContent(TasksJmapResult $result, array $target, OwnershipCase $case): void
     {
-        $content = (string) $response->getContent();
-        $this->assertStringNotContainsString($target['body'], $content, $case->key().': thread body in the response.');
-        $this->assertStringNotContainsString('"messages"', $content, $case->key().': thread messages in the response.');
+        $this->assertStringNotContainsString($target['body'], (string) json_encode($result->jmap()), $case->key().': thread body in the response.');
     }
 
     /**
-     * The actor may edit carol's Doc A. Carol's thread sits on Doc B, which
-     * is not shared. The request names A in the path and B's thread.
+     * The actor may edit carol's Doc A. Carol's thread sits on Doc B, which is not
+     * shared. A reply names A as its subject and B's thread as its parent; a reaction
+     * or resolve names B's thread; a resolve by `changeId` names a thread on A and
+     * the change id of B's suggestion.
      */
     private function runViaSharedDoc(OwnershipCase $case): void
     {
@@ -586,25 +622,21 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         $this->putDoc($sharedPath);
         $this->putDoc($privatePath);
         $this->shareDoc($carol, $sharedPath, $self, 'edit');
-        $changeId = $case->variant === 'change-id-via-shared-doc' ? 'change-private' : null;
+        $changeId = self::extraOf($case) === 'change-id-via-shared-doc' ? 'change-private' : null;
         $threadId = $this->createThread($carol, $privatePath, 'private thread', $changeId);
-        $query = '?path='.urlencode($sharedPath);
+        $actor = $this->threadsFor($case->actor);
 
-        [$method, $uri, $body] = match ($case->operation) {
-            'POST /files/threads/{threadId}/replies' => ['POST', '/files/threads/'.$threadId.'/replies'.$query, ['id' => $this->nextUlid(), 'body' => 'reply by actor']],
-            'POST /files/threads/{threadId}/reactions' => ['POST', '/files/threads/'.$threadId.'/reactions'.$query, ['emoji' => "\u{1F44D}"]],
-            self::THREAD_PATCH => $changeId === null
-                ? ['PATCH', '/files/threads/'.$threadId.$query, ['resolved' => true]]
-                : ['PATCH', '/files/threads/'.$this->nextUlid().$query, ['changeId' => $changeId, 'resolved' => true]],
-            default => throw new LogicException('No via-shared-doc runner for '.$case->operation),
+        $send = match (self::writeOf($case)) {
+            'reply' => fn (): TasksJmapResult => $actor->post(ThreadsJmapClient::FILE, $sharedPath, ['id' => $this->nextUlid(), 'parentId' => $threadId, 'body' => 'reply by actor']),
+            'react' => fn (): TasksJmapResult => $actor->react($threadId, "\u{1F44D}"),
+            'resolve' => $changeId === null
+                ? fn (): TasksJmapResult => $actor->set(['update' => [$threadId => ['resolved' => true]]], 'updated', $threadId)
+                : fn (): TasksJmapResult => $actor->set(['update' => [$sharedThread = $this->createThread($carol, $sharedPath, 'shared thread') => ['changeId' => $changeId, 'resolved' => true]]], 'updated', $sharedThread),
+            default => throw new LogicException('No via-shared-doc runner for '.$case->variant),
         };
 
-        $response = $this->assertUnchanged(
-            fn () => $this->threadSnapshot($carol, $privatePath),
-            fn (): TestResponse => $this->requestAs($case->actor, $method, $uri, $body),
-            $case->key(),
-        );
-        $this->assertRestOutcome($response, $case);
+        $result = $this->assertUnchanged(fn () => $this->threadSnapshot($carol, $privatePath), $send, $case->key());
+        $result->assertSetError('notFound');
     }
 
     // ---- Search: seeding --------------------------------------------------
@@ -660,11 +692,12 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
 
                 return;
             case 'task':
-                $listId = (string) $this->requestAsUsername($owner, 'POST', '/tasks/tasklists', ['name' => $marker.' list'] + $groupPayload)
-                    ->assertCreated()->json('id');
-                $this->requestAsUsername($owner, 'POST', '/tasks/items', [
+                $tasks = new TasksJmapClient($owner, fn (array $body): TestResponse => $this->requestAsUsername($owner, 'POST', '/jmap', $body));
+                $listId = (string) $tasks->createTaskList(['name' => $marker.' list'] + $groupPayload)
+                    ->assertSucceeded()->json('id');
+                $tasks->create([
                     'taskListIds' => [$listId => true], 'title' => $marker.' task',
-                ])->assertCreated();
+                ])->assertSucceeded();
 
                 return;
             case 'event':

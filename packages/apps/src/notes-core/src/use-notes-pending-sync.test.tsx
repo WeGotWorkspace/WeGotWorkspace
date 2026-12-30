@@ -131,6 +131,27 @@ describe("useNotesPendingSync", () => {
     }
   });
 
+  it("seeds the shared record with one read and one write for N notes", async () => {
+    const notes = Array.from({ length: 500 }, (_, i) => ({ id: `s${i}` }));
+    vi.mocked(listPendingNoteIds).mockResolvedValue([]);
+    vi.mocked(readNotesBootstrapFromCache).mockResolvedValue({ data: { notes } } as never);
+    vi.mocked(hasNoteCollabPendingServerSave).mockImplementation(async (uid) => uid === "s42");
+    const getItem = vi.spyOn(Storage.prototype, "getItem");
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const recordCalls = (spy: typeof getItem | typeof setItem) =>
+      spy.mock.calls.filter(([key]) => key === "wgw:collab-pending-rooms").length;
+
+    const { result } = renderHook(() => useNotesPendingSync("erin"));
+    await waitFor(() => expect(result.current.has("s42")).toBe(true));
+
+    // Seed: one revision read before the scan, then one read and one write to apply it.
+    // The list then reads the record once. None of this grows with the number of notes.
+    expect(recordCalls(setItem)).toBe(1);
+    expect(recordCalls(getItem)).toBe(3);
+    getItem.mockRestore();
+    setItem.mockRestore();
+  });
+
   it("claims the seed before any read finishes, and keeps a record changed during the read", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

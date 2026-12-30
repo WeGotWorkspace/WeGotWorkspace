@@ -8,6 +8,7 @@ use App\Models\GroupMember;
 use App\Models\Principal;
 use App\Services\Tasks\Threads\TaskThreadSubject;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures as BaseTaskFixtures;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -20,6 +21,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskThreadSecurityTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private string $listId;
@@ -38,47 +40,45 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
         $this->assertSame(['alice'], $this->followersAs('bob', $taskId));
     }
 
-    public function test_followers_and_thread_routes_drop_someone_removed_from_the_team(): void
+    public function test_followers_and_thread_methods_drop_someone_removed_from_the_team(): void
     {
         $listId = $this->createList('bob', 'Crew jobs');
         $taskId = $this->putTaskWithAttendees('bob', $this->listUriOf('bob', 'Crew jobs'), ['alice', 'carol']);
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$listId, ['groupSlug' => 'crew'])->assertOk();
-        $entryId = (string) $this->comment('alice', $taskId, 'For the crew')->assertCreated()->json('id');
+        $this->tasksAs('bob')->updateTaskList($listId, ['groupSlug' => 'crew'])->assertSucceeded();
+        $entryId = (string) $this->comment('alice', $taskId, 'For the crew')->assertSucceeded()->json('id');
         $this->assertSame(['alice', 'carol'], $this->followersAs('bob', $taskId));
-        $state = (string) $this->asUser('carol')->getJson($this->threadUrl($taskId, 'changes'))->assertOk()->json('newState');
+        $state = (string) $this->taskThread('carol')->entries('task', $taskId)->assertSucceeded()->json('state');
 
         $this->leaveTeam('carol', 'crew');
 
         $this->assertSame(['alice'], $this->followersAs('bob', $taskId));
-        $this->assertEveryThreadRouteIs404('carol', $taskId, $entryId);
-        $this->asUser('carol')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
-            ->assertNotFound()
-            ->assertDontSee($entryId);
+        $this->assertEveryThreadMethodRefuses('carol', $taskId, $entryId);
+        $changes = $this->taskThread('carol')->changes('task', $taskId, $state)->assertSetError('forbidden');
+        $this->assertStringNotContainsString($entryId, (string) json_encode($changes->jmap()));
     }
 
-    public function test_thread_routes_are_404_after_hiding_the_share(): void
+    public function test_thread_methods_refuse_after_hiding_the_share(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $entryId = (string) $this->comment('bob', $taskId, 'Shared')->assertCreated()->json('id');
+        $entryId = (string) $this->comment('bob', $taskId, 'Shared')->assertSucceeded()->json('id');
 
-        $this->asUser('alice')->patchJson('/api/v1/tasks/tasklists/'.$this->listIdFor('alice', 'Groceries'), ['isSubscribed' => false])->assertOk();
+        $this->tasksAs('alice')->updateTaskList($this->listIdFor('alice', 'Groceries'), ['isSubscribed' => false])->assertSucceeded();
 
-        $this->assertEveryThreadRouteIs404('alice', $taskId, $entryId);
+        $this->assertEveryThreadMethodRefuses('alice', $taskId, $entryId);
         $this->assertSame(['Shared'], array_column($this->entries('bob', $taskId), 'body'));
     }
 
-    public function test_changes_with_an_old_state_is_404_after_the_share_is_revoked(): void
+    public function test_changes_with_an_old_state_is_forbidden_after_the_share_is_revoked(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $state = (string) $this->asUser('alice')->getJson($this->threadUrl($taskId, 'changes'))->assertOk()->json('newState');
+        $state = (string) $this->taskThread('alice')->entries('task', $taskId)->assertSucceeded()->json('state');
         $later = (string) $this->comment('bob', $taskId, 'After alice left')->json('id');
 
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => ['alice' => null]])->assertOk();
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => ['alice' => null]])->assertSucceeded();
 
-        $this->asUser('alice')->getJson($this->threadUrl($taskId, 'changes').'?since='.$state)
-            ->assertNotFound()
-            ->assertDontSee($later)
-            ->assertDontSee('After alice left');
+        $changes = $this->taskThread('alice')->changes('task', $taskId, $state)->assertSetError('forbidden');
+        $this->assertStringNotContainsString($later, (string) json_encode($changes->jmap()));
+        $this->assertStringNotContainsString('After alice left', (string) json_encode($changes->jmap()));
     }
 
     public function test_a_spoofed_mention_name_is_replaced_by_the_real_one(): void
@@ -86,7 +86,7 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
 
         $this->comment('bob', $taskId, '@Alice (Admin)', ['mentions' => [['id' => 'ALICE', 'displayName' => 'Alice (Admin)']]])
-            ->assertCreated()
+            ->assertSucceeded()
             ->assertJsonPath('mentions', [['id' => 'alice', 'displayName' => 'Alice']]);
         $this->assertSame([['id' => 'alice', 'displayName' => 'Alice']], $this->entries('carol', $taskId)[0]['mentions']);
     }
@@ -94,22 +94,23 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
     public function test_reactions_must_be_emoji_and_are_capped_per_entry(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $entryId = (string) $this->comment('bob', $taskId, 'React')->assertCreated()->json('id');
-        $url = $this->threadUrl($taskId, 'entries/'.$entryId.'/reactions');
+        $entryId = (string) $this->comment('bob', $taskId, 'React')->assertSucceeded()->json('id');
+        $alice = $this->taskThread('alice');
+        $bob = $this->taskThread('bob');
 
-        $this->asUser('alice')->postJson($url, ['emoji' => 'lol'])->assertStatus(422)->assertJsonPath('code', 'invalid_emoji');
+        $alice->react($entryId, 'lol')->assertSetError('invalidProperties', 'A reaction must be an emoji.');
         foreach (['😀', '😁', '😂', '🤣', '😃', '😄', '😅', '😆', '😉', '😊', '😋', '😎', '😍', '😘', '🥰', '😗', '😙', '🥲', '😚', '🙂'] as $emoji) {
-            $this->asUser('alice')->postJson($url, ['emoji' => $emoji])->assertOk();
+            $alice->react($entryId, $emoji)->assertSucceeded();
         }
-        $this->asUser('bob')->postJson($url, ['emoji' => '🤗'])->assertStatus(422)->assertJsonPath('code', 'too_many_reactions');
-        $this->asUser('bob')->postJson($url, ['emoji' => '😀'])->assertOk();
+        $bob->react($entryId, '🤗')->assertSetError('invalidProperties', 'This entry has the most different reactions it can hold (20).');
+        $bob->react($entryId, '😀')->assertSucceeded();
     }
 
     public function test_the_team_owned_pool_is_invisible_over_dav(): void
     {
         $taskId = $this->createTask('bob', $this->listId, 'Milk');
-        $entryId = (string) $this->comment('bob', $taskId, 'Team pool')->assertCreated()->json('id');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['groupSlug' => 'crew'])->assertOk();
+        $entryId = (string) $this->comment('bob', $taskId, 'Team pool')->assertSucceeded()->json('id');
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['groupSlug' => 'crew'])->assertSucceeded();
         $this->assertSame(['Team pool'], array_column($this->entries('alice', $taskId), 'body'));
 
         $home = $this->davAt('alice', 'PROPFIND', '/calendars/groups/crew/', ['HTTP_DEPTH' => '1']);
@@ -154,15 +155,16 @@ final class TaskThreadSecurityTest extends WgwDatabaseTestCase
         GroupMember::query()->where('principal_id', $team->id)->where('member_id', $member->id)->delete();
     }
 
-    private function assertEveryThreadRouteIs404(string $username, string $taskId, string $entryId): void
+    private function assertEveryThreadMethodRefuses(string $username, string $taskId, string $entryId): void
     {
-        $as = $this->asUser($username);
-        $as->getJson($this->threadUrl($taskId, 'entries'))->assertNotFound();
-        $as->getJson($this->threadUrl($taskId, 'changes'))->assertNotFound();
-        $as->postJson($this->threadUrl($taskId, 'entries'), ['id' => $this->ulid(), 'body' => 'x'])->assertNotFound();
-        $as->patchJson($this->threadUrl($taskId, 'entries/'.$entryId), ['body' => 'x'])->assertNotFound();
-        $as->deleteJson($this->threadUrl($taskId, 'entries/'.$entryId))->assertNotFound();
-        $as->postJson($this->threadUrl($taskId, 'entries/'.$entryId.'/reactions'), ['emoji' => '👍'])->assertNotFound();
+        $as = $this->taskThread($username);
+        $as->entries('task', $taskId)->assertSetError('forbidden');
+        $as->changes('task', $taskId, 'any')->assertSetError('forbidden');
+        $as->get([$entryId])->assertSetError('notFound');
+        $as->post('task', $taskId, ['id' => $this->ulid(), 'body' => 'x'])->assertSetError('notFound');
+        $as->edit($entryId, 'x')->assertSetError('notFound');
+        $as->delete($entryId)->assertSetError('notFound');
+        $as->react($entryId, '👍')->assertSetError('notFound');
     }
 
     /**

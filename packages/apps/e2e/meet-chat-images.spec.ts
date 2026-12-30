@@ -140,10 +140,10 @@ test.describe("meet chat images", () => {
       await box.fill(caption);
       await box.press("Enter");
       await expect(tabA.getByText(caption, { exact: true }).first()).toBeVisible();
-      // The bytes are not cached for offline reads, so the queued message's tile shows as
-      // unavailable until it is back online; the tile itself proves the attachment is queued.
+      // The upload is a JMAP blob the tab still holds in memory, so the queued message's
+      // tile shows the picture while offline, before the server has stored it.
       await expect(tabA.locator("article [data-sync-state=pending]").first()).toBeVisible();
-      await expect(tabA.getByRole("img", { name: "Image unavailable" })).toHaveCount(1);
+      await expectLoadedImage(tabA, "queued.png");
 
       await setTabOffline(tabA, false);
       await expect(tabB.getByText(caption, { exact: true }).first()).toBeVisible({

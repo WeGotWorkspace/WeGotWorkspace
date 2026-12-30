@@ -17,12 +17,16 @@ use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\SeedsWgwIdentity;
+use Tests\Support\Tasks\TasksOverJmap;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
 final class CollectionKindInvariantTest extends WgwDatabaseTestCase
 {
     use SeedsWgwIdentity;
+    use TasksOverJmap;
+    use ThreadsOverJmap;
 
     private string $dataDir = '';
 
@@ -115,8 +119,7 @@ final class CollectionKindInvariantTest extends WgwDatabaseTestCase
 
     public function test_a_task_list_slug_on_a_reserved_prefix_gets_project_in_front(): void
     {
-        $this->asUser('alice')->postJson('/api/v1/tasks/tasklists', ['name' => 'Chat standup'])
-            ->assertCreated()
+        $this->tasksAs('alice')->createTaskList(['name' => 'Chat standup'])
             ->assertJsonPath('id', 'project-chat-standup');
     }
 
@@ -141,17 +144,17 @@ final class CollectionKindInvariantTest extends WgwDatabaseTestCase
             'name' => 'Journal',
         ])->assertCreated();
         app(CalendarRepository::class)->create('alice', ['name' => 'Projects']);
-        $this->asUser('alice')->postJson('/api/v1/tasks/tasklists', [
+        $this->tasksAs('alice')->createTaskList([
             'name' => 'Errands',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         app(WgwStorage::class)->files()->put('users/alice/docs/plan.md', "# Plan\n");
-        $this->asUser('alice')->postJson('/api/v1/files/threads?path='.urlencode('/users/alice/docs/plan.md'), [
+        $this->threadsAs('alice')->createDocThread('/users/alice/docs/plan.md', [
             'id' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBF5',
             'kind' => 'comment',
             'body' => 'a thread',
             'anchorText' => 'Plan',
-        ])->assertCreated();
+        ])->assertSucceeded();
 
         return $channelId;
     }

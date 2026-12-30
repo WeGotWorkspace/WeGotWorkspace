@@ -89,6 +89,8 @@ export type NoteCollabSessionProps = {
   wire?: DocsCollabWireOperations;
   initialMarkdown: string;
   localDisplayName: string;
+  /** A viewer joins the room but never saves a peer's unsaved typing. */
+  readOnly?: boolean;
   /** Shown when an outside writer changed the note. */
   documentTitle?: string;
   /**
@@ -115,6 +117,7 @@ export function NoteCollabSession({
   wire,
   initialMarkdown,
   localDisplayName,
+  readOnly = false,
   documentTitle = defaultNoteBodyLabels.titlePlaceholder,
   onBodyMarkdownChange,
   children,
@@ -129,6 +132,7 @@ export function NoteCollabSession({
     userName,
     username,
     autoJoin: true,
+    readOnly,
     urls: externalWriteRequest.urls,
     wire,
     seedContent: initialMarkdown,

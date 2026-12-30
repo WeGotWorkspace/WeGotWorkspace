@@ -116,6 +116,35 @@
  * padding edge (matches header sidebar toggle). Horizontal scroll (no wrap);
  * scrollbar chrome hidden. Children must not flex-shrink.
  */
+/*
+ * The bar floating over the page (Docs from md, Mail's compose): a bare pill laid over the
+ * sheet, which scrolls under it and fades out behind its buttons. One rule for every host; a
+ * host sets where the pill sits and where the fade starts and ends.
+ *   --text-editor-bar-top        the pill's distance from the top
+ *   --text-editor-bar-fade-from  above this the text is gone (just under the pill's top)
+ *   --text-editor-bar-fade-to    from here the text is whole
+ * The sheet itself scrolls and leaves room at its top for the pill (the host's padding).
+ */
+.text-editor.editor-floating-bar:not(.text-editor--view-source) {
+  position: relative;
+}
+
+.text-editor.editor-floating-bar:not(.text-editor--view-source) > .text-editor-format-bar {
+  @apply format-bar-top absolute;
+  top: var(--text-editor-bar-top, 1.5rem);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.text-editor.editor-floating-bar:not(.text-editor--view-source):has(> .text-editor-format-bar)
+  .text-editor-sheet {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--text-editor-bar-fade-from, 1.625rem),
+    black var(--text-editor-bar-fade-to, 11.625rem)
+  );
+}
+
 /* The image bar: the same bar, floating over the selected image instead of sticky on top. */
 .text-editor-sheet .text-editor-format-bar.text-editor-format-bar--floating {
   @apply absolute z-40 w-max max-w-[calc(100%-1rem)];

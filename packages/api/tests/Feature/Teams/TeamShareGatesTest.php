@@ -15,6 +15,7 @@ use App\Support\WgwSettings;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -28,6 +29,7 @@ final class TeamShareGatesTest extends WgwDatabaseTestCase
 {
     use CalendarsTestFixtures;
     use RefusedLikeUnknown;
+    use TasksOverJmap;
 
     /** These tests set up their own Teams; the fixture Team would make every fixture user a colleague. */
     protected function calendarFixtureUsersShareATeam(): bool
@@ -98,13 +100,16 @@ final class TeamShareGatesTest extends WgwDatabaseTestCase
     {
         $lists = [];
         foreach (['alice', 'bob'] as $owner) {
-            $lists[$owner] = (string) $this->asUser($owner)->postJson('/api/v1/tasks/tasklists', ['name' => 'Gate'])
-                ->assertCreated()->json('id');
+            $lists[$owner] = (string) $this->tasksAs($owner)->createTaskList(['name' => 'Gate'])
+                ->assertSucceeded()->json('id');
         }
-        $share = fn (string $caller, string $target): TestResponse => $this->asUser($caller)
-            ->patchJson('/api/v1/tasks/tasklists/'.$lists[$caller], ['shareWith' => [$target => ['mayReadItems' => true]]]);
+        $share = fn (string $caller, string $target): TestResponse => $this->jmap($caller, JmapCapabilities::TASKS, [
+            ['TaskList/set', ['accountId' => $caller, 'update' => [$lists[$caller] => [
+                'shareWith' => [$target => ['mayReadItems' => true]],
+            ]]], 'c0'],
+        ]);
 
-        $share('bob', 'dave')->assertOk();
+        $this->assertEmpty($share('bob', 'dave')->assertOk()->json('methodResponses.0.1.notUpdated'));
         $this->assertRefusedLikeUnknown($share, 'bob', 'carol', 'ghost');
         $this->assertRefusedLikeUnknown($share, 'bob', 'groups/t2', 'groups/nope');
         $this->assertRefusedLikeUnknown($share, 'alice', 'bob', 'ghost');

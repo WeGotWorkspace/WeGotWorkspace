@@ -11,6 +11,7 @@ import { resetDocsCollabBackoffForTests } from "@/text-editor-core/docs-collab/d
 import { clearDocsCollabSyncState } from "@/text-editor-core/docs-collab/docs-collab-sync-registry";
 import { rememberSidecarEtag, resetSidecarEtagsForTests } from "@/lib/collab/docs-collab-etag";
 import type { DocsCollabUrls } from "@/text-editor-core/docs-collab/docs-collab-types";
+import { MAX_REMERGE_ROUNDS } from "@/text-editor-core/docs-collab/docs-collab-save-attempt";
 import { useDocsCollabSave } from "@/text-editor-core/docs-collab/use-docs-collab-save";
 import { useDocsCollabSessionRefs } from "@/text-editor-core/docs-collab/use-docs-collab-session-refs";
 import { useDocsConflictResolution } from "./use-docs-conflict-resolution";
@@ -279,8 +280,7 @@ describe("Docs conflict Keep mine", () => {
     // second-412 route — reload succeeded (applied === true) and the etag was
     // refreshed, then the follow-up save gets 412 — is not this test.
     //
-    // remergeAttempted is cleared only after a successful remerge. One failure
-    // leaves it set for the rest of this document, so Keep mine does not reload.
+    // The reload GET itself fails, so the round ends before any etag refresh.
     const server = createFakeServer({
       markdown: SERVER,
       yjs: new Uint8Array([1]),
@@ -318,12 +318,12 @@ describe("Docs conflict Keep mine", () => {
     expect(rejections[0]).toMatchObject({ status: 412 });
   });
 
-  it("keeps the dialog open when the refreshed etag is still refused", async () => {
-    // Reachable route: the first save is 412, the reload applies, the snapshot
-    // etag is remembered, and the second save is 412 again. Keep mine then
-    // runs with canRemerge false, so it sends that fresh If-Match and does not
-    // reload. The sidecar moves after the GET, which is why the fresh etag misses.
-    const freshEtag = '"rev-2"';
+  it("keeps the dialog open when the sidecar moves on after every reload", async () => {
+    // Every snapshot GET is followed by a collaborator's save, so each refreshed
+    // etag is already stale when the PUT arrives. A save reloads and retries up
+    // to MAX_REMERGE_ROUNDS times, then reports the conflict. Keep mine is a new
+    // save: it reloads again (no flag carries over), so it never resends a stale
+    // etag, and gives up after the same number of rounds.
     const server = createFakeServer({
       markdown: SERVER,
       yjs: sidecarUpdate(),
@@ -337,9 +337,15 @@ describe("Docs conflict Keep mine", () => {
     const { result } = renderHook(() => useKeepLocalHarness(markdown));
     markEdited(result, markdown, LOCAL);
     await saveUntilConflict(result);
+    const refused = (ifMatch: string) => ({
+      ifMatch,
+      ifNoneMatch: undefined,
+      markdown: LOCAL,
+      status: 412,
+    });
     expect(server.puts).toEqual([
-      { ifMatch: STALE_ETAG, ifNoneMatch: undefined, markdown: LOCAL, status: 412 },
-      { ifMatch: freshEtag, ifNoneMatch: undefined, markdown: LOCAL, status: 412 },
+      refused(STALE_ETAG),
+      ...Array.from({ length: MAX_REMERGE_ROUNDS }, (_, i) => refused(`"rev-${2 + i}"`)),
     ]);
     const putsBeforeKeep = server.puts.length;
 
@@ -351,11 +357,10 @@ describe("Docs conflict Keep mine", () => {
     });
 
     const kept = server.puts.slice(putsBeforeKeep);
-    // Correct outcome: Keep mine writes the local version, the dialog closes,
-    // the server stores that version, and the promise does not reject. Flip
-    // these assertions when that lands. The If-Match stays the refreshed one.
+    const lastSeen = 2 + MAX_REMERGE_ROUNDS - 1;
     expect(kept).toEqual([
-      { ifMatch: freshEtag, ifNoneMatch: undefined, markdown: LOCAL, status: 412 },
+      refused(`"rev-${lastSeen}"`),
+      ...Array.from({ length: MAX_REMERGE_ROUNDS }, (_, i) => refused(`"rev-${lastSeen + 1 + i}"`)),
     ]);
     expect(result.current.conflict.open).toBe(true);
     expect(server.document.markdown).toBe(SERVER);

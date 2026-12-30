@@ -1,4 +1,4 @@
-import { USING, jmap1, setOk } from "../../client/jmap.mjs";
+import { USING, getTask, jmap, jmap1, setOk, tasksOnList, threadEntries } from "../../client/jmap.mjs";
 import { roomCode } from "../../client/ids.mjs";
 import { need } from "../api/collab.mjs";
 import { HarnessDoubt } from "../doubt.mjs";
@@ -160,8 +160,8 @@ export const uiActions = {
     await settle(page, 4000);
     const saved = await b.wait("note saved on the server", () =>
       pollFor(async () => {
-        const server = await ctx.client(a.persona).get(`/api/v1/notes/items/${encodeURIComponent(n.ids.noteId)}`);
-        return String(server.body ?? "").includes(a.params.append.slice(2, 20));
+        const server = await readNote(ctx.client(a.persona), n.ids.noteId);
+        return String(server?.body ?? "").includes(a.params.append.slice(2, 20));
       }, 30000),
     );
     if (!saved) throw new Error("note edit typed in the browser is not on the server after 30 s");
@@ -180,7 +180,7 @@ export const uiActions = {
     });
     await settle(page, 2000);
     const c = ctx.client(a.persona);
-    const { list: items } = await c.get(`/api/v1/tasks/items?taskListId=${encodeURIComponent(list.ids.listId)}`);
+    const items = await tasksOnList(c, a.persona, list.ids.listId, ["id", "title", "created"]);
     const task = items.filter((t) => t.title === a.params.title).sort((x, y) => String(y.created ?? "").localeCompare(String(x.created ?? "")))[0];
     if (!task) throw new Error("task added in the browser is not on the server");
     const ids = { taskId: task.id, listId: list.ids.listId };
@@ -194,8 +194,8 @@ export const uiActions = {
     const { page } = b;
     const c = ctx.client(a.persona);
     const suggestions = async () => {
-      const res = await c.request("GET", `/api/v1/files/threads?path=${encodeURIComponent(doc.ids.path)}`);
-      return res.ok ? (res.json.list ?? []).filter((t) => t.kind === "suggestion" && !t.resolved && !t.archived) : null;
+      const entries = await threadEntries(c, a.persona, "file", doc.ids.path);
+      return entries ? entries.filter((t) => t.parentId === null && t.kind === "suggestion" && !t.resolved && !t.archived) : null;
     };
     const before = new Set(((await suggestions()) ?? []).map((t) => t.id));
     const readFile = () => c.request("GET", `/api/v1/files/content?path=${encodeURIComponent(doc.ids.path)}`, { headers: { accept: "*/*" } });
@@ -401,8 +401,7 @@ async function assignInBrowser(b, ctx, a, taskId) {
   const email = ctx.world.email(mate.id).toLowerCase();
   const assigned = await b.wait("assignee on the server", () =>
     pollFor(async () => {
-      const res = await c.request("GET", `/api/v1/tasks/items/${encodeURIComponent(taskId)}`);
-      const task = res.ok ? res.json : null;
+      const task = await getTask(c, a.persona, taskId, ["participants"]).catch(() => null);
       return Object.entries(task?.participants ?? {}).some(([k, p]) => k !== "org" && (k === `u:${mate.id}` || String(p?.email ?? "").toLowerCase() === email));
     }, 30000),
   );
@@ -452,9 +451,27 @@ async function waitForServerFile(ctx, persona, path, bytes, timeoutMs = 180000) 
 
 /** Ids of the notes already listed under this title in the notebook, or null when the list can't be read. */
 async function listedNoteIds(ctx, persona, title) {
-  const res = await ctx.client(persona).request("GET", "/api/v1/notes/items?notebookId=notes-general");
-  if (!res.ok) return null;
-  return new Set((res.json?.list ?? []).filter((n) => n.title === title).map((n) => n.id));
+  const notes = await generalNotes(ctx.client(persona));
+  if (!notes) return null;
+  return new Set(notes.filter((n) => n.title === title).map((n) => n.id));
+}
+
+/** One note as Note/get has it, or null when the caller cannot see it. */
+async function readNote(c, noteId) {
+  return (await jmap1(c, USING.notes, "Note/get", { accountId: c.username, ids: [noteId] })).list?.[0] ?? null;
+}
+
+/** The notes in General (Note/query + Note/get in one request), or null when they can't be read. */
+async function generalNotes(c) {
+  try {
+    const responses = await jmap(c, USING.notes, [
+      ["Note/query", { accountId: c.username, filter: { inNotebook: "notes-general" } }, "q"],
+      ["Note/get", { accountId: c.username, "#ids": { resultOf: "q", name: "Note/query", path: "/ids" }, properties: ["id", "title", "updatedAt"] }, "g"],
+    ]);
+    return responses.find(([name]) => name === "Note/get")?.[1]?.list ?? [];
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -470,12 +487,11 @@ async function findNote(ctx, persona, title, page, before) {
   for (let i = 0; i < 10; i += 1) {
     const id = decodeURIComponent(new URL(page.url()).pathname.split("/").filter(Boolean).pop() ?? "");
     if (id && id !== "notes" && id !== "all") {
-      const res = await c.request("GET", `/api/v1/notes/items/${encodeURIComponent(id)}`);
-      if (res.ok && (res.json.title ?? "") === title) return res.json;
+      const note = await readNote(c, id).catch(() => null);
+      if (note && (note.title ?? "") === title) return note;
     } else if (before) {
-      const res = await c.request("GET", "/api/v1/notes/items?notebookId=notes-general");
-      const hit = (res.json?.list ?? []).filter((n) => n.title === title && !before.has(n.id) && String(n.updatedAt ?? "") >= since).sort((x, y) => String(y.updatedAt).localeCompare(String(x.updatedAt)))[0];
-      if (res.ok && hit) return hit;
+      const hit = ((await generalNotes(c)) ?? []).filter((n) => n.title === title && !before.has(n.id) && String(n.updatedAt ?? "") >= since).sort((x, y) => String(y.updatedAt).localeCompare(String(x.updatedAt)))[0];
+      if (hit) return hit;
     }
     await new Promise((r) => setTimeout(r, 2000));
   }

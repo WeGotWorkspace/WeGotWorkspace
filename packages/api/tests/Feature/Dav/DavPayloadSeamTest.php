@@ -19,6 +19,7 @@ use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\Dav\MarkedDavPayloadCodec;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\TasksTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -33,6 +34,7 @@ final class DavPayloadSeamTest extends WgwDatabaseTestCase
     use CalendarsTestFixtures;
     use CollectionMetadataStateAssertions;
     use ContactsTestFixtures;
+    use TasksOverJmap;
     use TasksTestFixtures;
 
     protected function setUp(): void
@@ -89,20 +91,20 @@ XML, ['Depth' => '1', 'Content-Type' => 'application/xml']);
     public function test_a_rest_task_create_and_update_go_through_the_seam(): void
     {
         $token = $this->issueBearerTokenFor('bob');
-        $listId = (string) $this->withBearer($token)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list.0.id');
-        $created = $this->withBearer($token)->postJson('/api/v1/tasks/items', [
+        $listId = (string) $this->tasksAs('bob', $token)->taskLists()->assertSucceeded()->json('list.0.id');
+        $created = $this->tasksAs('bob', $token)->create([
             'taskListIds' => [$listId => true],
             'title' => 'Sealed task',
-        ])->assertCreated();
+        ])->assertSucceeded();
         $id = (string) $created->json('id');
         $uri = (string) CalendarObject::query()->where('componenttype', 'VTODO')->latest('id')->value('uri');
         $this->assertSealed('calendarobjects', 'calendardata', $uri);
 
-        $this->withBearer($token)->getJson('/api/v1/tasks/items/'.$id)->assertOk()->assertJsonPath('title', 'Sealed task');
-        $etag = (string) $this->withBearer($token)->getJson('/api/v1/tasks/items/'.$id)->headers->get('ETag');
-        $this->withBearer($token)->patchJson('/api/v1/tasks/items/'.$id, ['title' => 'Renamed task'], ['If-Match' => $etag])->assertOk();
+        $this->tasksAs('bob', $token)->task($id)->assertJsonPath('title', 'Sealed task');
+        $etag = (string) $this->tasksAs('bob', $token)->task($id)->json('etag');
+        $this->tasksAs('bob', $token)->patch($id, ['title' => 'Renamed task'], $etag)->assertSucceeded();
         $this->assertSealed('calendarobjects', 'calendardata', $uri);
-        $this->withBearer($token)->getJson('/api/v1/tasks/items/'.$id)->assertOk()->assertJsonPath('title', 'Renamed task');
+        $this->tasksAs('bob', $token)->task($id)->assertJsonPath('title', 'Renamed task');
     }
 
     public function test_the_alarm_index_reads_through_the_seam(): void

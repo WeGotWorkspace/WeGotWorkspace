@@ -14,8 +14,10 @@ use App\Http\Middleware\EnsureTasksEnabled;
 use App\Http\Middleware\ExposeNotifiedRecipients;
 use App\Http\Middleware\FilterMcpConsentScopes;
 use App\Http\Middleware\LogSlowRequest;
+use App\Http\Middleware\MarkChatRestDeprecated;
 use App\Http\Middleware\McpCors;
 use App\Http\Middleware\ProtectMcpConsent;
+use App\Http\Middleware\RecordMcpConsent;
 use App\Http\Middleware\RejectSpaJwtOnMcp;
 use App\Http\Middleware\ReplayMcpConsentDecision;
 use App\Http\Middleware\RequireGuestSession;
@@ -75,6 +77,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:notify:due-alarms')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:notify:vapid-sweep')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:calendar:imip-poll')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:fetch')->everyMinute()->withoutOverlapping();
+        $schedule->command('wgw:mail:due')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:rtc:prune')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
         $schedule->command('wgw:cache:prune-expired')->hourly()->withoutOverlapping();
@@ -92,6 +96,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'wgw.auth' => AuthenticateWgwApi::class,
             'wgw.slow-log' => LogSlowRequest::class,
+            'wgw.chat-rest-deprecated' => MarkChatRestDeprecated::class,
             'wgw.role' => RequireWgwRole::class,
             'wgw.guest' => RequireGuestSession::class,
             'wgw.not-external' => RequireNotExternal::class,
@@ -108,6 +113,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             WgwSecurityHeaders::class,
             ProtectMcpConsent::class,
             ReplayMcpConsentDecision::class,
+            RecordMcpConsent::class,
             FilterMcpConsentScopes::class,
         ]);
         $middleware->appendToGroup('api', [

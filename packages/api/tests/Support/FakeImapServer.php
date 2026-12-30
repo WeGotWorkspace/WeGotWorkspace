@@ -212,6 +212,12 @@ final class FakeImapServer implements ImapTransport
         if (preg_match('/^UID SEARCH UID (\d+):\*$/i', $command, $match) === 1) {
             return $this->search($tag, (int) $match[1]);
         }
+        if (strtoupper($command) === 'UID SEARCH ALL') {
+            $uids = array_keys($this->messagesIn($this->selected ?? $this->folder));
+            sort($uids);
+
+            return '* SEARCH'.($uids === [] ? '' : ' '.implode(' ', $uids))."\r\n".$tag." OK Search completed\r\n";
+        }
         if (preg_match('/^UID FETCH (\S+) \(((?:[^()]|\([^()]*\))*)\)(?: \(CHANGEDSINCE (\d+)( VANISHED)?\))?$/i', $command, $match) === 1) {
             return $this->fetch($tag, $match[1], $match[2], isset($match[3]) ? (int) $match[3] : null, isset($match[4]) && $match[4] !== '');
         }

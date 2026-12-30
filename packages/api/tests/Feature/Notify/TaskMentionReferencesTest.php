@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\Principal;
 use App\Services\Notify\VapidPushService;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\Threads\TaskThreadFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -20,6 +21,7 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class TaskMentionReferencesTest extends WgwDatabaseTestCase
 {
+    use TasksOverJmap;
     use TaskThreadFixtures;
 
     private const SENTINEL = 'Sentinel-9c3e';
@@ -80,10 +82,9 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_an_edited_comment_and_a_renamed_task_show_as_they_are_now(): void
     {
         $entryId = $this->mention('carol, oat?');
-        $this->asUser('alice')->patchJson($this->threadUrl($this->taskId, 'entries/'.$entryId), ['body' => 'carol, soy?'])->assertOk();
-        $url = '/api/v1/tasks/items/'.$this->taskId;
-        $etag = (string) $this->asUser('bob')->getJson($url)->assertOk()->json('etag');
-        $this->asUser('bob')->patchJson($url, ['title' => 'Soy milk'], ['If-Match' => $etag])->assertOk();
+        $this->taskThread('alice')->edit($entryId, 'carol, soy?')->assertSucceeded();
+        $etag = (string) $this->tasksAs('bob')->task($this->taskId)->assertSucceeded()->json('etag');
+        $this->tasksAs('bob')->patch($this->taskId, ['title' => 'Soy milk'], $etag)->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('Alice mentioned you on Soy milk', $item['title']);
@@ -93,7 +94,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_a_deleted_comment_keeps_the_line_without_its_text(): void
     {
         $entryId = $this->mention('carol, oat?');
-        $this->asUser('alice')->deleteJson($this->threadUrl($this->taskId, 'entries/'.$entryId))->assertSuccessful();
+        $this->taskThread('alice')->delete($entryId)->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('Alice mentioned you on Milk', $item['title']);
@@ -104,11 +105,11 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     {
         // The thread belongs to the list, so the comment stays behind.
         $other = $this->createList('bob', 'Other');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$other, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($other, ['shareWith' => [
             'carol' => ['mayWriteAll' => false],
-        ]])->assertOk();
+        ]])->assertSucceeded();
         $this->mention('carol, oat?');
-        $this->moveTask('bob', $this->taskId, $other)->assertOk();
+        $this->moveTask('bob', $this->taskId, $other)->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('Alice mentioned you on Milk', $item['title']);
@@ -118,9 +119,8 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_a_deleted_task_shows_the_neutral_line(): void
     {
         $this->mention('carol, oat?');
-        $url = '/api/v1/tasks/items/'.$this->taskId;
-        $etag = (string) $this->asUser('bob')->getJson($url)->assertOk()->headers->get('ETag');
-        $this->asUser('bob')->withHeader('If-Match', $etag)->deleteJson($url)->assertSuccessful();
+        $etag = (string) $this->tasksAs('bob')->task($this->taskId)->assertSucceeded()->json('etag');
+        $this->tasksAs('bob')->delete($this->taskId, $etag)->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('You were mentioned on a task', $item['title']);
@@ -131,9 +131,9 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     public function test_a_reader_who_lost_the_list_sees_the_neutral_line(): void
     {
         $this->mention('carol, oat?');
-        $this->asUser('bob')->patchJson('/api/v1/tasks/tasklists/'.$this->listId, ['shareWith' => [
+        $this->tasksAs('bob')->updateTaskList($this->listId, ['shareWith' => [
             'carol' => null,
-        ]])->assertOk();
+        ]])->assertSucceeded();
 
         $item = $this->inbox('carol')[0];
         $this->assertSame('You were mentioned on a task', $item['title']);
@@ -155,7 +155,7 @@ final class TaskMentionReferencesTest extends WgwDatabaseTestCase
     private function mention(string $body): string
     {
         return (string) $this->comment('alice', $this->taskId, $body, ['mentions' => [['id' => 'carol']]])
-            ->assertCreated()
+            ->assertSucceeded()
             ->json('id');
     }
 

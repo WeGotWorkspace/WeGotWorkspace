@@ -22,6 +22,8 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Tasks\TasksJmapClient;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -37,6 +39,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     use FederationHostFixtures;
     use GuestTestFixtures;
     use ProjectsWorld;
+    use TasksOverJmap;
 
     private const ULID = '01JZ0000000000000000000001';
 
@@ -51,7 +54,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->setUpFederationHost();
         $this->guest = $this->seedGuest()->username;
         $this->project = $this->createProject('bob', 't1', 'Launch');
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $this->guest])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $this->guest])->assertCreated();
     }
 
     protected function tearDown(): void
@@ -65,7 +68,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->createProject('bob', 't1', 'Other');
         $ids = $this->resources();
 
-        $this->assertSame([$ids['taskListId']], $this->teamOwned($this->as($this->guest)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list')));
+        $this->assertSame([$ids['taskListId']], $this->teamOwned($this->collaboratorTasks($this->guest)->taskLists()->assertSucceeded()->json('list')));
         $this->assertSame([$ids['notebookId']], $this->teamOwned($this->as($this->guest)->getJson('/api/v1/notes/notebooks')->assertOk()->json('list')));
         $this->assertSame([$ids['channelId']], $this->teamOwned($this->as($this->guest)->getJson('/api/v1/chat/channels')->assertOk()->json('list')));
         $calendars = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [['Calendar/get', ['accountId' => $this->guest], 'g']]);
@@ -76,8 +79,8 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         $ids = $this->resources();
 
-        $this->as($this->guest)->postJson('/api/v1/tasks/items', ['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Book the venue'])
-            ->assertCreated();
+        $this->collaboratorTasks($this->guest)->create(['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Book the venue'])
+            ->assertSucceeded();
         $this->as($this->guest)->postJson('/api/v1/notes/items', ['notebookId' => $ids['notebookId'], 'title' => 'Venues', 'body' => 'Three halls.'])
             ->assertCreated();
         $this->as($this->guest)->postJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages', ['id' => self::ULID, 'body' => 'hello from outside'])
@@ -91,29 +94,29 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->assertArrayHasKey('e', $created['created'] ?? [], json_encode($created) ?: '');
 
         // A member sees what the collaborator wrote.
-        $this->assertSame(['Book the venue'], array_column($this->asUser('dave')->getJson('/api/v1/tasks/items?taskListId='.$ids['taskListId'])->assertOk()->json('list'), 'title'));
+        $this->assertSame(['Book the venue'], array_column($this->tasksAs('dave')->tasksIn($ids['taskListId'])->assertSucceeded()->json('list'), 'title'));
         $this->assertSame('hello from outside', $this->asUser('dave')->getJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages')->assertOk()->json('list.0.body'));
     }
 
     public function test_the_collaborator_updates_and_deletes_items_by_id(): void
     {
         $ids = $this->resources();
-        $task = (string) $this->asUser('dave')->postJson('/api/v1/tasks/items', ['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Draft'])->assertCreated()->json('id');
+        $task = (string) $this->tasksAs('dave')->create(['taskListIds' => [$ids['taskListId'] => true], 'title' => 'Draft'])->assertSucceeded()->json('id');
         $note = (string) $this->asUser('dave')->postJson('/api/v1/notes/items', ['notebookId' => $ids['notebookId'], 'title' => 'Draft', 'body' => 'x'])->assertCreated()->json('id');
         $this->as($this->guest)->postJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages', ['id' => self::ULID, 'body' => 'typo'])->assertCreated();
         $event = $this->jmap('dave', JmapCapabilities::CALENDARS, [['CalendarEvent/set', ['accountId' => 'dave', 'create' => ['e' => [
             'calendarIds' => [$ids['calendarId'] => true], 'title' => 'Draft', 'start' => '2030-03-01T10:00:00Z', 'end' => '2030-03-01T11:00:00Z',
         ]]], 'c']])->json('methodResponses.0.1.created.e.id');
 
-        $etag = (string) $this->as($this->guest)->getJson('/api/v1/tasks/items/'.$task)->assertOk()->headers->get('ETag');
-        $etag = (string) $this->as($this->guest)->patchJson('/api/v1/tasks/items/'.$task, ['title' => 'Final'], ['If-Match' => $etag])->assertOk()->headers->get('ETag');
+        $etag = (string) $this->collaboratorTasks($this->guest)->task($task)->assertSucceeded()->json('etag');
+        $etag = (string) $this->collaboratorTasks($this->guest)->patch($task, ['title' => 'Final'], $etag)->assertSucceeded()->json('etag');
         $noteTag = (string) $this->as($this->guest)->getJson('/api/v1/notes/items/'.$note)->assertOk()->headers->get('ETag');
         $noteTag = (string) $this->as($this->guest)->patchJson('/api/v1/notes/items/'.$note, ['title' => 'Final'], ['If-Match' => $noteTag])->assertOk()->headers->get('ETag');
         $this->as($this->guest)->patchJson('/api/v1/chat/messages/'.self::ULID, ['body' => 'fixed'])->assertOk();
         $updated = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [['CalendarEvent/set', ['accountId' => $this->guest, 'update' => [$event => ['title' => 'Final']]], 'u']]);
         $this->assertArrayHasKey((string) $event, $updated->json('methodResponses.0.1.updated') ?? [], (string) $updated->getContent());
 
-        $this->as($this->guest)->deleteJson('/api/v1/tasks/items/'.$task, [], ['If-Match' => $etag])->assertSuccessful();
+        $this->collaboratorTasks($this->guest)->delete($task, $etag)->assertSucceeded();
         $this->as($this->guest)->deleteJson('/api/v1/notes/items/'.$note, [], ['If-Match' => $noteTag])->assertSuccessful();
         $this->as($this->guest)->deleteJson('/api/v1/chat/messages/'.self::ULID)->assertSuccessful();
     }
@@ -122,12 +125,12 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         $ids = $this->resources();
 
-        $this->as($this->guest)->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['name' => 'Mine'])->assertForbidden();
-        $this->as($this->guest)->deleteJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertForbidden();
+        $this->collaboratorTasks($this->guest)->updateTaskList($ids['taskListId'], ['name' => 'Mine'])->assertSetError('forbidden');
+        $this->collaboratorTasks($this->guest)->deleteTaskList($ids['taskListId'])->assertSetError('forbidden');
         $this->as($this->guest)->patchJson('/api/v1/notes/notebooks/'.$ids['notebookId'], ['color' => '#000000'])->assertForbidden();
         $this->as($this->guest)->deleteJson('/api/v1/chat/channels/'.$ids['channelId'])->assertForbidden();
         // Project writes: the guest gate refuses them, and outside the Team they answer like an unknown Project.
-        $this->assertContains($this->as($this->guest)->patchJson('/api/v1/projects/'.$this->project['id'], ['name' => 'Mine'])->status(), [403, 404]);
+        $this->assertContains($this->as($this->guest)->projects()->patch($this->project['id'], ['name' => 'Mine'])->status(), [403, 404]);
         $calendar = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [
             ['Calendar/set', ['accountId' => $this->guest, 'destroy' => [$ids['calendarId']], 'onDestroyRemoveEvents' => true], 'd'],
         ]);
@@ -139,7 +142,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $ids = $this->resources();
 
         // Revoke-all on each Project collection is refused.
-        $this->as($this->guest)->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['shareWith' => null])->assertForbidden();
+        $this->collaboratorTasks($this->guest)->updateTaskList($ids['taskListId'], ['shareWith' => null])->assertSetError('forbidden');
         $this->as($this->guest)->patchJson('/api/v1/notes/notebooks/'.$ids['notebookId'], ['shareWith' => null])->assertForbidden();
         $this->as($this->guest)->patchJson('/api/v1/chat/channels/'.$ids['channelId'], ['shareWith' => null])->assertForbidden();
         $revoke = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [
@@ -149,7 +152,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
 
         // A federated collaborator in their own Team t2 cannot share the Project calendar with it.
         $federated = $this->federatedPerson($this->approvedPartner(), teams: ['t2'])->username;
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $federated])->assertCreated();
         $projectRows = fn (): int => CalendarInstance::query()->whereIn('calendarid', CalendarInstance::query()
             ->where('principaluri', 'principals/groups/t1')->pluck('calendarid'))->count();
         $before = $projectRows();
@@ -157,7 +160,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
             ['Calendar/set', ['accountId' => $federated, 'update' => [$ids['calendarId'] => ['shareWith' => ['groups/t2' => ['mayReadItems' => true]]]]], 's'],
         ]);
         $this->assertSame('forbidden', $shared->json('methodResponses.0.1.notUpdated.'.$ids['calendarId'].'.type'), (string) $shared->getContent());
-        $this->as($federated)->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['shareWith' => ['groups/t2' => ['mayReadItems' => true]]])->assertForbidden();
+        $this->collaboratorTasks($federated)->updateTaskList($ids['taskListId'], ['shareWith' => ['groups/t2' => ['mayReadItems' => true]]])->assertSetError('forbidden');
         // No sharee row was written on any of the Team's collections, so nothing reaches t2 over DAV.
         $this->assertSame($before, $projectRows());
 
@@ -166,7 +169,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->as($federated)->deleteJson('/api/v1/calendars/'.$ids['calendarId'].'/feed')->assertForbidden();
 
         // The collection says so, and shows no sharee list.
-        $list = $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertOk();
+        $list = $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSucceeded();
         $this->assertFalse($list->json('myRights.mayShare'));
         $this->assertNull($list->json('shareWith'));
         $calendar = $this->jmap($federated, JmapCapabilities::CALENDARS, [['Calendar/get', ['accountId' => $federated, 'ids' => [$ids['calendarId']]], 'g']]);
@@ -177,14 +180,14 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     public function test_loose_team_items_and_other_projects_are_refused(): void
     {
         $other = $this->createProject('bob', 't1', 'Other')['resources'];
-        $team = $this->asUser('dave')->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list');
+        $team = $this->tasksAs('dave')->taskLists()->assertSucceeded()->json('list');
         $teamListIds = array_diff($this->ids($team), [$this->resources()['taskListId'], $other['taskListId']]);
         $this->assertNotSame([], $teamListIds);
 
         foreach ([...$teamListIds, $other['taskListId']] as $listId) {
-            $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$listId)->assertNotFound();
-            $status = $this->as($this->guest)->postJson('/api/v1/tasks/items', ['taskListIds' => [$listId => true], 'title' => 'x'])->status();
-            $this->assertContains($status, [403, 404], $listId);
+            $this->collaboratorTasks($this->guest)->taskList($listId)->assertSetError('notFound');
+            $refused = $this->collaboratorTasks($this->guest)->create(['taskListIds' => [$listId => true], 'title' => 'x'])->assertRefused();
+            $this->assertContains($refused->error()['type'] ?? null, ['forbidden', 'notFound', 'invalidProperties'], $listId);
         }
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$other['channelId'].'/messages')->assertNotFound();
         $this->as($this->guest)->getJson('/api/v1/notes/notebooks/'.$other['notebookId'])->assertNotFound();
@@ -194,24 +197,24 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         $this->createProject('bob', 't1', 'Other');
 
-        $list = $this->as($this->guest)->getJson('/api/v1/projects')->assertOk()->json('list');
+        $list = $this->as($this->guest)->projects()->list()->assertOk()->json('list');
 
         $this->assertSame([$this->project['id']], array_column($list, 'id'));
         $this->assertFalse($list[0]['mayManage']);
-        $this->as($this->guest)->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('name', 'Launch');
+        $this->as($this->guest)->projects()->show($this->project['id'])->assertOk()->assertJsonPath('name', 'Launch');
     }
 
     public function test_removal_ends_access_at_once(): void
     {
         $ids = $this->resources();
-        $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertOk();
+        $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSucceeded();
 
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertNoContent();
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertNoContent();
 
-        $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertNotFound();
+        $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSetError('notFound');
         $this->as($this->guest)->getJson('/api/v1/chat/channels/'.$ids['channelId'].'/messages')->assertNotFound();
-        $this->as($this->guest)->getJson('/api/v1/projects/'.$this->project['id'])->assertNotFound();
-        $this->assertSame([], $this->as($this->guest)->getJson('/api/v1/projects')->assertOk()->json('list'));
+        $this->as($this->guest)->projects()->show($this->project['id'])->assertNotFound();
+        $this->assertSame([], $this->as($this->guest)->projects()->list()->assertOk()->json('list'));
     }
 
     public function test_a_resource_follows_the_registry_at_once(): void
@@ -219,17 +222,17 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $ids = $this->resources();
         ProjectResource::query()->where('project_id', $this->project['id'])->where('kind', ProjectKind::TaskList->value)->delete();
 
-        $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertNotFound();
+        $this->collaboratorTasks($this->guest)->taskList($ids['taskListId'])->assertSetError('notFound');
 
         // A team admin's read repairs the Project with a new task list: reachable at once.
-        $repaired = $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->json('resources.taskListId');
+        $repaired = $this->asUser('bob')->projects()->show($this->project['id'])->assertOk()->json('resources.taskListId');
         $this->assertNotSame($ids['taskListId'], $repaired);
-        $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$repaired)->assertOk();
+        $this->collaboratorTasks($this->guest)->taskList($repaired)->assertSucceeded();
     }
 
     public function test_the_drive_folder_subtree_is_editable_but_not_its_root_or_the_team_drive(): void
     {
-        $folder = (string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath');
+        $folder = (string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath');
         $this->assertNotSame('', $folder);
         $principal = ['username' => $this->guest, 'role' => 'user'];
         $authorizer = $this->app->make(DriveShareAuthorizer::class);
@@ -253,7 +256,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         // #2983: the collaborator's FileNode state hashes the marker of the Project folder root,
         // so a write inside the folder must bump that marker, not only the Team root.
-        $folder = ltrim((string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath'), '/');
+        $folder = ltrim((string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath'), '/');
         $markers = $this->app->make(FileNodeRootMarkers::class);
         $this->assertContains($folder, $markers->rootsForKey($folder.'/notes/brief.md'));
         $this->assertNotContains($folder, $markers->rootsForKey('groups/t1/Elsewhere/x.md'));
@@ -271,7 +274,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
 
     public function test_an_earlier_view_share_does_not_cap_the_collaborator(): void
     {
-        $folder = (string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath');
+        $folder = (string) $this->asUser('bob')->projects()->show($this->project['id'])->json('resources.driveFolderPath');
         $share = DriveShare::query()->create(['id' => (string) Str::uuid(), 'path' => $folder.'/brief.md', 'owner_username' => 'bob', 'kind' => 'member', 'default_access' => 'view']);
         DriveShareGrant::query()->create(['id' => (string) Str::uuid(), 'share_id' => $share->id, 'grantee_type' => 'user', 'grantee_user' => $this->guest, 'access' => 'view', 'status' => 'active']);
 
@@ -283,9 +286,9 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     public function test_a_federated_collaborator_gets_the_same_access(): void
     {
         $federated = $this->federatedPerson($this->approvedPartner())->username;
-        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $this->asUser('bob')->projects()->addCollaborator($this->project['id'], ['username' => $federated])->assertCreated();
 
-        $this->assertSame([$this->resources()['taskListId']], $this->teamOwned($this->as($federated)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list')));
+        $this->assertSame([$this->resources()['taskListId']], $this->teamOwned($this->collaboratorTasks($federated)->taskLists()->assertSucceeded()->json('list')));
     }
 
     public function test_the_collaborator_reserves_a_meet_room_for_the_projects_team_only(): void
@@ -303,7 +306,7 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         // Another Team, and the Team after removal, are refused.
         $this->as($this->guest)->postJson('/api/v1/meetings/rooms', ['room' => 'abcd-efgh-jkln', 'ownerPrincipal' => 'groups/t2'])
             ->assertForbidden();
-        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertSuccessful();
+        $this->asUser('bob')->projects()->removeCollaborator($this->project['id'], $this->guest)->assertSuccessful();
         $this->as($this->guest)->postJson('/api/v1/meetings/rooms', ['room' => 'abcd-efgh-jkmn', 'ownerPrincipal' => 'groups/t1'])
             ->assertForbidden();
     }
@@ -343,6 +346,12 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
     {
         return CalendarInstance::query()->where('uri', $id)->where('principaluri', 'like', 'principals/groups/%')->exists()
             || str_starts_with($id, 'group-');
+    }
+
+    /** Guests have no password, so the token comes from the service, as in as(). */
+    private function collaboratorTasks(string $username): TasksJmapClient
+    {
+        return $this->tasksAs($username, (string) $this->app->make(AuthTokenService::class)->issueForUsername($username)['access_token']);
     }
 
     private function as(string $username): static

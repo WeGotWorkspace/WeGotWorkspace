@@ -64,7 +64,13 @@ export function DriveFileAvatar({
         className={cn("drive-file-avatar drive-file-avatar--thumbnail", sizeClass)}
         aria-hidden="true"
       >
-        <img src={thumbnailUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          src={thumbnailUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
       </span>
     );
   }
@@ -77,7 +83,13 @@ export function DriveFileAvatar({
         data-app={variant.app}
         aria-hidden="true"
       >
-        <img src={workspaceAppIconUiSrc(variant.app)} alt="" draggable={false} />
+        <img
+          src={workspaceAppIconUiSrc(variant.app)}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+        />
       </span>
     );
   }

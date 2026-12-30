@@ -63,7 +63,7 @@ A shared host's firewall may block an IP above about 60 requests a minute, and i
 
 - **Background** (the push stream, signaling events, `…/changes`, notification lists, anything marked `X-WGW-Traffic: background`) draws from one token bucket per browser: `background` per minute, `burst` at once, a request waits at most 30 s.
 - **Bulk** (marked `X-WGW-Traffic: bulk`: first downloads, prefetch) goes one at a time, `bulk` per minute.
-- **Session reads** (`settings/state`, `me`, `jmap/session`) of one signed-in session share one answer for 15 s; a write drops it.
+- **Session reads** (`me`, `jmap/session`) of one signed-in session share one answer for 15 s; a write drops it.
 - **Everything else** (foreground reads, writes) is never delayed; it takes no token, so a busy download cannot starve the push doorbell.
 - A network error, 429 or 503 brakes background and bulk (2 s doubling to 60 s, or `Retry-After`, at most 5 minutes). A brake from a network error ends with the first good answer and never holds the signaling lane or a priority room poll back: after a Wi-Fi stall a call must reconnect at once, and the server was never the problem (#2937).
 
@@ -307,7 +307,7 @@ A fresh browser opens one app alone, Drive or Docs, on an account whose home hol
 | Docs      | 479: 407 folder listings, 64 search, 3 starred, 3 shared with me, 2 roots; the last after 15 s  | 7: walk 3, 2 starred, 1 roots, 1 search; the last after 7 s                       | 553 / 35 (365)                                 | 70 / 18 (40)                                  |
 
 - **Met:** the first sync of the tree takes 3 listing requests in both apps (the bound is at most 3 for 20,000 nodes), and it is the same walk whichever app opens first.
-- **Left over** (not part of the walk, sent once per open): Drive sends the top-level roots lookup four times in parallel, plus one listing of the open folder; Docs sends one browse `GET /search/results` before it reads the tree, plus one roots lookup; both read `GET /files/starred` twice. Each is one request and does not grow with the tree.
+- **Left over** (not part of the walk, sent once per open): Drive sends the top-level roots lookup four times in parallel, plus one listing of the open folder; Docs sends one browse `GET /search/results` before it reads the tree, plus one roots lookup; both read `GET /files/starred` twice. Each is one request and does not grow with the tree. (Measured before #3222: stars are now one `FileNode/query { isStarred: true }` request; `GET /files/starred` stays, deprecated, only for the `wegot` CLI.)
 - The "after" minutes still hold the other start-up requests (session, settings, push) and the paced offline downloads; the per-minute columns are all requests, not only listings.
 
 To repeat it: write the folders straight into a copy of the data directory (`<data>/files/users/<user>/…`), then build the file and search indexes once per checkout with `SearchReindexRunner::run()` (it runs the FileNode reindex first), so both builds meet the same index. Run `-g "large tree"` with `WGW_TRAFFIC_TREE_MAX_MINUTES` (default 30) as the upper bound per app.

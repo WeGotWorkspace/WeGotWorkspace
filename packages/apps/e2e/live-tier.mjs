@@ -44,12 +44,14 @@ export const liveTierSpecs = [
   "dashboard-live",
   "dashboard-notification-scope",
   "docs-collab-access-revoked",
+  "docs-collab-concurrent-typing",
   "docs-collab-doorbell",
   "docs-collab-external-write",
   "docs-collab-invited-guest",
   "docs-collab-log-mixed-room",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
+  "docs-collab-reload-before-save",
   "docs-collab-signaling-lane",
   "docs-collab-solo-read",
   "docs-collab-suggest-save",
@@ -74,6 +76,7 @@ export const liveTierSpecs = [
   "docs-suggestion-reaction-author",
   "docs-tags",
   "docs-version-restore",
+  "drive-content-remote-edit",
   "drive-file-node-push",
   "drive-first-sync",
   "drive-first-sync-concurrent-write",
@@ -104,11 +107,14 @@ export const liveTierSpecs = [
   "meet-call-setup-lane",
   "meet-camera-back-before-announcement",
   "meet-camera-stall",
+  "meet-camera-stopped",
   "meet-chat-files",
   "meet-chat-history-catchup",
   "meet-chat-images",
+  "meet-chat-jmap-writes",
   "meet-chat-link-preview",
   "meet-chat-push",
+  "meet-chat-read-requests",
   "meet-chat-windowed",
   "meet-connect-time-measure",
   "meet-frames-worker-measure",
@@ -131,6 +137,7 @@ export const liveTierSpecs = [
   "meet-relay-tree",
   "meet-relay-tree-measure",
   "meet-scrolled-out-tiles",
+  "meet-share-paused",
   "meet-speaker-send-budget",
   "meet-speech-stats-measure",
   "meet-video-frames",
@@ -148,6 +155,7 @@ export const liveTierSpecs = [
   "notes-collab-planted-state",
   "notes-collab-steady-typing",
   "notes-create-lost-response",
+  "notes-jmap-writes",
   "notes-leave-within-save-delay",
   "notes-list-preview-hydrate",
   "notes-list-windowed",
@@ -165,6 +173,7 @@ export const liveTierSpecs = [
   "notifications-hidden-call",
   "notifications-inbox-poll",
   "notifications-inbox-push",
+  "notifications-jmap-sync",
   "notifications-read-batch",
   "notifications-time-zone",
   "notifications-toast",
@@ -242,6 +251,7 @@ export const liveTierSpecs = [
   "tasks-list-pages",
   "tasks-list-windowed",
   "tasks-live-text",
+  "tasks-orphan-save",
   "tasks-push",
   "tasks-reload-queued-create",
   "tasks-subtasks-live",
@@ -312,7 +322,7 @@ export const relayTierSpecPattern = /rtc-relay\.spec\.ts/;
  * `playwright.pwa.config.mjs` runs it. Not part of the Storybook or live tier.
  */
 export const pwaTierSpecPattern =
-  /(drive-offline-tree|pwa-offline-reload|pwa-update-activates)\.spec\.ts/;
+  /(drive-offline-tree|pwa-offline-reload|pwa-update-activates|pwa-update-call-guard)\.spec\.ts/;
 
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the

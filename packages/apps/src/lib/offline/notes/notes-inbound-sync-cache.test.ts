@@ -6,7 +6,7 @@ import {
   readNotesBootstrapFromCache,
   writeNotesBootstrapToCache,
 } from "@/lib/offline/notes/notes-offline-store";
-import { syncNotesInboundFromRest } from "@/lib/offline/notes/notes-inbound-sync";
+import { syncNotesInbound } from "@/lib/offline/notes/notes-inbound-sync";
 
 vi.mock("@/lib/api/wgw/notes-vjournal", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/notes-vjournal")>();
@@ -19,12 +19,11 @@ vi.mock("@/lib/api/wgw/notes-vjournal", async (importOriginal) => {
       updated: [],
       destroyed: [],
     })),
-    listNoteChanges: vi.fn(async () => ({
-      newState: "n-1",
-      created: [],
-      updated: [],
-      destroyed: [],
+    listNotebooksWithState: vi.fn(async () => ({
+      notebooks: [{ id: "notes-general", name: "General" }],
+      state: "nb-1",
     })),
+    noteState: vi.fn(async () => "n-1"),
     listNotes: vi.fn(),
     getNote: vi.fn(),
   };
@@ -44,7 +43,7 @@ const row = (id: string, title: string): NotesVjournalNote => ({
   etag: `"${id}"`,
 });
 
-describe("syncNotesInboundFromRest with the real cache", () => {
+describe("syncNotesInbound with the real cache", () => {
   it("drops a cached note the full list no longer has (notes mapped as the app maps them)", async () => {
     const kept = row("4b1c2d3e-0000-4000-8000-0000000000c1", "Kept");
     const gone = row("4b1c2d3e-0000-4000-8000-0000000000c2", "Deleted elsewhere");
@@ -63,7 +62,7 @@ describe("syncNotesInboundFromRest with the real cache", () => {
     );
     vi.mocked(listNotes).mockResolvedValue([kept]);
 
-    await syncNotesInboundFromRest(username);
+    await syncNotesInbound(username);
 
     const ids = (await readNotesBootstrapFromCache(username))?.data.notes.map((note) => note.id);
     expect(ids).toEqual([kept.id]);

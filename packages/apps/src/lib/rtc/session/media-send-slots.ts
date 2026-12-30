@@ -5,7 +5,7 @@
  * Without a slot the track has nowhere to go, because the mesh only renegotiates
  * from the initiator side.
  */
-const MEDIA_KINDS = ["audio", "video"] as const;
+export const MEDIA_KINDS = ["audio", "video"] as const;
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
@@ -98,15 +98,15 @@ function sends(direction: RTCRtpTransceiverDirection): boolean {
   return direction === "sendrecv" || direction === "sendonly";
 }
 
-/** Initiator: add an empty send-receive slot for each kind the local stream lacks. */
-export function reserveMediaSendSlots(pc: RTCPeerConnection, stream: MediaStream | null): void {
+/** Initiator: add an empty send-receive slot for each kind the link does not send. */
+export function reserveMediaSendSlots(
+  pc: RTCPeerConnection,
+  stream: MediaStream | null,
+  sending: readonly MediaStreamTrack[] = stream?.getTracks() ?? [],
+): void {
   if (typeof pc.addTransceiver !== "function") return;
   for (const kind of MEDIA_KINDS) {
-    const hasTrack =
-      kind === "audio"
-        ? (stream?.getAudioTracks().length ?? 0) > 0
-        : (stream?.getVideoTracks().length ?? 0) > 0;
-    if (hasTrack) continue;
+    if (sending.some((track) => track.kind === kind)) continue;
     pc.addTransceiver(kind, { direction: "sendrecv", streams: stream ? [stream] : [] });
   }
 }

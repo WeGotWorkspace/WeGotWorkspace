@@ -33,11 +33,34 @@
       "$ref": "#/components/schemas/SettingsUserGroup"
     }
   },
-  "SettingsStateResponse": {
+  "SettingsUserSettings": {
     "type": "object",
+    "description": "The JMAP `UserSettings` object (vendor capability `urn:wgw:jmap:settings`, #3221): the caller's own profile and account settings, one object per account with the id `singleton`. Read with `UserSettings/get`, followed with `UserSettings/changes` and the push type `UserSettings`, written with `UserSettings/set` (body `SettingsProfileRequest` as the update of `singleton`). Replaces `GET /settings/state` and `PUT /settings/profile`.",
     "properties": {
-      "user": {
-        "$ref": "#/components/schemas/SettingsUserProfile"
+      "id": {
+        "type": "string",
+        "enum": [
+          "singleton"
+        ]
+      },
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string",
+        "description": "The display name, or the username when none is set."
+      },
+      "email": {
+        "type": "string",
+        "description": "Empty when none is set."
+      },
+      "origin": {
+        "type": "string",
+        "description": "Where the account comes from: `local`, `federated` or `guest` (an invited guest, Epic #2840)."
+      },
+      "projectCollaborator": {
+        "type": "boolean",
+        "description": "An invited guest who works on at least one Project: that one keeps an offline copy (#2841)."
       },
       "groups": {
         "$ref": "#/components/schemas/SettingsUserGroupList"
@@ -51,14 +74,19 @@
       },
       "mcpEnabled": {
         "type": "boolean",
-        "description": "Whether Connected assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs."
+        "description": "Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs."
       },
       "mfa": {
         "$ref": "#/components/schemas/MfaStatus"
       }
     },
     "required": [
-      "user",
+      "id",
+      "username",
+      "displayName",
+      "email",
+      "origin",
+      "projectCollaborator",
       "groups",
       "isAdmin",
       "logoutUrl",

@@ -10,13 +10,16 @@ use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Tasks\TaskListRepository;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Ulid;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\Projects\ProjectsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -37,6 +40,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     use CalendarsTestFixtures;
     use DriveTestFixtures;
     use InteractsWithJmapEventSource;
+    use ProjectsOverJmap;
 
     private const GOLDEN = __DIR__.'/fixtures/jmap-push-state-golden.json';
 
@@ -55,11 +59,19 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->seedDefaultCalendarFor('bob');
         $this->seedDefaultCalendarFor('carol');
         Cache::flush();
+        // The `Project` state names Project ids (#3226): number them, so the dumps stay byte-stable.
+        $next = 0;
+        Str::createUlidsUsing(static function () use (&$next): Ulid {
+            $next++;
+
+            return new Ulid(sprintf('01J%023d', $next));
+        });
     }
 
     protected function tearDown(): void
     {
         Str::createUuidsNormally();
+        Str::createUlidsNormally();
         $this->tearDownDriveFixtures();
         parent::tearDown();
     }
@@ -82,7 +94,9 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->withBearer($bob)->postJson('/api/v1/notes/notebooks', ['name' => 'Ideas'])->assertCreated();
         $this->dump('04 notebook');
 
-        $this->withBearer($bob)->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated();
+        // Straight to the repository the REST route used: a `/jmap` request would also
+        // provision the other apps' default collections and change the golden dumps.
+        app(TaskListRepository::class)->create('bob', ['name' => 'Chores']);
         $this->dump('05 task list');
 
         app(AddressBookProvisioner::class)->ensureForPrincipal('principals/bob', 'Bob');
@@ -133,7 +147,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->withBearer($alice)->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
         $this->dump('17 share revoked');
 
-        $project = $this->withBearer($alice)->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
+        $project = $this->withBearer($alice)->projects()->create(['teamSlug' => 'team', 'name' => 'Launch']);
         $this->assertContains($project->getStatusCode(), [200, 201]);
         // A Project makes a chat channel with a random uri that is part of the chat state:
         // from here on the two chat types are left out of the dumps.

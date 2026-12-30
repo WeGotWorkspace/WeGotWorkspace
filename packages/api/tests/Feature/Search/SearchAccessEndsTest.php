@@ -21,6 +21,10 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ConfiguresAppSettings;
+use Tests\Support\Projects\ProjectsJmapClient;
+use Tests\Support\Tasks\TasksJmapClient;
+use Tests\Support\Tasks\TasksOverJmap;
+use Tests\Support\Threads\ThreadsOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwTestDisks;
 
@@ -33,6 +37,8 @@ use Tests\Support\WgwTestDisks;
 final class SearchAccessEndsTest extends WgwDatabaseTestCase
 {
     use ConfiguresAppSettings;
+    use TasksOverJmap;
+    use ThreadsOverJmap;
 
     private const OWNER = 'carol';
 
@@ -87,11 +93,11 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $marker = 'zqarchive'.$source;
         $this->seedSharedTeam(self::GROUP, self::OWNER);
         $this->appointTeamAdmin(self::GROUP, self::OWNER);
-        $project = (array) $this->as(self::OWNER, 'POST', '/projects', ['teamSlug' => self::GROUP, 'name' => $marker])->assertCreated()->json();
+        $project = (array) $this->projectsAs(self::OWNER)->create(['teamSlug' => self::GROUP, 'name' => $marker])->assertCreated()->json();
         $resources = (array) $project['resources'];
         match ($source) {
             'note' => $this->as(self::OWNER, 'POST', '/notes/items', ['notebookId' => (string) $resources['notebookId'], 'title' => $marker.' note', 'body' => $marker.' note body'])->assertCreated(),
-            'task' => $this->as(self::OWNER, 'POST', '/tasks/items', ['taskListIds' => [(string) $resources['taskListId'] => true], 'title' => $marker.' task'])->assertCreated(),
+            'task' => $this->tasks(self::OWNER)->create(['taskListIds' => [(string) $resources['taskListId'] => true], 'title' => $marker.' task'])->assertSucceeded(),
             default => $this->jmap(self::OWNER, JmapCapabilities::CALENDARS, [
                 ['CalendarEvent/set', ['accountId' => self::OWNER, 'create' => ['e' => [
                     'calendarIds' => [(string) $resources['calendarId'] => true],
@@ -105,7 +111,7 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $before = $this->hits(self::SHAREE, $marker);
         $this->assertNotSame([], $before, 'A member finds the Project item while it is live.');
 
-        $this->as(self::OWNER, 'POST', '/projects/'.$project['id'].'/archive')->assertOk();
+        $this->projectsAs(self::OWNER)->archive((string) $project['id'])->assertOk();
 
         $this->assertSame([], $this->hits(self::SHAREE, $marker));
         $this->assertSame([], $this->hits(self::OWNER, $marker));
@@ -132,9 +138,9 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $docPath = '/groups/'.self::GROUP.'/'.$marker.'-doc.md';
         app(WgwStorage::class)->files()->put(ltrim($docPath, '/'), "# Doc\n\nBody\n");
         $this->reindex();
-        $this->as(self::SHAREE, 'POST', '/files/threads?path='.urlencode($docPath), [
+        $this->threadsAs(self::SHAREE, $this->token(self::SHAREE))->createDocThread($docPath, [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $marker.' thread comment', 'anchorText' => 'Doc',
-        ])->assertCreated();
+        ])->assertSucceeded();
         $this->reindex();
         $types = array_unique(array_column($this->hits(self::SHAREE, $marker), 'sourceType'));
         sort($types);
@@ -159,9 +165,9 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
             'path' => $docPath, 'kind' => 'member', 'defaultAccess' => 'view',
             'shareWith' => [self::SHAREE => ['access' => 'edit']],
         ])->assertCreated()->json('data.id');
-        $this->as(self::OWNER, 'POST', '/files/threads?path='.urlencode($docPath), [
+        $this->threadsAs(self::OWNER, $this->token(self::OWNER))->createDocThread($docPath, [
             'id' => (string) Str::ulid(), 'kind' => 'comment', 'body' => $marker.' thread comment', 'anchorText' => 'Doc',
-        ])->assertCreated();
+        ])->assertSucceeded();
         app(AddressBookProvisioner::class)->ensureForPrincipal('principals/'.self::OWNER, 'Carol');
         $this->jmap(self::OWNER, JmapCapabilities::CONTACTS, [
             ['ContactCard/set', ['accountId' => self::OWNER, 'create' => ['k' => [
@@ -216,8 +222,8 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
 
                 return $id;
             case 'task':
-                $id = (string) $this->as($creator, 'POST', '/tasks/tasklists', ['name' => $marker.' list'] + $groupPayload)->assertCreated()->json('id');
-                $this->as($creator, 'POST', '/tasks/items', ['taskListIds' => [$id => true], 'title' => $marker.' task'])->assertCreated();
+                $id = (string) $this->tasks($creator)->createTaskList(['name' => $marker.' list'] + $groupPayload)->assertSucceeded()->json('id');
+                $this->tasks($creator)->create(['taskListIds' => [$id => true], 'title' => $marker.' task'])->assertSucceeded();
 
                 return $id;
             case 'chat':
@@ -313,14 +319,35 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $headers
      */
-    private function as(string $username, string $method, string $uri, array $data = [], array $headers = []): TestResponse
+    private function tasks(string $username): TasksJmapClient
     {
-        $this->tokens[$username] ??= app(JwtTokenService::class)->issue([
+        return $this->tasksAs($username, $this->token($username));
+    }
+
+    private function token(string $username): string
+    {
+        return $this->tokens[$username] ??= app(JwtTokenService::class)->issue([
             'sub' => $username,
             'role' => 'user',
             'exp' => time() + 3600,
             'uid' => (int) User::query()->where('username', $username)->value('id'),
         ]);
+    }
+
+    /** Projects over JMAP (#3226) as `$username`. */
+    private function projectsAs(string $username): ProjectsJmapClient
+    {
+        $this->token($username);
+        $headers = ['Authorization' => 'Bearer '.$this->tokens[$username]];
+
+        return new ProjectsJmapClient(
+            fn (string $uri, ?array $body) => $body === null ? $this->getJson($uri, $headers) : $this->postJson($uri, $body, $headers),
+        );
+    }
+
+    private function as(string $username, string $method, string $uri, array $data = [], array $headers = []): TestResponse
+    {
+        $this->token($username);
 
         return $this->json($method, '/api/v1'.$uri, $data, ['Authorization' => 'Bearer '.$this->tokens[$username]] + $headers);
     }

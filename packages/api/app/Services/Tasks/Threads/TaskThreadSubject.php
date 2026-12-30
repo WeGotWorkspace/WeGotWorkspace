@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Services\Tasks\Threads;
 
 use App\Models\CalendarInstance;
+use App\Models\CalendarObject;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Notify\NotificationProjects;
 use App\Services\Notify\TaskAssignedNotify;
+use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
 use App\Services\Tasks\Conversion\TaskConversionSupport;
 use App\Services\Tasks\TaskListAudience;
 use App\Services\Tasks\TaskListRepository;
+use App\Services\Tasks\TaskLocator;
 use App\Services\Tasks\TaskRepository;
 use App\Services\Threads\ThreadSubject;
 use App\Services\Threads\ThreadSubjectType;
@@ -25,8 +28,8 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
  * starts a fresh thread and the old entries stay with the old audience.
  *
  * - Read access to the list reads the thread; write access posts (`canPost`).
- * - The task is found the way the task routes find it, so whoever gets 404
- *   on GET /tasks/items/{taskId} gets 404 on its thread too.
+ * - The task is found the way Task/get finds it, so whoever gets it in
+ *   `notFound` gets 404 on its thread too.
  * - The pool belongs to the list's owner (a user or a Team).
  */
 final class TaskThreadSubject implements ThreadSubjectType
@@ -39,6 +42,7 @@ final class TaskThreadSubject implements ThreadSubjectType
         private readonly TaskListAudience $audience,
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly CalendarShareInvites $shareInvites,
+        private readonly TaskLocator $locator,
     ) {}
 
     public function type(): string
@@ -57,6 +61,40 @@ final class TaskThreadSubject implements ThreadSubjectType
         }
 
         return $this->subjectFor($located['instance'], $located['task'], ! $this->shareInvites->isReadOnly($located['instance']));
+    }
+
+    /**
+     * The task stored under the list `$scope` with the UID `$localKey` (#3224):
+     * found the way a live-text room finds it, then resolved by its task id, so
+     * the caller's access is checked exactly as {@see resolve()} checks it.
+     */
+    public function resolveByKey(string $username, string $scope, string $localKey): ?ThreadSubject
+    {
+        if (! ctype_digit($scope)) {
+            return null;
+        }
+        $uid = str_starts_with($localKey, 'sha256:') ? $this->longUid((int) $scope, substr($localKey, 7)) : $localKey;
+        $found = $uid === null ? null : $this->locator->findForRoom($username, 'task:'.$scope.':'.$uid);
+        if ($found === null) {
+            return null;
+        }
+        $base = IcsJmapTaskConverter::taskIdFromUri((string) $found['object']->uri);
+        $subject = $this->resolve($username, (string) $found['object']->uid === $uid ? $base : $base.'#'.$uid);
+
+        return $subject !== null && $subject->scope === $scope && $subject->localKey === $localKey ? $subject : null;
+    }
+
+    /** The UID a hashed local key stands for ({@see localKey()}): only long UIDs are hashed. */
+    private function longUid(int $calendarId, string $hash): ?string
+    {
+        $uids = CalendarObject::query()->where('calendarid', $calendarId)->whereRaw('LENGTH(uid) > 200')->pluck('uid');
+        foreach ($uids as $uid) {
+            if (hash_equals($hash, hash('sha256', (string) $uid))) {
+                return (string) $uid;
+            }
+        }
+
+        return null;
     }
 
     /**

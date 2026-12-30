@@ -7,6 +7,7 @@ import { defaultMeetCallChatOpen } from "@/meet-core/src/meet-call-chat-panel";
 import {
   meetCallPeerMicOn,
   meetCallPeerScreenSharing,
+  meetCallPeerSharePaused,
   type MeetCallSpotlightPeer,
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
@@ -25,6 +26,7 @@ import { MeetStreamVideo } from "@/meet-core/src/meet-stream-video";
 import { cn } from "@/lib/utils";
 import { useMeetElapsedLabel } from "@/meet-core/src/use-meet-elapsed-label";
 import { WorkspaceSidebarToggle } from "@/workspace-shell/src/workspace-app-layout";
+import { NoticeBar } from "@/notice-bar/src/notice-bar";
 
 export type MeetCallExpandedProps = MeetCallStageRoomProps & {
   chat?: ReactNode;
@@ -52,11 +54,28 @@ function selfPeer(
     id: room.controller.selfId ?? "self",
     name: room.displayName,
     stream: room.controller.getLocalStream(),
-    disclosedMedia: { camera: room.controller.videoOn, mic: room.controller.micOn },
+    disclosedMedia: { camera: selfCameraOn(room), mic: room.controller.micOn },
   };
 }
 
-function tileCaption(peer: MeetCallSpotlightPeer, isSelf: boolean): string | undefined {
+/** Our camera as the self tile shows it: a camera that stopped (#2959) shows the avatar. */
+function selfCameraOn(room: MeetCallStageRoomProps): boolean {
+  return room.controller.videoOn && !room.controller.cameraStopped;
+}
+
+/**
+ * A paused share (#2938) says why on the presenter's own tile. Their small
+ * filmstrip copy keeps "Presenting": the sentence does not fit there, and the
+ * featured tile above says it.
+ */
+function tileCaption(
+  peer: MeetCallSpotlightPeer,
+  isSelf: boolean,
+  filmstripCopy: boolean,
+): string | undefined {
+  if (!isSelf && !filmstripCopy && meetCallPeerSharePaused(peer)) {
+    return meetLabels.sharePausedForViewers(peer.name);
+  }
   if (!isSelf && meetCallPeerScreenSharing(peer)) return meetLabels.presenting;
   return undefined;
 }
@@ -204,12 +223,10 @@ export function MeetCallExpanded({
         speaking={(speechSamplesRef.current[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
         onTogglePin={(next) => setPinnedId(next ? peer.id : null)}
-        caption={room.controller.relayTiles[peer.id] ?? tileCaption(peer, isSelf)}
+        caption={room.controller.relayTiles[peer.id] ?? tileCaption(peer, isSelf, filmstripCopy)}
         remoteMedia={peer.remoteMedia}
         disclosedMedia={
-          isSelf
-            ? { camera: room.controller.videoOn, mic: room.controller.micOn }
-            : peer.disclosedMedia
+          isSelf ? { camera: selfCameraOn(room), mic: room.controller.micOn } : peer.disclosedMedia
         }
         micOn={isSelf ? room.controller.micOn : undefined}
         onToggleMic={isSelf ? room.controller.toggleMic : undefined}
@@ -276,6 +293,22 @@ export function MeetCallExpanded({
           />
         ) : null}
 
+        <NoticeBar
+          label={meetLabels.noticeBarLabel}
+          notices={[
+            room.controller.cameraStopped
+              ? {
+                  id: "camera-stopped",
+                  tone: "warning",
+                  title: meetLabels.cameraStopped,
+                  actionLabel: meetLabels.restartCamera,
+                  onAction: () => void room.controller.restartCamera(),
+                  actionDisabled: room.controller.restartingCamera,
+                }
+              : null,
+          ]}
+        />
+
         {waitingForAdmission ? (
           <div className="meet-call-stage__body meet-call-stage__body--waiting">
             <MeetCallKnockWaiting
@@ -323,7 +356,7 @@ export function MeetCallExpanded({
                 self={{
                   name: self.name,
                   stream: self.stream,
-                  videoOn: room.controller.videoOn,
+                  videoOn: selfCameraOn(room),
                   micOn: room.controller.micOn,
                 }}
                 renderTile={(id) => {

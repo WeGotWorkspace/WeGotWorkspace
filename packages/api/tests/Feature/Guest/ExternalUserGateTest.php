@@ -20,6 +20,9 @@ use Laravel\Passport\Passport;
 use Tests\Support\ConfiguresMcp;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\Projects\ProjectsOverJmap;
+use Tests\Support\SettingsOverJmap;
+use Tests\Support\Tasks\TasksOverJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -31,6 +34,9 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     use ConfiguresMcp;
     use DriveTestFixtures;
     use GuestTestFixtures;
+    use ProjectsOverJmap;
+    use SettingsOverJmap;
+    use TasksOverJmap;
 
     private GuestIdentity $guest;
 
@@ -52,7 +58,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_1_no_personal_calendars_task_lists_notebooks_or_imports(): void
     {
-        $this->asGuest()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertForbidden();
+        $this->tasksAs($this->guest->username, $this->guestToken)->createTaskList(['name' => 'Mine'])->assertSetError('forbidden');
         $this->asGuest()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/calendars/events/import', [])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/tasks/items/import', [])->assertForbidden();
@@ -72,7 +78,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->assertArrayHasKey('n1', (array) $notebook->json('methodResponses.0.1.notCreated'));
 
         // A member still creates their own.
-        $this->asMember()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertSuccessful();
+        $this->tasksAs('bob')->createTaskList(['name' => 'Mine'])->assertSucceeded();
         $this->asMember()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertSuccessful();
     }
 
@@ -218,7 +224,7 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_row_7_no_team_or_project_creation(): void
     {
-        $this->asGuest()->postJson('/api/v1/projects', ['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
+        $this->asGuest()->projects()->create(['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/admin/groups', ['name' => 'X'])->assertForbidden();
     }
 
@@ -284,13 +290,22 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
 
     public function test_profile_and_two_factor_settings_are_closed(): void
     {
-        $this->asGuest()->putJson('/api/v1/settings/profile', ['email' => 'mine@outside.example'])->assertForbidden();
+        // A guest reads their own UserSettings (origin guest) but cannot change it (#3221).
+        $settings = $this->userSettings($this->guestToken, $this->guest->username);
+        $this->assertSame('guest', $settings['origin']);
+        $error = $this->settingsSetError($this->updateUserSettings($this->guestToken, $this->guest->username, [
+            'displayName' => 'Someone else',
+            'email' => 'mine@outside.example',
+            'currentPassword' => 'secret',
+        ]));
+        $this->assertSame('forbidden', $error['type']);
+        $this->assertSame($settings['displayName'], $this->userSettings($this->guestToken, $this->guest->username)['displayName']);
         $this->asGuest()->postJson('/api/v1/settings/totp')->assertForbidden();
     }
 
     public function test_reading_lists_provisions_no_home_collections_for_a_guest(): void
     {
-        $this->asGuest()->getJson('/api/v1/tasks/tasklists')->assertOk();
+        $this->tasksAs($this->guest->username, $this->guestToken)->taskLists()->assertSucceeded();
         $this->asGuest()->getJson('/api/v1/notes/notebooks')->assertOk();
         $this->asGuest()->getJson('/api/v1/chat/channels')->assertOk();
         $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::CALENDARS], [

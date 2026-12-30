@@ -65,8 +65,8 @@ type UseMeetLocalMediaArgs = {
   setScreenOn: (value: boolean | ((prev: boolean) => boolean)) => void;
   setError: (value: string | null) => void;
   announceMediaPresence: (mic: boolean, camera: boolean, screen?: boolean) => Promise<void>;
-  /** Instance ceiling `audio`: the camera must stay off. */
-  cameraBlockedRef?: MutableRefObject<boolean>;
+  /** The camera must stay off: instance ceiling `audio`, or it stopped mid-call (#2959). */
+  cameraBlockedRef?: { readonly current: boolean };
   micOnRef: MutableRefObject<boolean>;
   videoOnRef: MutableRefObject<boolean>;
   screenOnRef: MutableRefObject<boolean>;

@@ -46,11 +46,17 @@ const PEERS = [
   disclosedMedia: { camera: true, mic: true },
 }));
 
-function renderStage(options: { reportViews?: boolean } = {}) {
+function renderStage(
+  options: {
+    reportViews?: boolean;
+    controller?: Partial<ReturnType<typeof createMeetStoryController>>;
+  } = {},
+) {
   const controller = createMeetStoryController(createRef<HTMLVideoElement>(), {
     peers: PEERS,
     videoOn: false,
     displayName: "Demo User",
+    ...options.controller,
   });
   return render(
     <TooltipProvider>
@@ -127,5 +133,19 @@ describe("MeetCallExpanded view report", () => {
     const live = trackViewRegistrations(vi.spyOn);
     renderStage({ reportViews: false });
     expect(live()).toEqual([]);
+  });
+
+  it("our stopped camera shows a notice with a restart button (#2959)", () => {
+    const restartCamera = vi.fn(async () => {});
+    renderStage({ controller: { videoOn: true, cameraStopped: true, restartCamera } });
+    const notices = screen.getByRole("region", { name: meetLabels.noticeBarLabel });
+    expect(notices.textContent).toContain(meetLabels.cameraStopped);
+    fireEvent.click(screen.getByRole("button", { name: meetLabels.restartCamera }));
+    expect(restartCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it("no notice while the camera runs", () => {
+    renderStage({ controller: { videoOn: true } });
+    expect(screen.queryByText(meetLabels.cameraStopped)).toBeNull();
   });
 });

@@ -135,10 +135,6 @@ final class UiStaticServer
      * the router has a top-level path the file lacks, or the file has one the router does
      * not. Add a new app route there, not here.
      *
-     * `/mail` is intentionally absent. The client is unshipped in v0.9: the router
-     * redirects `/mail` home, and UiStaticFront answers GET `/mail` with 302 before
-     * SabreDAV. Do not put it back on this list until the client ships.
-     *
      * @return list<string>
      */
     public static function shellRoutePrefixes(): array

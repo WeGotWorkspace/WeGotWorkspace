@@ -92,7 +92,7 @@
 }
 
 .settings-workspace .settings-assistants-pane__grant-header {
-  @apply relative pr-10;
+  @apply flex items-start justify-between gap-4;
 }
 
 .settings-workspace .settings-assistants-pane__grant-identity {
@@ -111,7 +111,23 @@
 }
 
 .settings-workspace .settings-assistants-pane__grant-revoke {
-  @apply absolute top-0 right-0;
+  @apply shrink-0;
+  margin-inline-end: -0.625rem;
+}
+
+/* Sessions: the Access list's head and rows, one row per connection. */
+.settings-workspace .settings-assistants-pane__sessions-title {
+  @apply block py-3 text-sm;
+  color: var(--workspace-label-color);
+}
+
+.settings-workspace .settings-assistants-pane__sessions .field-label-row--inline {
+  @apply py-2;
+}
+
+.settings-workspace .settings-assistants-pane__session-revoke {
+  margin-inline-end: -0.625rem;
+  color: var(--workspace-label-color);
 }
 
 .settings-workspace .settings-assistants-pane__share-calls {

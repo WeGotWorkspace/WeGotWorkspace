@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/datetime/temporal";
 import {
   CALENDAR_DISPLAY_DEVICE_ZONE,
   CALENDAR_DISPLAY_WEEK_START_LOCALE,

@@ -6,6 +6,7 @@ namespace Tests\Feature\Drive;
 
 use App\Models\DriveShare;
 use App\Models\DriveShareSession;
+use App\Services\Jmap\JmapCapabilities;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -66,8 +67,11 @@ final class DriveShareSessionTest extends WgwDatabaseTestCase
         $this->withBearer($guestJwt)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertNotFound();
 
-        $this->withBearer($guestJwt)->getJson('/api/v1/files/starred')
-            ->assertForbidden();
+        // Stars live on the member JMAP endpoint since #3222; a guest is refused there.
+        $this->withBearer($guestJwt)->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCapabilities::FILENODE, JmapCapabilities::FILENODE_STARS],
+            'methodCalls' => [['FileNode/query', ['accountId' => 'bob', 'filter' => ['isStarred' => true]], 'q0']],
+        ])->assertForbidden();
 
         $this->withBearer($guestJwt)->head('/api/v1/files/content?path='.self::SHARE_ROOT.'/guest-note.md')
             ->assertOk();

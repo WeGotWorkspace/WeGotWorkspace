@@ -470,7 +470,7 @@ const APPS = {
         return {
           start,
           interactions: 1,
-          restore: { id, patch: { workflowStatus: "needs-action" } },
+          restore: { id, patch: { progress: "needs-action" } },
         };
       },
       /** Open a task about 40 rows down and type 40 characters into its name. */
@@ -592,19 +592,28 @@ const APPS = {
   },
 };
 
-/** Puts a task the scenario changed back, so every run starts from the same list. */
+/**
+ * Puts a task the scenario changed back, so every run starts from the same
+ * list. `patch` is a JMAP Task patch (draft-ietf-jmap-tasks-07, #3170).
+ */
 async function restoreTask({ id, patch }, accessToken) {
-  const url = `${values["api-url"]}/api/v1/tasks/items/${encodeURIComponent(id)}`;
-  const headers = { Accept: "application/json", Authorization: `Bearer ${accessToken}` };
-  const current = await fetch(url, { headers });
-  if (!current.ok) throw new Error(`restore task ${id}: ${current.status}`);
-  const { etag } = await current.json();
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: { ...headers, "Content-Type": "application/json", "If-Match": etag ?? "*" },
-    body: JSON.stringify(patch),
+  const res = await fetch(`${values["api-url"]}/api/v1/jmap`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:tasks"],
+      methodCalls: [["Task/set", { accountId: values.username, update: { [id]: patch } }, "s"]],
+    }),
   });
   if (!res.ok) throw new Error(`restore task ${id}: ${res.status} ${await res.text()}`);
+  const [[name, result]] = (await res.json()).methodResponses;
+  if (name === "error" || result.notUpdated?.[id]) {
+    throw new Error(`restore task ${id}: ${JSON.stringify(result.notUpdated?.[id] ?? result)}`);
+  }
 }
 
 async function runOnce(browser, app, scenarioName, accessToken) {
